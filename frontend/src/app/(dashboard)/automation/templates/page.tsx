@@ -5,11 +5,13 @@ import { useTranslations } from 'next-intl'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { Box, Card, Tab, Tabs } from '@mui/material'
 
+import { Features, useLicense } from '@/contexts/LicenseContext'
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useRBAC } from '@/contexts/RBACContext'
 import type { CloudImage } from '@/lib/templates/cloudImages'
 import { ImageCatalogTab, BlueprintsTab, DeploymentsTab, DeployWizard } from '@/components/templates'
 import { TableSkeleton } from '@/components/skeletons'
+import TemplatesTab, { useTemplateBuilds } from '@/components/vdi/TemplatesTab'
 import { getImageBySlug } from '@/lib/templates/cloudImages'
 
 /**
@@ -28,13 +30,31 @@ async function resolveImage(slug: string): Promise<CloudImage | null> {
   return getImageBySlug(slug) || null
 }
 
+type TabId = 'catalog' | 'blueprints' | 'deployments' | 'vdi'
+
 export default function TemplatesPage() {
   const t = useTranslations()
   const { setPageInfo } = usePageTitle()
-  const { hasPermission } = useRBAC()
+  const { hasPermission, hasAnyPermission, hasGlobalPermission, loading: rightsLoading } = useRBAC()
+  const { hasFeature, loading: licenseLoading } = useLicense()
   const canCreate = hasPermission('vm.create')
   const [mounted, setMounted] = useState(false)
-  const [tab, setTab] = useState(0)
+  const [chosenTab, setTab] = useState<TabId>('catalog')
+
+  // The same gate as the VDI page: the right over the whole tenant, and the
+  // licence (roadmap#285). The routes check both by themselves.
+  const canVdiNow = hasGlobalPermission('vdi.manage') && hasFeature(Features.VDI)
+  // An administrator of the VDI alone comes for that tab only (see the menu entry).
+  const access = canVdiNow ? (hasAnyPermission(['automation.view', 'vm.create']) ? 'both' : 'vdi') : 'templates'
+  // They are read again each time the session blinks: the tabs, and a form or
+  // a deployment that is open, stay meanwhile as they were.
+  const accessLoading = rightsLoading || licenseLoading
+  const [knownAccess, setKnownAccess] = useState<typeof access | null>(null)
+  if (!accessLoading && access !== knownAccess) setKnownAccess(access)
+  const canVdi = knownAccess === 'both' || knownAccess === 'vdi'
+  const onlyVdi = knownAccess === 'vdi'
+  const tab = onlyVdi ? 'vdi' : chosenTab === 'vdi' && !canVdi ? 'catalog' : chosenTab
+  const { failed: buildFailed } = useTemplateBuilds(canVdi)
 
   // Deploy wizard state
   const [wizardOpen, setWizardOpen] = useState(false)
@@ -66,10 +86,15 @@ export default function TemplatesPage() {
     router.replace(url.pathname + (url.search || ''), { scroll: false })
   }, [searchParams, router])
 
+  // ?tab=vdi, from the form of a VDI pool.
   useEffect(() => {
-    setPageInfo(t('templates.title'), t('templates.catalogSubtitle'), 'ri-instance-line')
+    if (searchParams?.get('tab') === 'vdi') setTab('vdi')
+  }, [searchParams])
+
+  useEffect(() => {
+    setPageInfo(t('templates.title'), onlyVdi ? t('navigation.vdi') : t('templates.catalogSubtitle'), 'ri-instance-line')
     return () => setPageInfo('', '', '')
-  }, [setPageInfo, t])
+  }, [setPageInfo, t, onlyVdi])
 
   const handleDeployImage = useCallback((image: CloudImage) => {
     setSelectedImage(image)
@@ -124,7 +149,8 @@ export default function TemplatesPage() {
     setWizardOpen(true)
   }, [])
 
-  if (!mounted) {
+  // Until the rights are known, nobody is shown tabs that go away.
+  if (!mounted || !knownAccess) {
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, p: 2 }}>
         <TableSkeleton rows={5} columns={4} />
@@ -137,31 +163,45 @@ export default function TemplatesPage() {
       <Card variant="outlined" sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
           <Tabs value={tab} onChange={(_, v) => setTab(v)}>
-            <Tab
+            {!onlyVdi && <Tab
+              value='catalog'
               label={t('templates.tabs.catalog')}
               icon={<i className="ri-cloud-line" style={{ fontSize: 18 }} />}
               iconPosition="start"
               sx={{ minHeight: 48 }}
-            />
-            <Tab
+            />}
+            {!onlyVdi && <Tab
+              value='blueprints'
               label={t('templates.tabs.blueprints')}
               icon={<i className="ri-draft-line" style={{ fontSize: 18 }} />}
               iconPosition="start"
               sx={{ minHeight: 48 }}
-            />
-            <Tab
+            />}
+            {!onlyVdi && <Tab
+              value='deployments'
               label={t('templates.tabs.deployments')}
               icon={<i className="ri-rocket-2-line" style={{ fontSize: 18 }} />}
               iconPosition="start"
               sx={{ minHeight: 48 }}
-            />
+            />}
+            {canVdi && <Tab
+              value='vdi'
+              label={t('navigation.vdi')}
+              // Seen from the other tabs: a preparation takes long enough to be left alone.
+              icon={buildFailed
+                ? <Box component='i' className='ri-error-warning-line' role='img' aria-label={t('vdi.templates.steps.error')} sx={{ fontSize: 18, color: 'error.main' }} />
+                : <i className='ri-computer-line' style={{ fontSize: 18 }} />}
+              iconPosition='start'
+              sx={{ minHeight: 48 }}
+            />}
           </Tabs>
         </Box>
 
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'auto' }}>
-          {tab === 0 && <ImageCatalogTab onDeploy={canCreate ? handleDeployImage : undefined} />}
-          {tab === 1 && <BlueprintsTab onDeploy={canCreate ? handleDeployBlueprint : undefined} />}
-          {tab === 2 && <DeploymentsTab onRetry={handleRetryDeployment} />}
+          {tab === 'catalog' && <ImageCatalogTab onDeploy={canCreate ? handleDeployImage : undefined} />}
+          {tab === 'blueprints' && <BlueprintsTab onDeploy={canCreate ? handleDeployBlueprint : undefined} />}
+          {tab === 'deployments' && <DeploymentsTab onRetry={handleRetryDeployment} />}
+          {tab === 'vdi' && <TemplatesTab />}
         </Box>
       </Card>
 

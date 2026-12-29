@@ -6,6 +6,7 @@ interface MenuNode {
   href?: string
   permissions?: string[]
   requires?: { globalPermission?: boolean }
+  orElse?: unknown[]
   children?: MenuNode[]
 }
 
@@ -37,5 +38,10 @@ describe('menuData permissions', () => {
   // roadmap#285: its routes refuse vdi.manage on less than the whole tenant.
   it('/infrastructure/vdi requires vdi.manage over the whole tenant', () => {
     expect(findByHref(menuData(), '/infrastructure/vdi')).toMatchObject({ permissions: ['vdi.manage'], requires: { globalPermission: true } })
+  })
+
+  it('/automation/templates opens for its VDI tab too, by the gate of the VDI page', () => {
+    const vdi = findByHref(menuData(), '/infrastructure/vdi')
+    expect(findByHref(menuData(), '/automation/templates')?.orElse).toEqual([{ permissions: vdi?.permissions, requiredFeature: 'vdi', requires: vdi?.requires }])
   })
 })

@@ -16,7 +16,8 @@ export interface MenuAccess {
   hasFeature: (feature: string) => boolean
 }
 
-type GatedEntry = Pick<MenuDataItem, 'href' | 'permissions' | 'requiredFeature' | 'requires'>
+type Gate = Pick<MenuDataItem, 'permissions' | 'requiredFeature' | 'requires'>
+type GatedEntry = Gate & Pick<MenuDataItem, 'href' | 'orElse'>
 
 /**
  * Whether a page entry of the sidebar, the horizontal menu or the command
@@ -26,6 +27,10 @@ type GatedEntry = Pick<MenuDataItem, 'href' | 'permissions' | 'requiredFeature' 
  */
 export function menuEntryVisible(item: GatedEntry, a: MenuAccess): boolean {
   if (!a.ready) return false
+  return opens(item, a) || !!item.orElse?.some(gate => opens(gate, a))
+}
+
+function opens(item: Gate, a: MenuAccess): boolean {
   if (item.requires?.hasVdc === true && !a.hasVdc) return false
   if (item.requires?.hasVdc === false && a.hasVdc) return false
   if (item.requires?.isProviderTenant === true && !a.isProviderTenant) return false

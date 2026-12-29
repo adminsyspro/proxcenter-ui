@@ -17072,7 +17072,7 @@
       },
       "remedies": {
         "rdp_configure_failed": "Einzelheiten stehen im Audit-Protokoll. Prüfen Sie, ob das System der Vorlage RDP zulässt und der Servername höchstens 15 Zeichen hat.",
-        "rdp_not_generalized": "Zwei Server haben dieselbe Windows-Identität. Bereiten Sie mit „Windows-Vorlage vorbereiten“ eine neue Vorlage vor und verwenden Sie sie in einem neuen Pool.",
+        "rdp_not_generalized": "Zwei Server haben dieselbe Windows-Identität. Bereiten Sie unter Vorlagen, Reiter VDI, eine neue Vorlage vor und verwenden Sie sie in einem neuen Pool.",
         "rdp_verify_failed": "Einzelheiten stehen im Audit-Protokoll. Suchen Sie auf dem Server nach einer Richtlinie oder einem Programm, das die Einstellungen zurücksetzt.",
         "rdp_name_pattern": "Ein Name hat höchstens 15 Zeichen einschließlich Server-Nummer: Buchstaben, Ziffern und Bindestriche, ohne Bindestrich am Ende. Ändern Sie die Server-Namen des Pools.",
         "vm_missing": "Kommt die VM zurück, kommt der Server mit ihr zurück. Andernfalls löschen Sie den Server.",
@@ -17522,7 +17522,7 @@
       "reread": "Erneut lesen"
     },
     "templates": {
-      "title": "Vorbereitungen von Windows-Vorlagen",
+      "empty": "Noch keine Vorbereitung",
       "prepare": "Windows-Vorlage vorbereiten",
       "intro": "Die VM muss ausgeschaltet sein. Sie wird nie verändert. ProxCenter erstellt eine vollständige Kopie und macht daraus eine Vorlage. Die Kopie bleibt währenddessen vom Netzwerk getrennt. Das dauert etwa 10 bis 20 Minuten.",
       "vm": "Windows-VM",
@@ -17536,6 +17536,11 @@
       "sameStorage": "Wie bei der Quelle",
       "start": "Starten",
       "name": "Vorlage",
+      "type": "Typ",
+      "types": {
+        "windows": "Windows",
+        "windows_server": "Windows Server"
+      },
       "source": "Quell-VM",
       "step": "Schritt",
       "inProgress": "In Bearbeitung",
@@ -17593,7 +17598,7 @@
       "server_not_replaced": "Aktivieren Sie den Pool wieder, beheben Sie seinen Fehler oder erhöhen Sie die Anzahl seiner Server. Andernfalls löschen Sie den Server.",
       "rdp_configure_failed": "Einzelheiten stehen im Audit-Protokoll. Prüfen Sie, ob das System der Vorlage RDP zulässt und der Desktopname höchstens 15 Zeichen hat.",
       "rdp_no_address": "Prüfen Sie, ob ein DHCP diese Netze bedient und die Netze des Pools zum Netz der Vorlage passen.",
-      "rdp_not_generalized": "Zwei Desktops haben dieselbe Windows-Identität. Bereiten Sie mit „Windows-Vorlage vorbereiten“ eine neue Vorlage vor und verwenden Sie sie in einem neuen Pool.",
+      "rdp_not_generalized": "Zwei Desktops haben dieselbe Windows-Identität. Bereiten Sie unter Vorlagen, Reiter VDI, eine neue Vorlage vor und verwenden Sie sie in einem neuen Pool.",
       "rdp_verify_failed": "Einzelheiten stehen im Audit-Protokoll. Suchen Sie auf dem Desktop nach einer Richtlinie oder einem Programm, das die Einstellungen zurücksetzt.",
       "rdp_stop_timeout": "Suchen Sie auf der Konsole nach ausstehenden Updates oder einem Programm, das das Herunterfahren blockiert.",
       "rdp_name_pattern": "Mit RDP hat ein Name höchstens 15 Zeichen einschließlich Desktop-Nummer: Buchstaben, Ziffern und Bindestriche, ohne Bindestrich am Ende. Ändern Sie die Desktop-Namen des Pools.",

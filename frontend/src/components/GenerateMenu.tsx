@@ -105,7 +105,7 @@ export const GenerateVerticalMenu = ({ menuData }: { menuData: MenuDataItem[] })
       }
 
       // If the current item is neither a section nor a sub menu, return a MenuItem component
-      const { label, icon, prefix, suffix, permissions, requiredFeature, requires, ...rest } = menuItem
+      const { label, icon, prefix, suffix, permissions, requiredFeature, requires, orElse, ...rest } = menuItem
 
       const Icon = icon ? <i className={icon} /> : null
       const menuItemPrefix = renderAdornment(prefix)
@@ -175,7 +175,7 @@ export const GenerateHorizontalMenu = ({ menuData }: { menuData: MenuDataItem[] 
       }
 
       // If the current item is not a sub menu, return a MenuItem component
-      const { label, icon, prefix, suffix, permissions, requiredFeature, requires, ...rest } = menuItem
+      const { label, icon, prefix, suffix, permissions, requiredFeature, requires, orElse, ...rest } = menuItem
 
       const Icon = icon ? <i className={icon} /> : null
       const menuItemPrefix = renderAdornment(prefix)

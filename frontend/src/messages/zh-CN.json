@@ -17488,7 +17488,7 @@
       },
       "remedies": {
         "rdp_configure_failed": "详情见审计日志。请检查模板的系统是否支持 RDP，以及服务器名称是否不超过 15 个字符。",
-        "rdp_not_generalized": "两台服务器的 Windows 标识相同。请用“准备 Windows 模板”制作新模板，并在新池中使用。",
+        "rdp_not_generalized": "两台服务器的 Windows 标识相同。请在“模板”的 VDI 选项卡中制作新模板，并在新池中使用。",
         "rdp_verify_failed": "详情见审计日志。请在服务器上查找撤销这些设置的策略或工具。",
         "rdp_name_pattern": "名称（含服务器编号）最多 15 个字符：字母、数字和连字符，且不能以连字符结尾。请修改池的服务器名称。",
         "vm_missing": "如果虚拟机恢复，服务器会随之恢复。否则请删除该服务器。",
@@ -17938,7 +17938,7 @@
       "reread": "重新读取"
     },
     "templates": {
-      "title": "Windows 模板准备",
+      "empty": "暂无准备任务",
       "prepare": "准备 Windows 模板",
       "intro": "虚拟机必须处于关机状态。原虚拟机绝不会被修改。ProxCenter 会完整复制它并转换为模板。期间副本不接入网络。大约需要 10 到 20 分钟。",
       "vm": "Windows 虚拟机",
@@ -17952,6 +17952,11 @@
       "sameStorage": "与源相同",
       "start": "开始",
       "name": "模板",
+      "type": "类型",
+      "types": {
+        "windows": "Windows",
+        "windows_server": "Windows Server"
+      },
       "source": "源虚拟机",
       "step": "步骤",
       "inProgress": "进行中",
@@ -18009,7 +18014,7 @@
       "server_not_replaced": "请重新启用该池、修复其错误或增加其服务器数量。否则，请删除该服务器。",
       "rdp_configure_failed": "详情见审计日志。请检查模板的系统是否支持 RDP，以及桌面名称是否不超过 15 个字符。",
       "rdp_no_address": "请检查是否有 DHCP 为这些网络分配地址，以及池的网络是否与模板的网络一致。",
-      "rdp_not_generalized": "两个桌面的 Windows 标识相同。请用“准备 Windows 模板”制作新模板，并在新池中使用。",
+      "rdp_not_generalized": "两个桌面的 Windows 标识相同。请在“模板”的 VDI 选项卡中制作新模板，并在新池中使用。",
       "rdp_verify_failed": "详情见审计日志。请在桌面上查找撤销这些设置的策略或工具。",
       "rdp_stop_timeout": "请在控制台中查看是否有待安装的更新或阻止关机的程序。",
       "rdp_name_pattern": "使用 RDP 时，名称（含桌面编号）最多 15 个字符：字母、数字和连字符，且不能以连字符结尾。请修改池的桌面名称。",

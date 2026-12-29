@@ -111,9 +111,14 @@ export function agentEnabled(raw: unknown): boolean {
 const OLDEST_CLIENT = 10240
 const OLDEST_SERVER = 17763
 
+const isServer = (edition: string) => /^server/i.test(edition)
+
+/** What the list of the preparations calls it: one word of ours, never what the guest answered. */
+export const windowsSystem = ({ edition }: { edition: string }) => (isServer(edition) ? "windows_server" : "windows")
+
 /** Why no template is made of this Windows, or null. A server's build says nothing against a client's: 2016 is 14393. */
 export function windowsRefusal(state: Extract<WindowsState, { status: "ready" }>): string | null {
-  if (state.build < (/^server/i.test(state.edition) ? OLDEST_SERVER : OLDEST_CLIENT)) return "build_unsupported_windows"
+  if (state.build < (isServer(state.edition) ? OLDEST_SERVER : OLDEST_CLIENT)) return "build_unsupported_windows"
   // Core, CoreN, CoreSingleLanguage, CoreCountrySpecific: they take no RDP.
   if (/^core/i.test(state.edition)) return "build_home_edition"
   if (state.domainJoined) return "build_domain_joined"

@@ -17502,7 +17502,7 @@
       },
       "remedies": {
         "rdp_configure_failed": "Le détail est dans le journal d'audit. Vérifiez que le système du modèle accepte RDP et que le nom du serveur compte 15 caractères au plus.",
-        "rdp_not_generalized": "Deux serveurs ont la même identité Windows. Préparez un modèle avec « Préparer un modèle Windows » et utilisez-le dans un nouveau pool.",
+        "rdp_not_generalized": "Deux serveurs ont la même identité Windows. Préparez un modèle dans Templates, onglet VDI, et utilisez-le dans un nouveau pool.",
         "rdp_verify_failed": "Le détail est dans le journal d'audit. Cherchez une stratégie ou un outil qui annule les réglages sur le serveur.",
         "rdp_name_pattern": "Un nom compte 15 caractères au plus, numéro du serveur compris : lettres, chiffres et tirets, sans tiret à la fin. Modifiez les noms des serveurs du pool.",
         "vm_missing": "Si la VM revient, le serveur revient avec elle. Sinon, supprimez le serveur.",
@@ -17952,7 +17952,7 @@
       "reread": "Relire"
     },
     "templates": {
-      "title": "Préparations de modèles Windows",
+      "empty": "Aucune préparation",
       "prepare": "Préparer un modèle Windows",
       "intro": "La machine doit être éteinte. Elle n'est jamais modifiée. ProxCenter en fait une copie complète et la transforme en modèle. La copie reste hors réseau pendant ce temps. Comptez 10 à 20 minutes.",
       "vm": "Machine Windows",
@@ -17966,6 +17966,11 @@
       "sameStorage": "Celui de la source",
       "start": "Lancer",
       "name": "Modèle",
+      "type": "Type",
+      "types": {
+        "windows": "Windows",
+        "windows_server": "Windows Server"
+      },
       "source": "Machine source",
       "step": "Étape",
       "inProgress": "En cours",
@@ -18023,7 +18028,7 @@
       "server_not_replaced": "Réactivez le pool, corrigez son erreur ou augmentez son nombre de serveurs. Sinon, supprimez le serveur.",
       "rdp_configure_failed": "Le détail est dans le journal d'audit. Vérifiez que le système du modèle accepte RDP et que le nom du poste compte 15 caractères au plus.",
       "rdp_no_address": "Vérifiez qu'un DHCP dessert ces réseaux et que les réseaux du pool correspondent au réseau du modèle.",
-      "rdp_not_generalized": "Deux postes ont la même identité Windows. Préparez un modèle avec « Préparer un modèle Windows » et utilisez-le dans un nouveau pool.",
+      "rdp_not_generalized": "Deux postes ont la même identité Windows. Préparez un modèle dans Templates, onglet VDI, et utilisez-le dans un nouveau pool.",
       "rdp_verify_failed": "Le détail est dans le journal d'audit. Cherchez une stratégie ou un outil qui annule les réglages sur le poste.",
       "rdp_stop_timeout": "Cherchez sur la console des mises à jour en attente ou un programme qui bloque l'arrêt.",
       "rdp_name_pattern": "Avec RDP, un nom compte 15 caractères au plus, numéro du poste compris : lettres, chiffres et tirets, sans tiret à la fin. Modifiez les noms des postes du pool.",

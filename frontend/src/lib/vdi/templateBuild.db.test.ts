@@ -462,11 +462,30 @@ describe('boot', () => {
     expect(m.startSysprep).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['Professional', 'windows'],
+    ['ServerStandard', 'windows_server'],
+    ['<b>Server</b>', 'windows'],
+  ])('keeps the type of a copy of %s, in a word of ours', async (edition, system) => {
+    const id = await at('boot')
+    expect((await row(id))?.system).toBeNull()
+    m.windowsState.mockResolvedValue({ status: 'ready', edition, build: 26100, domainJoined: false, bitlocker: false })
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'sysprep', system })
+  })
+
+  it('keeps the type of the one it refuses', async () => {
+    const id = await at('boot')
+    m.windowsState.mockResolvedValue({ status: 'ready', edition: 'ServerStandard', build: 26100, domainJoined: true, bitlocker: false })
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_domain_joined', system: 'windows_server' })
+  })
+
   it('refuses a guest that is not Windows', async () => {
     const id = await at('boot')
     m.windowsState.mockResolvedValue({ status: 'not_windows' })
     await pass()
-    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_not_windows' })
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_not_windows', system: null })
   })
 
   it('gives Windows 15 min, and keeps what it said last', async () => {

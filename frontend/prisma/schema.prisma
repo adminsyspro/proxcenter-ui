@@ -2526,6 +2526,8 @@ model VdiTemplateBuild {
   vmid         Int?
   node         String
   name         String
+  // windows | windows_server, once the copy said it; null before, and for the older ones.
+  system       String?
   // copy | boot | sysprep | wait_off | stop | convert | done | error | deleting
   step         String
   stepAt       DateTime @map("step_at")

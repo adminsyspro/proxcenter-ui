@@ -17501,7 +17501,7 @@
       },
       "remedies": {
         "rdp_configure_failed": "The details are in the audit log. Check that the system of the template accepts RDP and that the server name has 15 characters at most.",
-        "rdp_not_generalized": "Two servers share the same Windows identity. Prepare a new template with \"Prepare a Windows template\" and use it in a new pool.",
+        "rdp_not_generalized": "Two servers share the same Windows identity. Prepare a new template in Templates, VDI tab, and use it in a new pool.",
         "rdp_verify_failed": "The details are in the audit log. Look for a policy or a tool on the server that undoes the settings.",
         "rdp_name_pattern": "A name has 15 characters at most, server number included: letters, digits and dashes, not ending with a dash. Change the server names of the pool.",
         "vm_missing": "If the VM comes back, the server comes back with it. Otherwise, delete the server.",
@@ -17951,7 +17951,7 @@
       "reread": "Read again"
     },
     "templates": {
-      "title": "Windows template preparations",
+      "empty": "No preparation yet",
       "prepare": "Prepare a Windows template",
       "intro": "The VM must be off. It is never modified. ProxCenter makes a full copy and turns it into a template. The copy stays off the network meanwhile. It takes about 10 to 20 minutes.",
       "vm": "Windows VM",
@@ -17965,6 +17965,11 @@
       "sameStorage": "Same as the source",
       "start": "Start",
       "name": "Template",
+      "type": "Type",
+      "types": {
+        "windows": "Windows",
+        "windows_server": "Windows Server"
+      },
       "source": "Source VM",
       "step": "Step",
       "inProgress": "In progress",
@@ -18022,7 +18027,7 @@
       "server_not_replaced": "Reactivate the pool, fix its error or raise its number of servers. Otherwise, delete the server.",
       "rdp_configure_failed": "The details are in the audit log. Check that the system of the template accepts RDP and that the desktop name has 15 characters at most.",
       "rdp_no_address": "Check that a DHCP serves these networks and that the pool's networks match the template's network.",
-      "rdp_not_generalized": "Two desktops share the same Windows identity. Prepare a new template with \"Prepare a Windows template\" and use it in a new pool.",
+      "rdp_not_generalized": "Two desktops share the same Windows identity. Prepare a new template in Templates, VDI tab, and use it in a new pool.",
       "rdp_verify_failed": "The details are in the audit log. Look for a policy or a tool on the desktop that undoes the settings.",
       "rdp_stop_timeout": "Look on the console for pending updates or a program that blocks the shutdown.",
       "rdp_name_pattern": "With RDP a name has 15 characters at most, desktop number included: letters, digits and dashes, not ending with a dash. Change the desktop names of the pool.",

@@ -36,6 +36,19 @@ describe('menuEntryVisible', () => {
     expect(menuEntryVisible({ href: '/x', permissions: ['vm.view'] }, { ...base, hasGlobalPermission: () => false })).toBe(true)
   })
 
+  it('opens an entry by another of its gates, whole', () => {
+    const templates = { href: '/automation/templates', permissions: ['vm.create'], orElse: [{ permissions: ['vdi.manage'], requiredFeature: 'vdi', requires: { globalPermission: true } }] }
+    const vdiOnly = { ...base, hasAnyPermission: (p: string[]) => p.includes('vdi.manage') }
+    expect(menuEntryVisible(templates, vdiOnly)).toBe(true)
+    expect(menuEntryVisible(templates, { ...vdiOnly, hasGlobalPermission: () => false })).toBe(false)
+    expect(menuEntryVisible(templates, { ...vdiOnly, hasFeature: () => false })).toBe(false)
+    expect(menuEntryVisible(templates, { ...vdiOnly, licenseReady: false })).toBe(false)
+    expect(menuEntryVisible(templates, { ...vdiOnly, ready: false })).toBe(false)
+    expect(menuEntryVisible(templates, { ...base, hasAnyPermission: () => false })).toBe(false)
+    // The right of the page itself needs none of it.
+    expect(menuEntryVisible(templates, { ...base, hasAnyPermission: p => p.includes('vm.create'), hasGlobalPermission: () => false, hasFeature: () => false })).toBe(true)
+  })
+
   it('applies the permission, tenant, vDC, scope and license gates', () => {
     expect(menuEntryVisible({ href: '/x', permissions: ['vm.view'] }, { ...base, hasAnyPermission: () => false })).toBe(false)
     expect(menuEntryVisible({ href: '/x', requires: { hasVdc: true } }, base)).toBe(false)

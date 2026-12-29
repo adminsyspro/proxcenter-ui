@@ -87,7 +87,9 @@ export const menuData = (t: (key: string) => string = key => key): MenuDataItem[
         // vDC. Provider keeps automation.view for full management (upload,
         // delete, blueprints). Tenants only need vm.create to use the wizard.
         href: '/automation/templates',
-        permissions: ['automation.view', 'vm.create']
+        permissions: ['automation.view', 'vm.create'],
+        // Its VDI tab (roadmap#285), which has the gate of the VDI page.
+        orElse: [{ permissions: ['vdi.manage'], requiredFeature: 'vdi', requires: { globalPermission: true } }]
       }
     ]
   },

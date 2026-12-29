@@ -2,9 +2,10 @@
 
 import { useEffect, useId, useMemo, useState } from 'react'
 
+import NextLink from 'next/link'
 import { useTranslations } from 'next-intl'
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, MenuItem, Radio,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, Link, MenuItem, Radio,
   RadioGroup, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material'
 
@@ -275,6 +276,8 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
           >
             {templates.map(x => <MenuItem key={`${x.connectionId}:${x.vmid}`} value={`${x.vmid}`}>{`${x.name} · #${x.vmid} · ${x.node}`}</MenuItem>)}
           </TextField>
+          {/* In another tab, that what is typed here stays. */}
+          {!editing && !linux && <Link component={NextLink} href='/automation/templates?tab=vdi' target='_blank' rel='noopener' variant='body2' sx={{ alignSelf: 'flex-start', mt: '4px !important' }}>{t('templates.prepare')}</Link>}
 
           <TextField
             size='small' fullWidth label={t(apps ? 'dialog.serverNames' : 'dialog.namePattern')} value={namePattern}

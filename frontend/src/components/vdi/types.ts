@@ -114,6 +114,8 @@ export interface VdiTemplateBuildRow {
   vmid: number | null
   node: string
   name: string
+  /** `windows` or `windows_server`; null until the copy said it, for one that is not Windows, and for the older ones. */
+  system: string | null
   step: string
   stepAt: string
   error: string | null

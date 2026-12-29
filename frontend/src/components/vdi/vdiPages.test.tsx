@@ -209,15 +209,6 @@ describe('VdiAdmin', () => {
       expect(screen.queryByText(LOAD_ERROR)).toBeNull()
     })
 
-    it('says that the Windows templates could not be loaded, under the pools', () => {
-      failing.add('/api/v1/vdi/template-builds')
-      renderWithProviders(<VdiAdmin />)
-      openTab('Pools')
-      expect(screen.getByText('sales')).toBeTruthy()
-      expect(screen.getByText('Windows template preparations')).toBeTruthy()
-      expect(screen.getByText(LOAD_ERROR)).toBeTruthy()
-    })
-
     it('leaves the tenant choice within reach while the realms load', () => {
       delete answers['/api/v1/vdi/realms']
       renderWithProviders(<VdiAdmin />)
@@ -662,33 +653,15 @@ describe('VdiAdmin', () => {
   })
 
   describe('Windows templates and tenant networks', () => {
-    const BUILD = { id: 'b1', connectionId: 'c1', vdcId: null, sourceVmid: 125, sourceNode: 'pve1', vmid: 900, node: 'pve1', name: 'win11-rdp', step: 'sysprep', stepAt: '', error: null, errorDetail: null, createdAt: '' }
-
-    it('lists the builds on the pools tab and deletes one', async () => {
-      answers['/api/v1/vdi/template-builds'] = { data: [BUILD] }
+    it('leaves the Windows templates to their own page, and reads the choices again for a new pool', () => {
       renderWithProviders(<VdiAdmin />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pools' }))
       expect(urls.has('/api/v1/vdi/template-builds')).toBe(false)
-      fireEvent.click(screen.getByRole('tab', { name: 'Pools' }))
-      fireEvent.click(within(screen.getByTestId('vdi-build-b1')).getByRole('button', { name: 'Delete' }))
-      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
-      await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/template-builds/b1', expect.objectContaining({ method: 'DELETE' })))
-    })
-
-    it('says why a template cannot be forgotten while a pool uses it', async () => {
-      answers['/api/v1/vdi/template-builds'] = { data: [{ ...BUILD, step: 'done' }] }
-      renderWithProviders(<VdiAdmin />)
-      fireEvent.click(screen.getByRole('tab', { name: 'Pools' }))
-      fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ error: 'template_in_use' }), { status: 409 }))
-      fireEvent.click(within(screen.getByTestId('vdi-build-b1')).getByRole('button', { name: 'Delete' }))
-      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from the list' }))
-      expect(await screen.findByText(/A pool uses this template/)).toBeTruthy()
-    })
-
-    it('opens the form that prepares a Windows template', async () => {
-      renderWithProviders(<VdiAdmin />)
-      fireEvent.click(screen.getByRole('tab', { name: 'Pools' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Prepare a Windows template' }))
-      expect(within(await screen.findByRole('dialog')).getByRole('combobox', { name: 'Windows VM' })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Prepare a Windows template' })).toBeNull()
+      mutate.mockClear()
+      fireEvent.click(screen.getByRole('button', { name: 'New pool' }))
+      expect(mutate).toHaveBeenCalled()
+      expect(screen.getByRole('link', { name: 'Prepare a Windows template' }).getAttribute('href')).toBe('/automation/templates?tab=vdi')
     })
 
     it('shows the allowed networks of the tenants to the provider', () => {

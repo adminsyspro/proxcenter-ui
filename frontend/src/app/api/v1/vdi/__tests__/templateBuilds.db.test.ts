@@ -60,7 +60,7 @@ describe('POST /api/v1/vdi/template-builds', () => {
     const { data } = await res.json()
     expect(data).toEqual({
       id: expect.any(String), connectionId: 'c1', vdcId: null, sourceVmid: 100, sourceNode: 'pve1', vmid: 500, node: 'pve1', name: 'win-tpl',
-      step: 'copy', stepAt: expect.any(String), error: null, errorDetail: null, createdAt: expect.any(String),
+      system: null, step: 'copy', stepAt: expect.any(String), error: null, errorDetail: null, createdAt: expect.any(String),
     })
     expect(auditMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       action: 'vdi.template.build', category: 'vdi', resourceType: 'vdi_template_build', resourceId: data.id, resourceName: 'win-tpl',

@@ -52,6 +52,7 @@ export const buildView = (b: VdiTemplateBuild) => ({
   vmid: b.vmid,
   node: b.node,
   name: b.name,
+  system: b.system,
   step: b.step,
   stepAt: b.stepAt,
   error: b.error,

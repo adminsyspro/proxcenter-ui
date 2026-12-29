@@ -44,7 +44,7 @@ import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 
 import { holdLease, holdsLease, LeaseLost, message, safeAudit, schedule, type Pass } from "./reconcilerPass"
 import { askOnce, mayEnd, MIN_LOOKS, noteLook, questionOpen, stepMemory, sweepSteps, type StepMemory } from "./stepLooks"
-import { allDisksAreBase, cutCards, isBuildCopy, restoreCards, windowsRefusal, type VmConfig } from "./templateBuildCopy"
+import { allDisksAreBase, cutCards, isBuildCopy, restoreCards, windowsRefusal, windowsSystem, type VmConfig } from "./templateBuildCopy"
 import { newWindowsPassword } from "./windowsAccount"
 import { AGENT_SILENT, type Done, type SysprepState } from "./windowsGuest"
 
@@ -133,8 +133,9 @@ type Answer =
   | { kind: "missing" }
   /** A clone that does not run any more left its lock on the VM under the VMID, ours or not. */
   | { kind: "locked" }
-  | { kind: "failed"; code: string; detail?: string }
-  | { kind: "next"; step: string }
+  | { kind: "failed"; code: string; detail?: string; system?: string }
+  /** `system`: what the copy said it is, when this step is where it does. */
+  | { kind: "next"; step: string; system?: string }
   | { kind: "write"; what: "cut" | "start" | "shutdown" | "convert" | "destroy" | "stop_task" }
   | { kind: "converted" }
   /** The task of a shutdown whose answer was lost. */
@@ -238,8 +239,10 @@ async function booting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   if (seen.status !== "running") return { kind: "write", what: "start" }
   const state = await pass.deps.windowsState(ownerOf(b), seen.vm)
   if (state.status === "pending") return { kind: "waiting", detail: state.detail }
-  const code = state.status === "not_windows" ? "build_not_windows" : windowsRefusal(state)
-  return code ? { kind: "failed", code } : { kind: "next", step: "sysprep" }
+  if (state.status === "not_windows") return { kind: "failed", code: "build_not_windows" }
+  const code = windowsRefusal(state)
+  const system = windowsSystem(state)
+  return code ? { kind: "failed", code, system } : { kind: "next", step: "sysprep", system }
 }
 
 /** Never started again to find out what it is: a sealed Windows would start its setup. */
@@ -384,8 +387,8 @@ async function answered(pass: Pass, b: VdiTemplateBuild, r: Answer | null, busy:
   mem.locked = r.kind === "locked" ? (mem.locked ?? 0) + 1 : 0
   if (r.kind === "locked") return mem.locked >= MIN_LOOKS ? leftLocked(pass, b) : undefined
   if (r.kind === "waiting" || r.kind === "missing") return notYet(pass, b, mem, r)
-  if (r.kind === "failed") return fail(pass, b, r.code, r.detail)
-  if (r.kind === "next") return goOn(pass, b, r.step, busy)
+  if (r.kind === "failed") return fail(pass, b, r.code, r.detail, r.system)
+  if (r.kind === "next") return goOn(pass, b, r, busy)
   if (r.kind === "converted") return finish(pass, b)
   if (r.kind === "found") return void (await advance(b, { upid: r.upid }))
   if (r.kind === "gone") return forget(pass, b, r.foreign ? "not_ours" : "gone")
@@ -434,9 +437,9 @@ async function notYet(pass: Pass, b: VdiTemplateBuild, mem: BuildMemory, r: Extr
   fail(pass, b, limitCode(b), mem.detail)
 }
 
-async function goOn(pass: Pass, b: VdiTemplateBuild, step: string, busy: Set<string>) {
+async function goOn(pass: Pass, b: VdiTemplateBuild, { step, system }: Extract<Answer, { kind: "next" }>, busy: Set<string>) {
   if (step === "boot" && busy.has(b.connectionId)) return
-  if (!(await advance(b, { step, stepAt: pass.deps.now(), ...(step === "boot" && { upid: null }) }))) return
+  if (!(await advance(b, { step, stepAt: pass.deps.now(), ...(system && { system }), ...(step === "boot" && { upid: null }) }))) return
   if (step === "boot") {
     busy.add(b.connectionId)
     WRITES.start(pass, b)
@@ -556,7 +559,7 @@ async function finish(pass: Pass, b: VdiTemplateBuild) {
 }
 
 /** The copy is stopped, then the build is in error. Until it is off, the failure is only written down, and every pass tries again. */
-function fail(pass: Pass, b: VdiTemplateBuild, code: string, detail?: string) {
+function fail(pass: Pass, b: VdiTemplateBuild, code: string, detail?: string, system?: string) {
   schedule(pass, {
     node: b.node,
     about: b.id,
@@ -568,17 +571,17 @@ function fail(pass: Pass, b: VdiTemplateBuild, code: string, detail?: string) {
       if (r.status === "rejected" && !(r.reason instanceof NotOurs)) {
         if (r.reason instanceof LeaseLost) return
         console.error(`[vdi-reconciler] ${label(b)}, stop after ${code} failed:`, message(r.reason))
-        await advance(b, { error: code, errorDetail: detail ?? null })
+        await advance(b, { error: code, errorDetail: detail ?? null, ...(system && { system }) })
         return
       }
-      await recordFailure(pass, b, code, detail)
+      await recordFailure(pass, b, code, detail, system)
     },
   })
 }
 
-async function recordFailure(pass: Pass, b: VdiTemplateBuild, code: string, detail?: string) {
+async function recordFailure(pass: Pass, b: VdiTemplateBuild, code: string, detail?: string, system?: string) {
   const { step } = b
-  if (!(await advance(b, { step: "error", stepAt: pass.deps.now(), error: code, errorDetail: detail ?? null }))) return
+  if (!(await advance(b, { step: "error", stepAt: pass.deps.now(), error: code, errorDetail: detail ?? null, ...(system && { system }) }))) return
   pass.report.failed++
   console.error(`[vdi-reconciler] ${label(b)} failed in ${step}: ${code}`)
   const entry = auditOf(b, "failed")

@@ -1869,7 +1869,7 @@ describe('DesktopsTable RDP', () => {
   })
 })
 
-const BUILD = { id: 'b1', connectionId: 'c1', vdcId: null, sourceVmid: 125, sourceNode: 'pve1', vmid: 900, node: 'pve1', name: 'win11-rdp', step: 'sysprep', stepAt: '2026-12-25T10:00:00Z', error: null as string | null, errorDetail: null as string | null, createdAt: '2026-12-25T09:55:00Z' }
+const BUILD = { id: 'b1', connectionId: 'c1', vdcId: null, sourceVmid: 125, sourceNode: 'pve1', vmid: 900, node: 'pve1', name: 'win11-rdp', system: null as string | null, step: 'sysprep', stepAt: '2026-12-25T10:00:00Z', error: null as string | null, errorDetail: null as string | null, createdAt: '2026-12-25T09:55:00Z' }
 
 describe('TemplateBuildsList', () => {
   const show = (over: Partial<typeof BUILD>) => {
@@ -1893,6 +1893,16 @@ describe('TemplateBuildsList', () => {
   ])('says the step %s', (step, text) => {
     show({ step })
     expect(row().getByText(text)).toBeTruthy()
+  })
+
+  it.each([
+    ['windows', 'Windows'],
+    ['windows_server', 'Windows Server'],
+    // Not said yet, or made before it was kept.
+    [null, '-'],
+  ])('says the type of a template: %s', (system, text) => {
+    show({ system })
+    expect(row().getAllByRole('cell')[1].textContent).toBe(text)
   })
 
   it('shows why a build failed, what to do, and what Windows said as text in a scrollable block', () => {

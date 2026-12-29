@@ -237,6 +237,8 @@ export interface MenuDataItem {
   permissions?: string[]
   requiredFeature?: string
   requires?: MenuRequirements
+  /** Other gates, any of which opens the entry too. */
+  orElse?: Array<{ permissions: string[]; requiredFeature?: string; requires?: MenuRequirements }>
   prefix?: MenuAdornment
   suffix?: MenuAdornment
 }

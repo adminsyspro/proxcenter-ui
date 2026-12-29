@@ -17488,7 +17488,7 @@
       },
       "remedies": {
         "rdp_configure_failed": "자세한 내용은 감사 로그에 있습니다. 템플릿의 시스템이 RDP를 지원하는지, 서버 이름이 15자 이하인지 확인하세요.",
-        "rdp_not_generalized": "두 서버의 Windows ID가 같습니다. \"Windows 템플릿 준비하기\"로 새 템플릿을 만들어 새 풀에서 사용하세요.",
+        "rdp_not_generalized": "두 서버의 Windows ID가 같습니다. 템플릿의 VDI 탭에서 새 템플릿을 준비해 새 풀에서 사용하세요.",
         "rdp_verify_failed": "자세한 내용은 감사 로그에 있습니다. 설정을 되돌리는 정책이나 도구가 서버에 있는지 찾아보세요.",
         "rdp_name_pattern": "이름은 서버 번호를 포함해 15자 이하여야 하며 영문자, 숫자, 하이픈만 쓰고 하이픈으로 끝날 수 없습니다. 풀의 서버 이름을 바꾸세요.",
         "vm_missing": "VM이 돌아오면 서버도 함께 돌아옵니다. 그렇지 않으면 서버를 삭제하세요.",
@@ -17938,7 +17938,7 @@
       "reread": "다시 읽기"
     },
     "templates": {
-      "title": "Windows 템플릿 준비",
+      "empty": "준비 작업이 없습니다",
       "prepare": "Windows 템플릿 준비하기",
       "intro": "VM이 꺼져 있어야 합니다. 원본은 절대 수정되지 않습니다. ProxCenter가 전체 복제본을 만들어 템플릿으로 바꿉니다. 그동안 복제본은 네트워크에 연결되지 않습니다. 약 10~20분 걸립니다.",
       "vm": "Windows VM",
@@ -17952,6 +17952,11 @@
       "sameStorage": "원본과 동일",
       "start": "시작",
       "name": "템플릿",
+      "type": "유형",
+      "types": {
+        "windows": "Windows",
+        "windows_server": "Windows Server"
+      },
       "source": "원본 VM",
       "step": "단계",
       "inProgress": "진행 중",
@@ -18009,7 +18014,7 @@
       "server_not_replaced": "풀을 다시 활성화하거나, 풀의 오류를 해결하거나, 서버 수를 늘리세요. 그렇지 않으면 서버를 삭제하세요.",
       "rdp_configure_failed": "자세한 내용은 감사 로그에 있습니다. 템플릿의 시스템이 RDP를 지원하는지, 데스크톱 이름이 15자 이하인지 확인하세요.",
       "rdp_no_address": "DHCP가 이 네트워크를 제공하는지, 풀의 네트워크가 템플릿의 네트워크와 맞는지 확인하세요.",
-      "rdp_not_generalized": "두 데스크톱의 Windows ID가 같습니다. \"Windows 템플릿 준비하기\"로 새 템플릿을 만들어 새 풀에서 사용하세요.",
+      "rdp_not_generalized": "두 데스크톱의 Windows ID가 같습니다. 템플릿의 VDI 탭에서 새 템플릿을 준비해 새 풀에서 사용하세요.",
       "rdp_verify_failed": "자세한 내용은 감사 로그에 있습니다. 설정을 되돌리는 정책이나 도구가 데스크톱에 있는지 찾아보세요.",
       "rdp_stop_timeout": "콘솔에서 대기 중인 업데이트나 종료를 막는 프로그램을 확인하세요.",
       "rdp_name_pattern": "RDP를 사용하면 이름은 데스크톱 번호를 포함해 15자 이하여야 하며 영문자, 숫자, 하이픈만 쓰고 하이픈으로 끝날 수 없습니다. 풀의 데스크톱 이름을 바꾸세요.",

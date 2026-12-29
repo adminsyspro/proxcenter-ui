@@ -17488,7 +17488,7 @@
       },
       "remedies": {
         "rdp_configure_failed": "El detalle está en el registro de auditoría. Compruebe que el sistema de la plantilla admite RDP y que el nombre del servidor tiene 15 caracteres como máximo.",
-        "rdp_not_generalized": "Dos servidores comparten la misma identidad de Windows. Prepare una plantilla con «Preparar una plantilla de Windows» y úsela en un pool nuevo.",
+        "rdp_not_generalized": "Dos servidores comparten la misma identidad de Windows. Prepare una plantilla en Plantillas, pestaña VDI, y úsela en un pool nuevo.",
         "rdp_verify_failed": "El detalle está en el registro de auditoría. Busque en el servidor una directiva o una herramienta que anule los ajustes.",
         "rdp_name_pattern": "Un nombre tiene 15 caracteres como máximo, número incluido: letras, cifras y guiones, sin guion final. Cambie los nombres de servidores del pool.",
         "vm_missing": "Si la VM vuelve, el servidor vuelve con ella. Si no, elimine el servidor.",
@@ -17938,7 +17938,7 @@
       "reread": "Volver a leer"
     },
     "templates": {
-      "title": "Preparaciones de plantillas de Windows",
+      "empty": "Ninguna preparación",
       "prepare": "Preparar una plantilla de Windows",
       "intro": "La VM debe estar apagada. Nunca se modifica. ProxCenter hace una copia completa y la convierte en plantilla. La copia permanece sin red mientras tanto. Tarda entre 10 y 20 minutos.",
       "vm": "VM de Windows",
@@ -17952,6 +17952,11 @@
       "sameStorage": "El mismo que el origen",
       "start": "Iniciar",
       "name": "Plantilla",
+      "type": "Tipo",
+      "types": {
+        "windows": "Windows",
+        "windows_server": "Windows Server"
+      },
       "source": "VM de origen",
       "step": "Paso",
       "inProgress": "En curso",
@@ -18009,7 +18014,7 @@
       "server_not_replaced": "Reactive el pool, corrija su error o aumente su número de servidores. De lo contrario, elimine el servidor.",
       "rdp_configure_failed": "El detalle está en el registro de auditoría. Compruebe que el sistema de la plantilla admite RDP y que el nombre del escritorio tiene 15 caracteres como máximo.",
       "rdp_no_address": "Compruebe que un DHCP atiende estas redes y que las redes del pool corresponden a la red de la plantilla.",
-      "rdp_not_generalized": "Dos escritorios comparten la misma identidad de Windows. Prepare una plantilla con «Preparar una plantilla de Windows» y úsela en un pool nuevo.",
+      "rdp_not_generalized": "Dos escritorios comparten la misma identidad de Windows. Prepare una plantilla en Plantillas, pestaña VDI, y úsela en un pool nuevo.",
       "rdp_verify_failed": "El detalle está en el registro de auditoría. Busque en el escritorio una directiva o una herramienta que anule los ajustes.",
       "rdp_stop_timeout": "Busque en la consola actualizaciones pendientes o un programa que impida el apagado.",
       "rdp_name_pattern": "Con RDP un nombre tiene 15 caracteres como máximo, número incluido: letras, cifras y guiones, sin guion final. Cambie los nombres de escritorio del pool.",

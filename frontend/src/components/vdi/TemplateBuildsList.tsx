@@ -22,6 +22,8 @@ const COPY_MAY_STAY: Record<string, string> = {
   build_interrupted: 'templates.deleteUnrecognised',
 }
 
+export const hasFailed = (b: VdiTemplateBuildRow) => b.step === 'error' || (!!b.error && b.step !== 'deleting')
+
 /** The Windows templates being prepared (roadmap#285): their step, and why one failed. */
 export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiList<VdiTemplateBuildRow>; onDelete: (build: VdiTemplateBuildRow) => void }) {
   const t = useTranslations('vdi')
@@ -34,28 +36,20 @@ export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiLi
     const shown = error && step !== 'deleting' ? 'error' : step
     return t.has(`templates.steps.${shown}`) ? t(`templates.steps.${shown}`) : t('templates.inProgress')
   }
-  const failed = (b: VdiTemplateBuildRow) => b.step === 'error' || (!!b.error && b.step !== 'deleting')
+  if (typeof builds === 'string') return <ListState state={builds} />
 
-  // Most tenants have none, and then no heading: nothing to announce while they load.
-  if (builds === 'loading' || builds.length === 0) return null
-
-  if (builds === 'error') {
-    return (
-      <Box sx={{ mt: 3 }}>
-        <Typography variant='subtitle1' sx={{ fontWeight: 600, mb: 1 }}>{t('templates.title')}</Typography>
-        <ListState state='error' />
-      </Box>
-    )
+  if (builds.length === 0) {
+    return <Typography variant='body2' sx={{ py: 4, textAlign: 'center', color: 'text.secondary' }}>{t('templates.empty')}</Typography>
   }
 
   return (
-    <Box sx={{ mt: 3 }}>
-      <Typography variant='subtitle1' sx={{ fontWeight: 600, mb: 1 }}>{t('templates.title')}</Typography>
+    <>
       <Table size='small' sx={ROWS_SX}>
         <TableHead>
           <TableRow>
-            <TableCell sx={{ width: '30%' }}>{t('templates.name')}</TableCell>
-            <TableCell sx={{ width: '25%' }}>{t('templates.source')}</TableCell>
+            <TableCell sx={{ width: '28%' }}>{t('templates.name')}</TableCell>
+            <TableCell sx={{ width: '18%' }}>{t('templates.type')}</TableCell>
+            <TableCell sx={{ width: '20%' }}>{t('templates.source')}</TableCell>
             <TableCell>{t('templates.step')}</TableCell>
             <TableCell sx={{ width: 56 }} />
           </TableRow>
@@ -67,10 +61,13 @@ export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiLi
                 <Typography variant='body2' noWrap title={b.name} sx={{ fontWeight: 600 }}>{b.name}</Typography>
               </TableCell>
               <TableCell sx={b.error ? { borderBottom: 0 } : undefined}>
+                <Typography variant='body2' noWrap>{b.system === 'windows' || b.system === 'windows_server' ? t(`templates.types.${b.system}`) : '-'}</Typography>
+              </TableCell>
+              <TableCell sx={b.error ? { borderBottom: 0 } : undefined}>
                 <Typography variant='body2' noWrap>{`#${b.sourceVmid} · ${b.sourceNode}`}</Typography>
               </TableCell>
               <TableCell sx={b.error ? { borderBottom: 0 } : undefined}>
-                <Typography variant='body2' noWrap title={stepText(b)} sx={{ color: failed(b) ? 'error.main' : 'text.primary' }}>{stepText(b)}</Typography>
+                <Typography variant='body2' noWrap title={stepText(b)} sx={{ color: hasFailed(b) ? 'error.main' : 'text.primary' }}>{stepText(b)}</Typography>
               </TableCell>
               <TableCell align='right' sx={b.error ? { borderBottom: 0 } : undefined}>
                 <Tooltip title={t('templates.delete')}>
@@ -84,7 +81,7 @@ export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiLi
             </TableRow>,
             b.error && (
               <TableRow key={`${b.id}-failure`}>
-                <TableCell colSpan={4} sx={{ pt: 0 }} data-testid={`vdi-build-failure-${b.id}`}>
+                <TableCell colSpan={5} sx={{ pt: 0 }} data-testid={`vdi-build-failure-${b.id}`}>
                   <Typography variant='body2' sx={[{ fontWeight: 600 }, signalSx('error')]}><ErrorText code={b.error} /></Typography>
                   <Typography variant='body2' sx={{ color: 'text.secondary' }}>
                     {[
@@ -131,6 +128,6 @@ export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiLi
           </Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </>
   )
 }

@@ -45,6 +45,7 @@ import { prisma } from "@/lib/db/prisma"
 import { withPlaces } from "./appPlaces"
 import { lookAtServers, scheduleServerStarts, type ServerMemory } from "./appsServers"
 import { ofServer } from "./appsPool"
+import { hadAccount } from "./assign"
 import type { AddressResult } from "./desktopAddress"
 import { inDirectory, leaveDomain, startLeaving, type DomainMemory, type GoneVm, type Leaving } from "./domainJoin"
 import type { LinuxState } from "./linuxGuest"
@@ -346,7 +347,7 @@ function scheduleClones(pass: Pass, pool: PoolRow) {
   const held = live.filter(d => HELD_STATES.has(d.state)).length
   const target = Math.min(pool.maxSize, Math.max(pool.minSize, held + pool.spareCount))
   // One that carried an account is never handed out (FREE): no use as a reserve, but its VM takes a place.
-  const spent = live.filter(d => d.state === "ready" && (d.windowsPasswordEnc !== null || d.windowsAccount !== null || d.windowsAccountSid !== null)).length
+  const spent = live.filter(d => d.state === "ready" && hadAccount(d)).length
   const toCreate = Math.min(target - (live.length - spent), pool.maxSize - live.length - errors)
   const nextName = desktopNames(pass, pool)
 

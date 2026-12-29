@@ -99,10 +99,21 @@ async function checkDesktop(user: VdiUser, input: BuildCreate): Promise<Refusal 
   return used ? refuse("source_is_desktop", 409) : null
 }
 
+/** 9p, virtiofs, the SMB server and the FAT drive of QEMU: its ways to open a folder of the host to a VM. */
+const SHARED_FOLDER = /virtfs|fsdev|virtio-9p|vhost-user-fs|vvfat|\bfat:|\bsmb=/i
+
+/**
+ * Does the VM share a folder of its host? A clone keeps the share, and only the
+ * network cards of the copy are cut: from its start on, it would write into the
+ * folder the source and others use, and what cleans the copy would clean there.
+ */
+const sharesFolder = (config: VmConfig) => Object.keys(config).some(k => /^virtiofs\d+$/.test(k)) || SHARED_FOLDER.test(String(config.args ?? ""))
+
 function checkSource(source: VmRow, config: VmConfig): Refusal | null {
   if (source.template || Number(config.template) === 1) return refuse("source_is_template", 400)
   // What the VM really runs can only be told once the copy has started.
   if (systemOf(config) === "other") return refuse("source_unsupported_system", 400)
+  if (sharesFolder(config)) return refuse("source_shared_folder", 400)
   return agentEnabled(config.agent) ? null : refuse("source_no_agent", 400)
 }
 
@@ -223,6 +234,8 @@ async function checkAgain(conn: Conn, user: VdiUser, input: BuildCreate, source:
   if (!hasRoom(input, source, storages)) return refuse("not_enough_space", 409)
   // Started since: Proxmox would copy its disks while it writes to them.
   if ((await vmStatus(conn, input.sourceNode, input.sourceVmid)) !== "stopped") return refuse("source_running", 409)
+  // A share removed while the VM ran is there until its next start: hidden from the config read before, but copied.
+  if (sharesFolder(await vmConfig(conn, input.sourceNode, input.sourceVmid, true))) return refuse("source_shared_folder", 400)
   // Handed out since. After this, nothing holds it back: its user has no file in it before it has started, and their account is made.
   return checkDesktop(user, input)
 }

@@ -96,36 +96,32 @@ describe('POST /api/v1/vdi/template-builds', () => {
     })
   })
 
-  describe.each([['win11'], ['l26']])('a source (%s) that shares a folder of its host', ostype => {
+  // Each kind is in lib/vdi/hostAccess.test.ts.
+  describe.each([['win11'], ['l26']])('a source (%s) that reaches its host', ostype => {
     beforeEach(() => { m.pve.vms.get(100).config.ostype = ostype })
+    const DISK = '-drive file=/mnt/ds1/web.vmdk,format=vmdk,if=none,id=d0'
     const refused = async () => {
       const res = await post(body)
-      expect([res.status, await res.json()]).toEqual([400, { error: 'source_shared_folder' }])
+      expect([res.status, await res.json()]).toEqual([400, { error: 'source_host_access' }])
       expect(m.pve.writes()).toEqual([])
       expect(await prismaTest.vdiTemplateBuild.count()).toBe(0)
       expect(auditMock).not.toHaveBeenCalled()
     }
 
-    it.each([
-      [{ virtiofs0: 'dirid=share,cache=auto' }],
-      [{ virtiofs9: 'share' }],
-      [{ args: '-virtfs local,path=/srv/share,mount_tag=share,security_model=none' }],
-      [{ args: '-cpu host -fsdev local,id=fs0,path=/srv/share -device virtio-9p-pci,fsdev=fs0,mount_tag=share' }],
-      [{ args: '-chardev socket,id=c0,path=/run/share.sock -device vhost-user-fs-pci,chardev=c0,tag=share' }],
-      [{ args: '-netdev user,id=n0,smb=/srv/share' }],
-      [{ args: '-drive file=fat:rw:/srv/share,format=raw' }],
-    ])('is refused: %j', async share => {
-      Object.assign(m.pve.vms.get(100).config, share)
+    it.each([[{ virtiofs0: 'dirid=share' }], [{ args: DISK }], [{ hostpci0: 'mapping=nvme' }], [{ usb0: 'host=0951:1666' }], [{ serial0: '/dev/ttyS0' }]])('is refused: %j', async config => {
+      Object.assign(m.pve.vms.get(100).config, config)
+      await refused()
+      // Before anything is asked of its disks, and its row made.
+      expect(m.pve.calls.map((c: { path: string }) => c.path)).toEqual(['/cluster/resources?type=vm', '/nodes/pve1/qemu/100/config'])
+    })
+
+    it.each([['virtiofs0', 'dirid=share'], ['args', DISK], ['hostpci0', 'mapping=nvme']])('is refused when only what Proxmox would copy still has %s: its removal waits for the next start', async (key, value) => {
+      m.pve.before = ({ path }: { path: string }) => { if (path.endsWith('/qemu/100/config?current=1')) m.pve.vms.get(100).config[key] = value }
       await refused()
     })
 
-    it('is refused when only what Proxmox would copy still has it: its removal waits for the next start', async () => {
-      m.pve.before = ({ path }: { path: string }) => { if (path.endsWith('/qemu/100/config?current=1')) m.pve.vms.get(100).config.virtiofs0 = 'dirid=share' }
-      await refused()
-    })
-
-    it('other arguments are no share', async () => {
-      m.pve.vms.get(100).config.args = '-cpu host,+vmx -smbios type=1,serial=fat32 -device virtio-rng-pci'
+    it('is taken with a virtual GPU, a SPICE port and ordinary arguments', async () => {
+      Object.assign(m.pve.vms.get(100).config, { args: '-cpu host,+vmx -no-hpet', hostpci0: 'mapping=a40-vgpu,mdev=nvidia-63', usb0: 'spice', serial0: 'socket' })
       expect((await post(body)).status).toBe(201)
     })
   })

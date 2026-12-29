@@ -161,7 +161,8 @@ const unicodePwd = (password: string) => new Attribute({ type: 'unicodePwd', val
 const equal = (attribute: string, value: string) => new EqualityFilter({ attribute, value })
 /** Addresses that differ by their accents only. */
 const ALIKE_MAX = 20
-const sameAddress = (address: string) => address.normalize('NFC').toLowerCase()
+/** What two addresses of one person have in common: they are the same when it is. */
+export const sameAddress = (address: string) => address.normalize('NFC').toLowerCase()
 const anything = new PresenceFilter({ attribute: 'objectClass' })
 /** A computer is a user too for the directory. */
 const isUser = [equal('objectClass', 'user'), new NotFilter({ filter: equal('objectClass', 'computer') })]

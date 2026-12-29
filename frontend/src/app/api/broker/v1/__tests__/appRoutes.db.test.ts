@@ -244,6 +244,19 @@ describe('GET /broker/v1/me/apps', () => {
       await ticket(await open())
     })
 
+    it('is ready for whoever is there and comes by another realm, as the opening finds them, and says nothing of the other user', async () => {
+      await prismaTest.vdiRealm.create({ data: { id: 'r-sso', tenantId: 'default', kind: 'oidc', name: 'sso' } })
+      await prismaTest.vdiPortalRealm.create({ data: { portalId: 'portal-a', realmId: 'r-sso' } })
+      await prismaTest.vdiUser.create({ data: { id: 'alice-sso', realmId: 'r-sso', tenantId: 'default', subject: 'kc-1', email: 'Alice@x.test' } })
+      await right('e4', 'a1', { vdiUserId: 'alice-sso' })
+      await placed('d1')
+      const sso = { realm: 'r-sso', sub: 'kc-1' }
+      const listed = await list(sso)
+      expect(listed.map((a: any) => [a.id, a.ready])).toEqual([['a1', true]])
+      expect(JSON.stringify(listed)).not.toMatch(/alice|S-1-5/i)
+      expect((await ticket(await open({}, sso))).desktop.id).toBe('d1')
+    })
+
     it('asks nothing of Proxmox nor of the server', async () => {
       await placed('d1')
       await ready('alice')

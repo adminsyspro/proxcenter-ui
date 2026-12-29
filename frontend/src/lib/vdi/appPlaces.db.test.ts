@@ -165,7 +165,8 @@ describe('takePlace, for somebody new', () => {
 })
 
 describe('appsThatOpen, which says beforehand what takePlace would', () => {
-  const opens = async (vdiUserId = 'alice') => (await appsThatOpen([await app()], vdiUserId)).has('a1')
+  const user = (id: string) => prismaTest.vdiUser.findUniqueOrThrow({ where: { id } })
+  const opens = async (id = 'alice') => (await appsThatOpen([await app()], await user(id))).has('a1')
   const linked = { users: { create: { vdiUserId: 'alice' } } }
 
   it.each([
@@ -216,7 +217,101 @@ describe('appsThatOpen, which says beforehand what takePlace would', () => {
     const publishedApps = { ...HELD, [paint.alias]: { digest: appDigest(paint), present: true } }
     await server(1, { maintenanceAt: ago(1), publishedApps })
     await server(2, { poolId: 'p2', publishedApps })
-    expect([...(await appsThatOpen(await prismaTest.vdiApp.findMany(), 'alice'))]).toEqual(['a2'])
+    expect([...(await appsThatOpen(await prismaTest.vdiApp.findMany(), await user('alice')))]).toEqual(['a2'])
+  })
+
+  describe('with their own server and another that is open', () => {
+    beforeEach(async () => {
+      await server(1, { rdpCertFingerprint: 'sha256:x' })
+      await server(2)
+    })
+
+    it.each([
+      ['a place on it', () => placed('d1', ALICE.sid, linked)],
+      ['their session in its last look', async () => { await account('d1', ALICE.sid, linked); await change('d1', { serverInfo: info([ALICE.sid]) }) }],
+    ])('is not ready while it is missing, for somebody with %s, and is for the others', async (_what, given) => {
+      await given()
+      await change('d1', { state: 'error', error: 'vm_missing' })
+      expect([await opens(), await opens('bob')]).toEqual([false, true])
+      expect([told(await open()), told(await open(BOB))]).toEqual(['apps_unavailable', 'd2'])
+      await change('d1', { state: 'ready', error: null })
+      expect(await opens()).toBe(true)
+    })
+
+    it('stays ready when it only lacks the application: the opening may move them, if it is off', async () => {
+      await placed('d1', ALICE.sid, linked)
+      await change('d1', { publishedApps: null, maintenanceAt: ago(1) })
+      expect(await opens()).toBe(true)
+      expect(told(await open())).toBe('app_not_ready')
+      await dropPlacesOf('d1')
+      expect(told(await open(ALICE, { except: 'd1' }))).toBe('d2')
+    })
+  })
+
+  describe('for somebody at work on a server in maintenance whose account there is not linked to them', () => {
+    const SSO = { ...ALICE, vdiUserId: 'alice-sso' }
+    const sso = async (email: string, realmId = 'r-sso', tenantId = 'default') => {
+      if (realmId === 'r-sso') await prismaTest.vdiRealm.create({ data: { id: 'r-sso', tenantId: 'default', kind: 'oidc', name: 'sso' } })
+      await prismaTest.vdiUser.create({ data: { id: 'alice-sso', realmId, tenantId, subject: 'kc-1', email } })
+    }
+    beforeEach(() => server(1, { maintenanceAt: ago(5) }))
+
+    it.each(['alice@x.test', 'Alice@X.test'])('knows them by their address in the tenant: %s', async email => {
+      await sso(email)
+      await placed('d1', ALICE.sid, linked)
+      expect(await opens('alice-sso')).toBe(true)
+      expect(told(await open(SSO))).toBe('d1')
+    })
+
+    it('compares the addresses as the directory does, accents included', async () => {
+      await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { email: 'H\u00c9l\u00e8ne@x.test' } })
+      await sso('he\u0301le\u0300ne@x.test')
+      await prismaTest.vdiUser.update({ where: { id: 'bob' }, data: { email: 'helene@x.test' } })
+      await placed('d1', ALICE.sid, linked)
+      expect([await opens('alice-sso'), await opens('bob')]).toEqual([true, false])
+    })
+
+    it('does not take for them somebody of another tenant with the same address', async () => {
+      await sso('alice@x.test', 'r-msp', 'msp')
+      await placed('d1', ALICE.sid, linked)
+      expect(await opens('alice-sso')).toBe(false)
+    })
+
+    it.each(['', '  '])('takes nobody for them without an address: "%s"', async email => {
+      await sso(email)
+      await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { email } })
+      await placed('d1', ALICE.sid, linked)
+      expect(await opens('alice-sso')).toBe(false)
+    })
+
+    it('knows them by their account in another pool', async () => {
+      await pool({ id: 'p2', name: 'other', type: 'apps' })
+      await server(2, { poolId: 'p2' })
+      await account('d2', ALICE.sid, { ...linked, poolId: 'p2' })
+      await change('d1', { serverInfo: info([ALICE.sid]) })
+      expect([await opens(), await opens('bob')]).toEqual([true, false])
+      expect(told(await open())).toBe('d1')
+    })
+
+    it('knows them by their open session, its account deleted, and not by one that ended', async () => {
+      await change('d1', { serverInfo: info([ALICE.sid]) })
+      await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd1', vdiUserId: 'alice', protocol: 'rdp' } })
+      expect([await opens(), await opens('bob')]).toEqual([true, false])
+      await prismaTest.vdiSession.update({ where: { id: 's1' }, data: { endedAt: new Date() } })
+      expect(await opens()).toBe(false)
+      expect(told(await open())).toBe('d1')
+    })
+  })
+
+  it('never reads a password, nor what else it has no use for', async () => {
+    await server(1, { maintenanceAt: ago(5), windowsPasswordEnc: 'enc' })
+    await placed('d1', ALICE.sid, linked)
+    const reads = [vi.spyOn(prismaTest.vdiDesktop, 'findMany'), vi.spyOn(prismaTest.vdiServerAccount, 'findMany')]
+    expect(await opens()).toBe(true)
+    const read = JSON.stringify(await Promise.all(reads.flatMap(spy => spy.mock.results.map(r => r.value))))
+    reads.forEach(spy => spy.mockRestore())
+    expect(read).toContain('serverInfo')
+    expect(read).not.toMatch(/windowsPasswordEnc|machineSid|vmid/)
   })
 })
 

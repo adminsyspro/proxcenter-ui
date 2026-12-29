@@ -154,7 +154,7 @@ export const App = z.strictObject({
   program: z.string().min(1).max(260).regex(/^[^\\/:]+$/),
   identity: z.string().min(1).max(128).nullable(),
   ready: z.boolean(),
-}).meta({ description: 'One published application the caller may open. icon: a PNG of 64 px in base64, null when it has none or when the answer would be too long. program (file name, lower case) and identity (System.AppUserModel.ID) tell which window belongs to it. ready: the caller could open it now, full servers aside.' })
+}).meta({ description: 'One published application the caller may open. icon: a PNG of 64 px in base64, null when it has none or when the answer would be too long. program (file name, lower case) and identity (System.AppUserModel.ID) tell which window belongs to it. ready: by what ProxCenter last saw, a server would open it for the caller, full or not: one that is open to new people, or the one the caller is on, even in maintenance. False while the server the caller is on is missing.' })
 
 export const AppsResponse = z.strictObject({ data: z.array(App) }).meta({ description: 'GET /broker/v1/me/apps: by name, 900 KiB at most. Past that, the icons left are null.' })
 

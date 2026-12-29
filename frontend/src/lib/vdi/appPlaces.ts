@@ -17,13 +17,14 @@
  * `heldUntil` is written by the ProxCenter of an opening and compared by the one that
  * looks at the servers: it goes by the clock of the database on both sides.
  */
-import type { Prisma, VdiDesktop, VdiPool, VdiServerAccount } from "@prisma/client"
+import type { Prisma, VdiDesktop, VdiPool, VdiServerAccount, VdiUser } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
 
 import { holds, type OpenableApp } from "./apps"
 import { APPS_LIMITS, seenLately, storedInfo, wentMissing } from "./appsPool"
 import { databaseNow } from "./databaseClock"
+import { sameAddress } from "./directory"
 import { logVdiFailure } from "./log"
 import { lockRow } from "./rowLock"
 import type { ServerSession } from "./windowsGuest"
@@ -57,11 +58,16 @@ export function withPlaces<T>(poolId: string, work: (tx: Prisma.TransactionClien
   })
 }
 
-/** Not one that is being destroyed, nor one that failed for good. */
-const mayComeBack = (server: VdiDesktop) => server.state === "ready" || wentMissing({ type: "apps" }, server)
+/** What the choice of a server reads of it. */
+const STORED = { id: true, poolId: true, state: true, error: true, rdpCertFingerprint: true, maintenanceAt: true, serverSeenAt: true, serverInfo: true, publishedApps: true } satisfies Prisma.VdiDesktopSelect
+type StoredServer = Pick<VdiDesktop, keyof typeof STORED>
 
-const WITH_SERVER = { desktop: true, _count: { select: { sessions: { where: { endedAt: null } } } } } satisfies Prisma.VdiServerAccountInclude
-type Place = Prisma.VdiServerAccountGetPayload<{ include: typeof WITH_SERVER }>
+/** Not one that is being destroyed, nor one that failed for good. */
+const mayComeBack = (server: StoredServer) => server.state === "ready" || wentMissing({ type: "apps" }, server)
+
+const OPEN_SESSIONS = { select: { sessions: { where: { endedAt: null } } } } satisfies Prisma.VdiServerAccountCountOutputTypeDefaultArgs
+/** An account that has a place on `desktop`. */
+type Place<T extends StoredServer = StoredServer> = Pick<VdiServerAccount, "sid" | "usedAt"> & { desktop: T; _count: { sessions: number } }
 
 /** Does this place count? See `standingPlaces`. */
 const stands = ({ desktop, usedAt, _count }: Place, except?: string) =>
@@ -77,7 +83,7 @@ const stands = ({ desktop, usedAt, _count }: Place, except?: string) =>
 async function standingPlaces(tx: Prisma.TransactionClient, poolId: string, sids: string[], except?: string) {
   const places = await tx.vdiServerAccount.findMany({
     where: { poolId, sid: { in: sids }, ...PLACED },
-    include: WITH_SERVER,
+    include: { desktop: true, _count: OPEN_SESSIONS },
   })
   const over = places.filter(p => !stands(p, except))
   await tx.vdiServerAccount.updateMany({ where: { id: { in: over.map(p => p.id) } }, data: NO_PLACE })
@@ -86,13 +92,15 @@ async function standingPlaces(tx: Prisma.TransactionClient, poolId: string, sids
 
 const LAST_SEEN_FIRST = { serverSeenAt: { sort: "desc", nulls: "last" } } satisfies Prisma.VdiDesktopOrderByWithRelationInput
 /**
- * The server whose last look shows this person, the one seen last of several. They may be
- * at work there without a place: the row of an account goes with its rights, not its session.
+ * The server this person is on, of a pool: that of their place, else the one whose last look
+ * shows them, the first of `servers`. They may be at work there without a place: the row of
+ * an account goes with its rights, not its session.
  */
-const showing = (servers: VdiDesktop[], sid: string) => servers.find(d => mayComeBack(d) && storedInfo(d)?.sessions.some(s => s.sid === sid))
+const ownServer = <T extends StoredServer>(places: Place<T>[], servers: T[], sid: string): T | undefined =>
+  places.find(p => p.sid === sid && stands(p))?.desktop ?? servers.find(d => mayComeBack(d) && storedInfo(d)?.sessions.some(s => s.sid === sid))
 
 /** Is it open to new people, places apart? */
-const takesNewPeople = (server: VdiDesktop) => server.state === "ready" && server.maintenanceAt === null && storedInfo(server)?.roleInService === true
+const takesNewPeople = (server: StoredServer) => server.state === "ready" && server.maintenanceAt === null && storedInfo(server)?.roleInService === true
 
 /** The account of the person on `server`, with a place held from now on. `data`: what a new place changes. */
 async function hold(tx: Prisma.TransactionClient, server: VdiDesktop, { sid, accountName, vdiUserId }: Person, data: { placeAt?: Date; usedAt?: Date | null } = {}): Promise<VdiServerAccount> {
@@ -122,25 +130,62 @@ async function openServers(tx: Prisma.TransactionClient, poolId: string, sid: st
 }
 
 /**
- * What a portal shows as ready to this user, by the rules of `takePlace`: those of `apps`,
- * by their ids, that a server would open for somebody new, a full one too, or that the
- * server they are on already would, even in maintenance. Only what is stored is read, and
- * nothing is reserved: the person is known by the accounts they have had. When their own
- * server fails them, the opening says so: it may be off, and they then go to another.
+ * Of these users of one tenant, those the directory would take for the same person as `user`:
+ * it knows by their address whoever comes by another realm (domainAccount.ts).
  */
-export async function appsThatOpen(apps: OpenableApp[], vdiUserId: string): Promise<Set<string>> {
-  const pools = { poolId: { in: [...new Set(apps.map(a => a.poolId))] } }
-  const accounts = await prisma.vdiServerAccount.findMany({ where: { ...pools, users: { some: { vdiUserId } } }, distinct: ["poolId", "sid"], select: { poolId: true, sid: true } })
-  const [servers, places] = await Promise.all([
-    prisma.vdiDesktop.findMany({ where: pools, orderBy: LAST_SEEN_FIRST }),
-    prisma.vdiServerAccount.findMany({ where: { ...pools, sid: { in: accounts.map(a => a.sid) }, ...PLACED }, include: WITH_SERVER }),
+async function sameAddressAs({ tenantId, email }: Pick<VdiUser, "tenantId" | "email">): Promise<string[]> {
+  if (!email.trim()) return []
+  const users = await prisma.vdiUser.findMany({ where: { tenantId, serverAccounts: { some: {} } }, select: { id: true, email: true } })
+  return users.filter(u => sameAddress(u.email) === sameAddress(email)).map(u => u.id)
+}
+
+type PortalUser = Pick<VdiUser, "id" | "tenantId" | "email">
+
+/**
+ * Where this user already is, by pool: one entry for each SID they may have, undefined when
+ * they are nowhere with it. Without the directory it is a guess, by the accounts of their
+ * tenant that were theirs or have their address, then by the session they have open: good for
+ * what is shown, never to let anybody in.
+ */
+async function whereabouts(servers: StoredServer[], user: PortalUser): Promise<Map<string, (StoredServer | undefined)[]>> {
+  const poolIds = [...new Set(servers.map(s => s.poolId))]
+  const vdiUserId = { in: [user.id, ...(await sameAddressAs(user))] }
+  const accounts = await prisma.vdiServerAccount.findMany({ where: { users: { some: { vdiUserId } } }, distinct: ["sid"], select: { sid: true } })
+  const sids = accounts.map(a => a.sid)
+  const [places, sessions] = await Promise.all([
+    prisma.vdiServerAccount.findMany({
+      where: { poolId: { in: poolIds }, sid: { in: sids }, ...PLACED },
+      select: { poolId: true, sid: true, usedAt: true, desktop: { select: STORED }, _count: OPEN_SESSIONS },
+    }),
+    prisma.vdiSession.findMany({ where: { vdiUserId: user.id, endedAt: null, desktop: { poolId: { in: poolIds } } }, select: { desktopId: true } }),
   ])
-  const theirs = new Set(accounts.map(({ poolId, sid }) => {
-    const place = places.find(p => p.poolId === poolId && p.sid === sid && stands(p))
-    return place?.desktopId ?? showing(servers.filter(s => s.poolId === poolId), sid)?.id
+  return new Map(poolIds.map(poolId => {
+    const here = servers.filter(s => s.poolId === poolId)
+    const inSession = here.find(s => mayComeBack(s) && sessions.some(({ desktopId }) => desktopId === s.id))
+    const found = sids.map(sid => ownServer(places.filter(p => p.poolId === poolId), here, sid) ?? inSession)
+    return [poolId, found.length > 0 ? found : [inSession]]
   }))
-  const opens = (server: VdiDesktop) => takesNewPeople(server) || (server.state === "ready" && theirs.has(server.id))
-  return new Set(apps.filter(app => servers.some(s => s.poolId === app.poolId && opens(s) && holds(s, app))).map(a => a.id))
+}
+
+/**
+ * What a portal shows as ready to this user, by the rules of `takePlace`: those of `apps`, by
+ * their ids, that a server would open for them, a full one too. Only what is stored is read,
+ * and nothing is reserved.
+ *
+ * Whoever is already on a server goes back to it, in maintenance too, and nowhere else while
+ * it is missing. One that only lacks the application may be off: the opening then moves them,
+ * so another server counts.
+ */
+export async function appsThatOpen(apps: OpenableApp[], user: PortalUser): Promise<Set<string>> {
+  const servers = await prisma.vdiDesktop.findMany({ where: { poolId: { in: [...new Set(apps.map(a => a.poolId))] } }, select: STORED, orderBy: LAST_SEEN_FIRST })
+  // Where they are changes nothing while every server they could be on is open to all.
+  const own = servers.some(s => mayComeBack(s) && !takesNewPeople(s)) ? await whereabouts(servers, user) : null
+  const opens = (app: OpenableApp) => {
+    const toAnybody = servers.some(s => s.poolId === app.poolId && takesNewPeople(s) && holds(s, app))
+    const theirs = own?.get(app.poolId) ?? [undefined]
+    return theirs.some(server => (server ? server.state === "ready" && (toAnybody || holds(server, app)) : toAnybody))
+  }
+  return new Set(apps.filter(opens).map(a => a.id))
 }
 
 /**
@@ -163,13 +208,13 @@ export function takePlace({ pool, person, app, except }: { pool: Pick<VdiPool, "
       const reserved = await tx.vdiServerAccount.findFirst({ where: { poolId: pool.id, sid: person.sid, ...UNUSED }, include: { desktop: true } })
       if (reserved && mayComeBack(reserved.desktop)) return { ok: false, code: "signed_out" }
     }
-    const { standing: [place], left } = await standingPlaces(tx, pool.id, [person.sid], except)
-    const server = place?.desktop ?? showing(await tx.vdiDesktop.findMany({ where: { poolId: pool.id, id: { not: except } }, orderBy: LAST_SEEN_FIRST }), person.sid)
+    const { standing, left } = await standingPlaces(tx, pool.id, [person.sid], except)
+    const server = ownServer(standing, await tx.vdiDesktop.findMany({ where: { poolId: pool.id, id: { not: except } }, orderBy: LAST_SEEN_FIRST }), person.sid)
     if (server) {
       if (server.state !== "ready") return { ok: false, code: "apps_unavailable" }
       if (app && !holds(server, app)) return { ok: false, code: "app_not_ready", server }
       const back = { placeAt: new Date(), usedAt: new Date() }
-      return { ok: true, server, account: await hold(tx, server, person, place ? {} : back) }
+      return { ok: true, server, account: await hold(tx, server, person, standing.length > 0 ? {} : back) }
     }
     if (!app) return { ok: false, code: "signed_out" }
 

@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   if (!isUserGranted(res)) return res.denied ?? brokerError('internal_error', 500)
 
   const apps = await entitledApps(res.principal)
-  const open = await appsThatOpen(apps, res.vdiUser.id)
+  const open = await appsThatOpen(apps, res.vdiUser)
   const icons = await prisma.vdiApp.findMany({ where: { id: { in: apps.map(a => a.id) }, icon: { not: null } }, select: { id: true, icon: true } })
   const iconOf = new Map(icons.map(({ id, icon }) => [id, icon]))
   const data = apps.map(app => ({

@@ -711,12 +711,12 @@ describe('DELETE of a pool of applications', () => {
   })
 
   it.each([
-    ['had people on it 6 minutes ago', { serverInfo: info(ANNA), serverSeenAt: ago(6) }],
-    ['had nobody on it a moment ago', { serverInfo: info(), serverSeenAt: ago(1) }],
-    ['had nobody on it 6 minutes ago', { serverInfo: info(), serverSeenAt: ago(6) }],
-    ['was never looked at', { serverInfo: null, serverSeenAt: null }],
+    ['had people on it 6 minutes ago', () => ({ serverInfo: info(ANNA), serverSeenAt: ago(6) })],
+    ['had nobody on it a moment ago', () => ({ serverInfo: info(), serverSeenAt: ago(1) })],
+    ['had nobody on it 6 minutes ago', () => ({ serverInfo: info(), serverSeenAt: ago(6) })],
+    ['was never looked at', () => ({ serverInfo: null, serverSeenAt: null })],
   ])('counts nobody on a server that is off and %s', async (_what, look) => {
-    await change(look as any)
+    await change(look() as any)
     shown('stopped')
     expect((await remove())[0]).toBe(202)
     expect(journal()[0].details).toEqual({ desktops: 1 })

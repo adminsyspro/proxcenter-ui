@@ -294,7 +294,7 @@ describe('linuxSealState', () => {
     expect(await state()).toEqual({ status: 'sealed' })
     prints({ ...CLEAN, state: 'running' })
     expect(await state()).toEqual({ status: 'pending' })
-    prints({ ...CLEAN, state: 'not_started' })
+    prints({ ...CLEAN, state: 'inactive' })
     expect(await state()).toEqual({ status: 'pending', detail: 'not_started' })
   })
 

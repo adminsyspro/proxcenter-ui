@@ -5,7 +5,7 @@
 // The cleaning stops the sessions and the network, and outlives the answer of
 // the agent: it runs in a unit of its own, which a restart of the computer
 // forgets. So nothing that was sealed before a restart is taken for sealed.
-import { command, script } from "./linuxScripts"
+import { CLOUD_NETWORK, command, packed, shortScript } from "./linuxScripts"
 
 /**
  * What must not be left, by the word that names it, in the order it is erased:
@@ -20,28 +20,41 @@ const PLACES = {
   // The key of the RDP server is there, and the account of a desktop.
   rdp_keys: ["/etc/proxcenter-vdi"],
   // The copies of passwd and shadow have the passwords from before the last change.
-  user_secrets: ["/etc/passwd-", "/etc/shadow-", "/etc/group-", "/etc/gshadow-", "/var/mail/*", "/var/spool/mail/*"],
+  user_secrets: ["/etc/passwd-", "/etc/shadow-", "/etc/group-", "/etc/gshadow-", "/var/mail/*"],
   cloud_state: ["/var/lib/cloud/*"],
-  leases: ["/var/lib/NetworkManager/*.lease*", "/var/lib/dhcp/*.lease*", "/var/lib/dhclient/*.lease*", "/var/lib/dhcpcd/*.lease*", "/var/lib/systemd/network/*", "/etc/udev/rules.d/70-persistent-net.rules"],
-  // What NetworkManager and dhcpcd, which Debian 13 has for ifupdown, make their identity on the network from.
+  leases: ["/var/lib/NetworkManager/*.lease*", "/var/lib/dhcp/*.lease*", "/var/lib/dhcpcd/*.lease*", "/var/lib/systemd/network/*", "/etc/udev/rules.d/70-persistent-net.rules"],
+  // What NetworkManager and dhcpcd make their identity on the network from.
   network_key: ["/var/lib/NetworkManager/secret_key", "/var/lib/dhcpcd/duid", "/var/lib/dhcpcd/secret"],
   ssh_keys: ["/etc/ssh/ssh_host_*"],
   credential_secret: ["/var/lib/systemd/credential.secret"],
   random_seed: ["/var/lib/systemd/random-seed", "/efi/loader/random-seed", "/boot/loader/random-seed", "/boot/efi/loader/random-seed"],
-  // The folders of the journal are named after the old machine id.
-  journal: ["/var/log/journal/*", "/var/crash/*", "/var/lib/systemd/coredump/*", "/var/tmp/*", "/var/lib/wtmpdb/wtmp.db", "/var/lib/lastlog/lastlog2.db"],
+  // The folders of the journal are named after the old machine id. /tmp only when it is on the disk.
+  journal: ["/var/log/journal/*", "/var/crash/*", "/var/lib/systemd/coredump/*", "/tmp/*", "/var/tmp/*", "/var/lib/wtmpdb/wtmp.db", "/var/lib/lastlog/lastlog2.db"],
 }
 
-/** Every word for what is left. The two identities are not erased but written: `left` looks at them by itself. */
-export const LINUX_SEAL_WORDS = [...Object.keys(PLACES), "dbus_id", "machine_id"]
+/**
+ * Every word for what is left. The two identities are not erased but written,
+ * and `processes` are those of the users, which could write in their home again:
+ * `left` looks at these three by itself.
+ */
+export const LINUX_SEAL_WORDS = [...Object.keys(PLACES), "processes", "dbus_id", "machine_id"]
 
-/** In the home of an account. Of GnuPG, the private keys alone; the rest of a home is the administrator's to choose. */
+/** In the home of an account. Of GnuPG, the private keys alone; the rest of a home is the administrator's to choose. The bin is last: it may be large. */
 const HOME_SECRETS = [
-  ".ssh", ".bash_history", ".zsh_history", ".histfile", ".python_history",
-  ".local/share/keyrings", ".local/share/gnome-remote-desktop", ".local/share/Trash", ".local/share/recently-used.xbel",
-  ".netrc", ".git-credentials", ".config/git/credentials", ".config/gh", ".aws", ".kube", ".docker/config.json",
+  ".ssh", ".netrc", ".git-credentials", ".config/git/credentials", ".config/gh", ".aws", ".kube", ".docker/config.json",
   ".gnupg/private-keys-v1.d", ".gnupg/openpgp-revocs.d", ".gnupg/secring.gpg",
+  ".local/share/keyrings", ".local/share/gnome-remote-desktop",
+  ".bash_history", ".zsh_history", ".histfile", ".local/share/fish/fish_history", ".python_history", ".node_repl_history",
+  ".psql_history", ".mysql_history", ".mariadb_history", ".sqlite_history", ".lesshst", ".local/state/lesshst",
+  ".local/share/recently-used.xbel", ".local/share/Trash",
 ]
+
+/** Folders of the system that accounts have as home without living there, and those that no clone has. */
+const NOT_HOMES = ["/", "/bin", "/sbin", "/usr", "/usr/bin", "/usr/sbin", "/usr/games", "/etc", "/var", "/var/lib", "/home"]
+const NOT_CLONED = ["/dev", "/proc", "/run", "/sys", "/tmp"]
+
+/** Of the disks of this computer. Any other may be a folder that others use, at this moment: a share of the host, a server. */
+const FILE_SYSTEMS = ["ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs"]
 
 /** Erased, but no proof against a seal: a shutdown that was asked for writes its own hour there, and nothing else. */
 const WRITTEN_BY_SHUTDOWN = ["/var/log/wtmp", "/var/log/boot.log", "/var/lib/wtmpdb/wtmp.db"]
@@ -53,58 +66,116 @@ const WRITTEN_BY_SHUTDOWN = ["/var/log/wtmp", "/var/log/boot.log", "/var/lib/wtm
  */
 const BUSY_UNITS = [
   "*.timer", "cron.service", "anacron.service", "atd.service",
-  "apt-daily.service", "apt-daily-upgrade.service", "unattended-upgrades.service", "packagekit.service",
+  "apt-daily*.service", "unattended-upgrades.service", "packagekit.service",
+  "*getty@*.service", "ssh*.socket", "ssh*.service",
   "display-manager.service", "proxcenter-vdi-session.service", "gnome-remote-desktop.service",
-  "cups.path", "cups.socket", "cups.service", "cups-browsed.service", "exim4.service", "postfix*.service",
+  "cups*", "exim4.service", "postfix*.service",
   "syslog.socket", "rsyslog.service", "auditd.service",
-  "NetworkManager.service", "systemd-networkd*.socket", "systemd-networkd.service", "networking.service", "ifup@*.service", "dhcpcd*.service",
+  "NetworkManager.service", "systemd-networkd*", "networking.service", "ifup@*.service", "dhcpcd*.service",
 ]
+
+/** Names without a space, as Python has them in the fewest letters. */
+const list = (names: string[]) => `'${names.join(" ")}'.split()`
 
 /**
  * What the cleaning and the look share. `found` gives what is there of one word:
  * a name, and the open folder it is in when that folder is in a home.
  *
+ * Every place is asked which file system it is on, by the table of mounts, before
+ * anything in it is touched: `on_disk` refuses what is not in `FILE_SYSTEMS`, and
+ * a server that does not answer is never waited for. That table also tells what
+ * is mounted within what is erased, which would go with it. How a mount is made
+ * from a part of a file system says nothing: so are the subvolumes of btrfs.
+ *
  * A user makes what they want of their home: root goes into it one folder at a
  * time, by `reach`, which never follows a link, and erases from the folder it
  * holds open. What a link leads to cannot be erased, nor proven to be: it is
- * refused. One to /dev/null is how people keep no history. Refused too, a home
- * on another file system than the system: it may be a server that others use.
+ * refused. One to /dev/null is how people keep no history. On the way to the home
+ * of a system account, the links are those of the system.
+ *
+ * `workers` are the processes of the accounts whose home is cleaned, wherever
+ * they run: a job of cron outlives it, and a service may run as anybody.
  *
  * `progress` is what systemd says of the unit, and of this start of the
- * computer alone.
+ * computer alone: `inactive`, that it knows of none. Only a unit that we made,
+ * with its answer, has ended.
  */
-const LEFT = String.raw`import fnmatch, stat
+const LEFT = String.raw`import glob, itertools, stat
+from fnmatch import fnmatchcase as fits
 SEAL = 'proxcenter-vdi-seal.service'
 RESULT = ROOT + '/run/proxcenter-vdi/seal.json'
 MACHINE_ID = ROOT + '/etc/machine-id'
 DBUS_ID = ROOT + '/var/lib/dbus/machine-id'
 PLACES = ${JSON.stringify(PLACES)}
-HOME_SECRETS = ${JSON.stringify(HOME_SECRETS)}
-WRITTEN_BY_SHUTDOWN = [ROOT + p for p in ${JSON.stringify(WRITTEN_BY_SHUTDOWN)}]
+HOME_SECRETS = ${list(HOME_SECRETS)}
+NOT_HOMES = ${list(NOT_HOMES)}
+NOT_CLONED = ${list(NOT_CLONED)}
+FILE_SYSTEMS = ${list(FILE_SYSTEMS)}
+WRITTEN_BY_SHUTDOWN = [ROOT + p for p in ${list(WRITTEN_BY_SHUTDOWN)}]
 
+def answer():
+    try:
+        return json.loads(read(RESULT) or '{}')
+    except ValueError:
+        return {}
+
+def ctl(*words, **how):
+    return sh('systemctl', *words, **how)
+
+# (state, why it failed)
 def progress():
-    unit = dict(l.split('=', 1) for l in lines(sh('systemctl', 'show', SEAL, '-p', 'ActiveState,SubState,Result')))
-    state, result = unit['ActiveState'], unit['Result']
+    unit = dict(l.split('=', 1) for l in lines(ctl('show', SEAL, '-p', 'ActiveState,SubState,Result,Transient')))
+    state, why = unit['ActiveState'], unit['Result']
     if state in ('inactive', 'failed'):
-        return {'inactive': 'not_started'}.get(state, state), result
-    ended = (state, unit['SubState'], result) == ('active', 'exited', 'success')
-    return 'ended' if ended else 'running', result
+        return state, why
+    if (state, unit['SubState']) != ('active', 'exited'):
+        return 'running', why
+    return 'ended' if (why, unit['Transient'], answer().get('ok')) == ('success', 'yes', True) else 'failed', 'no_answer'
 
+# (where, file system), the last one mounted there being the one that is seen. Only a space ends a field.
 def mounts():
-    points = [l.split()[4] for l in lines(read(ROOT + '/proc/self/mountinfo'))]
-    return [re.sub(r'\\(\d{3})', lambda m: chr(int(m.group(1), 8)), p) for p in points]
+    table = {}
+    for l in lines(read(ROOT + '/proc/self/mountinfo')):
+        f = l.split(' ')
+        point = re.sub(r'\\(\d{3})', lambda m: chr(int(m.group(1), 8)), f[4])
+        table.pop(point, None)
+        table[point] = f[f.index('-', 6) + 1]
+    return table
+
+def within(path, top):
+    return path == top or path.startswith(top.rstrip('/') + '/')
+
+def under(top):
+    return [p for p in mounts() if p != top and within(p, top)]
+
+def refuse(word, when=True):
+    if when:
+        raise Fail(word)
+
+def on_disk(path, *also):
+    table = mounts()
+    kind = table[max((p for p in table if within(path, p)), key=len)]
+    refuse('other_file_system', kind not in FILE_SYSTEMS and kind not in also)
+    return kind
+
+# The same place without a link on the way, which the system may have.
+def real(path, *also):
+    on_disk(path, *also)
+    path = os.path.realpath(ROOT + path)[len(ROOT):]
+    on_disk(path, *also)
+    return path
+
+def kind_of(name, folder=None):
+    return os.stat(name, dir_fd=folder, follow_symlinks=False).st_mode
 
 # The folder, open, or None when it is not there.
 def reach(path):
     fd = os.open(ROOT + '/', os.O_RDONLY | os.O_DIRECTORY)
-    for name in path.split('/'):
-        if not name:
-            continue
+    for name in filter(None, path.split('/')):
         inner = None
         try:
-            kind = os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode
-            if stat.S_ISLNK(kind):
-                raise Fail('link')
+            kind = kind_of(name, fd)
+            refuse('link', stat.S_ISLNK(kind))
             if stat.S_ISDIR(kind):
                 inner = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
         except FileNotFoundError:
@@ -116,66 +187,86 @@ def reach(path):
         fd = inner
     return fd
 
+# (home, uid) of every account, and (home, 0) of the folders whose account may be deleted.
 def homes():
-    known = set()
+    known, there = set(), []
     for line in lines(read(ROOT + '/etc/passwd')):
         f = line.split(':')
-        if len(f) == 7 and f[2].isdigit() and (int(f[2]) == 0 or 1000 <= int(f[2]) < 65534 or f[0] == 'gnome-remote-desktop'):
-            known.add(os.path.normpath('/' + f[5].lstrip('/')))
-    # That of an account without a home.
-    known.discard('/')
-    points = [m for m in mounts() if m != '/']
-    for home in sorted(known):
-        fd = reach(home)
-        if fd is None:
-            continue
-        os.close(fd)
-        if any((home + '/').startswith(m + '/') or m.startswith(home + '/') for m in points):
-            raise Fail('other_file_system')
-        yield home
+        if len(f) == 7 and f[2].isdecimal():
+            known.add((os.path.normpath('/' + f[5].lstrip('/')), int(f[2])))
+    top = ROOT + real('/home')
+    if os.path.isdir(top):
+        known |= {('/home/' + n, 0) for n in os.listdir(top) if stat.S_ISDIR(kind_of(top + '/' + n))}
+    lives = lambda home: home not in NOT_HOMES and not any(within(home, t) for t in NOT_CLONED)
+    for home, uid in sorted(known):
+        if lives(home):
+            on_disk(home)
+            if 0 < uid < 1000:
+                home = os.path.realpath(ROOT + home)[len(ROOT):]
+        if lives(home):
+            on_disk(home)
+            fd = reach(home)
+            if fd is not None:
+                os.close(fd)
+                refuse('other_file_system', under(home))
+                there.append((home, uid))
+    return there
 
 def home_secrets():
-    for home in homes():
-        for secret in HOME_SECRETS:
-            folder, name = os.path.split(home + '/' + secret)
-            fd = reach(folder)
-            if fd is None:
-                continue
-            try:
-                if stat.S_ISLNK(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode):
-                    if os.readlink(name, dir_fd=fd) == '/dev/null':
-                        continue
-                    raise Fail('link')
+    for secret, home in itertools.product(HOME_SECRETS, dict(homes())):
+        folder, name = os.path.split(home + '/' + secret)
+        fd = reach(folder)
+        if fd is None:
+            continue
+        try:
+            if not stat.S_ISLNK(kind_of(name, fd)):
                 yield name, fd
-            except FileNotFoundError:
-                pass
-            finally:
-                os.close(fd)
+            else:
+                refuse('link', os.readlink(name, dir_fd=fd) != '/dev/null')
+        except FileNotFoundError:
+            pass
+        finally:
+            os.close(fd)
+
+# (pid, unit). Never those of root, among which are the agent and this script.
+def workers():
+    uids = {uid for _, uid in homes()} - {0}
+    for pid in filter(str.isdecimal, os.listdir(ROOT + '/proc')):
+        try:
+            status, group = (read(ROOT + '/proc/' + pid + kind) or '' for kind in ('/status', '/cgroup'))
+        except OSError:
+            # It has just ended.
+            continue
+        ids = re.search(r'^State:\s*[^ZX\s](?:.*\n)*?Uid:(.*)', status, re.M)
+        unit = (re.findall(r'/([^/\n]+\.service)\b', group) or [''])[0]
+        if ids and uids & set(map(int, ids[1].split())) and not re.match('dbus|qemu-|systemd-|proxcenter-vdi-seal', unit):
+            yield int(pid), unit
 
 def unreadable(e):
     raise e
 
 def logs():
-    top = ROOT + '/var/log'
-    for folder, _, names in os.walk(top, onerror=unreadable) if os.path.isdir(top) else ():
-        for name in names:
-            path = folder + '/' + name
-            found = os.lstat(path)
-            if stat.S_ISREG(found.st_mode) and found.st_size:
+    top = real('/var/log')
+    for p in under(top):
+        on_disk(p)
+    for folder, _, names in os.walk(ROOT + top, onerror=unreadable) if os.path.isdir(ROOT + top) else ():
+        for path in (folder + '/' + n for n in names):
+            if stat.S_ISREG(kind_of(path)) and os.path.getsize(path):
                 yield path, None
 
 def found(word):
     # Of the services that run now: systemd takes them away when they stop.
     private = 'systemd-private-' + boot_id().replace('-', '')
     for pattern in PLACES[word]:
-        folder, name = os.path.split(ROOT + pattern)
-        try:
-            names = os.listdir(folder)
-        except (FileNotFoundError, NotADirectoryError):
+        folder, name = os.path.split(pattern)
+        # A computer starts from FAT.
+        folder = real(folder, 'vfat' if name == 'random-seed' else 'tmpfs' if folder == '/tmp' else '')
+        if on_disk(folder, 'vfat', 'tmpfs') == 'tmpfs' or not os.path.isdir(ROOT + folder):
             continue
-        for n in sorted(names):
-            path = folder + '/' + n
-            if fnmatch.fnmatchcase(n, name) and not n.startswith(private) and path != ROOT + '/var/lib/cloud/seed':
+        refuse('other_file_system', any(fits(p[len(folder):].split('/')[1], name) for p in under(folder)))
+        for n in sorted(os.listdir(ROOT + folder)):
+            path = ROOT + folder + '/' + n
+            if fits(n, name) and not n.startswith(private) and path != ROOT + '/var/lib/cloud/seed':
                 yield path, None
     if word == 'user_secrets':
         yield from home_secrets()
@@ -185,15 +276,76 @@ def found(word):
 # The words of what the clones would share.
 def left():
     words = [w for w in PLACES if any(path not in WRITTEN_BY_SHUTDOWN for path, _ in found(w))]
+    if any(workers()):
+        words.append('processes')
     if os.path.lexists(DBUS_ID) and not (os.path.islink(DBUS_ID) and os.readlink(DBUS_ID) == '/etc/machine-id'):
         words.append('dbus_id')
+    # Without the file, the next start would be the first one of a new system.
+    if read(MACHINE_ID) != '' or os.path.islink(MACHINE_ID) or '/etc/machine-id' in mounts():
+        words.append('machine_id')
+    return words
+`
+
+/**
+ * What was in a file can still be read on the disk once it is unlinked, and is
+ * in every clone: a disk gives its freed blocks back by large pieces only, if at
+ * all. So a file is written over first, where it has something: not in the holes
+ * of a sparse one, which would fill the disk. One with another name is not: that
+ * may be a document.
+ *
+ * The bound is `MOST_SECONDS` for each word of `PLACES`, whatever the size of the
+ * files: beyond, they are only unlinked. This does not cover blocks that were
+ * freed before, as by a journal that was rotated or an editor that replaced a
+ * file; nor file systems that write elsewhere what is written over: btrfs, and
+ * the shared blocks of xfs. As trimming, it lessens what is left on the disk. It
+ * proves nothing, and `left` does not speak of it.
+ *
+ * A log is emptied in place: a service that is not root may have been given it,
+ * and could not make another in the clones.
+ */
+const ERASE = String.raw`MOST_SECONDS = 120
+ROTATED = re.compile(r'/journal/|\.\d+$|\.(gz|xz|bz2|zst|lz4|old)$|-\d{8}$')
+
+# True when the file is still there, and empty.
+def overwrite(name, folder, keep=False):
     try:
-        s = os.lstat(MACHINE_ID)
-        empty = stat.S_ISREG(s.st_mode) and s.st_size == 0 and '/etc/machine-id' not in mounts()
-    except FileNotFoundError:
-        # Without the file, the next start would be the first one of a new system.
-        empty = False
-    return words if empty else words + ['machine_id']
+        fd = os.open(name, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+    except OSError:
+        # Gone, a link, or a program that runs.
+        return False
+    with open(fd, 'wb', 0) as f:
+        s = os.fstat(fd)
+        if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1:
+            return False
+        done = 0
+        try:
+            while done < s.st_size and time.monotonic() < over_at:
+                start = f.seek(done, os.SEEK_DATA)
+                end = min(f.seek(start, os.SEEK_HOLE), s.st_size, start + len(ZEROS))
+                done = start + os.pwrite(fd, ZEROS[:end - start], start)
+                os.fdatasync(fd)
+        except OSError:
+            # Nothing but a hole up to its end, or a disk that is full.
+            pass
+        if keep:
+            f.truncate(0)
+        return keep
+
+def clean(word):
+    global over_at
+    at(word)
+    over_at = time.monotonic() + MOST_SECONDS
+    for name, folder in found(word):
+        try:
+            if stat.S_ISDIR(kind_of(name, folder)):
+                for _, _, names, fd in os.fwalk(name, onerror=unreadable, dir_fd=folder):
+                    for n in names:
+                        overwrite(n, fd)
+                shutil.rmtree(name, dir_fd=folder)
+            elif not overwrite(name, folder, not folder and within(name, ROOT + real('/var/log')) and not ROTATED.search(name)):
+                os.unlink(name, dir_fd=folder)
+        except FileNotFoundError:
+            pass
 `
 
 /**
@@ -206,86 +358,101 @@ def left():
  * from the beginning, which finds less to erase. Its answer is in `RESULT`, and
  * its code is not 0 when it failed.
  *
- * The packages are locked before anything is stopped, and stay so: an
- * installation that is cut would leave a broken system in every clone.
+ * The packages are locked before anything else is stopped, and stay so: an
+ * installation that is cut would leave a broken system in every clone. What the
+ * timers of apt had to do at the start of the copy is waited for.
+ *
+ * Nothing is erased before every place was looked at once: a mount that is
+ * refused, or a link, ends the cleaning before it begins.
  *
  * The machine id goes last, since much of what runs asks for it, and the one of
  * D-Bus before it: systemd takes that one when its own is empty. Empty, and
  * never `uninitialized`, or systemd would give every service the setting it
  * came with, those that the administrator disabled too.
  */
-export const START_LINUX_SEAL_SCRIPT = script(String.raw`${LEFT}
-BUSY = ${JSON.stringify(BUSY_UNITS)}
+export const START_LINUX_SEAL_SCRIPT = packed(shortScript(String.raw`${LEFT}
+${CLOUD_NETWORK}
+${ERASE}
+BUSY = ${list(BUSY_UNITS)}
 SEAL_FILE = ROOT + '/run/proxcenter-vdi/seal.py'
-CASES = {'cloud-drive': True, 'no-cloud-drive': False}
+ZEROS = bytes(8 << 20)
+# Seconds.
+FOR_PACKAGES, FOR_UNITS, FOR_WORKERS = 240, 180, 60
+
+def ended(units, seconds):
+    ctl('--no-block', 'stop', *units, ok=None)
+    end = time.monotonic() + seconds
+    while set(ctl('show', '-p', 'ActiveState', '--value', *units).split()) - {'inactive', 'failed'}:
+        if time.monotonic() > end:
+            return False
+        time.sleep(.3)
+    return True
 
 def halt(*units):
-    sh('systemctl', '--no-block', 'stop', *units, ok=None)
-    end = time.monotonic() + 180
-    while set(sh('systemctl', 'show', '-p', 'ActiveState', '--value', *units).split()) - {'inactive', 'failed'}:
-        if time.monotonic() > end:
-            raise Fail('still_running', 1)
+    refuse('still_running', not ended(units, FOR_UNITS))
+
+# A service starts again what is killed: it is stopped first.
+def halt_workers():
+    end = time.monotonic() + FOR_WORKERS
+    while True:
+        units = sorted({unit for _, unit in workers()} - {''})
+        if units:
+            ended(units, 20)
+        seen = [pid for pid, _ in workers()]
+        if not seen:
+            return
+        refuse('still_running', time.monotonic() > end)
+        for pid in seen:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
         time.sleep(.3)
 
 # Held for as long as the caller keeps what this returns.
 def packages():
     at('packages')
-    sh('systemctl', '--no-block', 'stop', '*.timer', 'apt-daily.service', 'unattended-upgrades.service', ok=None)
-    held, end = [], time.monotonic() + 10
-    for name in ('dpkg/lock-frontend', 'dpkg/lock', 'apt/lists/lock', '../cache/apt/archives/lock'):
-        path = ROOT + '/var/lib/' + name
-        if not os.path.exists(path):
-            continue
-        held.append(open(path, 'r+'))
-        while True:
+    ctl('--no-block', 'stop', '*.timer', 'apt-daily.service', 'unattended-upgrades.service', ok=None)
+    held, end = [], time.monotonic() + FOR_PACKAGES
+    for name in 'lib/dpkg/lock-frontend lib/dpkg/lock lib/apt/lists/lock cache/apt/archives/lock'.split():
+        while os.path.exists(ROOT + '/var/' + name):
+            f = open(ROOT + '/var/' + name, 'r+')
             try:
-                fcntl.lockf(held[-1], fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                held.append(f)
                 break
             except (BlockingIOError, PermissionError):
-                if time.monotonic() > end:
-                    raise Fail('packages_busy', 1)
+                refuse('packages_busy', time.monotonic() > end)
                 time.sleep(.3)
     return held
-
-def clean(word):
-    at(word)
-    for name, folder in found(word):
-        try:
-            if stat.S_ISDIR(os.stat(name, dir_fd=folder, follow_symlinks=False).st_mode):
-                shutil.rmtree(name, dir_fd=folder)
-            else:
-                os.unlink(name, dir_fd=folder)
-        except FileNotFoundError:
-            pass
 
 def installed(name):
     return shutil.which(name, path=ENV['PATH'])
 
-# Whether cloud-init will write the network again: LINUX_SOURCE_SCRIPT asks the same before it leaves those files out.
-def network_again():
-    if os.path.lexists(ROOT + '/etc/cloud/cloud-init.disabled'):
-        return False
-    folder = ROOT + '/etc/cloud/cloud.cfg.d'
-    parts = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
-    given = [read(p) or '' for p in [ROOT + '/etc/cloud/cloud.cfg'] + [folder + '/' + n for n in parts if n.endswith('.cfg')]]
-    return not any(re.search(r'''^(\{\s*)?["']?network["']?\s*:''', g, re.M) for g in given)
-
 def seal(cloud_drive):
     at('python')
-    if not shutil.rmtree.avoids_symlink_attacks:
-        raise Fail('unsafe')
+    refuse('unsafe', not shutil.rmtree.avoids_symlink_attacks)
     held = packages()
     at('calm')
     # Its unit refuses to be stopped, not to be told to end.
-    sh('systemctl', 'kill', 'auditd.service', ok=None)
+    ctl('kill', 'auditd.service', ok=None)
     halt(*BUSY)
     # Once nothing opens a session any more. A shell writes its history when it ends.
     halt('user.slice')
+    for word in PLACES:
+        at(word)
+        list(found(word))
+    at('settings')
+    for folder in ('/etc', '/var/lib/dbus', *(p for p in under('/etc') if p != '/etc/machine-id')):
+        real(folder)
+    at('processes')
+    halt_workers()
     clean('rdp_keys')
     clean('user_secrets')
-    at('cloud_state')
+    # Before cloud-init does, which only unlinks: what it was told has passwords. So have its logs, which are erased with the others.
+    clean('cloud_state')
     if installed('cloud-init'):
-        sh('cloud-init', 'clean', '--logs', *(['--configs', 'network'] if cloud_drive and network_again() else []))
+        sh('cloud-init', 'clean', *(['--configs', 'network'] if network_again(cloud_drive) else []))
     clean('cloud_state')
     if not cloud_drive and os.path.isdir(ROOT + '/etc/cloud'):
         # Without its drive, it would make an account and a network of its own in every clone.
@@ -293,8 +460,9 @@ def seal(cloud_drive):
     for word in ('leases', 'network_key', 'ssh_keys', 'credential_secret'):
         clean(word)
     at('random_seed')
-    # It writes a new one when it stops.
+    # It writes a new one when it stops. Masked until the next start: any other unit may ask for it again.
     halt('systemd-random-seed.service')
+    ctl('mask', '--runtime', 'systemd-random-seed.service')
     clean('random_seed')
     at('journal')
     if installed('journalctl'):
@@ -314,38 +482,36 @@ def seal(cloud_drive):
     at('disk')
     os.sync()
     try:
-        # What was erased can still be read on a disk that is not trimmed. Not every disk can be.
-        subprocess.run(['fstrim', '-a'], env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
-    except (OSError, subprocess.TimeoutExpired):
+        sh('fstrim', '-a')
+    except Exception:
+        # Not every disk can be trimmed, nor in the time of a command.
         pass
     at('verify')
-    words = left()
-    if words:
-        raise Fail('left', len(words))
+    refuse('left', left())
 
 def start():
     held = lock()
     at('input')
     cloud_drive = json.load(sys.stdin)['cloudDrive']
-    if not isinstance(cloud_drive, bool):
-        raise Fail('invalid')
+    refuse('invalid', not isinstance(cloud_drive, bool))
     at('unit')
     if progress()[0] in ('running', 'ended'):
         return
-    sh('systemctl', 'reset-failed', SEAL, ok=None)
+    for forget in ('stop', 'reset-failed'):
+        ctl(forget, SEAL, ok=None)
     write(SEAL_FILE, sys.orig_argv[-1], 0o600)
     at('launch')
-    settings = ['RemainAfterExit=yes', 'Restart=no', 'RuntimeMaxSec=1200', 'StandardInput=null', 'StandardOutput=truncate:' + RESULT, 'StandardError=null']
-    case = next(c for c in CASES if CASES[c] == cloud_drive)
+    settings = ('RemainAfterExit=yes Restart=no RuntimeMaxSec=1500 StandardInput=null StandardError=null StandardOutput=truncate:' + RESULT).split()
+    case = 'cloud-drive' if cloud_drive else 'no-cloud-drive'
     sh('systemd-run', '--quiet', '--unit=' + SEAL, '--slice=system.slice', '--service-type=exec', *('--property=' + s for s in settings), '--', '/usr/bin/python3', '-I', SEAL_FILE, case)
 
 def body():
     if len(sys.argv) == 1:
         return start()
     done = []
-    main(lambda: done.append(seal(CASES[sys.argv[1]])))
+    main(lambda: done.append(seal(sys.argv[1] == 'cloud-drive')))
     sys.exit(0 if done else 1)
-`)
+`))
 
 /**
  * How the cleaning stands. `sealed`: it ended well since the computer started,
@@ -353,7 +519,7 @@ def body():
  * failed, or the words of what is left. It writes nothing, and takes no lock,
  * which is a file.
  */
-export const LINUX_SEAL_STATE_SCRIPT = script(String.raw`${LEFT}
+export const LINUX_SEAL_STATE_SCRIPT = packed(shortScript(String.raw`${LEFT}
 def body():
     at('unit')
     state, result = progress()
@@ -361,16 +527,13 @@ def body():
     if state == 'failed':
         detail = 'seal: %s 0x00000001' % result.replace('-', '_')
         if result == 'exit-code':
-            try:
-                detail = str(json.loads(read(RESULT))['detail'])
-            except (KeyError, TypeError, ValueError):
-                pass
+            detail = str(answer().get('detail', detail))
     if state == 'ended' or detail.startswith('verify: '):
         at('look')
         words = left()
         state = 'failed' if words or detail else 'sealed'
     return {'state': state, 'left': words, 'detail': detail}
-`)
+`))
 
 export const START_LINUX_SEAL_COMMAND = command(START_LINUX_SEAL_SCRIPT)
 export const LINUX_SEAL_STATE_COMMAND = command(LINUX_SEAL_STATE_SCRIPT)

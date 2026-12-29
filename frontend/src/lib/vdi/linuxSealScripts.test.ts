@@ -9,13 +9,13 @@
  * runs it, then says of the unit what systemd would.
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, fsyncSync, ftruncateSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { CONFIGURE_LINUX_SCRIPT } from './linuxScripts'
+import { CONFIGURE_LINUX_SCRIPT, LINUX_SOURCE_SCRIPT } from './linuxScripts'
 import * as scripts from './linuxSealScripts'
 
 const { LINUX_SEAL_STATE_SCRIPT, LINUX_SEAL_WORDS, START_LINUX_SEAL_SCRIPT } = scripts
@@ -27,10 +27,10 @@ const BOOT = '11111111-1111-4111-8111-111111111111'
 const OLD_ID = 'f'.repeat(32)
 const UNIT = 'proxcenter-vdi-seal.service'
 const RUN = '/run/proxcenter-vdi'
-const NEVER_RAN = 'LoadState=not-found\nActiveState=inactive\nSubState=dead\nResult=success\n'
-const RUNNING = 'ActiveState=active\nSubState=running\nResult=success\n'
-const ENDED = 'ActiveState=active\nSubState=exited\nResult=success\n'
-const failedBy = (result: string) => `ActiveState=failed\nSubState=failed\nResult=${result}\n`
+const NEVER_RAN = 'LoadState=not-found\nTransient=no\nActiveState=inactive\nSubState=dead\nResult=success\n'
+const RUNNING = 'Transient=yes\nActiveState=active\nSubState=running\nResult=success\n'
+const ENDED = 'Transient=yes\nActiveState=active\nSubState=exited\nResult=success\n'
+const failedBy = (result: string) => `Transient=yes\nActiveState=failed\nSubState=failed\nResult=${result}\n`
 
 let root: string
 const at = (path: string) => join(root, path)
@@ -48,18 +48,51 @@ const command = (name: string, work = ':') => put(`/usr/bin/${name}`, `#!/bin/sh
 const calls = () => (existsSync(at('calls')) ? read('calls').trim().split('\n') : [])
 const unit = (state: string) => put('unit', state)
 
-/** Ends a script of these tests at once, before it changes anything outside of its root, wherever its folder descriptor leads. */
-const GUARD = String.raw`def guard(event, args):
-    changed = {'os.remove': [(0, 1)], 'os.rmdir': [(0, 1)], 'os.mkdir': [(0, 2)], 'os.symlink': [(1, 2)], 'os.rename': [(0, 2), (1, 3)], 'os.truncate': [(0, None)], 'shutil.rmtree': [(0, 1)]}.get(event, [])
-    if event == 'open' and args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC) and args[0] != '/dev/null' and not isinstance(args[0], int):
-        changed = [(0, None)]
-    for path, folder in changed:
-        fd = args[folder] if folder is not None else None
-        base = os.readlink('/proc/self/fd/%d' % fd) if fd not in (None, -1) else '/'
-        if not os.path.join(base, args[path]).startswith(ROOT + '/'):
-            os.write(2, b'outside of the root')
-            os._exit(99)
-    if event == 'subprocess.Popen' and not args[3]['PATH'].startswith(ROOT + '/usr/sbin:'):
+/**
+ * Ends a script of these tests at once, before it changes anything outside of
+ * its root, wherever a link or a folder descriptor leads, and before it kills a
+ * process that is not in the list of that root. An `open` is only told by its
+ * path: `os.open` is made to say its folder too.
+ */
+const GUARD = String.raw`def inside(path, fd=-1, follow=False):
+    if isinstance(path, int):
+        path = '/proc/self/fd/%d' % path
+        follow = True
+    path = os.path.join('/' if fd in (None, -1) else os.readlink('/proc/self/fd/%d' % fd), os.fsdecode(path))
+    where = os.path.realpath(path) if follow else os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+    if not where.startswith(ROOT + '/'):
+        os.write(2, b'outside of the root')
+        os._exit(99)
+WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC
+os_open = os.open
+def guarded_open(path, flags, mode=0o777, *, dir_fd=None):
+    global told
+    if flags & WRITES and dir_fd is not None:
+        inside(path, dir_fd, not flags & os.O_NOFOLLOW)
+        told = path
+    return os_open(path, flags, mode, dir_fd=dir_fd)
+os.open, told = guarded_open, None
+def guard(event, a):
+    global told
+    if event in ('os.remove', 'os.rmdir', 'shutil.rmtree'):
+        inside(a[0], a[1])
+    elif event == 'os.mkdir':
+        inside(a[0], a[2])
+    elif event == 'os.symlink':
+        inside(a[1], a[2])
+    elif event in ('os.rename', 'os.link'):
+        inside(a[0], a[2]), inside(a[1], a[3])
+    elif event in ('os.chmod', 'os.chown'):
+        inside(a[0], a[-1], True)
+    elif event == 'os.truncate':
+        inside(a[0], -1, True)
+    elif event == 'open' and a[2] & WRITES and a[0] != '/dev/null' and not isinstance(a[0], int):
+        if a[0] is not told:
+            inside(a[0], -1, not a[2] & os.O_NOFOLLOW)
+        told = None
+    elif event == 'os.kill' and not (a[0] > 1 and os.path.islink(ROOT + '/proc/%d' % a[0])):
+        os._exit(97)
+    elif event == 'subprocess.Popen' and not a[3]['PATH'].startswith(ROOT + '/usr/sbin:'):
         os._exit(98)
 sys.addaudithook(guard)`
 
@@ -99,10 +132,16 @@ function runUnit(change = (text: string) => text) {
   unit(r.signal ? failedBy('signal') : r.status ? failedBy('exit-code') : ENDED)
   return r
 }
+/** Waits for a second where the script as shipped waits for minutes. */
+function impatient(text: string) {
+  const changed = text.replace('FOR_PACKAGES,FOR_UNITS,FOR_WORKERS=240,180,60', 'FOR_PACKAGES,FOR_UNITS,FOR_WORKERS=1,1,1')
+  expect(changed).not.toBe(text)
+  return changed
+}
 /** The whole cleaning; how it ended. */
-function seal(cloudDrive = false) {
+function seal(cloudDrive = false, change?: (text: string) => string) {
   expect(start(cloudDrive)).toEqual({ ok: true })
-  const r = runUnit()
+  const r = runUnit(change)
   return { status: r.status, ...r.answer() }
 }
 const SEALED = { ok: true, state: 'sealed', left: [], detail: '' }
@@ -120,39 +159,42 @@ function files(folder = ''): Record<string, string> {
   return all
 }
 
-const HOMES = ['/root', '/home/alice', '/var/lib/gnome-remote-desktop']
+const HOMES = ['/root', '/home/alice', '/var/lib/gnome-remote-desktop', '/var/lib/service', '/home/bob']
 const HOME_SECRETS = [
   '.ssh/id_ed25519', '.ssh/authorized_keys', '.bash_history', '.zsh_history', '.histfile', '.python_history',
   '.local/share/keyrings/login.keyring', '.local/share/gnome-remote-desktop/credentials.ini', '.local/share/Trash/files/old.txt', '.local/share/recently-used.xbel',
   '.netrc', '.git-credentials', '.config/git/credentials', '.config/gh/hosts.yml', '.aws/credentials', '.kube/config', '.docker/config.json',
   '.gnupg/private-keys-v1.d/a.key', '.gnupg/openpgp-revocs.d/a.rev', '.gnupg/secring.gpg',
+  '.psql_history', '.mysql_history', '.mariadb_history', '.sqlite_history', '.node_repl_history', '.lesshst', '.local/state/lesshst', '.local/share/fish/fish_history',
 ]
 /** What must go, by the word that names it. */
 const SECRETS: Record<string, string[]> = {
   rdp_keys: ['/etc/proxcenter-vdi/rdp.key', '/etc/proxcenter-vdi/rdp.crt', '/etc/proxcenter-vdi/configured.json'],
   user_secrets: [...HOMES.flatMap(h => HOME_SECRETS.map(s => `${h}/${s}`)), '/etc/passwd-', '/etc/shadow-', '/etc/group-', '/etc/gshadow-', '/var/mail/alice'],
   cloud_state: ['/var/lib/cloud/instances/i-1/user-data.txt', '/var/lib/cloud/data/instance-id'],
-  leases: ['/var/lib/NetworkManager/internal-1-ens18.lease', '/var/lib/dhcp/dhclient.ens18.leases', '/var/lib/dhclient/dhclient.leases', '/var/lib/dhcpcd/ens18.lease', '/var/lib/dhcpcd/ens18.lease6', '/var/lib/systemd/network/dhcp-server-lease/ens18', '/etc/udev/rules.d/70-persistent-net.rules'],
+  leases: ['/var/lib/NetworkManager/internal-1-ens18.lease', '/var/lib/dhcp/dhclient.ens18.leases', '/var/lib/dhcpcd/ens18.lease', '/var/lib/dhcpcd/ens18.lease6', '/var/lib/systemd/network/dhcp-server-lease/ens18', '/etc/udev/rules.d/70-persistent-net.rules'],
   network_key: ['/var/lib/NetworkManager/secret_key', '/var/lib/dhcpcd/duid', '/var/lib/dhcpcd/secret'],
   ssh_keys: ['/etc/ssh/ssh_host_ed25519_key', '/etc/ssh/ssh_host_ed25519_key.pub', '/etc/ssh/ssh_host_rsa_key'],
   credential_secret: ['/var/lib/systemd/credential.secret'],
   random_seed: ['/var/lib/systemd/random-seed', '/boot/efi/loader/random-seed', '/boot/loader/random-seed', '/efi/loader/random-seed'],
-  journal: [`/var/log/journal/${OLD_ID}/system.journal`, '/var/log/syslog', '/var/log/wtmp', '/var/log/apt/history.log', '/var/log/installer/questions.dat', '/var/crash/x.crash', '/var/lib/systemd/coredump/core.x', '/var/tmp/of-alice', '/var/tmp/.hidden', '/var/lib/wtmpdb/wtmp.db', '/var/lib/lastlog/lastlog2.db'],
+  journal: [`/var/log/journal/${OLD_ID}/system.journal`, '/var/log/syslog.1', '/var/log/apt/history.log.2.gz', '/var/log/messages-20261201', '/var/crash/x.crash', '/var/lib/systemd/coredump/core.x', '/var/tmp/of-alice', '/var/tmp/.hidden', '/var/lib/wtmpdb/wtmp.db', '/var/lib/lastlog/lastlog2.db'],
 }
+/** Emptied where they are, with their owner and rights. */
+const LOGS = ['/var/log/syslog', '/var/log/wtmp', '/var/log/lastlog', '/var/log/apt/history.log', '/var/log/installer/questions.dat', '/var/log/cloud-init-output.log']
 /** What must stay, as it is. */
 const KEPT = [
   '/etc/NetworkManager/system-connections/office.nmconnection', '/etc/systemd/network/10-lan.network', '/etc/network/interfaces', '/var/lib/NetworkManager/NetworkManager.state',
   '/home/alice/Documents/letter.odt', '/home/alice/.bashrc', '/home/alice/.config/dconf/user', '/home/alice/.gnupg/pubring.kbx', '/home/alice/.docker/daemon.json', '/home/bob/of-no-account',
   '/etc/cron.d/backup', '/var/spool/cron/crontabs/alice', '/etc/ssh/sshd_config', '/etc/hosts.bak', '/var/lib/cloud/seed/nocloud/user-data',
-  '/var/lib/service/.ssh/id_rsa', '/etc/shadow', '/etc/hostname', `/var/tmp/systemd-private-${BOOT.replaceAll('-', '')}-logind-x/tmp/f`,
+  '/var/lib/service/data', '/usr/sbin/.netrc', '/tmp/of-this-start', '/etc/shadow', '/etc/hostname', `/var/tmp/systemd-private-${BOOT.replaceAll('-', '')}-logind-x/tmp/f`,
 ]
 
 /** A copy of a used Debian with GNOME, and all that a clone must not have. */
 function copy() {
   put('/proc/sys/kernel/random/boot_id', `${BOOT}\n`)
-  put('/proc/self/mountinfo', '24 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n25 24 0:5 / /dev rw - devtmpfs udev rw\n26 24 8:15 / /boot/efi rw - vfat /dev/sda15 rw\n')
+  put('/proc/self/mountinfo', '24 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n25 24 0:5 / /dev rw - devtmpfs udev rw\n26 24 8:15 / /boot/efi rw - vfat /dev/sda15 rw\n27 24 0:30 / /tmp rw - tmpfs tmpfs rw\n28 24 0:31 / /proc rw - proc proc rw\n29 24 0:32 / /run rw - tmpfs tmpfs rw\n')
   put('/etc/passwd', [
-    'root:x:0:0:root:/root:/bin/bash', 'daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin', 'service:x:998:998::/var/lib/service:/bin/sh',
+    'root:x:0:0:root:/root:/bin/bash', 'daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin', 'service:x:998:998::/var/lib/service:/bin/sh', 'avahi:x:104:104::/run/avahi-daemon:/usr/sbin/nologin', 'rtkit:x:105:105::/proc:/usr/sbin/nologin', 'pulse:x:106:106::/var/run/pulse:/usr/sbin/nologin',
     'gnome-remote-desktop:x:996:996::/var/lib/gnome-remote-desktop:/usr/sbin/nologin', 'nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin',
     'alice:x:1000:1000:Alice,,,:/home/alice:/bin/bash', 'gone:x:1001:1001::/home/gone:/bin/bash', 'none:x:1002:1002::/dev/null:/bin/false', 'top:x:1003:1003::/:/bin/false', '',
   ].join('\n'))
@@ -161,12 +203,15 @@ function copy() {
   put('/var/lib/dbus/machine-id', `${OLD_ID}\n`)
   put('/etc/cloud/cloud.cfg')
   mkdirSync(at('/var/log/gdm3'), { recursive: true })
+  link('/var/run', '../run')
+  put('/run/pulse/x')
   link('/var/log/README', '../../usr/share/doc/systemd/README.logs')
   for (const path of [...Object.values(SECRETS).flat(), ...KEPT]) put(path)
+  for (const path of LOGS) put(path, 'of the source', 0o640)
   command('systemctl', `case "$*" in
   *is-enabled*) ;;
   show*${UNIT}*) /bin/cat '${root}/unit';;
-  show*) [ ! -e '${root}/busy' ] || /bin/cat '${root}/busy';;
+  show*) echo inactive; n=$(/bin/cat '${root}/busy' 2>/dev/null || echo 0); [ "$n" = 0 ] || { echo active; echo $((n - 1)) > '${root}/busy'; };;
   *stop*systemd-random-seed*) /bin/mkdir -p '${root}/var/lib/systemd'; echo new > '${root}/var/lib/systemd/random-seed';;
 esac`)
   command('systemd-run', `printf '%s\\n' "$@" > '${root}/systemd-run-args'`)
@@ -196,16 +241,25 @@ describe('the scripts as shipped', () => {
     for (const [name, script] of all) expect((scripts as any)[name.replace(/SCRIPT$/, 'COMMAND')]).toEqual(['/usr/bin/python3', '-I', '-c', script])
   })
 
-  it('stop neither the agent nor what a shutdown needs, and disable nothing', () => {
-    expect(START_LINUX_SEAL_SCRIPT).not.toMatch(/qemu|logind|dbus\.service|dbus\.socket|isolate|'disable'|'mask'|--machine-id/)
+  it('disable nothing, and make no first start', () => {
+    expect(START_LINUX_SEAL_SCRIPT).not.toMatch(/isolate|'disable'|'mask'(?!,'--runtime')|--machine-id/)
   })
 })
 
 describe('the tests', () => {
-  it.each(["os.unlink('/etc/x')", "os.unlink('x', dir_fd=os.open('/etc', os.O_RDONLY))", "open('/tmp/pxc-x', 'w')", "shutil.rmtree('/nowhere')", "os.replace(ROOT + '/calls', '/tmp/pxc-x')"])('cannot change this machine: %s', work => {
+  it.each([
+    "os.symlink('/etc', ROOT + '/out'); os.unlink(ROOT + '/out/pxc-x')", "os.symlink('/etc/pxc-x', ROOT + '/out'); open(ROOT + '/out', 'w')",
+    "os.symlink('/etc', ROOT + '/out'); shutil.rmtree(ROOT + '/out/pxc-x')", "os.open('pxc-x', os.O_WRONLY, dir_fd=os.open('/etc', os.O_RDONLY))",
+    "os.chmod('/etc/pxc-x', 0o600)", "os.symlink('/etc/pxc-x', ROOT + '/out'); os.chown(ROOT + '/out', 0, 0)", "os.link('/etc/pxc-x', ROOT + '/x')", "os.truncate('/etc/pxc-x', 0)",
+    "os.unlink('/etc/x')", "os.unlink('x', dir_fd=os.open('/etc', os.O_RDONLY))", "open('/tmp/pxc-x', 'w')", "shutil.rmtree('/nowhere')", "os.replace(ROOT + '/calls', '/tmp/pxc-x')"])('cannot change this machine: %s', work => {
     put('calls', '')
     const r = python(['-c', `${inRoot(START_LINUX_SEAL_SCRIPT).replace(/main\(body\)\n$/, '')}\n${work}\nprint('went on')`])
     expect([r.status, r.stdout, r.stderr]).toEqual([99, '', 'outside of the root'])
+  })
+
+  it('cannot kill what is not of the copy', () => {
+    const r = python(['-c', `${inRoot(START_LINUX_SEAL_SCRIPT).replace(/main\(body\)\n$/, '')}\nos.kill(${process.pid}, 0)`])
+    expect(r.status).toBe(97)
   })
 })
 
@@ -213,8 +267,8 @@ describe('the start', () => {
   it('has systemd run this very text, on its own, for a limited time and once', () => {
     expect(start()).toEqual({ ok: true })
     expect(read('systemd-run-args').trim().split('\n')).toEqual([
-      '--quiet', `--unit=${UNIT}`, '--slice=system.slice', '--service-type=exec', '--property=RemainAfterExit=yes', '--property=Restart=no', '--property=RuntimeMaxSec=1200',
-      '--property=StandardInput=null', `--property=StandardOutput=truncate:${at(`${RUN}/seal.json`)}`, '--property=StandardError=null',
+      '--quiet', `--unit=${UNIT}`, '--slice=system.slice', '--service-type=exec', '--property=RemainAfterExit=yes', '--property=Restart=no', '--property=RuntimeMaxSec=1500',
+      '--property=StandardInput=null', '--property=StandardError=null', `--property=StandardOutput=truncate:${at(`${RUN}/seal.json`)}`,
       '--', '/usr/bin/python3', '-I', at(`${RUN}/seal.py`), 'no-cloud-drive',
     ])
     expect(read(`${RUN}/seal.py`)).toBe(inRoot(START_LINUX_SEAL_SCRIPT))
@@ -233,10 +287,24 @@ describe('the start', () => {
     expect(read('systemd-run-args').trim().split('\n').at(-1)).toBe('cloud-drive')
   })
 
-  it.each([RUNNING, ENDED, 'ActiveState=activating\nSubState=start\nResult=success\n'])('answers yes to a second request, and starts nothing: %j', now => {
+  it.each([RUNNING, 'Transient=yes\nActiveState=activating\nSubState=start\nResult=success\n'])('answers yes to a second request, and starts nothing: %j', now => {
     unit(now)
     expect(start()).toEqual({ ok: true })
     expect(calls().some(c => c.startsWith('systemd-run'))).toBe(false)
+  })
+
+  it('answers yes when it has ended well, and only then', () => {
+    unit(ENDED)
+    put(`${RUN}/seal.json`, '{"ok":true}\n')
+    expect(start()).toEqual({ ok: true })
+    expect(calls().some(c => c.startsWith('systemd-run'))).toBe(false)
+    for (const [now, said] of [[ENDED, ''], [ENDED, '{"ok":false}'], [ENDED, '{'], [ENDED.replace('=yes', '=no'), '{"ok":true}']]) {
+      rmSync(at('calls'))
+      unit(now)
+      put(`${RUN}/seal.json`, said)
+      expect(start()).toEqual({ ok: true })
+      expect(calls().some(c => c.startsWith('systemd-run')), said).toBe(true)
+    }
   })
 
   it.each(['yes', 1, null])('takes nothing but yes or no: %j', given => {
@@ -263,16 +331,17 @@ describe('the cleaning', () => {
     const after = files()
     for (const [word, paths] of Object.entries(SECRETS)) for (const path of paths) expect(there(path), `${word} ${path}`).toBe(false)
     for (const path of KEPT) expect(after[path], path).toBe(before[path])
+    for (const path of LOGS) expect(after[path], path).toBe('640 ')
     expect(there('/var/log/gdm3')).toBe(true)
     expect(there('/var/log/README')).toBe(true)
     expect(state()).toEqual(SEALED)
     // Whatever went is in the lists above: a path that is not there would be a surprise.
-    const listed = new Set([...Object.values(SECRETS).flat(), '/etc/machine-id', '/var/lib/dbus/machine-id'])
+    const listed = new Set([...Object.values(SECRETS).flat(), ...LOGS, '/etc/machine-id', '/var/lib/dbus/machine-id', '/etc/cloud/cloud-init.disabled'])
     expect(Object.keys(before).filter(path => after[path] !== before[path] && !listed.has(path))).toEqual([])
   })
 
   it('has a word for each', () => {
-    expect([...LINUX_SEAL_WORDS].sort()).toEqual([...Object.keys(SECRETS), 'dbus_id', 'machine_id'].sort())
+    expect([...LINUX_SEAL_WORDS].sort()).toEqual([...Object.keys(SECRETS), 'dbus_id', 'machine_id', 'processes'].sort())
   })
 
   it('leaves a machine id that is there, and empty', () => {
@@ -290,14 +359,14 @@ describe('the cleaning', () => {
     expect(seal()).toMatchObject({ ok: true })
     expect(calls()).toContain(`umount ${at('/etc/machine-id')}`)
     expect(state()).toEqual(SEALED)
-    put('/proc/self/mountinfo', '30 24 0:20 /machine-id /etc/machine-id ro - tmpfs tmpfs rw\n')
+    put('/proc/self/mountinfo', `${read('/proc/self/mountinfo')}30 24 0:20 /machine-id /etc/machine-id ro - tmpfs tmpfs rw\n`)
     expect(state()).toMatchObject({ state: 'failed', left: ['machine_id'] })
   })
 
   it('calms the system first, stops the seed before it goes, and writes the machine id last', () => {
     // Each command notes what is still there.
-    const seen = (name: string, work = '') => command(name, `for f in etc/proxcenter-vdi home/alice/.ssh var/lib/systemd/random-seed var/log/syslog; do [ ! -e "${root}/$f" ] || echo "$f"; done | /usr/bin/tr '\\n' ' ' >> '${root}/seen'; echo "| machine-id $(/usr/bin/wc -c < '${root}/etc/machine-id') | ${name} $*" >> '${root}/seen'\n${work}`)
-    seen('systemctl', `case "$*" in show*${UNIT}*) /bin/cat '${root}/unit';; esac`)
+    const seen = (name: string, work = '') => command(name, `for f in etc/proxcenter-vdi home/alice/.ssh var/lib/systemd/random-seed var/log/syslog.1; do [ ! -e "${root}/$f" ] || echo "$f"; done | /usr/bin/tr '\\n' ' ' >> '${root}/seen'; echo "| machine-id $(/usr/bin/wc -c < '${root}/etc/machine-id') | ${name} $*" >> '${root}/seen'\n${work}`)
+    seen('systemctl', `case "$*" in show*${UNIT}*) /bin/cat '${root}/unit';; show*) echo inactive;; esac`)
     for (const name of ['journalctl', 'cloud-init', 'fstrim']) seen(name)
     seal()
     const all = read('seen').trim().split('\n')
@@ -306,60 +375,49 @@ describe('the cleaning', () => {
       expect(n, what).toBeGreaterThanOrEqual(0)
       return n
     }
-    const order = ['stop *.timer apt-daily.service unattended-upgrades.service', 'display-manager.service', 'stop user.slice', 'cloud-init clean', 'stop systemd-random-seed.service', 'journalctl --relinquish-var', 'fstrim -a'].map(when)
+    const order = ['stop *.timer apt-daily.service unattended-upgrades.service', 'display-manager.service', 'stop user.slice', 'cloud-init clean', 'stop systemd-random-seed.service', 'mask --runtime systemd-random-seed.service', 'journalctl --relinquish-var', 'fstrim -a'].map(when)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(all[when('stop user.slice')]).toContain('etc/proxcenter-vdi home/alice/.ssh')
-    expect(all[when('stop systemd-random-seed.service')]).toMatch(/^var\/lib\/systemd\/random-seed var\/log\/syslog \| machine-id 33 /)
-    expect(all[when('journalctl')]).toMatch(/^var\/log\/syslog \| machine-id 33 /)
+    expect(all[when('stop systemd-random-seed.service')]).toMatch(/^var\/lib\/systemd\/random-seed var\/log\/syslog.1 \| machine-id 33 /)
+    expect(all[when('journalctl')]).toMatch(/^var\/log\/syslog.1 \| machine-id 33 /)
     expect(all[when('fstrim')]).toMatch(/^\| machine-id 0 /)
   })
 
   it('gives cloud-init its network back with a drive, and turns it off without one', () => {
     seal(true)
-    expect(calls()).toContain('cloud-init clean --logs --configs network')
+    expect(calls()).toContain('cloud-init clean --configs network')
     expect(there('/etc/cloud/cloud-init.disabled')).toBe(false)
     unit(NEVER_RAN)
     seal(false)
-    expect(calls()).toContain('cloud-init clean --logs')
+    expect(calls()).toContain('cloud-init clean')
     expect(read('/etc/cloud/cloud-init.disabled')).toBe('')
   })
 
-  it.each([
-    ['/etc/cloud/cloud-init.disabled', ''],
-    ['/etc/cloud/cloud.cfg.d/99-disable-network-config.cfg', 'network: {config: disabled}\n'],
-    ['/etc/cloud/cloud.cfg', 'users:\n  - default\nnetwork:\n  version: 2\n'],
-  ])('leaves the network of cloud-init when it would not write it again: %s', (path, text) => {
-    put(path, text)
-    expect(seal(true)).toMatchObject({ ok: true })
-    expect(calls()).toContain('cloud-init clean --logs')
-    expect(read(path)).toBe(text)
-  })
-
   it('needs no SSH server, NetworkManager, cloud-init, D-Bus, dhclient, journal or disk to trim', () => {
-    for (const path of ['/etc/ssh', '/etc/NetworkManager', '/var/lib/NetworkManager', '/etc/cloud', '/var/lib/cloud', '/var/lib/dbus', '/var/lib/dhcp', '/var/lib/dhclient', '/var/lib/dhcpcd', '/etc/network', '/etc/udev', '/var/log', '/var/tmp', '/boot', '/efi', '/usr/bin/cloud-init', '/usr/bin/journalctl', '/usr/bin/fstrim']) rmSync(at(path), { recursive: true })
+    for (const path of ['/etc/ssh', '/etc/NetworkManager', '/var/lib/NetworkManager', '/etc/cloud', '/var/lib/cloud', '/var/lib/dbus', '/var/lib/dhcp', '/var/lib/dhcpcd', '/etc/network', '/etc/udev', '/var/log', '/var/tmp', '/boot', '/efi', '/usr/bin/cloud-init', '/usr/bin/journalctl', '/usr/bin/fstrim']) rmSync(at(path), { recursive: true })
     expect(seal()).toEqual({ status: 0, ok: true })
     expect(there('/etc/cloud')).toBe(false)
     expect(there('/var/lib/dbus')).toBe(false)
     expect(state()).toEqual(SEALED)
   })
 
-  it('gives up when something will not stop, or a command fails', () => {
+  it('gives up when a command fails', () => {
     command('journalctl', 'exit 3')
     expect(seal()).toEqual({ status: 1, ok: false, detail: 'journal: exit 0x00000003' })
     expect(read('/etc/machine-id')).toBe(`${OLD_ID}\n`)
     expect(state()).toEqual({ ok: true, state: 'failed', left: [], detail: 'journal: exit 0x00000003' })
   })
 
-  it.each(['dpkg/lock-frontend', 'dpkg/lock', 'apt/lists/lock'])('touches nothing while packages are being installed: %s', async name => {
-    put(`/var/lib/${name}`, '')
-    const holder = spawn('/usr/bin/python3', ['-I', '-c', 'import fcntl, sys\nf = open(sys.argv[1], "r+")\nfcntl.lockf(f, fcntl.LOCK_EX)\nprint("held", flush=True)\nsys.stdin.read()', at(`/var/lib/${name}`)])
+  it.each(['lib/dpkg/lock-frontend', 'lib/dpkg/lock', 'lib/apt/lists/lock', 'cache/apt/archives/lock'])('touches nothing while packages are being installed: %s', async name => {
+    put(`/var/${name}`, '')
+    const holder = spawn('/usr/bin/python3', ['-I', '-c', 'import fcntl, sys\nf = open(sys.argv[1], "r+")\nfcntl.lockf(f, fcntl.LOCK_EX)\nprint("held", flush=True)\nsys.stdin.read()', at(`/var/${name}`)])
     try {
       await new Promise(held => holder.stdout.once('data', held))
       const before = files()
-      expect(seal()).toEqual({ status: 1, ok: false, detail: 'packages: packages_busy 0x00000001' })
+      expect(seal(false, impatient)).toEqual({ status: 1, ok: false, detail: 'packages: packages_busy 0x00000000' })
       expect(files()).toEqual(before)
       expect(calls().some(c => c.includes('user.slice'))).toBe(false)
-      expect(state()).toMatchObject({ state: 'failed', left: [], detail: 'packages: packages_busy 0x00000001' })
+      expect(state()).toMatchObject({ state: 'failed', left: [], detail: 'packages: packages_busy 0x00000000' })
     } finally {
       holder.kill()
     }
@@ -377,7 +435,9 @@ describe('a home', () => {
     const theirs = outside()
     rmSync(at(`/home/alice/${path}`), { recursive: true })
     link(`/home/alice/${path}`.replace(/\/$/, ''), at('/outside'))
+    const before = files()
     expect(seal()).toEqual({ status: 1, ok: false, detail: 'user_secrets: link 0x00000000' })
+    expect(files()).toEqual(before)
     for (const file of theirs) expect(there(file), file).toBe(true)
     expect(state()).toMatchObject({ state: 'failed', detail: 'user_secrets: link 0x00000000' })
   })
@@ -399,27 +459,289 @@ describe('a home', () => {
     expect(state()).toEqual(SEALED)
   })
 
-  it.each(['/home', '/home/alice', '/home/alice/.ssh/far\\040away'])('on another file system is refused: %s', point => {
-    put('/proc/self/mountinfo', `${read('/proc/self/mountinfo')}40 24 0:44 / ${point} rw - nfs4 server:/home rw\n`)
-    expect(seal()).toEqual({ status: 1, ok: false, detail: 'user_secrets: other_file_system 0x00000000' })
-    expect(there('/home/alice/.ssh/id_ed25519')).toBe(true)
+  it('of a system account may be behind a link of the system, and is cleaned there', () => {
+    rmSync(at('/var/lib/service'), { recursive: true })
+    put('/srv/service/.ssh/id_rsa')
+    link('/var/lib/service', '../../srv/service')
+    expect(seal()).toMatchObject({ ok: true })
+    expect(there('/srv/service/.ssh')).toBe(false)
+    expect(there('/srv/service')).toBe(true)
+  })
+
+  it('of the system itself is none, whoever has it', () => {
+    put('/etc/passwd', `${read('/etc/passwd')}${['/', '/bin', '/usr', '/var', '/etc', '/home', '/run/x', '/proc', '/tmp', '/usr/../usr/sbin/'].map((h, n) => `u${n}:x:${n % 2 ? 100 + n : 1100 + n}:100::${h}:/bin/sh\n`).join('')}`)
+    const odd = ['/.netrc', '/usr/.netrc', '/usr/bin/.netrc', '/var/.netrc', '/etc/.netrc', '/home/.netrc', '/tmp/.netrc']
+    link('/bin', 'usr/bin')
+    for (const path of odd) put(path)
+    expect(seal()).toMatchObject({ ok: true })
+    for (const path of odd) expect(there(path), path).toBe(true)
+    expect(state()).toEqual(SEALED)
+  })
+})
+
+describe('the mounts', () => {
+  const mount = (point: string, kind: string, from = '/') => put('/proc/self/mountinfo', `${read('/proc/self/mountinfo')}40 24 0:44 ${from} ${point} rw,relatime shared:9 master:2 - ${kind} something rw\n`)
+  const REFUSED = 'other_file_system 0x00000000'
+
+  it.each([['/home', 'xfs'], ['/home/alice', 'ext4'], ['/var', 'btrfs', '/@var'], ['/var/log', 'f2fs'], ['/var/log/audit', 'ext3'], ['/', 'btrfs', '/@rootfs'], ['/var/tmp', 'ext4'], ['/mnt/nas', 'nfs4'], ['/run/user/1000/doc', 'fuse.portal'], ['/etc/resolv.conf', 'ext4'], ['/boot', 'vfat'], ['/home', 'ext4', '/a\u00a0b']])('of a disk of the copy are cleaned like the rest, and others are not looked at: %s, %s', (point, kind, from?: string) => {
+    mount(point, kind, from)
+    expect(seal()).toEqual({ status: 0, ok: true })
+    expect(there('/home/alice/.ssh')).toBe(false)
+    expect(state()).toEqual(SEALED)
+  })
+
+  it.each([
+    ['/', 'overlay', 'rdp_keys'], ['/home', 'nfs4', 'user_secrets'], ['/home/alice', 'fuse.sshfs', 'user_secrets'], ['/home/alice', 'tmpfs', 'user_secrets'], ['/home/alice/Documents', 'ext4', 'user_secrets'], ['/home/alice/.ssh/far\\040away', 'cifs', 'user_secrets'],
+    ['/var', 'virtiofs', 'user_secrets'], ['/var/log', '9p', 'journal'], ['/var/log/app', 'virtiofs', 'journal'], ['/var/log/journal', 'nfs', 'journal'], ['/var/tmp', 'virtiofs', 'journal'], ['/var/tmp/share', 'ext4', 'journal'], ['/tmp', '9p', 'journal'], ['/var/crash', 'nfs', 'journal'],
+    ['/var/mail', 'nfs', 'user_secrets'], ['/var/lib/cloud', 'virtiofs', 'cloud_state'], ['/var/lib/cloud/data', 'ext4', 'cloud_state'], ['/etc/proxcenter-vdi', 'virtiofs', 'rdp_keys'], ['/etc/ssh', 'virtiofs', 'ssh_keys'], ['/etc/netplan', 'virtiofs', 'settings'], ['/var/lib/dbus', 'tmpfs', 'settings'],
+  ])('of anything else end the cleaning before it erases: %s, %s', (point, kind, word) => {
+    mount(point, kind)
+    const before = files()
+    expect(seal()).toEqual({ status: 1, ok: false, detail: `${word}: ${REFUSED}` })
+    expect(files()).toEqual(before)
+  })
+
+  it('are asked before a home is opened: one that does not answer would never let go', () => {
+    mount('/home', 'nfs4')
+    rmSync(at('/home'), { recursive: true })
+    expect(seal()).toEqual({ status: 1, ok: false, detail: `user_secrets: ${REFUSED}` })
+  })
+
+  it('are asked again where a link of the system leads', () => {
+    rmSync(at('/var/mail'), { recursive: true })
+    put('/mnt/nas/mail/bob')
+    link('/var/mail', '../mnt/nas/mail')
+    mount('/mnt/nas', 'nfs4')
+    expect(seal()).toEqual({ status: 1, ok: false, detail: `user_secrets: ${REFUSED}` })
+    expect(there('/mnt/nas/mail/bob')).toBe(true)
+  })
+
+  it('count by the last one at a place', () => {
+    mount('/home', 'nfs4')
+    mount('/home', 'ext4')
+    expect(seal()).toMatchObject({ ok: true })
+  })
+
+  it('say whether /tmp is on the disk: it is then cleaned too', () => {
+    put('/proc/self/mountinfo', read('/proc/self/mountinfo').replace(/^27 .*\n/m, ''))
+    expect(seal()).toMatchObject({ ok: true })
+    expect(there('/tmp/of-this-start')).toBe(false)
+    expect(state()).toEqual(SEALED)
+    put('/tmp/x')
+    expect(state()).toMatchObject({ state: 'failed', left: ['journal'] })
+  })
+
+  it('are not trusted by the state either', () => {
+    seal()
+    mount('/home', 'nfs4')
+    expect(state()).toEqual({ ok: false, detail: `look: ${REFUSED}` })
+  })
+})
+
+describe('what still runs', () => {
+  const children: ReturnType<typeof spawn>[] = []
+  afterEach(() => { for (const c of children.splice(0)) c.kill('SIGKILL') })
+  /** A process of this machine, that the copy sees too, and which is of alice: she has the uid of whoever runs the tests. */
+  function hers() {
+    put('/etc/passwd', read('/etc/passwd').replace('alice:x:1000:', `alice:x:${process.getuid!()}:`))
+    const child = spawn('/usr/bin/sleep', ['300'], { stdio: 'ignore' })
+    children.push(child)
+    link(`/proc/${child.pid}`, `/proc/${child.pid}`)
+    return child.pid!
+  }
+  /** A process that is only told of. */
+  function told(uids: string, group: string, status = 'S (sleeping)') {
+    put('/proc/4242/status', `Name:\tapp\nUmask:\t0022\nState:\t${status}\nPid:\t4242\nUid:\t${uids.split(' ').join('\t')}\nGid:\t0\t0\t0\t0\n`)
+    put('/proc/4242/cgroup', `0::${group}\n`)
+  }
+
+  it('waits for a unit that takes its time, and erases nothing before it has ended', () => {
+    put('busy', '3')
+    command('cloud-init', `[ -e '${root}/home/alice/.ssh' ] || echo erased >> '${root}/calls'; /bin/cat '${root}/busy' >> '${root}/calls'`)
+    expect(seal()).toMatchObject({ ok: true })
+    expect(calls()).toEqual(expect.arrayContaining(['erased', '0']))
+    expect(calls().filter(c => c.startsWith('systemctl show -p ActiveState --value *.timer'))).toHaveLength(4)
+  })
+
+  it('gives up on a unit that never ends, with nothing erased', () => {
+    put('busy', '1000')
+    const before = files()
+    expect(seal(false, impatient)).toEqual({ status: 1, ok: false, detail: 'calm: still_running 0x00000000' })
+    expect(files()).toEqual(before)
+    expect(calls().some(c => c.includes('user.slice'))).toBe(false)
+  })
+
+  it('stops neither the agent nor what a shutdown needs', () => {
+    seal()
+    const stops = calls().filter(c => /^systemctl .*\b(stop|kill|mask)\b/.test(c))
+    expect(stops.length).toBeGreaterThan(4)
+    for (const c of stops) expect(c).not.toMatch(/qemu|logind|dbus|\.target/)
+  })
+
+  it('stops what lets somebody in', () => {
+    seal()
+    const stop = calls().find(c => c.startsWith('systemctl --no-block stop *.timer cron.service'))!
+    for (const name of ['*getty@*.service', 'ssh*.socket', 'ssh*.service', 'cron.service', 'display-manager.service']) expect(stop.split(' ')).toContain(name)
+  })
+
+  it('ends a process of an account, wherever it runs, before its home is cleaned', () => {
+    const pid = hers()
+    expect(seal()).toMatchObject({ ok: true })
+    // Dead, and waited for by nobody yet: vitest is busy with the script.
+    expect(readFileSync(`/proc/${pid}/status`, 'utf8')).toMatch(/^State:\tZ/m)
+    expect(state()).toEqual(SEALED)
+  })
+
+  it('is named by the state when it came after', () => {
+    seal()
+    const pid = hers()
+    expect(state()).toEqual({ ok: true, state: 'failed', left: ['processes'], detail: '' })
+    // It only looks.
+    expect(readFileSync(`/proc/${pid}/status`, 'utf8')).toMatch(/^State:\tS/m)
+  })
+
+  it('stops the service of an account, which would start it again', () => {
+    told('1000 1000 1000 1000', '/system.slice/system-app.slice/app@1.service/sub')
+    command('systemctl', `case "$*" in *stop*app@1.service*) /bin/rm -r '${root}/proc/4242';; show*${UNIT}*) /bin/cat '${root}/unit';; show*) echo inactive;; esac`)
+    expect(seal()).toMatchObject({ ok: true })
+    expect(calls()).toContain('systemctl --no-block stop app@1.service')
+  })
+
+  it.each([['1000 1000 1000 1000'], ['0 1000 0 0'], ['0 0 1000 0'], ['998 998 998 998']])('is of an account by any of its uids: %s', uids => {
+    seal()
+    told(uids, '/system.slice/cron.service')
+    expect(state()).toMatchObject({ state: 'failed', left: ['processes'] })
+  })
+
+  it.each([
+    ['root', '0 0 0 0', '/system.slice/x.service'], ['a service that systemd gave a uid', '61500 61500 61500 61500', '/system.slice/x.service'], ['nobody', '65534 65534 65534 65534', '/x.service'],
+    ['one whose home is no home', '104 104 104 104', '/system.slice/avahi-daemon.service'], ['the agent', '1000 1000 1000 1000', '/system.slice/qemu-guest-agent.service'], ['D-Bus', '1000 1000 1000 1000', '/system.slice/dbus.service'], ['ours', '1000 1000 1000 1000', `/system.slice/${UNIT}`],
+  ])('is left alone when it is of %s', (_who, uids, group) => {
+    told(uids, group)
+    expect(seal()).toMatchObject({ ok: true })
+    expect(state()).toEqual(SEALED)
+  })
+
+  it('is not one that is dead already', () => {
+    seal()
+    told('1000 1000 1000 1000', '/x.service', 'Z (zombie)')
+    expect(state()).toEqual(SEALED)
+  })
+
+  it('is a failure when it always comes back', () => {
+    told('1000 1000 1000 1000', '/system.slice/cron.service')
+    // Not killed for real: its number is of no link.
+    const before = files()
+    expect(seal(false, text => impatient(text).replace('os.kill(pid,signal.SIGKILL)', 'None'))).toEqual({ status: 1, ok: false, detail: 'processes: still_running 0x00000000' })
+    expect(files()).toEqual(before)
+  })
+})
+
+describe('the bytes of what is erased', () => {
+  const SECRET = 'hunter2 '.repeat(2000)
+  /** What a file has, through a descriptor from before it was unlinked. */
+  const bytes = (fd: number) => {
+    const all = Buffer.alloc(fstatSync(fd).size)
+    readSync(fd, all, 0, all.length, 0)
+    return all
+  }
+
+  it.each(['/home/alice/.ssh/id_ed25519', '/home/alice/.bash_history', '/home/alice/.local/share/Trash/files/a/b/c', '/etc/shadow-', '/etc/proxcenter-vdi/rdp.key', '/var/log/syslog.1', `/var/log/journal/${OLD_ID}/system.journal`, '/var/lib/cloud/instances/i-1/user-data.txt', '/etc/ssh/ssh_host_rsa_key'])('are written over before it is unlinked: %s', path => {
+    put(path, SECRET)
+    const fd = openSync(at(path), 'r')
+    try {
+      expect(seal()).toMatchObject({ ok: true })
+      expect(there(path)).toBe(false)
+      expect(bytes(fd).equals(Buffer.alloc(SECRET.length))).toBe(true)
+    } finally {
+      closeSync(fd)
+    }
+  })
+
+  it('are written over in a log too, before it is emptied where it is', () => {
+    put('/var/log/app/app.log', SECRET, 0o640)
+    const inode = statSync(at('/var/log/app/app.log')).ino
+    expect(seal(false, text => {
+      const changed = text.replace('f.truncate(0)', 'None')
+      expect(changed).not.toBe(text)
+      return changed
+    }).detail).toBe('verify: left 0x00000000')
+    expect(readFileSync(at('/var/log/app/app.log')).equals(Buffer.alloc(SECRET.length))).toBe(true)
+    expect(seal()).toMatchObject({ ok: true })
+    const s = statSync(at('/var/log/app/app.log'))
+    expect([s.ino, s.size, s.mode & 0o777]).toEqual([inode, 0, 0o640])
+  })
+
+  it('stay in a file with another name, which may be a document', () => {
+    put('/home/alice/Documents/keys', SECRET)
+    linkSync(at('/home/alice/Documents/keys'), at('/home/alice/.ssh/other'))
+    linkSync(at('/home/alice/Documents/keys'), at('/var/log/other.log'))
+    expect(seal()).toMatchObject({ ok: true })
+    expect(read('/home/alice/Documents/keys')).toBe(SECRET)
+    expect(there('/home/alice/.ssh')).toBe(false)
+    expect(there('/var/log/other.log')).toBe(false)
+  })
+
+  it('do not fill the holes of a sparse file', () => {
+    put('/var/log/lastlog.1', '')
+    const fd = openSync(at('/var/log/lastlog.1'), 'r+')
+    try {
+      writeSync(fd, SECRET, 0)
+      writeSync(fd, SECRET, 1 << 30)
+      ftruncateSync(fd, 2 ** 31)
+      fsyncSync(fd)
+      const { blocks } = fstatSync(fd)
+      expect(blocks).toBeLessThan(1000)
+      expect(seal()).toMatchObject({ ok: true })
+      expect(there('/var/log/lastlog.1')).toBe(false)
+      expect(fstatSync(fd).blocks).toBeLessThanOrEqual(blocks)
+      for (const from of [0, 1 << 30]) {
+        const part = Buffer.alloc(SECRET.length)
+        readSync(fd, part, 0, part.length, from)
+        expect(part.equals(Buffer.alloc(SECRET.length)), String(from)).toBe(true)
+      }
+    } finally {
+      closeSync(fd)
+    }
+  })
+
+  it('are only written over for so long, and all is erased just the same', () => {
+    put('/var/log/huge.1', SECRET)
+    const fd = openSync(at('/var/log/huge.1'), 'r')
+    try {
+      expect(seal(false, text => {
+        const changed = text.replace('MOST_SECONDS=120', 'MOST_SECONDS=0')
+        expect(changed).not.toBe(text)
+        return changed
+      })).toMatchObject({ ok: true })
+      expect(there('/var/log/huge.1')).toBe(false)
+      expect(bytes(fd).toString()).toBe(SECRET)
+    } finally {
+      closeSync(fd)
+    }
+  })
+
+  it('are no matter for a pipe or a socket, which nobody waits for', () => {
+    for (const path of ['/home/alice/.ssh/pipe', '/var/tmp/pipe']) expect(spawnSync('/usr/bin/mkfifo', [at(path)]).status).toBe(0)
+    expect(spawnSync('/usr/bin/python3', ['-I', '-c', 'import os, socket, sys\nos.chdir(sys.argv[1])\nsocket.socket(socket.AF_UNIX).bind("s")', at('/home/alice/.ssh')]).status).toBe(0)
+    expect(seal()).toEqual({ status: 0, ok: true })
   })
 })
 
 describe('the state', () => {
   it('is never sealed without a cleaning, however clean the computer is', () => {
-    expect(state()).toEqual({ ok: true, state: 'not_started', left: [], detail: '' })
+    expect(state()).toEqual({ ok: true, state: 'inactive', left: [], detail: '' })
     seal()
     expect(state()).toEqual(SEALED)
     // systemd has forgotten the unit, and /run is empty.
     rmSync(at('/run'), { recursive: true })
     unit(NEVER_RAN)
-    expect(state()).toEqual({ ok: true, state: 'not_started', left: [], detail: '' })
+    expect(state()).toEqual({ ok: true, state: 'inactive', left: [], detail: '' })
   })
 
   it('is running until the unit has ended', () => {
     seal()
-    for (const now of [RUNNING, 'ActiveState=activating\nSubState=start\nResult=success\n', 'ActiveState=deactivating\nSubState=stop-sigterm\nResult=timeout\n']) {
+    for (const now of [RUNNING, 'Transient=yes\nActiveState=activating\nSubState=start\nResult=success\n', 'Transient=yes\nActiveState=deactivating\nSubState=stop-sigterm\nResult=timeout\n']) {
       unit(now)
       expect(state(), now).toEqual({ ok: true, state: 'running', left: [], detail: '' })
     }
@@ -428,12 +750,16 @@ describe('the state', () => {
   it('names what is there again, one by one', () => {
     seal()
     for (const [word, paths] of Object.entries(SECRETS)) {
-      for (const path of paths.filter(p => !['/var/log/wtmp', '/var/lib/wtmpdb/wtmp.db'].includes(p))) {
+      for (const path of [...paths, ...(word === 'journal' ? LOGS : [])].filter(p => !['/var/log/wtmp', '/var/lib/wtmpdb/wtmp.db'].includes(p))) {
         put(path)
         expect(state(), path).toEqual({ ok: true, state: 'failed', left: [word], detail: '' })
+        if (LOGS.includes(path)) {
+          put(path, '')
+          continue
+        }
         // The folder that was not there before goes with it.
         let top = path
-        while (dirname(top) !== '/' && !['/etc', '/etc/ssh', '/var/lib', '/var/log', '/var/tmp', '/var/mail', '/var/crash', '/root', '/home/alice', '/var/lib/gnome-remote-desktop', '/var/lib/cloud'].includes(dirname(top))) top = dirname(top)
+        while (dirname(top) !== '/' && !['/etc', '/etc/ssh', '/var/lib', '/var/log', '/var/tmp', '/var/mail', '/var/crash', '/root', '/home/alice', '/var/lib/gnome-remote-desktop', '/var/lib/cloud', '/var/lib/service', '/home/bob'].includes(dirname(top))) top = dirname(top)
         rmSync(at(top), { recursive: true })
         expect(state(), path).toEqual(SEALED)
       }
@@ -470,7 +796,7 @@ describe('the state', () => {
     expect(all()).toEqual(before)
     const asked = calls().length
     state()
-    expect(calls().slice(asked)).toEqual([`systemctl show ${UNIT} -p ActiveState,SubState,Result`])
+    expect(calls().slice(asked)).toEqual([`systemctl show ${UNIT} -p ActiveState,SubState,Result,Transient`])
   })
 
   it.each([['timeout', 'seal: timeout 0x00000001'], ['oom-kill', 'seal: oom_kill 0x00000001'], ['exit-code', 'seal: exit_code 0x00000001']])('says how a unit without an answer ended: %s', (result, detail) => {
@@ -481,23 +807,23 @@ describe('the state', () => {
   it('names what the last look of the cleaning still found', () => {
     // Written again behind it, as by a service nobody knows.
     command('fstrim', `echo again > '${root}/var/log/daemon.log'`)
-    expect(seal()).toEqual({ status: 1, ok: false, detail: 'verify: left 0x00000001' })
-    expect(state()).toEqual({ ok: true, state: 'failed', left: ['journal'], detail: 'verify: left 0x00000001' })
+    expect(seal()).toEqual({ status: 1, ok: false, detail: 'verify: left 0x00000000' })
+    expect(state()).toEqual({ ok: true, state: 'failed', left: ['journal'], detail: 'verify: left 0x00000000' })
   })
 })
 
 describe('a cleaning that was killed', () => {
-  const STEPS = ['python', 'packages', 'calm', 'rdp_keys', 'user_secrets', 'cloud_state', 'leases', 'network_key', 'ssh_keys', 'credential_secret', 'random_seed', 'journal', 'dbus_id', 'machine_id', 'disk', 'verify']
-  /** Killed as it comes to this step. */
+  const STEPS = ['python', 'packages', 'calm', 'rdp_keys', 'user_secrets', 'cloud_state', 'leases', 'network_key', 'ssh_keys', 'credential_secret', 'random_seed', 'journal', 'settings', 'processes', 'dbus_id', 'machine_id', 'disk', 'verify']
+  /** Killed as it comes to this step, or comes back to it: each place is looked at once before the first is cleaned. */
   const killedAt = (step: string) => (text: string) => {
-    const changed = text.replace('    step = name\n', `    step = name\n    if name == '${step}':\n        os.kill(os.getpid(), signal.SIGKILL)\n`)
+    const changed = text.replace(' step=name\n', ` step=name\n if name == '${step}':\n  global times\n  times += 1\n  if times == ${step in SECRETS ? 2 : 1}:\n   signal.raise_signal(signal.SIGKILL)\ntimes = 0\n`)
     expect(changed).not.toBe(text)
     return changed
   }
 
   it('knows every step', () => {
     start()
-    const noted = runUnit(text => text.replace('    step = name\n', `    step = name\n    with open(ROOT + '/steps', 'a') as f: f.write(name + '\\n')\n`))
+    const noted = runUnit(text => text.replace(' step=name\n', ` step=name\n with open(ROOT + '/steps', 'a') as f: f.write(name + '\\n')\n`))
     expect(noted.status).toBe(0)
     expect([...new Set(read('steps').trim().split('\n'))]).toEqual(STEPS)
   })
@@ -519,10 +845,51 @@ describe('a cleaning that was killed', () => {
 
   it('in the middle of a folder is no trouble either', () => {
     start()
-    runUnit(text => text.replace('shutil.rmtree(name, dir_fd=folder)', 'os.unlink(name + "/id_ed25519", dir_fd=folder) if name == ".ssh" else None; os.kill(os.getpid(), signal.SIGKILL) if name == ".ssh" else shutil.rmtree(name, dir_fd=folder)'))
+    runUnit(text => {
+      const changed = text.replace('shutil.rmtree(name,dir_fd=folder)', '(os.unlink(name + "/id_ed25519", dir_fd=folder), signal.raise_signal(signal.SIGKILL)) if name == ".ssh" else shutil.rmtree(name, dir_fd=folder)')
+      expect(changed).not.toBe(text)
+      return changed
+    })
     expect(state().state).toBe('failed')
     expect(seal()).toEqual({ status: 0, ok: true })
     expect(state()).toEqual(SEALED)
+  })
+})
+
+describe('whether cloud-init will write the network again', () => {
+  const [CFG, MORE] = ['/etc/cloud/cloud.cfg', '/etc/cloud/cloud.cfg.d/99-x.cfg']
+  /** `again`: what both scripts must find. */
+  const CASES: { why: string; again: boolean; drive?: boolean; text?: Record<string, string>; without?: string }[] = [
+    { why: 'with a drive', again: true },
+    { why: 'without a drive', again: false, drive: false },
+    { why: 'without cloud-init', again: false, without: '/usr/bin/cloud-init' },
+    { why: 'turned off', again: false, text: { '/etc/cloud/cloud-init.disabled': '' } },
+    { why: 'told not to', again: false, text: { [MORE]: 'network: {config: disabled}\n' } },
+    { why: 'told not to, in JSON', again: false, text: { [MORE]: '# x\n{"users": [], "network": {"config": "disabled"}}\n' } },
+    { why: 'told not to, further from the margin', again: false, text: { [MORE]: '\n# x\n  users: []\n  network: {config: disabled}\n' } },
+    { why: 'with a network of its own', again: false, text: { [CFG]: 'users: []\nnetwork:\n  version: 2\n' } },
+    { why: 'with a network quoted', again: false, text: { [CFG]: "'network':\n  version: 2\n" } },
+    { why: 'with the settings it comes with', again: true, text: { [CFG]: '# network: x\nsystem_info:\n  distro: debian\n  network:\n    renderers: [netplan, eni]\n', [MORE]: '# nothing\n' } },
+    { why: 'told not to in a file that is not read', again: true, text: { '/etc/cloud/cloud.cfg.d/99-x.cfg.old': 'network: {config: disabled}\n' } },
+  ]
+
+  it.each(CASES)('is the same for the look at the source and for the cleaning: $why', ({ again, drive = true, text = {}, without }) => {
+    put('/etc/cloud/cloud.cfg', 'users: []\n')
+    for (const [path, said] of Object.entries(text)) put(path, said)
+    if (without) rmSync(at(without))
+    // A network that is only right for this computer, but when it is written again.
+    put('/etc/netplan/50-cloud-init.yaml', 'network:\n  version: 2\n  ethernets:\n    eth0:\n      addresses: [10.0.0.5/24]\n')
+    for (const path of ['/etc/NetworkManager/system-connections/office.nmconnection', '/etc/systemd/network/10-lan.network', '/etc/network/interfaces']) put(path, '')
+    put('/etc/os-release', 'ID=debian\nVERSION_ID="13"\n')
+    put('/usr/lib/systemd/user/gnome-remote-desktop-headless.service')
+    for (const name of ['gnome-shell', 'gnome-session', 'dconf', 'openssl']) command(name)
+    command('grdctl', 'echo "  --headless"')
+    const look = python(['-c', inRoot(LINUX_SOURCE_SCRIPT)], { cloudDrive: drive }).answer()
+    expect(look.missing).toEqual([])
+    expect(look.refusal).toBe(again ? null : 'build_fixed_network')
+    expect(seal(drive)).toMatchObject({ ok: true })
+    const clean = calls().find(c => c.startsWith('cloud-init'))
+    expect(clean?.trim()).toBe(without ? undefined : again ? 'cloud-init clean --configs network' : 'cloud-init clean')
   })
 })
 

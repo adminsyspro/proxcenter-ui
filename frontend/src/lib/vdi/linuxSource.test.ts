@@ -196,7 +196,7 @@ describe('the time and the memory it takes', () => {
 
   it('have an end, which the commands it starts are not given', () => {
     // Before ProxCenter stops waiting, 60 s after it asked.
-    expect(LINUX_SOURCE_SCRIPT).toMatch(/^def body\(\):\n +signal\.alarm\(50\)\n/m)
+    expect(LINUX_SOURCE_SCRIPT).toMatch(/^def body\(\):\n +signal\.signal\(signal\.SIGALRM,.*\n +signal\.alarm\(50\)\n/m)
     expect(LINUX_SOURCE_SCRIPT.indexOf('resource.setrlimit(resource.RLIMIT_AS')).toBeGreaterThan(LINUX_SOURCE_SCRIPT.indexOf("sh('grdctl'"))
     put('/usr/bin/grdctl', `#!/bin/sh\nulimit -v > '${root}/limit'\necho --headless\n`, 0o755)
     expect(refusal()).toBeNull()
@@ -454,6 +454,7 @@ describe('a fixed network, in ifupdown', () => {
 describe('an identity written by hand for the clients of ifupdown', () => {
   it.each([
     'send dhcp-client-identifier "desk-1";', 'send dhcp-client-identifier 1:0:a0:24:ab:fb:9c;', 'interface "ens18" {\n  send\n    dhcp-client-identifier\n    "a#b";\n}', 'send dhcp-client-identifier = "desk-1";', 'send dhcp-client-identifier = concat("desk", "1");',
+    'send dhcp-client-identifier = "hardware-desk";', 'send dhcp-client-identifier = concat("my hardware", "x");',
     'send dhcp6.client-id 00:04:aa:bb;', 'lease {\n  interface "ens18";\n  fixed-address 10.0.0.5;\n}', `interface "ens18" { hardware ethernet ${MAC}; }`, 'include "/etc/dhcp/mine";', 'send host-name "a # b"; send dhcp-client-identifier "x";',
   ])('is refused in dhclient.conf: %j', text => {
     expect(having('/etc/dhcp/dhclient.conf', `${text}\n`)).toBe('build_fixed_network')
@@ -527,6 +528,22 @@ describe('a drive for cloud-init', () => {
   })
 })
 
+describe('its time limit', () => {
+  it('ends the command it was waiting for too', () => {
+    put('/usr/bin/grdctl', `#!/bin/sh\necho $$ > '${root}/pid'\nexec /usr/bin/sleep 300\n`, 0o755)
+    const script = LINUX_SOURCE_SCRIPT.replace(/^ROOT = ''$/m, `ROOT = ${JSON.stringify(root)}`)
+    const short = script.replace('signal.alarm(50)', 'signal.alarm(1)')
+    expect(short).not.toBe(script)
+    const r = spawnSync('/usr/bin/python3', ['-I', '-c', short], { input: '{"cloudDrive":false}', encoding: 'utf8', env: {} as NodeJS.ProcessEnv, timeout: 20_000 })
+    const pid = Number(readFileSync(at('pid'), 'utf8'))
+    expect(pid).toBeGreaterThan(1)
+    const left = existsSync(`/proc/${pid}`)
+    if (left) process.kill(pid, 'SIGKILL')
+    expect(left).toBe(false)
+    expect([r.status, r.stdout, r.stderr]).toEqual([1, '', ''])
+  })
+})
+
 describe('a script made smaller', () => {
   it('is the same program', () => {
     const tree = (script: string) => {
@@ -538,6 +555,12 @@ describe('a script made smaller', () => {
       expect(packed(script).length).toBeLessThan(script.length)
       expect(tree(packed(script))).toBe(tree(script))
     }
+    // Signs, quotes and words where a space may go, may not, or is of a text.
+    const odd = String.raw`def f(a, *b, c = 'x , y = "z" ', **d):
+    e = [n - 1 for n in (1, 2) if n not in {3} or not -n] if a else "it's : (a , b)"
+    return r'\\' + ' = ' + c % (a, 'b' if e else "\" , '") if 'g' in d else lambda *h, i = 1: h [0] << 2 | ~ i ** 2
+`
+    expect(tree(packed(odd))).toBe(tree(odd))
   })
 
   it('is not made of a text of several lines, which it would change, nor of another indent than four spaces', () => {

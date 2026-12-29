@@ -9,6 +9,16 @@
 // `ROOT` is empty. The tests run these scripts for real, with that line alone
 // changed to a folder of their own.
 
+const CONFIGURED = String.raw`# The start in which the desktop was configured, and its name then.
+def configured():
+    try:
+        mark = json.loads(read(MARK) or 'null')
+    except ValueError:
+        mark = None
+    return mark if isinstance(mark, dict) else {}
+
+`
+
 /**
  * `step` is where the script is: a failure is told by it, a word and a code, never
  * by a message, which may have a value in it. `sh` runs a command by its name and
@@ -110,15 +120,7 @@ def lock():
 def boot_id():
     return read(ROOT + '/proc/sys/kernel/random/boot_id').strip()
 
-# The start in which the desktop was configured, and its name then.
-def configured():
-    try:
-        mark = json.loads(read(MARK) or 'null')
-    except ValueError:
-        mark = None
-    return mark if isinstance(mark, dict) else {}
-
-def main(body):
+${CONFIGURED}def main(body):
     try:
         out = dict(body() or {}, ok=True)
     except Fail as e:
@@ -129,6 +131,9 @@ def main(body):
 `
 
 export const script = (body: string) => `${PRELUDE}\n${body}\nmain(body)\n`
+
+/** For a long script, that has nothing to do with a desktop once it is configured. */
+export const shortScript = (body: string) => script(body).replace(CONFIGURED, '')
 
 /**
  * grdctl alone does not say that GNOME's RDP server can serve a session without a
@@ -680,17 +685,19 @@ export const TEMPLATE_SYSTEMS = [['debian', '13']]
 
 /**
  * What a file of the administrator says. None: it is not there. One that is not
- * read whole, or is no text, raises: `doubt` makes it a refusal, since what is
- * looked for may be in it. A file linked to /dev/null is a file taken away.
+ * read whole, or is no text, raises: what is looked for may be in it. A file
+ * linked to /dev/null is a file taken away.
+ *
+ * `network_again`: whether cloud-init will write the network of a clone anew. It
+ * takes a drive for it, and nobody who turned it off or gave it a network. The
+ * look at the source and the cleaning of linuxSealScripts.ts both ask: files that
+ * one leaves out, the other takes away.
  */
-const FILES = String.raw`MOST, LINE, MANY = 1 << 17, 4096, 500
-left = 1 << 21
-# What cloud-init writes, and whether it will write it again in the clone.
-CLOUD = re.compile(r'/etc/(netplan/50-cloud-init\.yaml|NetworkManager/system-connections/cloud-init(-[^/]*)?\.nmconnection|systemd/network/10-cloud-init-[^/]*\.network|network/interfaces\.d/50-cloud-init)')
-written_again = False
+export const CLOUD_NETWORK = String.raw`MOST, LINE, MANY = 1 << 17, 4096, 500
+budget = 1 << 21
 
 def text(path):
-    global left
+    global budget
     try:
         fd = os.open(ROOT + path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
     except FileNotFoundError:
@@ -702,8 +709,8 @@ def text(path):
         if not stat.S_ISREG(found.st_mode):
             raise ValueError
         said = f.read(MOST + 1)
-    left -= len(said)
-    if len(said) > MOST or left < 0:
+    budget -= len(said)
+    if len(said) > MOST or budget < 0:
         raise ValueError
     said = said.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
     if max(map(len, lines(said))) > LINE:
@@ -720,14 +727,34 @@ def matching(pattern):
     found = list(itertools.islice(glob.iglob(glob.escape(ROOT) + pattern), MANY + 1))
     if len(found) > MANY:
         raise ValueError
-    return [p[len(ROOT):] for p in sorted(found) if not os.path.isdir(p) and not (written_again and CLOUD.fullmatch(p[len(ROOT):]))]
+    return [p[len(ROOT):] for p in sorted(found) if not os.path.isdir(p)]
+
+# Whether these settings of cloud-init have a network: in brackets, wherever it is; else, as far from the margin as the first word.
+def has_network(said):
+    said = re.sub(r'^( *#.*|---)', '', said, flags=re.M)
+    start = r'\b' if said.lstrip()[:1] == '{' else '^' + re.search(r'^ *(?=\S)|\Z', said, re.M).group() + '["\']?'
+    return re.search(start + 'network["\']?\\s*:', said, re.M)
+
+def network_again(drive):
+    if not drive or not os.path.exists(ROOT + '/usr/bin/cloud-init') or os.path.lexists(ROOT + '/etc/cloud/cloud-init.disabled'):
+        return False
+    return not any(has_network(listed(p)) for p in matching('/etc/cloud/cloud.cfg') + matching('/etc/cloud/cloud.cfg.d/*.cfg'))
+`
+
+/** `doubt` makes a refusal of a file that cannot be read. */
+const FILES = String.raw`# What cloud-init writes, and whether it will write it again in the clone.
+CLOUD = re.compile(r'/etc/(netplan/50-cloud-init\.yaml|NetworkManager/system-connections/cloud-init(-[^/]*)?\.nmconnection|systemd/network/10-cloud-init-[^/]*\.network|network/interfaces\.d/50-cloud-init)')
+written_again = False
+
+def cloned(pattern):
+    return [p for p in matching(pattern) if not (written_again and CLOUD.fullmatch(p))]
 
 # As the system looks for them: a file of /etc is read instead of the one of that name elsewhere. Those of /run are not cloned.
 def files(*patterns):
     found = {}
     for base in ('/etc', '/usr/local/lib', '/usr/lib'):
         for p in patterns:
-            for path in matching(base + p):
+            for path in cloned(base + p):
                 found.setdefault(path[len(base):], path)
     return list(found.values())
 
@@ -969,7 +996,7 @@ def interfaces():
                     # One folder is looked at, never all those that a pattern may go through.
                     if re.search('[$~"\'\x60\\\\]', p) or glob.has_magic(os.path.dirname(p)) or len(todo) > MANY * 4:
                         raise ValueError
-                    todo += matching(p)
+                    todo += cloned(p)
             if w[0] in ('iface', 'auto', 'mapping', 'rename', 'template', 'source', 'source-directory') or w[0].startswith(('allow-', 'no-')):
                 loopback = ''.join(w[1:2]).split(':')[0] == 'lo'
             if not loopback and (w[0] == 'iface' and 'static' in w[2:] or w[0] in ('address', 'client') and w[1:]
@@ -980,19 +1007,11 @@ def interfaces():
 def dhclient():
     said = re.sub(r'("[^"\n]*")|#.*', r'\1', text('/etc/dhcp/dhclient.conf') or '')
     names = re.findall(r'\b(?:dhcp-client-identifier|dhcp6\.client-id)\b\s*([^;]*)', said)
-    return MAC.search(said) or re.search(r'\b(fixed-address|include)\s', said) or any(n and n[0] != ',' and not (n[0] == '=' and 'hardware' in n) for n in names)
-
-# Whether these settings of cloud-init have a network: in brackets, wherever it is; else, as far from the margin as the first word.
-def has_network(said):
-    said = re.sub(r'^( *#.*|---)', '', said, flags=re.M)
-    start = r'\b' if said.lstrip()[:1] == '{' else '^' + re.search(r'^ *(?=\S)|\Z', said, re.M).group() + '["\']?'
-    return re.search(start + 'network["\']?\\s*:', said, re.M)
+    return MAC.search(said) or re.search(r'\b(fixed-address|include)\s', said) or any(n and n[0] != ',' and not (n[0] == '=' and 'hardware' in re.sub('"[^"]*"', '', n)) for n in names)
 
 def fixed_network(drive):
     global written_again
-    if drive and os.path.exists(ROOT + '/usr/bin/cloud-init') and not os.path.lexists(ROOT + '/etc/cloud/cloud-init.disabled'):
-        given = [listed(p) for p in matching('/etc/cloud/cloud.cfg') + matching('/etc/cloud/cloud.cfg.d/*.cfg')]
-        written_again = not any(map(has_network, given))
+    written_again = network_again(drive)
     units = files(*('/systemd/network/*.' + kind + more for kind in ('network', 'netdev', 'link') for more in ('', '.d/*.conf')), '/systemd/networkd.conf', '/systemd/networkd.conf.d/*.conf')
     # Not the certificates that may be beside the profiles, nor the copies that editors leave.
     profiles = [p for p in files('/NetworkManager/system-connections/*') if not p.endswith(('~', '.swp', '.pem', '.der'))]
@@ -1005,12 +1024,17 @@ def fixed_network(drive):
 
 /**
  * A long script as it is sent, small enough for its command line: without its
- * notes, and indented by one space. A text of several lines would be changed too:
- * there may be none.
+ * notes, indented by one space, and with none that Python does not need. A
+ * text of several lines would be changed too: there may be none. The line of
+ * `ROOT` is as in every script.
  */
 export function packed(python: string): string {
   if (/'''|"""|\\$|^(?: {4})* {1,3}(?! )|\t/m.test(python)) throw new Error('A script that cannot be packed')
+  const text = /^ROOT = ''$|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/.source
+  const signs = new RegExp(`${text}|(?<=\\S) ?([-+*%|&<>=!]=|<<|>>|[-+*%|&<>=,:]) ?`, 'gm')
+  const words = new RegExp(`${text}|((?<=[)\\]}'"]) (?=[a-z])|(?<=\\w) (?=[([{'"]))`, 'gm')
   return python.replace(/^ *#.*\n/gm, '').replace(/^\n+/gm, '').replace(/^ +/gm, indent => ' '.repeat(indent.length / 4))
+    .replace(signs, (all, sign) => sign ?? all).replace(words, (all, space) => (space ? '' : all))
 }
 
 /**
@@ -1022,8 +1046,9 @@ export function packed(python: string): string {
  * The script ends before ProxCenter stops waiting for it, whatever holds it. Its
  * limit of memory comes after the commands, which would have it too.
  */
-export const LINUX_SOURCE_SCRIPT = packed(script(String.raw`import glob, itertools, resource, shlex, stat
+export const LINUX_SOURCE_SCRIPT = packed(shortScript(String.raw`import glob, itertools, resource, shlex, stat
 SYSTEMS = ${JSON.stringify(TEMPLATE_SYSTEMS)}
+${CLOUD_NETWORK}
 ${FILES}
 ${YAML}
 ${NETWORK}
@@ -1063,6 +1088,8 @@ def in_domain():
         or any(n == 'security' and v.lower() in ('ads', 'domain') or n == 'serverrole' and re.search('member|domain', v.lower()) for _, n, v in of('/etc/samba/smb.conf')))
 
 def body():
+    # Not its own way to end the script, which would leave the command of that moment behind.
+    signal.signal(signal.SIGALRM, lambda *_: sys.exit(1))
     signal.alarm(50)
     at('input')
     drive = json.load(sys.stdin)['cloudDrive'] is True

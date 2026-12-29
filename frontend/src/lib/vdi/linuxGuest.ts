@@ -139,7 +139,7 @@ export async function linuxSealState(target: AgentTarget, signal: AbortSignal): 
     if (!left.length && !detail) {
       if (state === "sealed") return { status: "sealed" }
       if (state === "running") return { status: "pending" }
-      if (state === "not_started") return { status: "pending", detail: "not_started" }
+      if (state === "inactive") return { status: "pending", detail: "not_started" }
     }
   }
   return { status: "pending", detail: "unreadable_answer" }

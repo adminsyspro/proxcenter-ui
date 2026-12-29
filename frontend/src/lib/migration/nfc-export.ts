@@ -76,6 +76,8 @@ export interface NfcExportParams {
   band: { offset: number; scale: number }
   /** Disks downloading at once, the job's slider value already resolved and clamped. */
   concurrency: number
+  /** Called with each disk once it is on the node, while others may still download; throwing stops the export. */
+  onDiskReady?: (disk: { index: number; total: number; path: string }) => Promise<void>
 }
 
 const GB = 1073741824
@@ -218,6 +220,7 @@ export async function runVcenterNfcExport(p: NfcExportParams, io: NfcJobIo): Pro
         // helper: the disk is on the node, that is what matters.
         await soapNfcLeaseComplete(session, leaseMor)
         leaseFinalised = true
+        await p.onDiskReady?.({ index: i, total: diskCount, path: localPath(i) })
         return localPath(i)
       } catch (err) {
         if (!leaseFinalised) {

@@ -60,6 +60,7 @@ import { attachDisksAndBoot, releaseTargetVolumes, removeTargetVmOnFailure, unma
 import { awaitNextHoldPass, describeHoldInterval, type HoldTest } from "./hold-wait"
 import { runMigrationTest } from "./migration-test"
 import { catchUpBeforeCutover } from "./catch-up"
+import { describeReportedDrive, reportedSystemDrive } from "../guest-space-report"
 import { conversionNotAppliedMessage, convertGuestAtCutover, GUEST_CONVERSION_ESTIMATE_SEC } from "./guest-conversion"
 import { createCutoverSpaceGate } from "./cutover-space"
 import { guestNicsFromNets } from "./guest-network"
@@ -327,6 +328,10 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     }
     // EL10 on a CPU type below x86-64-v3 does not boot (#1000): say it now.
     await warnIfEl10OnLowCpu({ session: soapSession, vmid: config.sourceVmId, guest: vmConfig, cpuType: config.cpuType, log: m => appendLog(jobId, m, "warn") })
+    // The conversion refuses a guest whose system drive is nearly full: say it
+    // while the drive can still be freed (discussion 1657).
+    const system = config.convertGuest === false ? null : reportedSystemDrive(vmConfig.guestDisks)
+    if (system && system.room !== "enough") await appendLog(jobId, `${describeReportedDrive(system)}. Free up a few GB there before the cutover, or the guest may not be converted`, "warn")
     // vTPM awareness (roadmap#1): say it at planning time, hours before the
     // cutover, so the operator has the BitLocker recovery key ready.
     if (vmConfig.hasVtpm) await appendLog(jobId, vtpmPreflightWarning(), "warn")

@@ -127,7 +127,7 @@ describe("describeColdUnreachable", () => {
 
 describe("soapGetVmPowerAndHost / readExportEndpoints", () => {
   it("reads the power state and the host in one call, and refuses an unknown VM", async () => {
-    expect(await soapGetVmPowerAndHost(h.session, "vm-1")).toEqual({ powerState: "poweredOff", host: "host-16" })
+    expect(await soapGetVmPowerAndHost(h.session, "vm-1")).toEqual({ powerState: "poweredOff", host: "host-16", guestDisks: [] })
     h.soapRequest.mockResolvedValue({ text: "<fault>ManagedObjectNotFound</fault>" })
     await expect(soapGetVmPowerAndHost(h.session, "vm-1")).rejects.toThrow(/not found/)
   })
@@ -228,5 +228,32 @@ describe("checkColdBatchSourceReach", () => {
     expect(h.soapExportVm).toHaveBeenCalledTimes(BATCH_MAX_LEASES)
     expect(r.unchecked).toEqual(expect.arrayContaining(["bad", `h${BATCH_MAX_LEASES}`, `h${BATCH_MAX_LEASES + 1}`]))
     expect(r.problems).toEqual([])
+  })
+
+  it("names the VMs VMware Tools reported no system drive for, not those it could not read (discussion 1657)", async () => {
+    h.soapRequest.mockImplementation(async (_u: string, body: string) => {
+      const id = /type="VirtualMachine">([^<]+)</.exec(body)![1]
+      if (id === "vm-2") throw new Error("gone")
+      const c = "<GuestDiskInfo><diskPath>C:\\</diskPath><capacity>1</capacity><freeSpace>9437184000</freeSpace></GuestDiskInfo>"
+      return { text: vmProps("poweredOff", hostOf[id]) + (id === "vm-1" ? `<propSet><name>guest.disk</name><val xsi:type="ArrayOfGuestDiskInfo">${c}</val></propSet>` : "") }
+    })
+    expect((await run()).spaceUnknown).toEqual(["app", "live"])
+  })
+
+  it("names the VMs whose system drive is nearly full, running ones included, even past a refused lease (discussion 1657)", async () => {
+    const usage = (path: string, freeMb: number) => `<GuestDiskInfo><diskPath>${path}</diskPath><capacity>64424509440</capacity><freeSpace>${freeMb * 1048576}</freeSpace></GuestDiskInfo>`
+    const guest: Record<string, string> = { "vm-1": usage("C:\\", 20), "vm-2": usage("C:\\", 9000), "vm-3": usage("/", 10), "vm-4": usage("C:\\", 50) }
+    h.soapRequest.mockImplementation(async (_u: string, body: string) => {
+      const id = /type="VirtualMachine">([^<]+)</.exec(body)![1]
+      expect(body).toContain("<urn:pathSet>guest.disk</urn:pathSet>")
+      return { text: vmProps(id === "vm-4" ? "poweredOn" : "poweredOff", hostOf[id]) + `<propSet><name>guest.disk</name><val xsi:type="ArrayOfGuestDiskInfo">${guest[id] ?? ""}</val></propSet>` }
+    })
+    h.soapExportVm.mockRejectedValue(new Error("busy"))
+    const found = await run()
+    expect(found.spaceUnknown).toEqual([])
+    expect(found.lowSpace).toEqual([
+      { vm: "web", drive: "C:", freeMb: 20, neededMb: 100 },
+      { vm: "live", drive: "C:", freeMb: 50, neededMb: 100 },
+    ])
   })
 })

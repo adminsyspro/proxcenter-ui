@@ -3,6 +3,8 @@
 import { useTranslations } from 'next-intl'
 import { Alert, CircularProgress, Typography } from '@mui/material'
 
+import type { LowSpaceVm } from './GuestSpaceAlert'
+
 /**
  * Cold vCenter migration: can the target node reach the address the source
  * disks are downloaded from (lib/migration/cold-source-reach)? The download
@@ -28,6 +30,10 @@ export type ColdBatchReach = {
   problems: Array<{ node: string; endpoints: ColdEndpoint[]; vms: string[] }>
   unchecked: string[]
   errors: Array<{ node: string; error: string }>
+  /** VMs whose system drive has no room for the conversion, per VMware Tools (discussion 1657). */
+  lowSpace: LowSpaceVm[]
+  /** VMs whose system drive VMware Tools reported nothing about. */
+  spaceUnknown: string[]
 }
 
 export type ColdBatchReachState = { status: 'idle' } | { status: 'checking' } | { status: 'done'; reach: ColdBatchReach }
@@ -73,41 +79,6 @@ export function formatColdEndpoints(t: T, endpoints: ColdEndpoint[], onlyDown: b
     .filter(e => !onlyDown || !e.resolved || !e.open)
     .map(e => (e.resolved ? `${e.host}:${e.port}` : t('inventoryPage.esxiMigration.coldSourceUnresolved', { host: e.host })))
     .join(', ')
-}
-
-/** Verdict of the single VM dialog, under the virt-v2v readiness of the node. */
-export function ColdSourceReachAlert({ state, node }: { state: ColdSourceReachState | null; node: string }) {
-  const t = useTranslations()
-
-  if (!state) return null
-  if (state.loading) {
-    return (
-      <Alert severity="info" icon={<CircularProgress size={16} />} sx={{ fontSize: 12 }} data-testid="mig-cold-source-checking">
-        {t('inventoryPage.esxiMigration.coldSourceChecking', { node })}
-      </Alert>
-    )
-  }
-  const reach = state.reach
-  if (!reach || reach.status === 'skipped') return null
-  if (reach.status === 'ok') {
-    return (
-      <Alert severity="success" sx={{ fontSize: 12 }} data-testid="mig-cold-source-ok">
-        {t('inventoryPage.esxiMigration.coldSourceOk', { node: reach.node, endpoints: formatColdEndpoints(t, reach.endpoints, false) })}
-      </Alert>
-    )
-  }
-  if (reach.status === 'blocked') {
-    return (
-      <Alert severity="error" sx={{ fontSize: 12 }} data-testid="mig-cold-source-blocked">
-        {t('inventoryPage.esxiMigration.coldSourceBlocked', { node: reach.node, endpoints: formatColdEndpoints(t, reach.endpoints, true) })}
-      </Alert>
-    )
-  }
-  return (
-    <Alert severity="warning" sx={{ fontSize: 12 }} data-testid="mig-cold-source-error">
-      {t('inventoryPage.esxiMigration.coldSourceError', { node: reach.node, error: reach.error })}
-    </Alert>
-  )
 }
 
 /** Verdict of the bulk dialog: one line per node and unreachable address, advisory errors apart. */

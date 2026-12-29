@@ -657,3 +657,117 @@ describe('source reachability from the node (cold vCenter, warm hosted vCenter)'
     await waitFor(() => expect(screen.getByTestId('migration-launch')).toBeDisabled())
   })
 })
+
+describe('free space inside the source VM, from VMware Tools (discussion 1657)', () => {
+  beforeEach(() => seed([]))
+  afterEach(() => cleanup())
+
+  const MB = 1048576
+  const report = (freeMb: number) => server.use(http.get(`*/api/v1/vmware/${VC_CONN}/vms/:vmid`, () => HttpResponse.json({ data: { disks: [], guestDisks: [{ path: 'C:\\', freeBytes: freeMb * MB }] } })))
+  const winVm = (vmid: string, status: string) => ({ ...warmVm(vmid), name: 'sql', status, guestOS: 'Microsoft Windows Server 2022 (64-bit)' })
+  const reachOk = () => server.use(http.post('*/api/v1/migrations/preflight', () => HttpResponse.json({ status: 'ok', node: NODE_NAME, endpoints: [], ok: true, missing: [], kind: 'vddk' })))
+
+  it('blocks an offline migration whose system drive is nearly full, and names the drive', async () => {
+    reachOk(); report(20)
+    renderWithProviders(<Harness vm={winVm('vm-61', 'poweredOff')} />)
+    const alert = await screen.findByTestId('mig-guest-space')
+    expect(alert.textContent).toContain('C:')
+    expect(alert.textContent).toContain('20 MB')
+    expect(alert.textContent).toContain('100 MB')
+    await screen.findByTestId('mig-cold-source-ok')
+    expect(screen.getByTestId('migration-launch')).toBeDisabled()
+  })
+
+  it('says nothing with enough room, or with the guest conversion off', async () => {
+    reachOk(); report(9000)
+    renderWithProviders(<Harness vm={winVm('vm-62', 'poweredOff')} />)
+    await waitFor(() => expect(screen.getByTestId('migration-launch')).toBeEnabled())
+    expect(screen.queryByTestId('mig-guest-space')).toBeNull()
+    cleanup()
+    report(20)
+    renderWithProviders(<Harness vm={winVm('vm-63', 'poweredOff')} overrides={{ migConvertGuest: false }} />)
+    await waitFor(() => expect(screen.getByTestId('migration-launch')).toBeEnabled())
+    expect(screen.queryByTestId('mig-guest-space')).toBeNull()
+  })
+
+  it('only warns on Linux, where the figure leaves out the space reserved for root', async () => {
+    reachOk()
+    server.use(http.get(`*/api/v1/vmware/${VC_CONN}/vms/:vmid`, () => HttpResponse.json({ data: { disks: [], guestDisks: [{ path: '/', freeBytes: 5 * MB }] } })))
+    renderWithProviders(<Harness vm={{ ...winVm('vm-65', 'poweredOff'), guestOS: 'Ubuntu Linux (64-bit)' }} />)
+    expect(await screen.findByLabelText(/reserved for root/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('migration-launch')).toBeEnabled())
+  })
+
+  it('warns without holding the launch when VMware Tools reported nothing, and stays quiet with the conversion off', async () => {
+    reachOk()
+    const none = () => server.use(http.get(`*/api/v1/vmware/${VC_CONN}/vms/:vmid`, () => HttpResponse.json({ data: { disks: [], guestDisks: [] } })))
+    none()
+    renderWithProviders(<Harness vm={winVm('vm-66', 'poweredOff')} />)
+    const alert = await screen.findByTestId('mig-guest-space')
+    expect(alert.textContent).toContain('C: · unknown')
+    expect(within(alert).getByLabelText(/VMware Tools are missing.*otherwise the conversion fails\./)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('migration-launch')).toBeEnabled())
+    cleanup(); none()
+    renderWithProviders(<Harness vm={{ ...winVm('vm-67', 'poweredOff'), guestOS: 'Ubuntu Linux (64-bit)' }} />)
+    expect((await screen.findByTestId('mig-guest-space')).textContent).toContain('/ · unknown')
+    cleanup(); none()
+    renderWithProviders(<Harness vm={winVm('vm-68', 'poweredOn')} />)
+    await pickWarm()
+    expect(await screen.findByLabelText(/will not be converted at the cutover/)).toBeInTheDocument()
+    cleanup(); none()
+    renderWithProviders(<Harness vm={winVm('vm-69', 'poweredOff')} overrides={{ migConvertGuest: false }} />)
+    await waitFor(() => expect(screen.getByTestId('migration-launch')).toBeEnabled())
+    expect(screen.queryByTestId('mig-guest-space')).toBeNull()
+  })
+
+  it('drops the reminder to power the VM off once it is off, and keeps it while the VM runs', async () => {
+    reachOk(); report(9000)
+    renderWithProviders(<Harness vm={winVm('vm-71', 'poweredOff')} />)
+    await screen.findByTestId('mig-cold-source-ok')
+    expect(screen.queryByTestId('mig-info-banner')).toBeNull()
+    cleanup()
+    renderWithProviders(<Harness vm={winVm('vm-72', 'poweredOn')} />)
+    expect((await screen.findByTestId('mig-info-banner')).textContent).toContain('must be powered off')
+  })
+
+  it('does not call the space unknown when the VM itself could not be read', async () => {
+    reachOk()
+    server.use(http.get(`*/api/v1/vmware/${VC_CONN}/vms/:vmid`, () => HttpResponse.error()))
+    renderWithProviders(<Harness vm={winVm('vm-70', 'poweredOff')} />)
+    await waitFor(() => expect(screen.getByTestId('migration-launch')).toBeEnabled())
+    expect(screen.queryByTestId('mig-guest-space')).toBeNull()
+  })
+
+  it('names the VMs of an offline batch whose space is unknown, without holding it', async () => {
+    server.use(http.post('*/api/v1/migrations/batches/cold-source-check', () => HttpResponse.json({ data: { problems: [], unchecked: [], errors: [], lowSpace: [], spaceUnknown: ['sql', 'web'] } })))
+    const props = { bulkMigHostInfo: { hostType: 'vcenter', connectionId: VC_CONN, connectionName: 'vCenter', vms: [{ vmid: 'vm-1', name: 'sql', status: 'poweredOff', guest_OS: 'windows2019srvNext_64Guest' }] }, bulkMigSelected: new Set(['vm-1']) }
+    renderWithProviders(<Harness bulk overrides={props} />)
+    expect((await screen.findByTestId('bulk-guest-space-unknown')).textContent).toContain('sql, web')
+    await waitFor(() => expect(screen.getByRole('button', { name: /migrate to proxmox/i })).toBeEnabled())
+    cleanup()
+    renderWithProviders(<Harness bulk overrides={{ ...props, migConvertGuest: false }} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /migrate to proxmox/i })).toBeEnabled())
+    expect(screen.queryByTestId('bulk-guest-space-unknown')).toBeNull()
+  })
+
+  it('only warns on a warm migration: the drive can be freed before the cutover', async () => {
+    report(20)
+    renderWithProviders(<Harness vm={winVm('vm-64', 'poweredOn')} />)
+    await pickWarm()
+    expect(await screen.findByLabelText(/Free up a few GB on it before the cutover/)).toBeInTheDocument()
+    expect(screen.getByTestId('mig-warm-prereqs')).toContainElement(screen.getByTestId('mig-guest-space'))
+    await waitFor(() => expect(screen.getByTestId('migration-launch')).toBeEnabled())
+  })
+
+  it('holds an offline batch and lists each VM concerned, unless the conversion is off', async () => {
+    server.use(http.post('*/api/v1/migrations/batches/cold-source-check', () => HttpResponse.json({ data: { problems: [], unchecked: [], errors: [], lowSpace: [{ vm: 'sql', drive: 'C:', freeMb: 20, neededMb: 100 }] } })))
+    const props = { bulkMigHostInfo: { hostType: 'vcenter', connectionId: VC_CONN, connectionName: 'vCenter', vms: [{ vmid: 'vm-1', name: 'sql', status: 'poweredOff', guest_OS: 'windows2019srvNext_64Guest' }] }, bulkMigSelected: new Set(['vm-1']) }
+    renderWithProviders(<Harness bulk overrides={props} />)
+    expect((await screen.findByTestId('bulk-guest-space')).textContent).toContain('sql (C: 20 MB)')
+    expect(screen.getByRole('button', { name: /migrate to proxmox/i })).toBeDisabled()
+    cleanup()
+    renderWithProviders(<Harness bulk overrides={{ ...props, migConvertGuest: false }} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /migrate to proxmox/i })).toBeEnabled())
+    expect(screen.queryByTestId('bulk-guest-space')).toBeNull()
+  })
+})

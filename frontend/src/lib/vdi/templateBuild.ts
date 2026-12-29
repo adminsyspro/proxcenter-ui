@@ -23,6 +23,8 @@
  * - `done`, `error` (the copy is stopped and kept) and `deleting` (the copy is
  *   destroyed, then the row goes).
  *
+ * What is asked of Windows itself is behind `BuildGuest` (templateBuildGuest.ts).
+ *
  * The source VM is only read, and cloned: nothing here knows its VMID but to
  * name it in the audit.
  *
@@ -42,11 +44,12 @@ import type { Prisma, VdiTemplateBuild } from "@prisma/client"
 import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 
+import { AGENT_SILENT, type Done } from "./guestAgent"
 import { holdLease, holdsLease, LeaseLost, message, safeAudit, schedule, type Pass } from "./reconcilerPass"
 import { askOnce, mayEnd, MIN_LOOKS, noteLook, questionOpen, stepMemory, sweepSteps, type StepMemory } from "./stepLooks"
-import { allDisksAreBase, cutCards, isBuildCopy, restoreCards, windowsRefusal, windowsSystem, type VmConfig } from "./templateBuildCopy"
-import { newWindowsPassword } from "./windowsAccount"
-import { AGENT_SILENT, type Done, type SysprepState } from "./windowsGuest"
+import { allDisksAreBase, cutCards, isBuildCopy, restoreCards, type VmConfig } from "./templateBuildCopy"
+import { buildGuest, type BuildGuest } from "./templateBuildGuest"
+import type { SysprepState } from "./windowsGuest"
 
 /** Whose connection a call goes through. */
 export type VmOwner = { connectionId: string; tenantId: string }
@@ -97,10 +100,6 @@ const MAX_SHUTDOWNS = 3
 
 /** The steps of a build whose copy is on, or about to be. */
 const PAST_COPY = ["boot", "sysprep", "wait_off", "stop", "convert"]
-/** Windows' rearm count is used up: no retry helps, nor does another copy. */
-const REARM_LIMIT = /SLReArmWindows[\s\S]*0xc004d307/i
-/** The built-in administrator, as Windows may call it: not to be found in its password. */
-const ADMINISTRATORS = ["administrator", "administrateur", "administrador"]
 
 /** The tasks a deletion does not wait for. */
 const STOPPABLE_TASK = /:(qmclone|qmshutdown):/
@@ -237,34 +236,32 @@ async function booting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   if (seen.ours === false) return { kind: "missing" }
   if (cutCards(seen.config)) return { kind: "write", what: "cut" }
   if (seen.status !== "running") return { kind: "write", what: "start" }
-  const state = await pass.deps.windowsState(ownerOf(b), seen.vm)
+  const state = await buildGuest(pass.deps, b).look(ownerOf(b), seen.vm, seen.config)
   if (state.status === "pending") return { kind: "waiting", detail: state.detail }
-  if (state.status === "not_windows") return { kind: "failed", code: "build_not_windows" }
-  const code = windowsRefusal(state)
-  const system = windowsSystem(state)
-  return code ? { kind: "failed", code, system } : { kind: "next", step: "sysprep", system }
+  if (state.status === "refused") return { kind: "failed", code: state.code, detail: state.detail, system: state.system }
+  return { kind: "next", step: "sysprep", system: state.system }
 }
 
 /** Never started again to find out what it is: a sealed Windows would start its setup. */
 const stopped: Answer = { kind: "failed", code: "build_stopped" }
-const notSealed = (detail: string): Answer => ({ kind: "failed", code: REARM_LIMIT.test(detail) ? "build_sysprep_limit" : "build_sysprep_failed", detail })
+const notSealed = (guest: BuildGuest, detail: string): Answer => ({ kind: "failed", code: guest.failureCode(detail), detail })
 
 async function sealing(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const seen = await look(pass, b)
   if (seen.ours === false) return { kind: "missing" }
   if (seen.status !== "running") return stopped
   if (cutCards(seen.config)) return { kind: "write", what: "cut" }
+  const guest = buildGuest(pass.deps, b)
   // It may have been started already, and have ended: started again, it would only hide how. Pending when it never was.
-  const state = await pass.deps.builds.sysprepState(ownerOf(b), seen.vm)
-  if (state.status === "failed") return notSealed(state.detail)
+  const state = await guest.sealState(ownerOf(b), seen.vm)
+  if (state.status === "failed") return notSealed(guest, state.detail)
   if (state.status === "sealed") return { kind: "next", step: "wait_off" }
   const target = await forWrite(pass, b)
   if (!target) return waiting
-  const done = await pass.deps.builds.startSysprep(ownerOf(b), target.vm, newWindowsPassword(ADMINISTRATORS, ""))
-  if (done.ok) return { kind: "next", step: "wait_off" }
-  // It may have started: the next pass looks. One that runs already answers yes.
-  if (done.ok === false && done.detail === AGENT_SILENT) return waiting
-  return { kind: "failed", code: "build_sysprep_failed", detail: done.ok === false ? done.detail : undefined }
+  const done = await guest.startSeal(ownerOf(b), target.vm)
+  // Silent, it may have started: the next pass looks. One that runs already answers yes.
+  if (done.ok === false) return done.detail === AGENT_SILENT ? waiting : notSealed(guest, done.detail)
+  return { kind: "next", step: "wait_off" }
 }
 
 async function beingSealed(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
@@ -272,9 +269,10 @@ async function beingSealed(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   if (seen.ours === false) return { kind: "missing" }
   if (seen.status !== "running") return stopped
   if (cutCards(seen.config)) return { kind: "write", what: "cut" }
-  const state = await pass.deps.builds.sysprepState(ownerOf(b), seen.vm)
+  const guest = buildGuest(pass.deps, b)
+  const state = await guest.sealState(ownerOf(b), seen.vm)
   if (state.status === "sealed") return { kind: "next", step: "stop" }
-  return state.status === "failed" ? notSealed(state.detail) : { kind: "waiting", detail: state.detail }
+  return state.status === "failed" ? notSealed(guest, state.detail) : { kind: "waiting", detail: state.detail }
 }
 
 async function stopping(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
@@ -294,7 +292,7 @@ async function stopping(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   if (cutCards(seen.config)) return { kind: "write", what: "cut" }
   if ((memoryOf(pass, b).shutdowns ?? 0) >= MAX_SHUTDOWNS) return { kind: "failed", code: "build_stop_failed" }
   // Someone may have restarted Windows from its own screen, which no task tells.
-  const state = await pass.deps.builds.sysprepState(ownerOf(b), seen.vm)
+  const state = await buildGuest(pass.deps, b).sealState(ownerOf(b), seen.vm)
   if (state.status === "failed") return interrupted
   return state.status === "sealed" ? { kind: "write", what: "shutdown" } : { kind: "waiting", detail: state.detail }
 }
@@ -393,11 +391,11 @@ async function answered(pass: Pass, b: VdiTemplateBuild, r: Answer | null, busy:
   if (r.kind === "found") return void (await advance(b, { upid: r.upid }))
   if (r.kind === "gone") return forget(pass, b, r.foreign ? "not_ours" : "gone")
   // A write that is refused again and again ends on the limit of its step, like an answer that is not enough.
-  if (b.step !== "deleting" && b.step !== "copy" && overLimit(pass, b, mem)) return fail(pass, b, limitCode(b), mem.detail)
+  if (b.step !== "deleting" && b.step !== "copy" && overLimit(pass, b, mem)) return fail(pass, b, limitCode(pass, b), mem.detail)
   WRITES[r.what](pass, b)
 }
 
-const limitCode = (b: VdiTemplateBuild) => ({ boot: "build_timeout", stop: "build_stop_failed", convert: "build_convert_failed" })[b.step] ?? "build_sysprep_timeout"
+const limitCode = (pass: Pass, b: VdiTemplateBuild) => ({ boot: "build_timeout", stop: "build_stop_failed", convert: "build_convert_failed" })[b.step] ?? buildGuest(pass.deps, b).timeoutCode
 const LIMITS: Record<string, number> = { boot: BOOT_LIMIT_MS, sysprep: SYSPREP_LIMIT_MS, wait_off: SYSPREP_LIMIT_MS, stop: STOP_LIMIT_MS, convert: CONVERT_LIMIT_MS }
 const overLimit = (pass: Pass, b: VdiTemplateBuild, mem: BuildMemory) => mayEnd(mem, since(pass, b.stepAt) >= (LIMITS[b.step] ?? Infinity), pass.deps.now().getTime())
 
@@ -434,7 +432,7 @@ async function notYet(pass: Pass, b: VdiTemplateBuild, mem: BuildMemory, r: Extr
     mem.lastAsked = true
     return
   }
-  fail(pass, b, limitCode(b), mem.detail)
+  fail(pass, b, limitCode(pass, b), mem.detail)
 }
 
 async function goOn(pass: Pass, b: VdiTemplateBuild, { step, system }: Extract<Answer, { kind: "next" }>, busy: Set<string>) {
@@ -473,7 +471,7 @@ const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b:
       const seen = await look(pass, b)
       if (seen.ours === false) throw new NotOurs("no copy of this build under the VMID")
       // The queue may have been long: read again, right before the call.
-      if (seen.status !== "running" || (await pass.deps.builds.sysprepState(ownerOf(b), seen.vm)).status !== "sealed") return
+      if (seen.status !== "running" || (await buildGuest(pass.deps, b).sealState(ownerOf(b), seen.vm)).status !== "sealed") return
       const copy = await forWrite(pass, b)
       // Written first: without it, a copy found off could not tell a shutdown whose answer was lost from a crash.
       if (copy?.status !== "running" || !(await advance(b, { upid: TASK_UNKNOWN }))) return

@@ -13,6 +13,7 @@ import { z } from "zod"
 
 import { isConnectionNotFoundError, type getConnectionById } from "@/lib/connections/getConnection"
 import { parseSize } from "@/lib/changes/describe"
+import { hasPrivilegeAt, type PvePermissions } from "@/lib/connections/check/privilegeMap"
 import { prisma } from "@/lib/db/prisma"
 import { cloneGuestCore } from "@/lib/guests/cloneCore"
 import { evaluateTargetSpace, gib } from "@/lib/migration/warm/target-space"
@@ -108,6 +109,19 @@ function checkSource(source: VmRow, config: VmConfig): Refusal | null {
   return agentEnabled(config.agent) ? null : refuse("source_no_agent", 400)
 }
 
+/**
+ * May our token see the tasks of others on the node? Without `Sys.Audit` Proxmox
+ * lists its own only, and says nothing of the rest: a copy that somebody starts
+ * by hand after its seal would become a template. The node is asked for by its
+ * path: the whole list leaves out one where every right was taken back.
+ */
+async function seesTasks(conn: Conn, node: string): Promise<boolean> {
+  const path = `/nodes/${node}`
+  const held = await pveFetch<PvePermissions>(conn, `/access/permissions?${new URLSearchParams({ path })}`)
+  if (!held || typeof held !== "object" || Array.isArray(held)) throw new Error(`no privileges in what Proxmox answers for ${path}`)
+  return hasPrivilegeAt(held, path, "Sys.Audit")
+}
+
 type StorageRow = { storage: string; type?: string; content?: string; avail?: number; total?: number }
 
 async function storagesOf(conn: Conn, node: string): Promise<Map<string, StorageRow>> {
@@ -199,6 +213,8 @@ export async function startBuild(user: VdiUser, input: BuildCreate, now: () => D
       if (source.type !== "qemu") return refuse("source_not_qemu", 400)
       const beingBuilt = await prisma.vdiTemplateBuild.count({ where: { connectionId: input.connectionId, vmid: input.sourceVmid, step: { not: "done" } } })
       if (beingBuilt > 0) return refuse("source_is_template", 400)
+      // The copy is made on the node of its source, and stays there.
+      if (!(await seesTasks(conn, source.node))) return refuse("connection_no_audit", 400)
       config = await vmConfig(conn, source.node, source.vmid)
       const refusal = checkSource(source, config)
       if (refusal) return refusal

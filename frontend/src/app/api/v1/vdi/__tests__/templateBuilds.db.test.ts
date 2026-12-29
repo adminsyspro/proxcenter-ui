@@ -32,6 +32,7 @@ const builds = await import('../template-builds/route')
 const oneBuild = await import('../template-builds/[buildId]/route')
 
 const body = { connectionId: 'c1', sourceVmid: 100, sourceNode: 'pve1', name: 'win-tpl' }
+const RIGHTS = '/access/permissions?path=%2Fnodes%2Fpve1'
 const row = (id: string, over: Record<string, unknown> = {}) =>
   prismaTest.vdiTemplateBuild.create({ data: { id, tenantId: 'default', connectionId: 'c1', sourceVmid: 100, sourceNode: 'pve1', vmid: 501, node: 'pve1', name: id, step: 'boot', stepAt: NOW, createdBy: 'admin', ...over } as any })
 const post = (b: unknown) => callRoute(builds.POST as any, { body: b as any })
@@ -96,6 +97,81 @@ describe('POST /api/v1/vdi/template-builds', () => {
     })
   })
 
+  // Without it Proxmox shows our token its own tasks only: a copy that somebody starts by hand would not be seen.
+  describe.each([['win11'], ['l26']])('the right of our token to see the tasks of the node (%s)', ostype => {
+    beforeEach(() => { m.pve.vms.get(100).config.ostype = ostype })
+    const nothingDone = async () => {
+      expect(m.pve.writes()).toEqual([])
+      expect(await prismaTest.vdiTemplateBuild.count()).toBe(0)
+      expect(auditMock).not.toHaveBeenCalled()
+    }
+    const said = async (b: unknown = body) => { const r = await post(b); return [r.status, await r.json()] }
+
+    it.each<[string, Record<string, Record<string, number>>]>([
+      ['no privilege at all', {}],
+      ['others only', { '/': { 'VM.Audit': 1, 'VM.Clone': 1, 'Datastore.Audit': 1 } }],
+      ['on / alone, not under it', { '/': { 'Sys.Audit': 0 } }],
+      ['on /nodes alone, not under it', { '/nodes': { 'Sys.Audit': 0 } }],
+      ['on another node', { '/nodes/pve2': { 'Sys.Audit': 1 } }],
+      ['on /, taken back on the node', { '/': { 'Sys.Audit': 1 }, '/nodes/pve1': {} }],
+      ['on /, others only on the node', { '/': { 'Sys.Audit': 1 }, '/nodes/pve1': { 'Sys.PowerMgmt': 1 } }],
+    ])('is missing: %s', async (_what, permissions) => {
+      m.pve.permissions = permissions
+      expect(await said()).toEqual([400, { error: 'connection_no_audit' }])
+      await nothingDone()
+    })
+
+    it.each<[string, Record<string, Record<string, number>>]>([
+      // root@pam and its token without privilege separation: everything, everywhere.
+      ['root', Object.fromEntries(['/', '/nodes', '/nodes/pve1'].map(p => [p, { 'Sys.Audit': 1, 'Sys.Modify': 1, 'VM.Clone': 1 }]))],
+      ['on /, and under it', { '/': { 'Sys.Audit': 1 } }],
+      ['on /nodes, and under it', { '/nodes': { 'Sys.Audit': 1 } }],
+      ['on the node alone', { '/nodes/pve1': { 'Sys.Audit': 0 } }],
+      ['on the node, not on /', { '/': { 'VM.Audit': 1 }, '/nodes/pve1': { 'Sys.Audit': 1 } }],
+    ])('is there: %s', async (_what, permissions) => {
+      m.pve.permissions = permissions
+      expect((await post(body)).status).toBe(201)
+    })
+
+    it.each([[null], [undefined], [''], ['no'], [[]], [[{ '/nodes/pve1': { 'Sys.Audit': 1 } }]]])('is not taken for granted from the answer %j', async answer => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { fetch } = m.pve
+      m.pve.fetch = async (...a: [unknown, string, any]) => { const real = await fetch(...a); return a[1] === RIGHTS ? answer : real }
+      expect(await said()).toEqual([503, { error: 'inventory_unavailable' }])
+      await nothingDone()
+      vi.restoreAllMocks()
+    })
+
+    it.each([['ECONNREFUSED'], ['PVE 403 /access/permissions: Permission check failed']])('nor when it cannot be read: %s', async text => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      m.pve.before = ({ path }: { path: string }) => { if (path === RIGHTS) throw new Error(text) }
+      expect(await said()).toEqual([503, { error: 'inventory_unavailable' }])
+      await nothingDone()
+      vi.restoreAllMocks()
+    })
+
+    it('is asked for the node of the source', async () => {
+      m.pve.permissions = { '/nodes/pve1': { 'Sys.Audit': 1 } }
+      m.pve.add({ vmid: 102, node: 'pve2', config: { ...m.pve.vms.get(100).config, name: 'win-two' } })
+      expect(await said({ ...body, sourceVmid: 102, sourceNode: 'pve2' })).toEqual([400, { error: 'connection_no_audit' }])
+      await nothingDone()
+    })
+
+    it('says nothing of a VM out of reach: neither one that does not exist, nor one on another node, nor a desktop of another tenant', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      m.pve.permissions = {}
+      await pool({ tenantId: 'msp', vdcId: 'vdc-msp' })
+      await desktop('d1', 200, 'ready')
+      for (const b of [{ ...body, sourceVmid: 999 }, { ...body, sourceNode: 'pve2' }, { ...body, sourceVmid: 200 }]) {
+        m.pve.calls = []
+        expect(await said(b)).toEqual([404, { error: 'not_found' }])
+        expect(m.pve.calls.map((c: { path: string }) => c.path)).toEqual(['/cluster/resources?type=vm'])
+      }
+      await nothingDone()
+      vi.restoreAllMocks()
+    })
+  })
+
   // Each kind is in lib/vdi/hostAccess.test.ts.
   describe.each([['win11'], ['l26']])('a source (%s) that reaches its host', ostype => {
     beforeEach(() => { m.pve.vms.get(100).config.ostype = ostype })
@@ -112,7 +188,7 @@ describe('POST /api/v1/vdi/template-builds', () => {
       Object.assign(m.pve.vms.get(100).config, config)
       await refused()
       // Before anything is asked of its disks, and its row made.
-      expect(m.pve.calls.map((c: { path: string }) => c.path)).toEqual(['/cluster/resources?type=vm', '/nodes/pve1/qemu/100/config'])
+      expect(m.pve.calls.map((c: { path: string }) => c.path)).toEqual(['/cluster/resources?type=vm', RIGHTS, '/nodes/pve1/qemu/100/config'])
     })
 
     it.each([['virtiofs0', 'dirid=share'], ['args', DISK], ['hostpci0', 'mapping=nvme']])('is refused when only what Proxmox would copy still has %s: its removal waits for the next start', async (key, value) => {
@@ -314,6 +390,14 @@ describe('POST /api/v1/vdi/template-builds', () => {
       expect(res.status).toBe(201)
       expect((await res.json()).data).toMatchObject({ vdcId: 'vdc-msp', sourceVmid: 200 })
       expect(cloned).toMatchObject({ tenantId: 'msp', connectionId: 'c1', node: 'pve1', vmid: '200', body: { full: true, name: 'win-tpl' } })
+    })
+
+    it('a connection without the right to see the tasks is said for a VM of its vDC alone', async () => {
+      m.pve.permissions = {}
+      const said = async (b: unknown) => { const r = await post(b); return [r.status, (await r.json()).error] }
+      expect(await said({ ...body, vdcId: 'vdc-msp' })).toEqual([404, 'not_found'])
+      expect(await said({ ...body, vdcId: 'vdc-msp', sourceVmid: 200 })).toEqual([400, 'connection_no_audit'])
+      expect(await prismaTest.vdiTemplateBuild.count()).toBe(0)
     })
 
     it('a VM of its own vDC that is on record as a desktop of another tenant is not found, and not read', async () => {

@@ -56,6 +56,8 @@ export class FakePve {
   skew = 0
   /** Under HA, a shutdown is a request to its manager, which shuts the VM down later, by force if need be, with a task of its own. */
   ha = false
+  /** The privileges of our token where an ACL gives them, by path: 1 goes down to what is under it, 0 does not. */
+  permissions: Record<string, Record<string, number>> = { '/': { 'Sys.Audit': 1 } }
   private serial = 0
   private revs = new Map<number, number>()
 
@@ -128,6 +130,7 @@ export class FakePve {
         name: v.config.name ?? v.config.hostname ?? `VM ${v.vmid}`, template: v.config.template ?? 0,
       }))
     }
+    if (url === '/access/permissions') return this.permissionsAt(q.get('path')!)
     if (url === '/cluster/nextid') return String(Array.from({ length: 1000 }, (_, i) => 500 + i).find(i => !this.vms.has(i)))
     const task = /^\/nodes\/([^/]+)\/tasks\/([^/]+)(\/status)?$/.exec(url)
     if (task) {
@@ -148,6 +151,18 @@ export class FakePve {
     const vm = this.vms.get(Number(guest[3]))
     if (!vm || vm.node !== guest[1] || vm.type !== guest[2]) throw refuse(500, `Configuration file 'nodes/${guest[1]}/qemu-server/${guest[3]}.conf' does not exist`)
     return this.onGuest(vm, method, guest[4] ?? '', params, q)
+  }
+
+  /** Of one path, as Proxmox works them out: the nearest ACL alone counts, and no entry at all means none. */
+  private permissionsAt(path: string) {
+    for (let at = path; ; at = at.slice(0, at.lastIndexOf('/')) || '/') {
+      const given = this.permissions[at]
+      if (given) {
+        const held = Object.entries(given).filter(([, propagates]) => at === path || propagates === 1)
+        return held.length ? { [path]: Object.fromEntries(held) } : {}
+      }
+      if (at === '/') return {}
+    }
   }
 
   private onGuest(vm: FakeVm, method: string, sub: string, params: Record<string, string>, query: URLSearchParams): unknown {

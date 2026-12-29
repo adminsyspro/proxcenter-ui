@@ -128,7 +128,7 @@ def main(body):
     print(json.dumps(out, separators=(',', ':')), flush=True)
 `
 
-const script = (body: string) => `${PRELUDE}\n${body}\nmain(body)\n`
+export const script = (body: string) => `${PRELUDE}\n${body}\nmain(body)\n`
 
 /**
  * grdctl alone does not say that GNOME's RDP server can serve a session without a
@@ -674,7 +674,7 @@ def body():
 `)
 
 /** Isolated from the environment, the current folder and what users install. */
-const command = (text: string) => ['/usr/bin/python3', '-I', '-c', text]
+export const command = (text: string) => ['/usr/bin/python3', '-I', '-c', text]
 
 export const LINUX_STATE_COMMAND = command(LINUX_STATE_SCRIPT)
 export const CONFIGURE_LINUX_COMMAND = command(CONFIGURE_LINUX_SCRIPT)

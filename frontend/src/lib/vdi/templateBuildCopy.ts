@@ -1,5 +1,5 @@
 /**
- * What a Windows template build reads and writes in the Proxmox config of its
+ * What a template build reads and writes in the Proxmox config of its
  * copy (roadmap#285). No call is made here.
  *
  * The notes of the copy hold two lines of ours. The first is the mark: with the
@@ -10,6 +10,9 @@
  * whole card: notes can be edited by people who may not choose a network.
  */
 import type { VdiTemplateBuild } from "@prisma/client"
+
+import { CLOUD_INIT_RE } from "@/lib/proxmox/cdrom"
+import { DATA_DISK_KEY_RE } from "@/lib/vdc/drives"
 
 import type { WindowsState } from "./windowsGuest"
 
@@ -101,6 +104,10 @@ export const allDisksAreBase = (config: VmConfig) =>
   Object.entries(config)
     .filter(([k, v]) => /^(scsi|virtio|ide|sata|efidisk|tpmstate)\d+$/.test(k) && !/,media=cdrom/.test(String(v)))
     .every(([, v]) => /[:/]base-\d+-/.test(String(v).split(",")[0]))
+
+/** Has it a drive for cloud-init, which every clone gets one of its own of? In any slot: an administrator chooses it. */
+export const hasCloudDrive = (config: VmConfig): boolean =>
+  Object.entries(config).some(([k, v]) => DATA_DISK_KEY_RE.test(k) && CLOUD_INIT_RE.test(String(v).split(",")[0]))
 
 /** `agent` is a bare flag (`1`) or a list of options (`enabled=1,...`). */
 export function agentEnabled(raw: unknown): boolean {

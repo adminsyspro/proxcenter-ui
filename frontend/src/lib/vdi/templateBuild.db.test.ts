@@ -1,10 +1,11 @@
 /**
- * roadmap#285: a Windows template built from a VM. The rows, the reconciler, its
- * real Proxmox calls and the clone core are the real ones; Proxmox itself is
- * __tests__/fakePve.ts and Windows is a set of fakes.
+ * roadmap#285: a template built from a VM, Windows or Linux. The rows, the
+ * reconciler, its real Proxmox calls and the clone core are the real ones;
+ * Proxmox itself is __tests__/fakePve.ts and the guests are a set of fakes.
  *
- * After every test, whatever happened in it: the source VM is as it was, and no
- * call but reads and the clone ever named its VMID.
+ * After every test, whatever happened in it: the source VM is as it was, no call
+ * but reads and the clone ever named its VMID, and no guest was asked what is
+ * for another system than the one Proxmox declares.
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -12,22 +13,40 @@ import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
 
 const m = vi.hoisted(() => ({
   pve: null as any,
+  /** Every question to a guest: the system it is for, and the one Proxmox declares the VM it went to. */
+  asked: [] as Array<{ system: 'windows' | 'linux'; vmid: number; declared: string }>,
+  guestOs: vi.fn<(...a: any[]) => Promise<any>>(),
+  linuxSource: vi.fn<(...a: any[]) => Promise<any>>(),
+  startLinuxSeal: vi.fn<(...a: any[]) => Promise<any>>(),
+  linuxSealState: vi.fn<(...a: any[]) => Promise<any>>(),
   windowsState: vi.fn<(...a: any[]) => Promise<any>>(),
   startSysprep: vi.fn<(...a: any[]) => Promise<any>>(),
   sysprepState: vi.fn<(...a: any[]) => Promise<any>>(),
   refreshCachedGuests: vi.fn(async () => {}),
 }))
+const noted = vi.hoisted(() => (system: 'windows' | 'linux', fn: (...a: any[]) => Promise<any>) => (target: { vmid: number }, ...rest: unknown[]) => {
+  m.asked.push({ system, vmid: target.vmid, declared: String(m.pve.vms.get(target.vmid)?.config.ostype) })
+  return fn(target, ...rest)
+})
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 vi.mock('@/lib/proxmox/client', async (io) => ({ ...(await io<typeof import('@/lib/proxmox/client')>()), pveFetch: (...a: [unknown, string, any]) => m.pve.fetch(...a) }))
 vi.mock('@/lib/connections/getConnection', async (io) => ({ ...(await io<typeof import('@/lib/connections/getConnection')>()), getConnectionById: async (id: string) => ({ id }) }))
 vi.mock('@/lib/cache/guestSetRefresh', () => ({ refreshCachedGuests: m.refreshCachedGuests }))
-vi.mock('./windowsGuest', async (io) => ({ ...(await io<typeof import('./windowsGuest')>()), windowsState: m.windowsState, startSysprep: m.startSysprep, sysprepState: m.sysprepState }))
+vi.mock('./windowsGuest', async (io) => ({
+  ...(await io<typeof import('./windowsGuest')>()),
+  windowsState: noted('windows', m.windowsState), startSysprep: noted('windows', m.startSysprep), sysprepState: noted('windows', m.sysprepState),
+}))
+vi.mock('./linuxGuest', async (io) => ({
+  ...(await io<typeof import('./linuxGuest')>()),
+  guestOs: noted('linux', m.guestOs), linuxSource: noted('linux', m.linuxSource), startLinuxSeal: noted('linux', m.startLinuxSeal), linuxSealState: noted('linux', m.linuxSealState),
+}))
 
 const { FakePve, KILLED } = await import('./__tests__/fakePve')
 const { runVdiPass, newReconcilerMemory } = await import('./reconciler')
 const { defaultVdiDeps } = await import('./reconcilerRuntime')
 const { startBuild } = await import('./templateBuildStart')
 const { isBuildCopy } = await import('./templateBuildCopy')
+const { START_LINUX_SEAL_SCRIPT } = await import('./linuxSealScripts')
 const { beginProvisioning, resetGuestProvisioning } = await import('@/lib/vdc/guestProvisioning')
 
 type Deps = Parameters<typeof runVdiPass>[0]
@@ -57,7 +76,7 @@ const restarted = () => { deps = { ...deps, memory: newReconcilerMemory() }; res
 const row = (id: string) => prismaTest.vdiTemplateBuild.findUnique({ where: { id } })
 const copy = () => pve.vms.get(COPY)!
 const cloneEnds = (exit = 'OK') => pve.task('qmclone').end(exit)
-const sealed = () => m.sysprepState.mockResolvedValue({ status: 'sealed' })
+const sealed = () => { m.sysprepState.mockResolvedValue({ status: 'sealed' }) }
 /** The writes of this kind the copy got: `/status/start`, `/template`... */
 const sent = (path: string) => pve.writes(COPY).filter(c => c.path.endsWith(path)).length
 const refuses = (path: string) => { pve.before = c => { if (c.method !== 'GET' && c.path.endsWith(path)) throw Object.assign(new Error('PVE 500: no'), { statusCode: 500 }) } }
@@ -116,6 +135,11 @@ beforeEach(async () => {
   m.windowsState.mockReset().mockResolvedValue({ status: 'ready', edition: 'Professional', build: 26100, domainJoined: false, bitlocker: false })
   m.startSysprep.mockReset().mockResolvedValue({ ok: true })
   m.sysprepState.mockReset().mockResolvedValue({ status: 'pending' })
+  m.asked.length = 0
+  m.guestOs.mockReset().mockResolvedValue({ status: 'ok', type: 'linux' })
+  m.linuxSource.mockReset().mockResolvedValue({ status: 'ready' })
+  m.startLinuxSeal.mockReset().mockResolvedValue({ ok: true })
+  m.linuxSealState.mockReset().mockResolvedValue({ status: 'pending', detail: 'not_started' })
   m.refreshCachedGuests.mockClear()
   resetGuestProvisioning()
   deps = {
@@ -131,8 +155,11 @@ afterEach(() => {
   vi.restoreAllMocks()
   expect(JSON.stringify(source)).toBe(before)
   for (const c of pve.writes(SOURCE)) expect(`${c.method} ${c.path}`).toBe(`POST /nodes/pve1/qemu/${SOURCE}/clone`)
-  // Nothing of Windows was ever asked of it either.
-  for (const f of [m.windowsState, m.startSysprep, m.sysprepState]) for (const [target] of f.mock.calls) expect(target.vmid).not.toBe(SOURCE)
+  // Nothing was ever asked of its system either, nor of a copy what is for the other system.
+  for (const { system, vmid, declared } of m.asked) {
+    expect(vmid).not.toBe(SOURCE)
+    expect(declared).toMatch(system === 'linux' ? /^l2/ : /^w/)
+  }
 })
 
 // The other files count the connections, and the passes of the reconciler find the builds.
@@ -486,6 +513,8 @@ describe('boot', () => {
     m.windowsState.mockResolvedValue({ status: 'not_windows' })
     await pass()
     expect(await row(id)).toMatchObject({ step: 'error', error: 'build_not_windows', system: null })
+    expect(copy().status).toBe('stopped')
+    expect(m.startSysprep).not.toHaveBeenCalled()
   })
 
   it('gives Windows 15 min, and keeps what it said last', async () => {
@@ -887,6 +916,362 @@ describe('convert', () => {
   })
 })
 
+describe('a Linux template', () => {
+  /** The unit that cleans, as systemd has it: started once, and forgotten by a restart. */
+  let unit: { state: 'inactive' | 'running' | 'ended' | 'failed'; starts: number; detail: string }
+
+  beforeEach(() => {
+    Object.assign(source.config, { name: 'debian-gnome', ostype: 'l26', scsi1: 'local-lvm:vm-100-cloudinit,media=cdrom,size=4M' })
+    before = JSON.stringify(source)
+    unit = { state: 'inactive', starts: 0, detail: '' }
+    m.startLinuxSeal.mockImplementation(async () => {
+      if (unit.state === 'inactive' || unit.state === 'failed') Object.assign(unit, { state: 'running', starts: unit.starts + 1 })
+      return { ok: true }
+    })
+    m.linuxSealState.mockImplementation(async () => {
+      if (unit.state === 'ended') return { status: 'sealed' }
+      if (unit.state === 'failed') return { status: 'failed', detail: unit.detail }
+      return { status: 'pending', ...(unit.state === 'inactive' && { detail: 'not_started' }) }
+    })
+  })
+
+  /** As `at`, with a unit that ends its work before `stop`. */
+  const linuxAt = async (step: 'boot' | 'sysprep' | 'wait_off' | 'stop' | 'convert') => {
+    if (step !== 'stop' && step !== 'convert') return at(step)
+    const id = await at('wait_off')
+    unit.state = 'ended'
+    await pass()
+    if (step === 'convert') { await pass(); await pass() }
+    expect(await row(id)).toMatchObject({ step })
+    return id
+  }
+  const neverMade = async (id: string, passes: number, error: Record<string, unknown>) => {
+    for (let i = 0; i < passes; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', ...error })
+    expect(copy().status).toBe('stopped')
+    expect(sent('/template')).toBe(0)
+  }
+
+  it('goes through the steps of a Windows one, and nothing of Windows is asked of it', async () => {
+    const id = await at('copy')
+    expect(await row(id)).toMatchObject({ system: 'linux' })
+    cloneEnds()
+    await pass(); await pass()
+    expect(await row(id)).toMatchObject({ step: 'boot' })
+    expect(m.asked).toEqual([])
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'sysprep', system: 'linux' })
+    const target = expect.objectContaining({ node: 'pve1', vmid: COPY })
+    expect(m.linuxSource).toHaveBeenCalledExactlyOnceWith(target, { cloudDrive: true }, expect.any(AbortSignal))
+    expect(m.startLinuxSeal).not.toHaveBeenCalled()
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'wait_off' })
+    expect(m.startLinuxSeal).toHaveBeenCalledExactlyOnceWith(target, { cloudDrive: true }, expect.any(AbortSignal))
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'wait_off' })
+    unit.state = 'ended'
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'stop' })
+    expect(sent('/status/shutdown')).toBe(0)
+    await pass()
+    expect(pve.writes(COPY).filter(c => c.path.endsWith('/status/shutdown')).map(c => c.params)).toEqual([{ timeout: '300' }])
+    await pass(); await pass(); await pass()
+    expect(await row(id)).toMatchObject({ step: 'done', system: 'linux', error: null, errorDetail: null })
+    expect(copy()).toMatchObject({ status: 'stopped', config: { template: 1, scsi0: expect.stringContaining('base-500') } })
+    expect(copy().config.net0).not.toContain('link_down')
+    expect(m.asked.map(a => a.system)).not.toContain('windows')
+    expect(sent('/status/stop')).toBe(0)
+  })
+
+  it('knows the drive of cloud-init from the copy, not from its source', async () => {
+    const id = await at('copy')
+    cloneEnds()
+    delete copy().config.scsi1
+    for (let i = 0; i < 4; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'wait_off' })
+    for (const f of [m.linuxSource, m.startLinuxSeal]) expect(f.mock.calls.map(c => c[1])).toEqual([{ cloudDrive: false }])
+  })
+
+  it.each(['windows', 'other'])('declared Linux, but its agent says %s: refused, and nothing more is asked', async type => {
+    const id = await at('boot')
+    m.guestOs.mockResolvedValue({ status: 'ok', type })
+    await neverMade(id, 2, { error: 'build_not_linux', errorDetail: null, system: 'linux' })
+    for (const f of [m.linuxSource, m.startLinuxSeal, m.linuxSealState]) expect(f).not.toHaveBeenCalled()
+  })
+
+  it.each(['agent_too_old', 'agent_refused'])('whose agent cannot say its system (%s) is told by its own look', async detail => {
+    const id = await at('boot')
+    m.guestOs.mockResolvedValue({ status: 'pending', detail })
+    await pass()
+    expect(m.linuxSource).toHaveBeenCalledTimes(1)
+    expect(await row(id)).toMatchObject({ step: 'sysprep' })
+  })
+
+  it('whose agent is silent, then whose system takes two minutes to start, is waited for', async () => {
+    const id = await at('boot')
+    m.guestOs.mockResolvedValueOnce({ status: 'pending' })
+    await pass()
+    expect(m.linuxSource).not.toHaveBeenCalled()
+    m.linuxSource.mockResolvedValue({ status: 'pending', detail: 'system_starting' })
+    for (let i = 0; i < 5; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'boot', error: null })
+    m.linuxSource.mockResolvedValue({ status: 'ready' })
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'sysprep' })
+  })
+
+  it('that never ends its start: 15 min, with what it said', async () => {
+    const id = await at('boot')
+    m.linuxSource.mockResolvedValue({ status: 'pending', detail: 'system_starting' })
+    await neverMade(id, 30, { error: 'build_timeout', errorDetail: 'system_starting' })
+  })
+
+  it.each([
+    ['build_linux_incomplete', 'gnome-remote-desktop, dconf'],
+    ['build_linux_unsupported', null],
+    ['build_used_desktop', null],
+    ['build_domain_joined', null],
+    ['build_disk_encrypted', null],
+    ['build_fixed_network', null],
+  ])('is refused with %s: stopped, kept, never cleaned', async (code, detail) => {
+    const id = await at('boot')
+    m.linuxSource.mockResolvedValue({ status: 'refused', code, ...(detail && { detail }) })
+    await neverMade(id, 2, { error: code, errorDetail: detail, system: 'linux', vmid: COPY })
+    expect(m.startLinuxSeal).not.toHaveBeenCalled()
+  })
+
+  it('is cleaned once and made, with a ProxCenter started again at every pass', async () => {
+    const id = await at('copy')
+    cloneEnds()
+    for (let i = 0; i < 12; i++) {
+      restarted()
+      if ((await row(id))?.step === 'wait_off') unit.state = 'ended'
+      await pass()
+    }
+    expect(await row(id)).toMatchObject({ step: 'done' })
+    expect(unit.starts).toBe(1)
+    expect([sent('/status/start'), sent('/status/shutdown'), sent('/template')]).toEqual([1, 1, 1])
+  })
+
+  it.each([[false], [true]])('whose answer to the start of the cleaning was lost: one cleaning (ProxCenter started again: %s)', async again => {
+    const id = await at('sysprep')
+    m.startLinuxSeal.mockImplementationOnce(async () => {
+      Object.assign(unit, { state: 'running', starts: 1 })
+      return { ok: false, detail: 'agent_silent' }
+    })
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'sysprep', error: null })
+    if (again) restarted()
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'wait_off' })
+    expect(unit.starts).toBe(1)
+  })
+
+  it('whose lost start already failed is not cleaned again: its reason is kept', async () => {
+    const id = await at('sysprep')
+    m.startLinuxSeal.mockImplementationOnce(async () => {
+      Object.assign(unit, { state: 'failed', starts: 1, detail: 'packages: packages_busy 0x00000001' })
+      return { ok: false, detail: 'agent_silent' }
+    })
+    await pass()
+    await neverMade(id, 1, { error: 'build_seal_failed', errorDetail: 'packages: packages_busy 0x00000001' })
+    expect(unit.starts).toBe(1)
+  })
+
+  it('whose cleaning cannot be started fails with the reason', async () => {
+    const id = await at('sysprep')
+    m.startLinuxSeal.mockResolvedValue({ ok: false, detail: 'launch: CalledProcessError 0x00000001' })
+    await neverMade(id, 1, { error: 'build_seal_failed', errorDetail: 'launch: CalledProcessError 0x00000001' })
+  })
+
+  it('with something left names it, in the row and in the audit', async () => {
+    const id = await at('wait_off')
+    Object.assign(unit, { state: 'failed', detail: 'leases, journal' })
+    await neverMade(id, 1, { error: 'build_seal_failed', errorDetail: 'leases, journal' })
+    expect(failures()).toEqual([expect.objectContaining({ errorMessage: 'build_seal_failed', details: expect.objectContaining({ step: 'wait_off', detail: 'leases, journal' }) })])
+  })
+
+  it('whose cleaning takes all the time of its unit can still say why it failed', async () => {
+    const seconds = Number(/RuntimeMaxSec=(\d+)/.exec(START_LINUX_SEAL_SCRIPT)?.[1])
+    expect(seconds).toBeGreaterThan(0)
+    const id = await at('wait_off')
+    // systemd gives a unit 90 s more to end.
+    for (let i = 0; i < (seconds + 90) / 30; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'wait_off', error: null })
+    Object.assign(unit, { state: 'failed', detail: 'seal: timeout 0x00000001' })
+    await neverMade(id, 1, { error: 'build_seal_failed', errorDetail: 'seal: timeout 0x00000001' })
+  })
+
+  it('that says nothing any more: 30 min', async () => {
+    const id = await at('wait_off')
+    m.linuxSealState.mockResolvedValue({ status: 'pending' })
+    await neverMade(id, 61, { error: 'build_seal_timeout', errorDetail: null })
+  })
+
+  it.each([
+    ['wait_off', 61, { error: 'build_seal_timeout', errorDetail: 'not_started' }],
+    ['stop', 41, { error: 'build_stop_failed', errorDetail: 'not_started' }],
+  ] as const)('that restarted by itself in %s is neither cleaned again nor shut down as a sealed one', async (step, passes, error) => {
+    const id = await linuxAt(step)
+    unit.state = 'inactive'
+    await neverMade(id, passes, error)
+    expect(unit.starts).toBe(1)
+    expect(sent('/status/shutdown')).toBe(0)
+  })
+
+  it('that restarted between the look and the shutdown is not shut down as a sealed one', async () => {
+    await linuxAt('stop')
+    m.linuxSealState.mockImplementationOnce(async () => {
+      unit.state = 'inactive'
+      return { status: 'sealed' }
+    })
+    await pass(); await pass()
+    expect(sent('/status/shutdown')).toBe(0)
+  })
+
+  it('that was started again once cleaned and off is never a template', async () => {
+    const id = await linuxAt('convert')
+    pve.byHand('qmstart', COPY)
+    pve.byHand('qmshutdown', COPY)
+    await neverMade(id, 1, { error: 'build_interrupted' })
+  })
+
+  it('where something came back before the shutdown: never a template, and the audit names it', async () => {
+    const id = await linuxAt('stop')
+    Object.assign(unit, { state: 'failed', detail: 'journal' })
+    await neverMade(id, 1, { error: 'build_interrupted', errorDetail: 'journal' })
+    expect(sent('/status/shutdown')).toBe(0)
+    expect(failures()).toEqual([expect.objectContaining({ details: expect.objectContaining({ step: 'stop', detail: 'journal' }) })])
+  })
+
+  it.each([['sysprep'], ['wait_off'], ['stop']] as const)('found off in %s: never a template, never started again', async step => {
+    const id = await linuxAt(step)
+    pve.crash(COPY)
+    await neverMade(id, 3, { error: 'build_stopped' })
+    expect(sent('/status/start')).toBe(1)
+  })
+
+  it.each([['boot'], ['sysprep'], ['wait_off'], ['stop'], ['convert']] as const)('whose VMID is another VM in %s: nothing is asked nor written', async step => {
+    const id = await linuxAt(step)
+    pve.add({ vmid: COPY, status: 'running', config: { name: 'payroll', ostype: 'l26', net0: NETS.net0 } })
+    const [writes, asked] = [pve.writes().length, m.asked.length]
+    for (let i = 0; i < 4; i++) await pass()
+    expect([pve.writes().length, m.asked.length]).toEqual([writes, asked])
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_copy_missing' })
+  })
+
+  it('deleted while it is cleaned: stopped, destroyed, and nothing more is asked', async () => {
+    const id = await at('wait_off')
+    const asked = m.asked.length
+    await prismaTest.vdiTemplateBuild.updateMany({ where: { id }, data: { step: 'deleting' } })
+    await pass()
+    expect(pve.vms.has(COPY)).toBe(false)
+    expect(await row(id)).toBeNull()
+    expect(m.asked).toHaveLength(asked)
+  })
+
+  it('and a Windows one take their turn on a connection', async () => {
+    const first = await at('wait_off')
+    pve.add({ vmid: 101, config: { name: 'win-crm', ostype: 'win10', agent: '1', scsi0: 'local-lvm:vm-101-disk-0,size=40G', net0: NETS.net0 } })
+    const second = await begun({ sourceVmid: 101, name: 'crm-tpl' })
+    cloneEnds()
+    for (let i = 0; i < 3; i++) await pass()
+    expect([(await row(first))?.step, (await row(second))?.step]).toEqual(['wait_off', 'copy'])
+    unit.state = 'ended'
+    sealed()
+    for (let i = 0; i < 16; i++) await pass()
+    expect(await row(first)).toMatchObject({ step: 'done', system: 'linux' })
+    expect(await row(second)).toMatchObject({ step: 'done', system: 'windows' })
+  })
+})
+
+describe('a copy that reaches its host', () => {
+  const REACHES = { virtiofs0: 'home,cache=auto' }
+
+  it.each(['win11', 'l26'])('%s: is never started, and is left to a deletion', async ostype => {
+    source.config.ostype = ostype
+    before = JSON.stringify(source)
+    const id = await at('copy')
+    // As if the source got it between the last checks and the clone.
+    cloneEnds()
+    Object.assign(copy().config, REACHES)
+    for (let i = 0; i < 4; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_host_access', errorDetail: null, vmid: COPY })
+    expect(copy().status).toBe('stopped')
+    expect(sent('/status/start')).toBe(0)
+    expect(m.asked).toEqual([])
+    await prismaTest.vdiTemplateBuild.updateMany({ where: { id }, data: { step: 'deleting' } })
+    await pass()
+    expect(pve.vms.has(COPY)).toBe(false)
+    expect(await row(id)).toBeNull()
+  })
+
+  it('since the look of the step, right before its start: is not started either', async () => {
+    const id = await at('copy')
+    cloneEnds()
+    await pass()
+    let looks = 0
+    pve.before = ({ path }) => { if (path.startsWith('/cluster/resources') && ++looks === 2) Object.assign(copy().config, REACHES) }
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'boot' })
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_host_access' })
+    expect(sent('/status/start')).toBe(0)
+  })
+
+  it('and that runs all the same: is stopped before anything is asked of it', async () => {
+    const id = await at('boot')
+    Object.assign(copy().config, REACHES)
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_host_access' })
+    expect(copy().status).toBe('stopped')
+    expect(m.asked).toEqual([])
+  })
+})
+
+describe('a system this version does not know', () => {
+  const unknown = (id: string) => prismaTest.vdiTemplateBuild.update({ where: { id }, data: { system: 'haiku' } })
+
+  it.each([
+    ['boot', 'build_not_windows'],
+    ['sysprep', 'build_not_windows'],
+    ['wait_off', 'build_not_windows'],
+    ['stop', 'build_interrupted'],
+  ] as const)('in %s: nothing is run in the copy, which is stopped, and the build ends', async (step, error) => {
+    const id = await at(step)
+    await unknown(id)
+    const asked = m.asked.length
+    for (let i = 0; i < 3; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error, errorDetail: null, system: 'haiku' })
+    expect(copy().status).toBe('stopped')
+    expect(m.asked).toHaveLength(asked)
+    expect([sent('/status/shutdown'), sent('/template')]).toEqual([0, 0])
+    expect(failures()).toHaveLength(1)
+    expect(failures()[0].details).not.toHaveProperty('detail')
+  })
+
+  it('in convert: its seal was proven before its shutdown, and nothing is asked', async () => {
+    const id = await at('convert')
+    await unknown(id)
+    const asked = m.asked.length
+    await pass(); await pass()
+    expect(await row(id)).toMatchObject({ step: 'done' })
+    expect(m.asked).toHaveLength(asked)
+  })
+
+  it.each([['boot'], ['wait_off'], ['stop']] as const)('deleted in %s: its copy is stopped and destroyed, never asked to shut down', async step => {
+    const id = await at(step)
+    await unknown(id)
+    await prismaTest.vdiTemplateBuild.updateMany({ where: { id }, data: { step: 'deleting' } })
+    const asked = m.asked.length
+    await pass()
+    expect(pve.vms.has(COPY)).toBe(false)
+    expect(await row(id)).toBeNull()
+    expect(m.asked).toHaveLength(asked)
+    expect(sent('/status/shutdown')).toBe(0)
+  })
+})
+
 describe('the VM under the VMID', () => {
   const other = () => pve.add({ vmid: COPY, status: 'running', config: { name: 'payroll', net0: NETS.net0 } })
 
@@ -1227,7 +1612,7 @@ describe('startBuild', () => {
     ['a container', () => { source.type = 'lxc' }, 'source_not_qemu', 400],
     ['without the agent', () => { source.config.agent = '0' }, 'source_no_agent', 400],
     ['a template', () => { source.config.template = 1 }, 'source_is_template', 400],
-    ['Linux', () => { source.config.ostype = 'l26' }, 'source_not_windows', 400],
+    ['of another system', () => { source.config.ostype = 'other' }, 'source_unsupported_system', 400],
     ['on thick LVM', () => { source.config.scsi0 = 'thick:vm-100-disk-0,size=60G' }, 'storage_no_template', 400],
   ])('refuses a source that is %s', async (_what, change, code, status) => {
     withSource(change)

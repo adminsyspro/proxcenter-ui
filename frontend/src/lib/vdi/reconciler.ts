@@ -24,7 +24,7 @@
  * being shut down, and stays on. It is then looked at every minute, and started when it
  * is found off (appsServers.ts). Nobody is ever assigned to it, and nothing destroys it
  * but a deletion: a pool made smaller keeps those it has.
- * The Windows templates being built from a VM advance the same way (templateBuild.ts).
+ * The templates being built from a VM advance the same way (templateBuild.ts).
  *
  * Safety against the inventory cache: a failed /cluster/resources reads as a
  * cluster without guests, so nothing is judged on a map that lacks the pool's
@@ -139,7 +139,7 @@ export interface VdiReconcilerDeps {
   /** Names the computer as the desktop. */
   configureGuest: (pool: VdiPool, desktop: DesktopVm, known: KnownSystem) => ReturnType<typeof configureRdp>
   guestIdentity: (pool: VdiPool, desktop: DesktopVm, known: KnownSystem) => Promise<WindowsIdentity>
-  /** For the copy a template is built from, which is Windows or is refused. */
+  /** For the copy a Windows template is built from: another system is refused. */
   windowsState: (owner: VmOwner, desktop: DesktopVm) => Promise<WindowsState>
   /** The domain it is a member of, and its secure channel with `controller`, or with the one Windows has. */
   readDomain: (pool: VdiPool, desktop: DesktopVm, controller: string | null) => Promise<WindowsDomain>

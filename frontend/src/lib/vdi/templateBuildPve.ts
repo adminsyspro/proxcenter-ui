@@ -17,7 +17,7 @@ import type { VmConfig } from "./templateBuildCopy"
 const READ = { timeoutMs: 15_000 }
 /** A change of the config waits for the lock of the VM. */
 const WRITE = { timeoutMs: 30_000 }
-/** What Windows is given to shut down, in seconds. Without `forceStop`, the task then fails and the VM stays on. */
+/** What the system is given to shut down, in seconds. Without `forceStop`, the task then fails and the VM stays on. */
 const SHUTDOWN_SECONDS = "300"
 
 type Conn = Awaited<ReturnType<typeof getConnectionById>>
@@ -109,7 +109,8 @@ const lastShutdown: TemplateBuildDeps["lastShutdown"] = (owner, vm) => onConnect
   return tasks.find(t => t.type === "qmshutdown" && started && t.start > started.start)?.upid ?? null
 })
 
-export const templateBuildPve: Omit<TemplateBuildDeps, "startSysprep" | "sysprepState"> = {
+/** All but what is asked of the system of the copy. */
+export const templateBuildPve: Omit<TemplateBuildDeps, "startSysprep" | "sysprepState" | "guestOs" | "linuxSource" | "startLinuxSeal" | "linuxSealState"> = {
   taskState,
   copyOnPve,
   cloneRuns,

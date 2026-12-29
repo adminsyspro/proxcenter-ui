@@ -1,7 +1,7 @@
 /** roadmap#285: what a template build reads and writes in the config of its copy. */
 import { describe, expect, it } from 'vitest'
 
-import { agentEnabled, allDisksAreBase, copyNotes, cutCards, isBuildCopy, restoreCards, windowsRefusal } from './templateBuildCopy'
+import { agentEnabled, allDisksAreBase, copyNotes, cutCards, hasCloudDrive, isBuildCopy, restoreCards, windowsRefusal } from './templateBuildCopy'
 
 const BUILD = { id: '7b0c2a9e-0000-4000-8000-000000000001', name: 'win-tpl' }
 
@@ -121,4 +121,22 @@ it('allDisksAreBase wants every disk converted, the TPM and EFI ones too, and ig
   const disks = { scsi0: 'local-lvm:base-900-disk-0,size=60G', efidisk0: 'local-lvm:base-900-disk-1,size=4M', ide2: 'isos:iso/virtio.iso,media=cdrom', ide3: 'none,media=cdrom', sata0: 'nfs:900/base-900-disk-2.qcow2' }
   expect(allDisksAreBase(disks)).toBe(true)
   expect(allDisksAreBase({ ...disks, tpmstate0: 'local-lvm:vm-900-disk-3,size=4M' })).toBe(false)
+})
+
+describe('hasCloudDrive', () => {
+  it.each([
+    [{ ide2: 'local-lvm:vm-900-cloudinit,media=cdrom,size=4M' }],
+    [{ scsi1: 'nfs:900/vm-900-cloudinit.qcow2,media=cdrom' }],
+    [{ sata5: 'ceph:vm-900-cloudinit,media=cdrom' }],
+    [{ ide0: 'none,media=cdrom', ide3: 'local-zfs:vm-900-cloudinit,media=cdrom' }],
+  ])('%j: yes', config => { expect(hasCloudDrive(config)).toBe(true) })
+
+  it.each([
+    [{}],
+    [{ scsi0: 'local-lvm:vm-900-disk-0,size=60G', ide2: 'isos:iso/debian-13.iso,media=cdrom' }],
+    [{ ide2: 'isos:iso/cloudinit.iso,media=cdrom' }],
+    // Taken out of its slot, or only spoken of.
+    [{ unused0: 'local-lvm:vm-900-cloudinit' }],
+    [{ description: 'local-lvm:vm-900-cloudinit', ciuser: 'debian', ipconfig0: 'ip=dhcp' }],
+  ])('%j: no', config => { expect(hasCloudDrive(config)).toBe(false) })
 })

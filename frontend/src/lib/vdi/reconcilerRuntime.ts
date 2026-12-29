@@ -23,7 +23,7 @@ import { runWithBackgroundTenant } from "@/lib/tenant/background"
 import { findNextFreeVmid, getUsedVmidsForTenant, noteRecentVmidAllocation, resolveTenantVmidRange } from "@/lib/tenant/vmidRange"
 
 import { desktopAddress } from "./desktopAddress"
-import { configureLinux, guestOs, linuxIdentity, linuxState, type GuestOs } from "./linuxGuest"
+import { configureLinux, guestOs, linuxIdentity, linuxSealState, linuxSource, linuxState, startLinuxSeal, type GuestOs } from "./linuxGuest"
 import type { KnownSystem } from "./rdpSteps"
 import {
   runVdiPass, VdiRefusal,
@@ -364,6 +364,11 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
       ...templateBuildPve,
       startSysprep: (owner, vm, adminPassword) => askGuest(owner, vm, (target, signal) => startSysprep(target, { adminPassword }, signal)),
       sysprepState: (owner, vm) => askGuest(owner, vm, sysprepState),
+      // As short as in `systemOf`, whose reason holds here.
+      guestOs: (owner, vm) => askGuest(owner, vm, guestOs, STATUS_LIMIT_MS),
+      linuxSource: (owner, vm, cloudDrive) => askGuest(owner, vm, (target, signal) => linuxSource(target, { cloudDrive }, signal)),
+      startLinuxSeal: (owner, vm, cloudDrive) => askGuest(owner, vm, (target, signal) => startLinuxSeal(target, { cloudDrive }, signal)),
+      linuxSealState: (owner, vm) => askGuest(owner, vm, linuxSealState),
     },
     audit: async entry => (await import("@/lib/audit")).audit(entry),
     now: () => new Date(),

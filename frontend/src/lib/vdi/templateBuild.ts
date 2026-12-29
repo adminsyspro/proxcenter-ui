@@ -1,21 +1,23 @@
 /**
- * A Windows template built from a VM (roadmap#285): a full copy of the VM is
- * started without network, generalised with Sysprep, and made a template. One
- * step per pass of the reconciler, under its lease and through its queue:
+ * A template built from a VM, Windows or Linux (roadmap#285): a full copy of the
+ * VM is started without network, sealed (what its clones must not share is taken
+ * out of it: by Sysprep, or by the scripts of linuxSealScripts.ts), and made a
+ * template. One step per pass of the reconciler, under its lease and through its
+ * queue:
  *
  * - `copy`: the clone, asked for by the request that made the build
  *   (templateBuildStart.ts), is waited for, however long it takes. Then every
  *   card of the copy is cut from its network, and the build waits for its turn:
  *   one at a time on a connection past this step, for a small cluster has
  *   little memory;
- * - `boot`: started, then asked what Windows it is. A Windows that cannot make a
- *   template ends the build;
- * - `sysprep`: Sysprep is started, once Windows said that it neither failed nor
- *   ended already: an answer may have been lost, with this process or not;
- * - `wait_off`: Sysprep is at work. It leaves Windows on, for Windows itself to
- *   say that it is sealed: a VM that is off says nothing. A Windows that
- *   restarted meanwhile never says so, and the time limit ends the build;
- * - `stop`: Windows said it is sealed, and is shut down, by itself and never by
+ * - `boot`: started, unless its config reaches its host (hostAccess.ts), then
+ *   asked what system it is. One that cannot make a template ends the build;
+ * - `sysprep`: the seal is started, once the system said that it neither failed
+ *   nor ended already: an answer may have been lost, with this process or not;
+ * - `wait_off`: the seal is at work. It leaves the copy on, for its system to say
+ *   that it is sealed: a VM that is off says nothing. A system that restarted
+ *   meanwhile never says so, and the time limit ends the build;
+ * - `stop`: the system said it is sealed, and is shut down, by itself and never by
  *   force. The end of that very shutdown is the only way to a template: a copy
  *   that is off for any other reason is none;
  * - `convert`: the cards are put back as they were, and the copy becomes a
@@ -23,7 +25,7 @@
  * - `done`, `error` (the copy is stopped and kept) and `deleting` (the copy is
  *   destroyed, then the row goes).
  *
- * What is asked of Windows itself is behind `BuildGuest` (templateBuildGuest.ts).
+ * What is asked of the system itself is behind `BuildGuest` (templateBuildGuest.ts).
  *
  * The source VM is only read, and cloned: nothing here knows its VMID but to
  * name it in the audit.
@@ -45,10 +47,12 @@ import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 
 import { AGENT_SILENT, type Done } from "./guestAgent"
+import { reachesHost } from "./hostAccess"
+import type { GuestOs, LinuxSource } from "./linuxGuest"
 import { holdLease, holdsLease, LeaseLost, message, safeAudit, schedule, type Pass } from "./reconcilerPass"
 import { askOnce, mayEnd, MIN_LOOKS, noteLook, questionOpen, stepMemory, sweepSteps, type StepMemory } from "./stepLooks"
 import { allDisksAreBase, cutCards, isBuildCopy, restoreCards, type VmConfig } from "./templateBuildCopy"
-import { buildGuest, type BuildGuest } from "./templateBuildGuest"
+import { buildGuest, type BuildGuest, type SealState } from "./templateBuildGuest"
 import type { SysprepState } from "./windowsGuest"
 
 /** Whose connection a call goes through. */
@@ -70,7 +74,7 @@ export interface TemplateBuildDeps {
   convertCopy: (owner: VmOwner, vm: BuildVm) => Promise<string>
   /** Does a clone of this VM run on its node? Any clone of it: one whose task was not recorded cannot be told from another. */
   cloneRuns: (owner: VmOwner, source: { node: string; vmid: number }) => Promise<boolean>
-  /** Asks Windows to shut down, never forced; the task, without waiting for it. */
+  /** Asks the system to shut down, never forced; the task, without waiting for it. */
   shutdownCopy: (owner: VmOwner, vm: BuildVm) => Promise<string>
   /** The last shutdown of the VM on its node since it was last started there; null when there is none. */
   lastShutdown: (owner: VmOwner, vm: BuildVm) => Promise<string | null>
@@ -80,14 +84,20 @@ export interface TemplateBuildDeps {
   provisioning: (connectionId: string, vmid: number) => boolean
   startSysprep: (owner: VmOwner, vm: BuildVm, adminPassword: string) => Promise<Done>
   sysprepState: (owner: VmOwner, vm: BuildVm) => Promise<SysprepState>
+  /** Which system the agent of the copy says it runs. */
+  guestOs: (owner: VmOwner, vm: BuildVm) => Promise<GuestOs>
+  linuxSource: (owner: VmOwner, vm: BuildVm, cloudDrive: boolean) => Promise<LinuxSource>
+  startLinuxSeal: (owner: VmOwner, vm: BuildVm, cloudDrive: boolean) => Promise<Done>
+  linuxSealState: (owner: VmOwner, vm: BuildVm) => Promise<SealState>
   /** Best effort, once the copy became a template, or is gone. */
   templateMade: (owner: VmOwner) => Promise<void>
   copyGone: (owner: VmOwner, vmid: number) => Promise<void>
 }
 
-/** From the turn of the copy to a Windows that says what it is. */
+/** From the turn of the copy to a system that says what it is. */
 const BOOT_LIMIT_MS = 15 * 60_000
-const SYSPREP_LIMIT_MS = 30 * 60_000
+/** Longer than the unit that cleans a Linux may take (`RuntimeMaxSec`, linuxSealScripts.ts), and to stop: it says itself why it failed. */
+const SEAL_LIMIT_MS = 30 * 60_000
 /** Every shutdown that is allowed may take its 5 min (templateBuildPve.ts). */
 const STOP_LIMIT_MS = 20 * 60_000
 const CONVERT_LIMIT_MS = 5 * 60_000
@@ -143,7 +153,7 @@ type Answer =
 
 const waiting: Answer = { kind: "waiting" }
 const underway: Answer = { kind: "waiting", underway: true }
-const interrupted: Answer = { kind: "failed", code: "build_interrupted" }
+const interrupted: Extract<Answer, { kind: "failed" }> = { kind: "failed", code: "build_interrupted" }
 
 /** Proxmox answered: the VM under the VMID is not the copy, or is not in the state the write needs. */
 class NotOurs extends Error {}
@@ -235,6 +245,8 @@ async function booting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const seen = await look(pass, b)
   if (seen.ours === false) return { kind: "missing" }
   if (cutCards(seen.config)) return { kind: "write", what: "cut" }
+  // On or off: what it would share with its source is in use by the source.
+  if (reachesHost(seen.config)) return { kind: "failed", code: "build_host_access" }
   if (seen.status !== "running") return { kind: "write", what: "start" }
   const state = await buildGuest(pass.deps, b).look(ownerOf(b), seen.vm, seen.config)
   if (state.status === "pending") return { kind: "waiting", detail: state.detail }
@@ -242,9 +254,9 @@ async function booting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   return { kind: "next", step: "sysprep", system: state.system }
 }
 
-/** Never started again to find out what it is: a sealed Windows would start its setup. */
+/** Never started again to find out what it is: a sealed system would start its setup. */
 const stopped: Answer = { kind: "failed", code: "build_stopped" }
-const notSealed = (guest: BuildGuest, detail: string): Answer => ({ kind: "failed", code: guest.failureCode(detail), detail })
+const notSealed = (guest: BuildGuest, detail: string): Answer => ({ kind: "failed", code: guest.failureCode(detail), detail: detail || undefined })
 
 async function sealing(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const seen = await look(pass, b)
@@ -258,7 +270,7 @@ async function sealing(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   if (state.status === "sealed") return { kind: "next", step: "wait_off" }
   const target = await forWrite(pass, b)
   if (!target) return waiting
-  const done = await guest.startSeal(ownerOf(b), target.vm)
+  const done = await guest.startSeal(ownerOf(b), target.vm, target.config)
   // Silent, it may have started: the next pass looks. One that runs already answers yes.
   if (done.ok === false) return done.detail === AGENT_SILENT ? waiting : notSealed(guest, done.detail)
   return { kind: "next", step: "wait_off" }
@@ -291,9 +303,9 @@ async function stopping(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   if (seen.status !== "running") return task ? { kind: "failed", code: "build_stop_failed" } : stopped
   if (cutCards(seen.config)) return { kind: "write", what: "cut" }
   if ((memoryOf(pass, b).shutdowns ?? 0) >= MAX_SHUTDOWNS) return { kind: "failed", code: "build_stop_failed" }
-  // Someone may have restarted Windows from its own screen, which no task tells.
+  // Someone may have restarted it from its own screen, which no task tells.
   const state = await buildGuest(pass.deps, b).sealState(ownerOf(b), seen.vm)
-  if (state.status === "failed") return interrupted
+  if (state.status === "failed") return { ...interrupted, detail: state.detail || undefined }
   return state.status === "sealed" ? { kind: "write", what: "shutdown" } : { kind: "waiting", detail: state.detail }
 }
 
@@ -339,8 +351,8 @@ export const loadBuilds = () => prisma.vdiTemplateBuild.findMany({ where: { step
 
 /**
  * One question about every build in a step, all at once, and what the answers
- * change. The writes go through the queue of the pass, but for Sysprep's start,
- * which the agent is asked for.
+ * change. The writes go through the queue of the pass, but for the start of
+ * the seal, which the agent is asked for.
  */
 export async function runBuildSteps(pass: Pass, builds: VdiTemplateBuild[]) {
   const live = builds.filter(b => QUESTIONS[b.step])
@@ -396,7 +408,7 @@ async function answered(pass: Pass, b: VdiTemplateBuild, r: Answer | null, busy:
 }
 
 const limitCode = (pass: Pass, b: VdiTemplateBuild) => ({ boot: "build_timeout", stop: "build_stop_failed", convert: "build_convert_failed" })[b.step] ?? buildGuest(pass.deps, b).timeoutCode
-const LIMITS: Record<string, number> = { boot: BOOT_LIMIT_MS, sysprep: SYSPREP_LIMIT_MS, wait_off: SYSPREP_LIMIT_MS, stop: STOP_LIMIT_MS, convert: CONVERT_LIMIT_MS }
+const LIMITS: Record<string, number> = { boot: BOOT_LIMIT_MS, sysprep: SEAL_LIMIT_MS, wait_off: SEAL_LIMIT_MS, stop: STOP_LIMIT_MS, convert: CONVERT_LIMIT_MS }
 const overLimit = (pass: Pass, b: VdiTemplateBuild, mem: BuildMemory) => mayEnd(mem, since(pass, b.stepAt) >= (LIMITS[b.step] ?? Infinity), pass.deps.now().getTime())
 
 /** The administrator has to unlock it. A deletion goes on by itself once that is done. */
@@ -427,7 +439,7 @@ async function notYet(pass: Pass, b: VdiTemplateBuild, mem: BuildMemory, r: Extr
   // An agent that is silent for once does not erase what it said before.
   if (r.detail) mem.detail = r.detail
   if (!overLimit(pass, b, mem)) return
-  // A lost answer and a Sysprep still at work look the same: it is asked once more before the build ends without a reason.
+  // A lost answer and a seal still at work look the same: it is asked once more before the build ends without a reason.
   if ((b.step === "sysprep" || b.step === "wait_off") && !mem.lastAsked) {
     mem.lastAsked = true
     return
@@ -456,6 +468,8 @@ const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b:
     if (!copy || copy.status === "running") return
     // Beside its source, it would have the same name and the same address.
     if (cutCards(copy.config)) throw new NotOurs("the copy is connected to a network")
+    // The next look ends the build. Its source passed the same check, but may have been changed before the clone read it.
+    if (reachesHost(copy.config)) throw new NotOurs("the copy reaches its host")
     await pass.deps.startDesktop(ownerOf(b), copy.vm)
   }, async e => {
     const mem = memoryOf(pass, b)

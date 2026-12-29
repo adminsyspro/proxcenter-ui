@@ -7,7 +7,7 @@ type OpticalDrive = { head: string; opts: Array<[string, string]> }
 const OPTICAL_MEDIA_RE = /^[A-Za-z][A-Za-z0-9._-]*:iso\/[^,=;\\]+$/
 // Same shape as inventory/helpers.ts: PVE names the cloud-init drive
 // vm-<vmid>-cloudinit. A plain ISO called cloudinit.iso is ordinary media.
-const CLOUD_INIT_RE = /(?:^|[:/])vm-\d+-cloudinit(?:\.\w+)?$/
+export const CLOUD_INIT_RE = /(?:^|[:/])vm-\d+-cloudinit(?:\.\w+)?$/
 
 /**
  * Lenient split of a drive string. The tenant scope validator (lib/vdc/drives)

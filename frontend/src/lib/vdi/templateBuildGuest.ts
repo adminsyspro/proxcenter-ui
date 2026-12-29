@@ -10,7 +10,7 @@ import type { VdiTemplateBuild } from "@prisma/client"
 import type { Done, Pending } from "./guestAgent"
 import type { VdiReconcilerDeps } from "./reconciler"
 import type { BuildVm, VmOwner } from "./templateBuild"
-import { windowsRefusal, windowsSystem, type VmConfig } from "./templateBuildCopy"
+import { hasCloudDrive, windowsRefusal, windowsSystem, type VmConfig } from "./templateBuildCopy"
 import { newWindowsPassword } from "./windowsAccount"
 
 /** `system`: what the copy said it is, for the row, when it did. */
@@ -25,10 +25,10 @@ export interface BuildGuest {
   /** Whether a template can be made of the copy, `config` being the one it runs with. */
   look(owner: VmOwner, vm: BuildVm, config: VmConfig): Promise<SourceLook>
   /** `AGENT_SILENT`: it may have started. One that is at work already answers yes. */
-  startSeal(owner: VmOwner, vm: BuildVm): Promise<Done>
+  startSeal(owner: VmOwner, vm: BuildVm, config: VmConfig): Promise<Done>
   /** Pending when it was never started. */
   sealState(owner: VmOwner, vm: BuildVm): Promise<SealState>
-  /** The error of a build whose copy was not sealed, from the `detail` of the two above. */
+  /** The error of a build whose copy was not sealed, from the `detail` of the two above, empty when nothing was said. */
   failureCode(detail: string): string
   /** The error of a build whose copy was not sealed in time. */
   timeoutCode: string
@@ -56,15 +56,34 @@ export function windowsBuild(deps: VdiReconcilerDeps): BuildGuest {
   }
 }
 
+/** The row says Linux since the request, from what Proxmox declares. A copy whose agent says something else is refused, and nothing is run in it. */
+export function linuxBuild(deps: VdiReconcilerDeps): BuildGuest {
+  return {
+    async look(owner, vm, config) {
+      const os = await deps.builds.guestOs(owner, vm)
+      if (os.status === "ok" && os.type !== "linux") return { status: "refused", code: "build_not_linux" }
+      // With a detail, the agent answered but cannot tell: the script can.
+      if (os.status === "pending" && !os.detail) return os
+      return deps.builds.linuxSource(owner, vm, hasCloudDrive(config))
+    },
+    startSeal: (owner, vm, config) => deps.builds.startLinuxSeal(owner, vm, hasCloudDrive(config)),
+    sealState: (owner, vm) => deps.builds.linuxSealState(owner, vm),
+    failureCode: () => "build_seal_failed",
+    timeoutCode: "build_seal_timeout",
+  }
+}
+
 /**
- * For a system this version does not know: nothing is run in the copy, and the
- * build ends at its first question, its copy stopped. An error thrown instead
+ * For a system this version does not know: nothing is run in the copy. Up to
+ * `stop`, the build ends at its next question, its copy stopped and never
+ * asked to shut down. One in `convert` goes on: it was proven sealed before its
+ * shutdown, and nothing is asked of its system any more. An error thrown instead
  * would leave the copy on, and its connection taken, for hours.
  */
 const unknownBuild: BuildGuest = {
   look: async () => ({ status: "refused", code: "build_not_windows" }),
-  startSeal: async () => ({ ok: false, detail: "unknown_system" }),
-  sealState: async () => ({ status: "failed", detail: "unknown_system" }),
+  startSeal: async () => ({ ok: false, detail: "" }),
+  sealState: async () => ({ status: "failed", detail: "" }),
   failureCode: () => "build_not_windows",
   timeoutCode: "build_not_windows",
 }
@@ -72,4 +91,7 @@ const unknownBuild: BuildGuest = {
 /** Null: a Windows that has not said yet which one it is, or a build older than the column. */
 const WINDOWS = [null, "windows", "windows_server"]
 
-export const buildGuest = (deps: VdiReconcilerDeps, b: Pick<VdiTemplateBuild, "system">): BuildGuest => (WINDOWS.includes(b.system) ? windowsBuild(deps) : unknownBuild)
+export function buildGuest(deps: VdiReconcilerDeps, b: Pick<VdiTemplateBuild, "system">): BuildGuest {
+  if (WINDOWS.includes(b.system)) return windowsBuild(deps)
+  return b.system === "linux" ? linuxBuild(deps) : unknownBuild
+}

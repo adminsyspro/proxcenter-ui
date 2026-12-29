@@ -20,6 +20,10 @@ const GIB = 1024 ** 3
 
 const refuse = (status: number, text: string) => new PveApplicationError(`PVE ${status} /x: ${text}`, status)
 
+/** The account of the token that ProxCenter calls with, and that of a person. */
+export const OURS = 'root@pam!root'
+export const PERSON = 'root@pam'
+
 /** The end of a task that was killed: it cleaned nothing up. */
 export const KILLED = 'unexpected status'
 
@@ -50,6 +54,8 @@ export class FakePve {
   now: () => Date = () => new Date()
   /** How far the clock of the nodes is ahead of ProxCenter's, in seconds. */
   skew = 0
+  /** Under HA, a shutdown is a request to its manager, which shuts the VM down later, by force if need be, with a task of its own. */
+  ha = false
   private serial = 0
   private revs = new Map<number, number>()
 
@@ -79,9 +85,9 @@ export class FakePve {
     return structuredClone(answer)
   }
 
-  private start(type: string, vmid: number, node: string, done: (exitstatus: string) => void): string {
+  private start(type: string, vmid: number, node: string, done: (exitstatus: string) => void, user = OURS): string {
     const starttime = Math.floor(this.now().getTime() / 1000) + this.skew
-    const upid = `UPID:${node}:0000${(++this.serial).toString(16)}:0001:${starttime.toString(16).toUpperCase()}:${type}:${vmid}:root@pam:`
+    const upid = `UPID:${node}:0000${(++this.serial).toString(16)}:0001:${starttime.toString(16).toUpperCase()}:${type}:${vmid}:${user}:`
     const t: FakeTask = {
       type, vmid, status: 'running', starttime,
       end: exitstatus => { t.status = 'stopped'; t.exitstatus = exitstatus; done(exitstatus) },
@@ -92,9 +98,9 @@ export class FakePve {
   }
 
   /** What an administrator does behind ProxCenter's back: a task, and no recorded call. */
-  byHand(type: 'qmstop' | 'qmstart' | 'qmreset' | 'qmshutdown', vmid: number) {
+  byHand(type: 'qmstop' | 'qmstart' | 'qmreset' | 'qmshutdown', vmid: number, user = PERSON) {
     const vm = this.vms.get(vmid)!
-    this.start(type, vmid, vm.node, () => { if (type === 'qmstop' || type === 'qmshutdown') vm.status = 'stopped'; else this.runs(vm) })
+    this.start(type, vmid, vm.node, () => { if (type === 'qmstop' || type === 'qmshutdown') vm.status = 'stopped'; else this.runs(vm) }, user)
   }
 
   private runs(vm: FakeVm) {
@@ -169,6 +175,7 @@ export class FakePve {
       case 'POST /status/shutdown':
         locked()
         if (vm.status !== 'running') throw refuse(500, `VM ${vm.vmid} not running`)
+        if (this.ha) return this.start('hashutdown', vm.vmid, vm.node, () => {})
         return this.start('qmshutdown', vm.vmid, vm.node, exit => { if (exit === 'OK') vm.status = 'stopped' })
       case 'POST /template':
         locked()

@@ -4,6 +4,7 @@
  * under the tenant its caller names.
  */
 import { refreshCachedGuests } from "@/lib/cache/guestSetRefresh"
+import { tokenIdOf } from "@/lib/connections/check/privilegeMap"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { pveFetch } from "@/lib/proxmox/client"
 import { parseUpid } from "@/lib/proxmox/upid"
@@ -102,19 +103,25 @@ const STARTS = /^(qmstart|qmreboot|qmreset|qmrollback)$/
 const startedFrom: TemplateBuildDeps["startedFrom"] = (owner, node, vmid, time) => onConnection(owner, async conn =>
   (await tasksOf(conn, node, vmid, { source: "all", since: String(time) })).some(t => STARTS.test(t.type)))
 
+/** The type of a task, and the whole account that asked for it: `root@pam` for a person, `root@pam!name` for a token. */
+const TASK = /^UPID:(?:[^\s:]+:){4}([^:]+):[^:]*:([^:]+):$/
+
 const latestFirst = (tasks: GuestTask[]) => [...tasks].sort((a, b) => b.start - a.start)
 
 const lastStart: TemplateBuildDeps["lastStart"] = (owner, vm) => onConnection(owner, async conn =>
   latestFirst(await tasksOf(conn, vm.node, vm.vmid, { source: "all" })).find(t => STARTS.test(t.type))?.upid ?? null)
 
 const sinceStart: TemplateBuildDeps["sinceStart"] = (owner, vm, start) => onConnection(owner, async conn => {
+  // Not the start of a VM: under HA, a shutdown is a request to its manager, which may force it.
+  if (!STARTS.test(TASK.exec(start)?.[1] ?? "")) return { restarted: true, shutdown: null }
   const tasks = latestFirst(await tasksOf(conn, vm.node, vm.vmid, { source: "all" }))
   const that = tasks.find(t => t.upid === start)
   // On another node, or among more tasks than are listed: what was not that start came after it.
   const from = that?.start ?? 0
+  const ours = (t: GuestTask) => TASK.exec(t.upid)?.[2] === tokenIdOf(conn.apiToken)
   return {
     restarted: tasks.some(t => STARTS.test(t.type) && t !== that && t.start >= from),
-    shutdown: (that && tasks.findLast(t => t.type === "qmshutdown" && t.start > from)?.upid) ?? null,
+    shutdown: (that && tasks.findLast(t => t.type === "qmshutdown" && t.start > from && ours(t))?.upid) ?? null,
   }
 })
 

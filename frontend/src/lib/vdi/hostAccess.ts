@@ -78,6 +78,8 @@ const LINES: Array<[key: RegExp, reaches: (value: string) => boolean]> = [
   [/^hostpci\d+$/, v => !/(^|,)mdev=[^,]/.test(v)],
   [/^usb\d+$/, usbReachesHost],
   [/^(serial|parallel)\d+$/, v => v !== "socket"],
+  // A disk by its path, not by its storage. A CD drive only reads.
+  [/^(scsi|virtio|ide|sata|efidisk|tpmstate)\d+$/, v => /(^|,)(file=)?\//.test(v) && !/(^|,)media=cdrom/.test(v)],
 ]
 
 /** Would a copy of this VM share something of the host with it? */

@@ -92,5 +92,15 @@ describe('reachesHost', () => {
     ['serial0', '/dev/ttyS0', true],
     ['parallel0', '/dev/parport0', true],
     ['parallel0', 'socket', false],
+    ['scsi1', '/dev/disk/by-id/ata-WDC_WD40,size=4T', true],
+    ['virtio0', '/dev/sdb', true],
+    ['sata2', 'file=/srv/a.raw,format=raw', true],
+    ['ide1', 'cache=none,file=/dev/sdb', true],
+    ['efidisk0', '/srv/efi.raw,efitype=4m', true],
+    ['scsi1', 'nfs:100/vm-100-disk-0.qcow2,size=60G', false],
+    // Only read, as an image is.
+    ['ide2', '/dev/sr0,media=cdrom', false],
+    ['ide2', 'cdrom,media=cdrom', false],
+    ['unused0', '/dev/sdb', false],
   ])('%s: %s: %s', (key, value, reaches) => expect(reachesHost({ [key]: value })).toBe(reaches))
 })

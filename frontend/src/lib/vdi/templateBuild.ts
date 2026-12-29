@@ -15,13 +15,15 @@
  * - `sysprep`: the seal is started, once the system said that it neither failed
  *   nor ended already: an answer may have been lost, with this process or not;
  * - `wait_off`: the seal is at work. It leaves the copy on, for its system to say
- *   that it is sealed: a VM that is off says nothing. A system that restarted
- *   meanwhile never says so, and the time limit ends the build;
+ *   that it is sealed: a VM that is off says nothing. One that restarted
+ *   meanwhile is not sealed any more: the build ends once a Linux said twice that
+ *   it knows of no seal, or on the time limit;
  * - `stop`: the system said it is sealed, and is shut down, by itself and never by
  *   force. The end of that very shutdown is the only way to a template: a copy
  *   that is off for any other reason is none. The start whose seal was proven is
  *   written down before it is asked for: should its answer be lost, only the first
- *   shutdown after that start is taken for ours, and none once the copy restarted;
+ *   shutdown that our own account asked for after that start is taken for it, and
+ *   none once the copy restarted;
  * - `convert`: the cards are put back as they were, and the copy becomes a
  *   template;
  * - `done`, `error` (the copy is stopped and kept) and `deleting` (the copy is
@@ -80,7 +82,10 @@ export interface TemplateBuildDeps {
   shutdownCopy: (owner: VmOwner, vm: BuildVm) => Promise<string>
   /** The task that last started the VM on its node, or started it again; null when there is none. */
   lastStart: (owner: VmOwner, vm: BuildVm) => Promise<string | null>
-  /** Since that task: did the VM start again, and which was its first shutdown? */
+  /**
+   * Since that task: did the VM start again, and which was the first shutdown that our own account asked for?
+   * Of a task that starts no VM, nothing is known: as if it had started again.
+   */
   sinceStart: (owner: VmOwner, vm: BuildVm, start: string) => Promise<{ restarted: boolean; shutdown: string | null }>
   /** The last shutdown of the VM on its node since it was last started there, whoever asked for it; null when there is none. */
   lastShutdown: (owner: VmOwner, vm: BuildVm) => Promise<string | null>

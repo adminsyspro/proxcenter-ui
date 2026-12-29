@@ -13,6 +13,7 @@ import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
 
 const m = vi.hoisted(() => ({
   pve: null as any,
+  apiToken: '',
   /** Every question to a guest: the system it is for, and the one Proxmox declares the VM it went to. */
   asked: [] as Array<{ system: 'windows' | 'linux'; vmid: number; declared: string }>,
   guestOs: vi.fn<(...a: any[]) => Promise<any>>(),
@@ -30,7 +31,7 @@ const noted = vi.hoisted(() => (system: 'windows' | 'linux', fn: (...a: any[]) =
 })
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 vi.mock('@/lib/proxmox/client', async (io) => ({ ...(await io<typeof import('@/lib/proxmox/client')>()), pveFetch: (...a: [unknown, string, any]) => m.pve.fetch(...a) }))
-vi.mock('@/lib/connections/getConnection', async (io) => ({ ...(await io<typeof import('@/lib/connections/getConnection')>()), getConnectionById: async (id: string) => ({ id }) }))
+vi.mock('@/lib/connections/getConnection', async (io) => ({ ...(await io<typeof import('@/lib/connections/getConnection')>()), getConnectionById: async (id: string) => ({ id, apiToken: m.apiToken }) }))
 vi.mock('@/lib/cache/guestSetRefresh', () => ({ refreshCachedGuests: m.refreshCachedGuests }))
 vi.mock('./windowsGuest', async (io) => ({
   ...(await io<typeof import('./windowsGuest')>()),
@@ -41,7 +42,7 @@ vi.mock('./linuxGuest', async (io) => ({
   guestOs: noted('linux', m.guestOs), linuxSource: noted('linux', m.linuxSource), startLinuxSeal: noted('linux', m.startLinuxSeal), linuxSealState: noted('linux', m.linuxSealState),
 }))
 
-const { FakePve, KILLED } = await import('./__tests__/fakePve')
+const { FakePve, KILLED, OURS } = await import('./__tests__/fakePve')
 const { runVdiPass, newReconcilerMemory } = await import('./reconciler')
 const { defaultVdiDeps } = await import('./reconcilerRuntime')
 const { startBuild } = await import('./templateBuildStart')
@@ -136,6 +137,7 @@ beforeEach(async () => {
   m.startSysprep.mockReset().mockResolvedValue({ ok: true })
   m.sysprepState.mockReset().mockResolvedValue({ status: 'pending' })
   m.asked.length = 0
+  m.apiToken = `${OURS}=0b5e-secret`
   m.guestOs.mockReset().mockResolvedValue({ status: 'ok', type: 'linux' })
   m.linuxSource.mockReset().mockResolvedValue({ status: 'ready' })
   m.startLinuxSeal.mockReset().mockResolvedValue({ ok: true })
@@ -858,6 +860,14 @@ describe('stop', () => {
       expect(sent('/status/shutdown')).toBe(1)
     })
 
+    it.each([['root@pam'], ['root@pam!rootless'], ['root@pam!roo'], ['admin@pve!root']])('and that never came, then shut down by %s, whose shutdown is not ours: no template', async user => {
+      const id = await lost(false)
+      tick(MIN)
+      pve.byHand('qmshutdown', COPY, user)
+      await neverMade(id, 'build_stopped')
+      expect(sent('/status/shutdown')).toBe(1)
+    })
+
     it('recorded by an older version, which did not say of which start: off, it is no template', async () => {
       const id = await lost()
       await prismaTest.vdiTemplateBuild.update({ where: { id }, data: { upid: '' } })
@@ -872,6 +882,18 @@ describe('stop', () => {
       expect(await row(id)).toMatchObject({ step: 'done' })
       expect(sent('/status/shutdown')).toBe(2)
     })
+  })
+
+  it.each([[true], [false]])('a copy that the manager of HA shuts down (done by then: %s), maybe by force, is never a template', async done => {
+    const id = await at('stop')
+    pve.ha = true
+    await pass()
+    expect(await row(id)).toMatchObject({ step: 'stop', upid: expect.stringContaining(':hashutdown:500:') })
+    tick(10_000)
+    // Even under the account of our token.
+    if (done) pve.byHand('qmshutdown', COPY, OURS)
+    await neverMade(id, 'build_interrupted')
+    expect(sent('/status/shutdown')).toBe(1)
   })
 
   it('a copy that someone reset between the last look and its shutdown is never a template', async () => {
@@ -1334,6 +1356,7 @@ describe('a copy that reaches its host', () => {
 
   it.each([
     ['a folder it only gets at its start', () => { copy().pending = REACHES }],
+    ['a disk of its host', () => { copy().config.scsi2 = '/dev/disk/by-id/ata-WDC_WD40,size=4T' }],
     ['the disk of another VM', () => { copy().config.scsi2 = 'local-lvm:vm-100-disk-0,size=60G' }],
   ])('by %s: is never started, for both systems', async (_what, change) => {
     for (const ostype of ['win11', 'l26']) {
@@ -1769,6 +1792,7 @@ describe('startBuild', () => {
     ['a container', () => { source.type = 'lxc' }, 'source_not_qemu', 400],
     ['without the agent', () => { source.config.agent = '0' }, 'source_no_agent', 400],
     ['a template', () => { source.config.template = 1 }, 'source_is_template', 400],
+    ['on a disk of its host', () => { source.config.scsi1 = '/dev/disk/by-id/ata-WDC_WD40,size=4T' }, 'source_host_access', 400],
     ['of another system', () => { source.config.ostype = 'other' }, 'source_unsupported_system', 400],
     ['on thick LVM', () => { source.config.scsi0 = 'thick:vm-100-disk-0,size=60G' }, 'storage_no_template', 400],
   ])('refuses a source that is %s', async (_what, change, code, status) => {

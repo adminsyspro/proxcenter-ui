@@ -116,8 +116,7 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
     return system === 'other' ? t('templates.otherSystem') : t(`templates.types.${system}`)
   }
   const label = (vm: Vm) => `${vm.name} · #${vm.vmid} · ${vm.node} · ${systemText(vm)}`
-  // One whose system is not known may be chosen: the server reads it.
-  const isOther = (vm: Vm) => systemOf(vm) === 'other'
+  // The system is only told: the list may be minutes late on a type just corrected in Proxmox, and the server reads it.
   const isOn = (vm: Vm) => vm.status !== 'stopped'
   const sourceHelp = source && systemOf(source) === 'linux' ? t('templates.vmHelpLinux') : t('templates.vmHelp')
 
@@ -146,10 +145,10 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
             onChange={(_e, v) => { setSource(v); setStorage('') }}
             getOptionLabel={label}
             isOptionEqualToValue={(a, b) => a.vmid === b.vmid}
-            getOptionDisabled={vm => isOther(vm) || isOn(vm)}
+            getOptionDisabled={isOn} disabledItemsFocusable
             renderOption={({ key, ...props }, vm) => (
               <Box component='li' key={key} {...props}>
-                {!isOther(vm) && isOn(vm) ? `${label(vm)} · ${t('templates.notOff')}` : label(vm)}
+                {isOn(vm) ? `${label(vm)} · ${t('templates.notOff')}` : label(vm)}
               </Box>
             )}
             renderInput={params => <TextField {...params} label={t('templates.source')} helperText={vms.error ? t('templates.vmsError') : sourceHelp} />}

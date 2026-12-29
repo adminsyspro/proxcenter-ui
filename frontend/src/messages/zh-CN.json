@@ -17696,8 +17696,9 @@
       "source_running": "请先关闭虚拟机",
       "source_not_qemu": "容器无法成为模板",
       "source_is_template": "此虚拟机已是模板，或是另一个准备任务的副本",
-      "source_is_desktop": "此虚拟机是已使用过的 VDI 桌面或服务器，其用户的文件会出现在每个桌面上：请选择其他虚拟机",
+      "source_is_desktop": "此虚拟机是应用服务器，或已使用过的桌面，其用户的文件会出现在每个桌面上：请选择其他虚拟机",
       "source_unsupported_system": "根据 Proxmox，此虚拟机既非 Windows 也非 Linux：请选择其他虚拟机，或在其选项中更正操作系统类型",
+      "source_shared_folder": "此虚拟机共享了 Proxmox 主机的文件夹，其副本会写入该文件夹：请从虚拟机中移除该共享",
       "source_no_agent": "请在虚拟机选项中启用 QEMU 代理，并在其系统中安装",
       "storage_not_allowed": "此存储不能用于副本",
       "storage_no_template": "此存储无法存放模板：请选择其他存储",
@@ -17736,7 +17737,7 @@
       "build_copy_failed": "复制失败",
       "build_copy_missing": "副本已消失或无法识别",
       "build_boot_failed": "副本未能启动",
-      "build_timeout": "系统未能按时响应",
+      "build_timeout": "系统未能按时就绪",
       "build_not_windows": "系统不是 Windows",
       "build_home_edition": "Windows 家庭版不支持 RDP",
       "build_unsupported_windows": "此 Windows 版本过旧",
@@ -17951,7 +17952,7 @@
       "prepare": "准备模板",
       "intro": "虚拟机必须处于关机状态。原虚拟机绝不会被修改。ProxCenter 会完整复制它并转换为模板。期间副本不接入网络。",
       "vmHelp": "已关机，并已安装和启用 QEMU 客户机代理。",
-      "vmHelpLinux": "Debian 13，并包含 GNOME、gnome-remote-desktop、python3、openssl 和 dconf。必须允许 QEMU 代理执行命令。其中的账户及其文件会出现在每个桌面上：建议使用全新安装的虚拟机。",
+      "vmHelpLinux": "Debian 13，并包含 GNOME、gnome-remote-desktop、python3、openssl 和 dconf。必须允许 QEMU 代理执行命令。账户及其文件会出现在每个桌面上，但不含其 SSH 密钥和密码密钥环。建议使用全新安装的虚拟机。",
       "vmsError": "无法读取虚拟机列表。",
       "notOff": "未关机",
       "otherSystem": "既非 Windows 也非 Linux",
@@ -18018,17 +18019,21 @@
         "guest-exec": "QEMU 代理执行命令的权限"
       },
       "reasons": {
-        "packages_busy": "当时正在安装软件包。请在源虚拟机中等待更新完成。",
+        "packages_busy": "当时正在安装软件包。请启动源虚拟机，等待更新完成，然后将其关机。",
         "still_running": "副本的某个服务未能停止。",
-        "link": "用户主目录中要清除的文件夹或文件是链接。请在源虚拟机中将其替换为实际的文件夹或文件。",
-        "other_file_system": "某个主目录位于其他分区或共享上。请将其移回系统分区。",
+        "link": "某个主目录或其中的机密信息（.ssh、历史记录、密钥环）是链接。请在源虚拟机中将该链接替换为实际的文件夹或文件。",
+        "other_file_system": "某个主目录位于网络共享或不受支持的文件系统上。请将其移回源虚拟机的磁盘。",
         "timeout": "清理耗时过长。"
       },
       "agent": {
         "agent_refused": "QEMU 代理拒绝了命令。",
-        "agent_silent": "QEMU 代理没有响应。",
         "agent_too_old": "QEMU 代理版本过旧。",
-        "system_starting": "系统尚未完成启动。"
+        "system_starting": "系统尚未完成启动。",
+        "system_not_running": "系统未能正常启动。"
+      },
+      "fixes": {
+        "start": "请启动源虚拟机，并解决阻碍或拖慢其启动的问题。",
+        "agent": "请在源虚拟机中更新 QEMU 代理，并允许其执行命令。"
       }
     },
     "tenantNetworks": {
@@ -18067,7 +18072,8 @@
       "build_not_windows": "Proxmox 将源虚拟机标为 Windows：请在其选项中更正操作系统类型。",
       "build_home_edition": "请使用专业版或企业版。",
       "build_unsupported_windows": "至少需要 Windows 10 或 Server 2019。",
-      "build_domain_joined": "请将源虚拟机退出域。在 Linux 上，还请移除残留内容：/etc/krb5.keytab，以及 SSSD、realmd 和 Samba 中的域设置。",
+      "build_domain_joined": "请将源虚拟机退出域。",
+      "build_domain_joined_linux": "请将源虚拟机退出域。还请移除残留内容：/etc/krb5.keytab，以及 SSSD、realmd 和 Samba 中的域设置。",
       "build_bitlocker": "请关闭 BitLocker 并等待解密完成。",
       "build_sysprep_failed": "常见原因是仅为某个用户安装的应用商店应用。",
       "build_sysprep_limit": "请从全新安装的 Windows 开始。",
@@ -18084,8 +18090,8 @@
       "build_linux_unsupported": "请使用 Debian 13。",
       "build_used_desktop": "其用户的文件会出现在每个桌面上：请选择其他虚拟机。",
       "build_disk_encrypted": "所有桌面的密钥都会相同：请使用未加密的虚拟机。",
-      "build_fixed_network": "请在源虚拟机中使用 DHCP，并去除与 MAC 地址绑定的设置。如果它来自云镜像，请保留其 cloud-init 驱动器。",
-      "build_seal_failed": "如果再次发生，请从全新安装的虚拟机开始。",
+      "build_fixed_network": "请在源虚拟机中使用 DHCP，并移除与其绑定的设置：IP 或 MAC 地址、DHCP 标识符。如果它来自云镜像，请保留其 cloud-init 驱动器。",
+      "build_seal_failed": "排除原因后，请删除此准备任务并重新开始。如果再次发生，请从全新安装的虚拟机开始。",
       "build_seal_timeout": "副本重新启动了、清理卡住或代理无响应。请删除此准备任务并重新开始。如果再次发生，请从全新安装的虚拟机开始。",
       "vm_missing": "如果虚拟机恢复，桌面会随之恢复。否则请删除该桌面。",
       "build_sysprep_timeout": "30 分钟内没有回应：可能是重新启动了、Sysprep 卡住或代理无响应。请删除此准备任务并重新开始；如果再次发生，请在一个副本中手动运行 Sysprep 查看原因。",

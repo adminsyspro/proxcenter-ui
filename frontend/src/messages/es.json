@@ -17696,8 +17696,9 @@
       "source_running": "Apague primero la VM",
       "source_not_qemu": "Un contenedor no puede ser una plantilla",
       "source_is_template": "Esta VM ya es una plantilla, o la copia de otra preparación",
-      "source_is_desktop": "Esta VM es un escritorio o un servidor de la VDI ya utilizado: los archivos de sus usuarios estarían en cada escritorio. Elija otra",
+      "source_is_desktop": "Esta VM es un servidor de aplicaciones o un escritorio ya utilizado: los archivos de sus usuarios estarían en cada escritorio. Elija otra",
       "source_unsupported_system": "Según Proxmox, esta VM no es ni Windows ni Linux: elija otra o corrija el tipo de sistema en sus opciones",
+      "source_shared_folder": "Esta VM comparte una carpeta del host Proxmox y su copia escribiría en ella: quite ese recurso compartido de la VM",
       "source_no_agent": "Active el agente QEMU en las opciones de la VM e instálelo en su sistema",
       "storage_not_allowed": "Este almacenamiento no se puede usar para la copia",
       "storage_no_template": "Este almacenamiento no admite plantillas: elija otro",
@@ -17736,7 +17737,7 @@
       "build_copy_failed": "La copia falló",
       "build_copy_missing": "La copia ha desaparecido o ya no se reconoce",
       "build_boot_failed": "La copia no arrancó",
-      "build_timeout": "El sistema no respondió a tiempo",
+      "build_timeout": "El sistema no estaba listo a tiempo",
       "build_not_windows": "El sistema no es Windows",
       "build_home_edition": "Windows Home no admite RDP",
       "build_unsupported_windows": "Este Windows es demasiado antiguo",
@@ -17951,7 +17952,7 @@
       "prepare": "Preparar una plantilla",
       "intro": "La VM debe estar apagada. Nunca se modifica. ProxCenter hace una copia completa y la convierte en plantilla. La copia permanece sin red mientras tanto.",
       "vmHelp": "Apagada, con el agente invitado QEMU instalado y activado.",
-      "vmHelpLinux": "Debian 13, con GNOME, gnome-remote-desktop, python3, openssl y dconf. El agente QEMU debe poder ejecutar comandos. Las cuentas y sus archivos acaban en cada escritorio: es preferible una VM recién instalada.",
+      "vmHelpLinux": "Debian 13, con GNOME, gnome-remote-desktop, python3, openssl y dconf. El agente QEMU debe poder ejecutar comandos. Las cuentas y sus archivos acaban en cada escritorio, sin sus claves SSH ni su llavero de contraseñas. Es preferible una VM recién instalada.",
       "vmsError": "No se pudo leer la lista de VM.",
       "notOff": "no está apagada",
       "otherSystem": "ni Windows ni Linux",
@@ -17999,9 +18000,9 @@
       "deleteUnrecognised": "ProxCenter solo destruye una VM que todavía reconoce como su copia. La preparación se quita: compruebe en Proxmox que no quede nada.",
       "noVm": "No hay ninguna VM que proponer: solo se listan las VM QEMU de este clúster que usted puede ver, sin plantillas.",
       "log": "Registro de Sysprep de {name}",
-      "missing": "Falta: {parts}",
-      "left": "Queda: {parts}",
-      "notErased": "No se pudo borrar: {parts}",
+      "missing": "Elementos que faltan: {parts}",
+      "left": "Elementos que quedan: {parts}",
+      "notErased": "Elementos que no se pudieron borrar: {parts}",
       "detailInAudit": "El detalle está en el registro de auditoría.",
       "parts": {
         "rdp_keys": "claves RDP",
@@ -18018,17 +18019,21 @@
         "guest-exec": "el permiso del agente QEMU para ejecutar comandos"
       },
       "reasons": {
-        "packages_busy": "Se estaban instalando paquetes. Deje que terminen las actualizaciones en el origen.",
+        "packages_busy": "Se estaban instalando paquetes. Encienda el origen, deje que terminen las actualizaciones y apáguelo.",
         "still_running": "Un servicio de la copia no se detuvo.",
-        "link": "Una carpeta o un archivo que hay que borrar de un usuario es un enlace. Sustitúyalo en el origen.",
-        "other_file_system": "Una carpeta personal está en otra partición o en un recurso compartido. Devuélvala a la partición del sistema.",
+        "link": "Una carpeta personal, o un secreto que contiene (.ssh, historial, llavero), es un enlace. Sustituya ese enlace por la carpeta o el archivo en el origen.",
+        "other_file_system": "Una carpeta personal está en un recurso de red o en un sistema de archivos no compatible. Devuélvala a un disco del origen.",
         "timeout": "La limpieza tardó demasiado."
       },
       "agent": {
         "agent_refused": "El agente QEMU rechazó el comando.",
-        "agent_silent": "El agente QEMU no respondió.",
         "agent_too_old": "El agente QEMU es demasiado antiguo.",
-        "system_starting": "El sistema no había terminado de arrancar."
+        "system_starting": "El sistema no había terminado de arrancar.",
+        "system_not_running": "El sistema no arrancó con normalidad."
+      },
+      "fixes": {
+        "start": "Arranque el origen y corrija lo que bloquea o ralentiza su arranque.",
+        "agent": "En el origen, actualice el agente QEMU y permita que ejecute comandos."
       }
     },
     "tenantNetworks": {
@@ -18067,7 +18072,8 @@
       "build_not_windows": "Proxmox declara el origen como Windows: corrija el tipo de sistema en sus opciones.",
       "build_home_edition": "Use una edición Pro o Enterprise.",
       "build_unsupported_windows": "Se necesita Windows 10 o Server 2019 como mínimo.",
-      "build_domain_joined": "Saque el origen del dominio. En Linux, quite también lo que quede de él: /etc/krb5.keytab y los ajustes de SSSD, realmd y Samba.",
+      "build_domain_joined": "Saque el origen del dominio.",
+      "build_domain_joined_linux": "Saque el origen del dominio. Quite también lo que quede de él: /etc/krb5.keytab y los ajustes de SSSD, realmd y Samba.",
       "build_bitlocker": "Desactive BitLocker y espere a que termine el descifrado.",
       "build_sysprep_failed": "La causa suele ser una aplicación de la Store instalada para un solo usuario.",
       "build_sysprep_limit": "Parta de una instalación nueva de Windows.",
@@ -18084,8 +18090,8 @@
       "build_linux_unsupported": "Use Debian 13.",
       "build_used_desktop": "Los archivos de su usuario estarían en cada escritorio: elija otra VM.",
       "build_disk_encrypted": "Todos los escritorios tendrían la misma clave: use una VM sin cifrado.",
-      "build_fixed_network": "Use DHCP en el origen, sin ningún ajuste ligado a una dirección MAC. Si procede de una imagen cloud, conserve su unidad cloud-init.",
-      "build_seal_failed": "Si vuelve a ocurrir, parta de una VM recién instalada.",
+      "build_fixed_network": "Use DHCP en el origen y quite todo ajuste propio de él: dirección IP o MAC, identificador DHCP. Si procede de una imagen cloud, conserve su unidad cloud-init.",
+      "build_seal_failed": "Corrija la causa, elimine esta preparación e inicie otra. Si vuelve a ocurrir, parta de una VM recién instalada.",
       "build_seal_timeout": "La copia se reinició, la limpieza está bloqueada o el agente no responde. Elimine esta preparación e inicie otra. Si vuelve a ocurrir, parta de una VM recién instalada.",
       "vm_missing": "Si la VM vuelve, el escritorio vuelve con ella. Si no, elimine el escritorio.",
       "build_sysprep_timeout": "Sin respuesta en 30 minutos: se reinició, Sysprep está bloqueado o el agente no responde. Elimine esta preparación e inicie otra; si vuelve a ocurrir, ejecute Sysprep a mano en una copia para ver por qué.",

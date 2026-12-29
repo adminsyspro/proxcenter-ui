@@ -10,10 +10,10 @@ import {
 import ListState from './ListState'
 import { ROWS_SX } from './OneLine'
 import { ErrorText, signalSx } from './PortalFields'
-import { buildDetailText, type VdiList, type VdiTemplateBuildRow } from './types'
+import { buildDetailText, buildRemedyText, type VdiList, type VdiTemplateBuildRow } from './types'
 
 /** Errors for which starting another preparation is not the next thing to do, or whose remedy already says what is. */
-const NO_RESTART = ['build_connection_gone', 'build_vdc_gone', 'build_locked_copy', 'build_stopped', 'build_interrupted', 'build_sysprep_timeout', 'build_seal_timeout']
+const NO_RESTART = ['build_connection_gone', 'build_vdc_gone', 'build_locked_copy', 'build_stopped', 'build_interrupted', 'build_sysprep_timeout', 'build_seal_timeout', 'build_seal_failed']
 
 /** Errors after which ProxCenter may leave the copy alone: the confirmation must not promise it is destroyed. */
 const COPY_MAY_STAY: Record<string, string> = {
@@ -98,13 +98,14 @@ export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiLi
               <TableRow key={`${b.id}-failure`}>
                 <TableCell colSpan={5} sx={{ pt: 0 }} data-testid={`vdi-build-failure-${b.id}`}>
                   <Typography variant='body2' sx={[{ fontWeight: 600 }, signalSx('error')]}><ErrorText code={b.error} /></Typography>
+                  {/* The cause before what to do about it. */}
+                  {detailOf(b).text && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{detailOf(b).text}</Typography>}
                   <Typography variant='body2' sx={{ color: 'text.secondary' }}>
                     {[
-                      t.has(`remedies.${b.error}`) && t(`remedies.${b.error}`, { vmid: String(b.vmid ?? '?') }),
+                      buildRemedyText(t as any, b),
                       b.step === 'error' && !NO_RESTART.includes(b.error) && t('templates.restart'),
                     ].filter(Boolean).join(' ')}
                   </Typography>
-                  {detailOf(b).text && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{detailOf(b).text}</Typography>}
                   {detailOf(b).log && (
                     <Box
                       component='pre' data-testid={`vdi-build-detail-${b.id}`}

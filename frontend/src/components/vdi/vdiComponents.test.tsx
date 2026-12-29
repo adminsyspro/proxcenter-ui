@@ -1966,14 +1966,18 @@ describe('TemplateBuildsList', () => {
   it.each([
     ['build_linux_incomplete', 'gnome-shell, dconf', 'Missing: gnome-shell, dconf'],
     ['build_linux_incomplete', 'guest-exec', 'Missing: the right of the QEMU agent to run commands'],
-    ['build_seal_failed', 'ssh_keys, machine_id', 'Still there: SSH keys of the machine, machine identifier'],
-    ['build_seal_failed', 'ssh_keys machine_id', 'Still there: SSH keys of the machine, machine identifier'],
+    ['build_seal_failed', 'ssh_keys, machine_id', 'Still there: SSH keys of the VM, system identifier'],
+    ['build_seal_failed', 'ssh_keys machine_id', 'Still there: SSH keys of the VM, system identifier'],
     ['build_seal_failed', 'leases: PermissionError 0x0000000d', 'Could not be erased: DHCP leases'],
-    ['build_seal_failed', 'packages: packages_busy 0x00000001', 'Packages were being installed'],
-    ['build_seal_failed', 'user_secrets: link 0x00000000', 'is a link'],
-    ['build_seal_failed', 'user_secrets: other_file_system 0x00000000', 'another partition or a share'],
+    ['build_seal_failed', 'packages: packages_busy 0x00000001', 'let the updates finish'],
+    ['build_seal_failed', 'user_secrets: link 0x00000000', 'Replace that link with the folder or the file itself'],
+    ['build_seal_failed', 'user_secrets: other_file_system 0x00000000', 'on a network share'],
+    ['build_seal_failed', 'seal: timeout 0x00000001', 'The cleaning took too long'],
     ['build_timeout', 'agent_refused', 'The QEMU agent refused the command'],
     ['build_timeout', 'system_starting', 'had not finished starting'],
+    ['build_timeout', 'system_initializing', 'had not finished starting'],
+    ['build_timeout', 'system_maintenance', 'did not start normally'],
+    ['build_timeout', 'system_offline', 'did not start normally'],
     // What this screen has no words for is in the audit log.
     ['build_seal_failed', 'disk: OSError 0x00000005', 'The details are in the audit log'],
     ['build_seal_failed', 'ssh_keys, something_new', 'The details are in the audit log'],
@@ -1987,6 +1991,34 @@ describe('TemplateBuildsList', () => {
     expect(screen.queryByTestId('vdi-build-detail-b1')).toBeNull()
   })
 
+  const failureOf = (over: Partial<typeof BUILD>) => {
+    show({ step: 'error', ...over })
+    return screen.getByTestId('vdi-build-failure-b1').textContent!
+  }
+
+  it.each([
+    ['system_starting', 'Start the source', /guest agent/],
+    ['system_maintenance', 'Start the source', /guest agent/],
+    ['agent_refused', 'allow it to run commands', /guest agent is installed/],
+    [null, 'Check that the QEMU guest agent is installed', /Start the source/],
+  ])('says what to do about a copy that was not ready, as it answered: %s', (errorDetail, text, never) => {
+    const failure = failureOf({ error: 'build_timeout', errorDetail })
+    expect(failure).toContain(text)
+    expect(failure).not.toMatch(never)
+  })
+
+  it('says why the cleaning failed, then to start another preparation, and only then what to do if it fails again', () => {
+    const failure = failureOf({ error: 'build_seal_failed', errorDetail: 'packages: packages_busy 0x00000001' })
+    expect(failure).toMatch(/The generalisation failed.*let the updates finish.*Fix the cause, delete this preparation and start another\. If it happens again, start from a freshly installed VM\.$/)
+    expect(failure.match(/start another/g)).toHaveLength(1)
+  })
+
+  it.each([['linux', true], ['windows', false], [null, false]])('names the files of a Linux domain for %s: %s', (system, named) => {
+    const failure = failureOf({ error: 'build_domain_joined', system })
+    expect(failure).toContain('Take the source out of the domain.')
+    expect(failure.includes('/etc/krb5.keytab')).toBe(named)
+  })
+
   it('says only once to start another preparation after a cleaning without an answer', () => {
     show({ step: 'error', error: 'build_seal_timeout' })
     expect(screen.getByTestId('vdi-build-failure-b1').textContent!.match(/start another/g)).toHaveLength(1)
@@ -1996,9 +2028,9 @@ describe('TemplateBuildsList', () => {
     const builds = LINUX_BUILD_ERRORS.map(error => ({ ...BUILD, id: error, system: 'linux', step: 'error', error, errorDetail: error === 'build_linux_incomplete' ? 'guest-exec' : error === 'build_seal_failed' ? 'user_secrets, dbus_id' : null }))
     renderWithProviders(<TemplateBuildsList builds={builds} onDelete={vi.fn()} />, { locale, messages })
     for (const { id } of builds) {
-      const [title, remedy] = [...screen.getByTestId(`vdi-build-failure-${id}`).querySelectorAll('p')].map(p => p.textContent!)
-      expect(title, id).toBe(messages.vdi.errors[id])
-      expect(remedy, id).toContain(messages.vdi.remedies[id])
+      const texts = [...screen.getByTestId(`vdi-build-failure-${id}`).querySelectorAll('p')].map(p => p.textContent!)
+      expect(texts[0], id).toBe(messages.vdi.errors[id])
+      expect(texts.at(-1), id).toContain(messages.vdi.remedies[id])
       expect(screen.getByTestId(`vdi-build-failure-${id}`).textContent, id).not.toMatch(/[a-z]_[a-z]|guest-exec|vdi\./)
     }
   })
@@ -2096,7 +2128,7 @@ describe('TemplateBuildDialog', () => {
     expect(text).not.toMatch(/minutes/)
   })
 
-  it('offers the VMs of the chosen cluster with their system, and only lets one be chosen that is off, Windows or Linux', () => {
+  it('offers the VMs of the chosen cluster with their system, and only lets one be chosen that is off', () => {
     open()
     const options = pick()
     expect(options.map(o => o.textContent)).toEqual([
@@ -2107,7 +2139,27 @@ describe('TemplateBuildDialog', () => {
       // Its settings were not read yet: the server is the one to say.
       'unread \u00b7 #132 \u00b7 pve1 \u00b7 unknown system',
     ])
-    expect(options.map(o => o.getAttribute('aria-disabled'))).toEqual(['false', 'true', 'false', 'true', 'false'])
+    expect(options.map(o => o.getAttribute('aria-disabled'))).toEqual(['false', 'true', 'false', 'false', 'false'])
+  })
+
+  it('lets the server judge a VM listed as another system, whose type may have been corrected since', async () => {
+    const { onSubmit } = open({ code: 'source_unsupported_system' })
+    fireEvent.click(pick()[3])
+    fireEvent.change(screen.getByLabelText('Template name'), { target: { value: 'corrected' } })
+    fireEvent.click(start())
+    expect((await screen.findByRole('alert')).textContent).toContain('correct the OS type in its options')
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ sourceVmid: 131 })
+  })
+
+  it('reaches a VM that cannot be chosen from the keyboard, without choosing it', () => {
+    open()
+    const input = screen.getByRole('combobox', { name: 'Source VM' }) as HTMLInputElement
+    const options = pick()
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(input.getAttribute('aria-activedescendant')).toBe(options[1].id)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(input.value).toBe('')
   })
 
   it('helps with the system of the chosen machine', () => {
@@ -2115,7 +2167,7 @@ describe('TemplateBuildDialog', () => {
     const help = () => screen.getByRole('combobox', { name: 'Source VM' }).getAttribute('aria-describedby')!.split(' ').map(id => document.getElementById(id)?.textContent).join(' ')
     expect(help()).toContain('QEMU guest agent installed and enabled')
     fireEvent.click(pick()[2])
-    expect(help()).toMatch(/Debian 13.*GNOME.*run commands.*accounts and their files.*every desktop.*freshly installed/)
+    expect(help()).toMatch(/Debian 13.*GNOME.*run commands.*accounts and their files.*every desktop, without their SSH keys and password keyring.*freshly installed/)
     fireEvent.click(pick()[0])
     expect(help()).not.toMatch(/GNOME/)
   })
@@ -2131,7 +2183,7 @@ describe('TemplateBuildDialog', () => {
 
   it.each(LOCALES)('says in %s what each system needs, and why a source is refused', async (locale, messages) => {
     swr.answer = VMS
-    for (const code of ['source_is_desktop', 'source_unsupported_system']) {
+    for (const code of ['source_is_desktop', 'source_unsupported_system', 'source_shared_folder']) {
       const { unmount } = renderWithProviders(<TemplateBuildDialog open options={OPTIONS} onClose={vi.fn()} onSubmit={vi.fn(async () => ({ code }))} />, { locale, messages })
       const t = messages.vdi.templates
       fireEvent.mouseDown(screen.getByRole('combobox', { name: t.source }))
@@ -2164,8 +2216,9 @@ describe('TemplateBuildDialog', () => {
     ['source_running', /Shut the VM down/],
     ['source_not_qemu', /container/i],
     ['source_is_template', /already a template/],
-    ['source_is_desktop', /VDI desktop or server that was already used/],
+    ['source_is_desktop', /application server, or a desktop that was already used/],
     ['source_unsupported_system', /neither Windows nor Linux/],
+    ['source_shared_folder', /shares a folder of the Proxmox host.*detach that share/],
     ['source_no_agent', /QEMU agent/],
     ['name_taken', /VM or a preparation already has this name/],
     ['storage_not_allowed', /storage cannot be used/],

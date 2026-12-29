@@ -5,6 +5,7 @@ import { AUDIT_CATEGORIES } from '@/lib/syslog/types'
 import { domainCreateSchema } from '@/lib/vdi/api'
 import { APPS_LIMITS } from '@/lib/vdi/appsPool'
 import { DOMAIN_STEPS } from '@/lib/vdi/domains'
+import { LINUX_SEAL_WORDS } from '@/lib/vdi/linuxSealScripts'
 
 import de from './de.json'
 import en from './en.json'
@@ -109,7 +110,7 @@ const requiredKeys = [
   ].flatMap(c => [`vdi.errors.${c}`, `vdi.remedies.${c}`]),
   ...[
     'pool_changed', 'certificate_changed', 'vm_missing', 'desktop_off', 'agent_unavailable', 'desktop_not_prepared', 'not_enough_space',
-    'source_running', 'source_not_qemu', 'source_is_template', 'source_is_desktop', 'source_unsupported_system', 'source_no_agent', 'storage_not_allowed',
+    'source_running', 'source_not_qemu', 'source_is_template', 'source_is_desktop', 'source_unsupported_system', 'source_shared_folder', 'source_no_agent', 'storage_not_allowed',
     'storage_no_template', 'quota_exceeded', 'template_in_use', 'tenant_networks_missing', 'networks_required', 'network_not_allowed', 'rdp_template_os', 'rdp_domain_windows_template', 'forbidden',
     'domain_not_found', 'ad_not_ours', 'ad_domain_unknown', 'ad_gone_elsewhere', 'ad_forgotten', 'vm_left', 'vm_and_computer_left', 'vm_left_computer_unsure', 'computer_not_stuck',
   ].map(c => `vdi.errors.${c}`),
@@ -124,7 +125,11 @@ const requiredKeys = [
   'vdi.templates.prepare',
   'vdi.templates.vmHelpLinux',
   // What a copy still has once it was cleaned, and what it may lack: one word each in what the build keeps.
-  ...['rdp_keys', 'user_secrets', 'cloud_state', 'leases', 'network_key', 'ssh_keys', 'credential_secret', 'random_seed', 'journal', 'dbus_id', 'machine_id', 'guest-exec'].map(w => `vdi.templates.parts.${w}`),
+  ...[...LINUX_SEAL_WORDS, 'guest-exec'].map(w => `vdi.templates.parts.${w}`),
+  ...['packages_busy', 'still_running', 'link', 'other_file_system', 'timeout'].map(w => `vdi.templates.reasons.${w}`),
+  ...['agent_refused', 'agent_too_old', 'system_starting', 'system_not_running'].map(w => `vdi.templates.agent.${w}`),
+  ...['start', 'agent'].map(w => `vdi.templates.fixes.${w}`),
+  'vdi.remedies.build_domain_joined_linux',
   'vdi.tenantNetworks.title',
   'vdi.templates.steps.stop',
   'vdi.templates.inProgress',
@@ -223,6 +228,8 @@ describe('VDI messages', () => {
     // Also said of settings that could not be read, and of a cloud image without its drive.
     expect(remedies.build_fixed_network).toMatch(/DHCP.*MAC.*cloud-init/)
     expect(remedies.rdp_linux_incomplete).toContain('VDI')
+    expect(remedies.build_domain_joined).not.toMatch(/Linux|krb5/)
+    expect(remedies.build_domain_joined_linux).toContain('/etc/krb5.keytab')
     expect(servers.remedies.rdp_not_generalized).toContain('Windows')
   })
 

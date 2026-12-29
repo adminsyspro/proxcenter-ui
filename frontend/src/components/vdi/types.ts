@@ -331,7 +331,9 @@ const SCRIPT_FAILURE = /^([a-z_]+): (\w+) 0x[0-9a-f]{8}$/
 
 /** What a template build says beside its error, in the user's language; null for what has no words here, which the audit log keeps. */
 export function buildDetailText(t: Translate & { (key: string, values: Record<string, string>): string }, code: string, detail: string): string | null {
-  const agent = `templates.agent.${detail.startsWith('system_') ? 'system_starting' : detail}`
+  // `initializing` and `starting` go on by themselves, the other states do not.
+  const word = /^system_(?!initializing$|starting$)/.test(detail) ? 'system_not_running' : detail.replace('system_initializing', 'system_starting')
+  const agent = `templates.agent.${word}`
   if (/^\w+$/.test(detail) && t.has(agent)) return t(agent)
 
   const parts = (key: string, words: string[]): string | null => {
@@ -345,6 +347,15 @@ export function buildDetailText(t: Translate & { (key: string, values: Record<st
   if (!failure) return parts('left', words)
   const [, step, why] = failure
   return t.has(`templates.reasons.${why}`) ? t(`templates.reasons.${why}`) : parts('notErased', [step])
+}
+
+/** What to do about a failed template build; null when there is nothing to say. */
+export function buildRemedyText(t: Translate & { (key: string, values: Record<string, string>): string }, { error, errorDetail, system, vmid }: Pick<VdiTemplateBuildRow, 'error' | 'errorDetail' | 'system' | 'vmid'>): string | null {
+  // The agent did answer: whether it is installed is not the question.
+  const answered = error === 'build_timeout' && /^(system|agent)_/.exec(errorDetail ?? '')?.[1]
+  const keys = [answered && `templates.fixes.${answered === 'system' ? 'start' : 'agent'}`, system && `remedies.${error}_${system}`, `remedies.${error}`]
+  const key = keys.find((k): k is string => !!k && t.has(k))
+  return key ? t(key, { vmid: String(vmid ?? '?') }) : null
 }
 
 /** Where the text of a failed trial is, under `vdi`. A refusal is told by the right that is missing at that step, a silence by whether the controller had answered. */

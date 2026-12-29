@@ -536,19 +536,60 @@ describe('the mounts', () => {
     expect(seal()).toMatchObject({ ok: false, detail: `user_secrets: ${REFUSED}` })
   })
 
-  it('that another one covers are no matter, and those on that one are', () => {
+  it('that another one covers are refused all the same: the table does not tell for sure which covers which', () => {
     mount('/home/alice/Documents', 'nfs4')
-    const over = mount('/home', 'ext4')
-    expect(seal()).toMatchObject({ ok: true })
-    mount('/home/alice/Documents', 'nfs4', '/', over)
-    unit(NEVER_RAN)
+    mount('/home', 'ext4')
     expect(seal()).toMatchObject({ ok: false, detail: `user_secrets: ${REFUSED}` })
   })
 
-  it('of before the disk of the system are told first, and are not under it', () => {
-    put('/proc/self/mountinfo', read('/proc/self/mountinfo').replace(/^(24 .*\n)([^]*)$/, '$2$1'))
+  // `mount --move` leaves a mount at its rank in the table.
+  it.each([['/var/log/shared', 'virtiofs', '/var', 'journal'], ['/home', 'nfs4', '/home/alice', 'user_secrets'], ['/srv', 'nfs4', '/srv/alice', 'user_secrets'], ['/var', 'virtiofs', '/var/log', 'user_secrets']])('are refused whatever their rank in the table: %s, %s, with a disk on %s', (point, kind, disk, word) => {
+    if (point === '/srv') put('/etc/passwd', read('/etc/passwd').replace('/home/alice', '/srv/alice'))
+    const table = read('/proc/self/mountinfo')
+    for (const order of [[[point, kind], [disk, 'ext4']], [[disk, 'ext4'], [point, kind]]]) {
+      put('/proc/self/mountinfo', table)
+      unit(NEVER_RAN)
+      for (const [where, what] of order) mount(where, what)
+      const before = files()
+      expect(seal()).toEqual({ status: 1, ok: false, detail: `${word}: ${REFUSED}` })
+      expect(files()).toEqual(before)
+    }
+    put('/proc/self/mountinfo', table)
+    expect(seal()).toMatchObject({ ok: true })
+    mount(point, kind)
+    mount(disk, 'ext4')
+    expect(state()).toEqual({ ok: false, detail: `look: ${REFUSED}` })
+  })
+
+  it('may have the disk of the system last, over the one it started from', () => {
+    put('/proc/self/mountinfo', `1 1 0:2 / / rw - rootfs rootfs rw\n${read('/proc/self/mountinfo').replace(/^(24 .*\n)([^]*)$/, '$2$1')}`)
     expect(seal()).toMatchObject({ ok: true })
     expect(there('/tmp/of-this-start')).toBe(true)
+    expect(state()).toEqual(SEALED)
+  })
+
+  it('of an ordinary Debian 13 are all fine', () => {
+    put('/proc/self/mountinfo', `22 29 0:21 / /sys rw,nosuid,nodev,noexec,relatime shared:7 - sysfs sysfs rw
+23 29 0:22 / /proc rw,nosuid,nodev,noexec,relatime shared:12 - proc proc rw
+24 29 0:6 / /dev rw,nosuid,relatime shared:2 - devtmpfs udev rw,size=1981024k,nr_inodes=495256,mode=755,inode64
+25 24 0:23 / /dev/pts rw,nosuid,noexec,relatime shared:3 - devpts devpts rw,gid=5,mode=600,ptmxmode=000
+26 29 0:24 / /run rw,nosuid,nodev,noexec,relatime shared:5 - tmpfs tmpfs rw,size=401412k,mode=755,inode64
+29 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw,errors=remount-ro
+27 22 0:7 / /sys/kernel/security rw,nosuid,nodev,noexec,relatime shared:8 - securityfs securityfs rw
+28 24 0:25 / /dev/shm rw,nosuid,nodev shared:4 - tmpfs tmpfs rw,inode64
+30 22 0:26 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime shared:9 - cgroup2 cgroup2 rw,nsdelegate,memory_recursiveprot
+31 23 0:30 / /proc/sys/fs/binfmt_misc rw,relatime shared:13 - autofs systemd-1 rw,fd=39,pgrp=1,timeout=0,minproto=5,maxproto=5,direct,pipe_ino=4263
+32 24 0:31 / /dev/hugepages rw,nosuid,nodev,relatime shared:14 - hugetlbfs hugetlbfs rw,pagesize=2M
+33 26 0:32 / /run/lock rw,nosuid,nodev,noexec,relatime shared:15 - tmpfs tmpfs rw,size=5120k,inode64
+34 29 0:33 / /tmp rw,nosuid,nodev shared:16 - tmpfs tmpfs rw,nr_inodes=1048576,inode64
+35 26 0:34 / /run/credentials/systemd-journald.service ro,nosuid,nodev,noexec,relatime,nosymfollow shared:17 - tmpfs tmpfs rw,size=1024k,nr_inodes=1024,mode=700,inode64,noswap
+60 29 8:1 / /boot/efi rw,relatime shared:31 - vfat /dev/sda1 rw,fmask=0077,dmask=0077,codepage=437
+61 26 0:44 / /run/user/1000 rw,nosuid,nodev,relatime shared:320 - tmpfs tmpfs rw,size=401408k,mode=700,uid=1000,gid=1000,inode64
+62 61 0:45 / /run/user/1000/doc rw,nosuid,nodev,relatime shared:330 - fuse.portal portal rw,user_id=1000,group_id=1000
+`)
+    expect(seal()).toEqual({ status: 0, ok: true, unlinked: false })
+    expect(there('/boot/efi/loader/random-seed')).toBe(false)
+    expect(state()).toEqual(SEALED)
   })
 
   it('in memory are left alone where files are only passing', () => {

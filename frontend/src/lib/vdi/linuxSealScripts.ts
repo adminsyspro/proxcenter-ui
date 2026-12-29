@@ -107,7 +107,7 @@ const list = (names: string[]) => `'${names.join(" ")}'.split()`
  * computer alone: `inactive`, that it knows of none. Only a unit that we made,
  * with its answer, has ended.
  */
-const LEFT = String.raw`import errno, functools, glob, itertools, stat
+const LEFT = String.raw`import errno, glob, itertools, stat
 from fnmatch import fnmatchcase as fits
 SEAL = 'proxcenter-vdi-seal.service'
 RESULT = ROOT + '/run/proxcenter-vdi/seal.json'
@@ -140,21 +140,13 @@ def progress():
         return 'running', why
     return 'ended' if (why, unit['Transient'], answer().get('ok')) == ('success', 'yes', True) else 'failed', 'no_answer'
 
-# (where, file system) of what can be seen: a mount hides the earlier ones at its place and below. But the disk
-# of the system comes after those that were there before it. Only a space ends a field.
-@functools.cache
-def seen_in(said):
-    table = {}
-    for l in lines(said):
-        f = l.split(' ')
-        point = re.sub(r'\\(\d{3})', lambda m: chr(int(m.group(1), 8)), f[4])
-        left = {p: kind for p, kind in table.items() if point == '/' or not within(p, point)}
-        table = {**left, point: f[f.index('-', 6) + 1]}
-    return table
-
-# Asked again for every file, and worked out only when it has changed.
+# (where, file system), the last one told of a place being the one believed. Only a space ends a field.
 def mounts():
-    return seen_in(read(ROOT + '/proc/self/mountinfo'))
+    table = {}
+    for l in lines(read(ROOT + '/proc/self/mountinfo')):
+        f = l.split(' ')
+        table[re.sub(r'\\(\d{3})', lambda m: chr(int(m.group(1), 8)), f[4])] = f[f.index('-', 6) + 1]
+    return table
 
 def within(path, top):
     return path == top or path.startswith(top.rstrip('/') + '/')
@@ -166,11 +158,12 @@ def refuse(when, word='other_file_system'):
     if when:
         raise Fail(word)
 
+# Its file system. All those above are asked too: one that was moved keeps its rank in the table, which
+# then does not tell which of them covers the others.
 def on_disk(path, *also):
-    table = mounts()
-    kind = table[max((p for p in table if within(path, p)), key=len)]
-    refuse(kind not in FILE_SYSTEMS and kind not in also)
-    return kind
+    above = {p: kind for p, kind in mounts().items() if within(path, p)}
+    refuse(set(above.values()) - {*FILE_SYSTEMS, *also})
+    return above[max(above, key=len)]
 
 # The same place without a link on the way, which the system may have.
 def real(path, *also):

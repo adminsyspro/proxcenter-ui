@@ -19,8 +19,8 @@ import { CLOUD_NETWORK, command, packed, shortScript } from "./linuxScripts"
 const PLACES = {
   // The key of the RDP server is there, and the account of a desktop.
   rdp_keys: ["/etc/proxcenter-vdi"],
-  // The copies of passwd and shadow have the passwords from before the last change.
-  user_secrets: ["/etc/passwd-", "/etc/shadow-", "/etc/group-", "/etc/gshadow-", "/var/mail/*"],
+  // The copies of passwd and shadow have the passwords from before the last change. Older releases of Debian kept some in /var/backups.
+  user_secrets: ["/etc/passwd-", "/etc/shadow-", "/etc/group-", "/etc/gshadow-", "/var/backups/*shadow*", "/var/backups/*passwd*.bak*", "/var/mail/*"],
   cloud_state: ["/var/lib/cloud/*"],
   leases: ["/var/lib/NetworkManager/*.lease*", "/var/lib/dhcp/*.lease*", "/var/lib/dhcpcd/*.lease*", "/var/lib/systemd/network/*", "/etc/udev/rules.d/70-persistent-net.rules"],
   // What NetworkManager and dhcpcd make their identity on the network from.
@@ -258,17 +258,21 @@ def workers():
 
 ROTATED = re.compile(r'\.\d+$|\.(gz|xz|bz2|zst|lz4|old)$|-\d{8}$')
 
-def unreadable(e):
-    raise e
-
+# A link is never followed: where it leads out of the logs, they would be left without a word.
 def logs():
+    def below(folder):
+        for e in list(os.scandir(ROOT + folder)):
+            if e.is_symlink():
+                to = os.path.normpath(os.path.join(folder, os.readlink(e.path)))
+                refuse(to != '/dev/null' and not any(within(to, t) for t in (top, '/var/log', '/usr')), 'link')
+            elif e.is_dir():
+                yield from below(folder + '/' + e.name)
+            elif e.is_file() and e.stat().st_size:
+                yield e.path, None, not ROTATED.search(e.name)
     for top in disk('/var/log'):
         for p in under(top):
             on_disk(p)
-        for folder, _, names in os.walk(ROOT + top, onerror=unreadable):
-            for path in (folder + '/' + n for n in names):
-                if stat.S_ISREG(kind_of(path)) and os.path.getsize(path):
-                    yield path, None, not ROTATED.search(path)
+        yield from below(top)
 
 def found(word):
     # Of the services that run now: systemd takes them away when they stop.
@@ -320,6 +324,9 @@ def left():
  */
 const ERASE = String.raw`MOST_SECONDS = 120
 unlinked = False
+
+def unreadable(e):
+    raise e
 
 # True when the file is still there, and empty.
 def overwrite(name, folder, keep=False):
@@ -426,7 +433,7 @@ def halt_workers():
 # Held for as long as the caller keeps what this returns.
 def packages():
     at('packages')
-    ctl('--no-block', 'stop', '*.timer', 'apt-daily.service', 'unattended-upgrades.service', ok=None)
+    ctl('--no-block', 'stop', '*.timer', 'apt-daily', 'unattended-upgrades', ok=None)
     held, end = [], time.monotonic() + FOR_PACKAGES
     for name in 'lib/dpkg/lock-frontend lib/dpkg/lock lib/apt/lists/lock cache/apt/archives/lock'.split():
         path = ROOT + '/var/' + name
@@ -451,7 +458,7 @@ def seal(cloud_drive):
     held = packages()
     at('calm')
     # Its unit refuses to be stopped, not to be told to end.
-    ctl('kill', 'auditd.service', ok=None)
+    ctl('kill', 'auditd', ok=None)
     halt(*BUSY)
     # Once nothing opens a session any more. A shell writes its history when it ends.
     halt('user.slice')
@@ -479,8 +486,9 @@ def seal(cloud_drive):
         clean(word)
     at('random_seed')
     # It writes a new one when it stops. Masked until the next start: any other unit may ask for it again.
+    # So are the keys of the console that restart the computer: nobody would see it, once it is sealed.
     halt('systemd-random-seed.service')
-    ctl('mask', '--runtime', 'systemd-random-seed.service')
+    ctl('mask', '--runtime', 'systemd-random-seed.service', 'ctrl-alt-del.target')
     clean('random_seed')
     at('journal')
     # From here on, in memory only.

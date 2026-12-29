@@ -170,7 +170,8 @@ const HOME_SECRETS = [
 /** What must go, by the word that names it. */
 const SECRETS: Record<string, string[]> = {
   rdp_keys: ['/etc/proxcenter-vdi/rdp.key', '/etc/proxcenter-vdi/rdp.crt', '/etc/proxcenter-vdi/configured.json'],
-  user_secrets: [...HOMES.flatMap(h => HOME_SECRETS.map(s => `${h}/${s}`)), '/etc/passwd-', '/etc/shadow-', '/etc/group-', '/etc/gshadow-', '/var/mail/alice'],
+  user_secrets: [...HOMES.flatMap(h => HOME_SECRETS.map(s => `${h}/${s}`)), '/etc/passwd-', '/etc/shadow-', '/etc/group-', '/etc/gshadow-', '/var/mail/alice',
+    '/var/backups/shadow.bak', '/var/backups/gshadow.bak', '/var/backups/passwd.bak', '/var/backups/shadow.bak.1.gz', '/var/backups/gshadow.1.xz', '/var/backups/passwd.bak.gz'],
   cloud_state: ['/var/lib/cloud/instances/i-1/user-data.txt', '/var/lib/cloud/data/instance-id'],
   leases: ['/var/lib/NetworkManager/internal-1-ens18.lease', '/var/lib/dhcp/dhclient.ens18.leases', '/var/lib/dhcpcd/ens18.lease', '/var/lib/dhcpcd/ens18.lease6', '/var/lib/systemd/network/dhcp-server-lease/ens18', '/etc/udev/rules.d/70-persistent-net.rules'],
   network_key: ['/var/lib/NetworkManager/secret_key', '/var/lib/dhcpcd/duid', '/var/lib/dhcpcd/secret'],
@@ -184,7 +185,7 @@ const LOGS = ['/var/log/syslog', '/var/log/wtmp', '/var/log/lastlog', '/var/log/
 /** What must stay, as it is. */
 const KEPT = [
   '/etc/NetworkManager/system-connections/office.nmconnection', '/etc/systemd/network/10-lan.network', '/etc/network/interfaces', '/var/lib/NetworkManager/NetworkManager.state',
-  '/home/alice/Documents/letter.odt', '/home/alice/.bashrc', '/home/alice/.config/dconf/user', '/home/alice/.gnupg/pubring.kbx', '/home/alice/.docker/daemon.json', '/home/bob/of-no-account',
+  '/home/alice/Documents/letter.odt', '/home/alice/.bashrc', '/home/alice/.config/dconf/user', '/home/alice/.gnupg/pubring.kbx', '/home/alice/.docker/daemon.json', '/home/bob/of-no-account', '/var/backups/dpkg.status.0', '/var/backups/apt.extended_states.1.gz',
   '/etc/cron.d/backup', '/var/spool/cron/crontabs/alice', '/etc/ssh/sshd_config', '/etc/hosts.bak', '/var/lib/cloud/seed/nocloud/user-data',
   '/var/lib/service/data', '/usr/sbin/.netrc', '/tmp/of-this-start', '/etc/shadow', '/etc/hostname', `/var/tmp/systemd-private-${BOOT.replaceAll('-', '')}-logind-x/tmp/f`,
 ]
@@ -375,7 +376,7 @@ describe('the cleaning', () => {
       expect(n, what).toBeGreaterThanOrEqual(0)
       return n
     }
-    const order = ['stop *.timer apt-daily.service unattended-upgrades.service', 'display-manager', 'stop user.slice', 'cloud-init clean', 'stop systemd-random-seed.service', 'mask --runtime systemd-random-seed.service', 'journalctl --relinquish-var', 'fstrim -a'].map(when)
+    const order = ['stop *.timer apt-daily unattended-upgrades', 'display-manager', 'stop user.slice', 'cloud-init clean', 'stop systemd-random-seed.service', 'mask --runtime systemd-random-seed.service ctrl-alt-del.target', 'journalctl --relinquish-var', 'fstrim -a'].map(when)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(all[when('stop user.slice')]).toContain('etc/proxcenter-vdi home/alice/.ssh')
     expect(all[when('stop systemd-random-seed.service')]).toMatch(/^var\/lib\/systemd\/random-seed var\/log\/syslog.1 \| machine-id 33 /)
@@ -659,6 +660,35 @@ describe('the mounts', () => {
   })
 })
 
+describe('a link among the logs', () => {
+  it.each([['/var/log/app', '../../srv/logs'], ['/var/log/app', '/srv/logs'], ['/var/log/app/app.log', '../../../srv/logs/app.log'], ['/var/log/gone', '../../srv/nowhere'], ['/var/log/near', '../log2/app.log'], ['/var/log/journal', '../../srv/journal'], ['/var/log/zero', '/dev/zero']])('that leads elsewhere is refused before anything is erased, and by the look: %s to %s', (path, to) => {
+    put('/srv/logs/app.log', 'password')
+    put('/srv/journal/x', 'password')
+    put('/var/log2/app.log', 'password')
+    if (path === '/var/log/journal') rmSync(at(path), { recursive: true })
+    mkdirSync(at(dirname(path)), { recursive: true })
+    link(path, to)
+    const before = files()
+    expect(seal()).toEqual({ status: 1, ok: false, detail: 'journal: link 0x00000000' })
+    expect(files()).toEqual(before)
+    rmSync(at(path))
+    expect(seal()).toMatchObject({ ok: true })
+    link(path, to)
+    // The journal is looked for behind a link too, and found.
+    expect(state()).toMatchObject(path === '/var/log/journal' ? { state: 'failed', left: ['journal'] } : { ok: false, detail: 'look: link 0x00000000' })
+  })
+
+  it('stays when it leads to another log, to the documents of the system, or nowhere', () => {
+    const links = [['/var/log/current', 'app/app.log'], ['/var/log/app/up', '../syslog'], ['/var/log/whole', '/var/log/app'], ['/var/log/doc', '/usr/share/doc'], ['/var/log/null', '/dev/null']]
+    put('/var/log/app/app.log', 'password')
+    for (const [path, to] of links) link(path, to)
+    expect(seal()).toMatchObject({ ok: true })
+    for (const [path, to] of links) expect(readlinkSync(at(path))).toBe(to)
+    expect(read('/var/log/app/app.log')).toBe('')
+    expect(state()).toEqual(SEALED)
+  })
+})
+
 describe('what still runs', () => {
   const children: ReturnType<typeof spawn>[] = []
   afterEach(() => { for (const c of children.splice(0)) c.kill('SIGKILL') })
@@ -696,7 +726,9 @@ describe('what still runs', () => {
     seal()
     const stops = calls().filter(c => /^systemctl .*\b(stop|kill|mask)\b/.test(c))
     expect(stops.length).toBeGreaterThan(4)
-    for (const c of stops) expect(c).not.toMatch(/qemu|logind|dbus|\.target/)
+    for (const c of stops) expect(c.replace(' ctrl-alt-del.target', '')).not.toMatch(/qemu|logind|dbus|\.target/)
+    // Only until the next start.
+    expect(stops.filter(c => c.includes('.target'))).toEqual(['systemctl mask --runtime systemd-random-seed.service ctrl-alt-del.target'])
   })
 
   it('stops what lets somebody in', () => {
@@ -898,7 +930,7 @@ describe('the state', () => {
         }
         // The folder that was not there before goes with it.
         let top = path
-        while (dirname(top) !== '/' && !['/etc', '/etc/ssh', '/var/lib', '/var/log', '/var/tmp', '/var/mail', '/var/crash', '/root', '/home/alice', '/var/lib/gnome-remote-desktop', '/var/lib/cloud', '/var/lib/service', '/home/bob'].includes(dirname(top))) top = dirname(top)
+        while (dirname(top) !== '/' && !['/etc', '/etc/ssh', '/var/lib', '/var/log', '/var/tmp', '/var/mail', '/var/backups', '/var/crash', '/root', '/home/alice', '/var/lib/gnome-remote-desktop', '/var/lib/cloud', '/var/lib/service', '/home/bob'].includes(dirname(top))) top = dirname(top)
         rmSync(at(top), { recursive: true })
         expect(state(), path).toEqual(SEALED)
       }

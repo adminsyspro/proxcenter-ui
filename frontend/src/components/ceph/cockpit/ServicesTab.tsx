@@ -16,7 +16,7 @@ import { nodesWithout, runningVersions, serviceRows, SERVICE_KINDS, type Service
 
 import type { CephInventory } from '@/lib/ceph/types'
 
-import { siteOfMon } from '@/lib/ceph/siteTolerance'
+import { siteOfMon, type SiteLayout } from '@/lib/ceph/siteTolerance'
 
 import type { CockpitTabProps } from './CephCockpit'
 import { useSiteTolerance } from './hooks/useSiteTolerance'
@@ -54,7 +54,7 @@ function DisabledActions({ service, reason }: { service: string; reason: string 
   )
 }
 
-function ServiceRowView({ row, site, tiebreaker, inventory, selected, conn, canManage, onSelect, onDone }: {
+function ServiceRowView({ row, site, tiebreaker, inventory, selected, conn, canManage, onSelect, onDone }: Readonly<{
   row: ServiceRow
   /** Site of a monitor, on a cluster spread over sites. */
   site: string | null
@@ -65,7 +65,7 @@ function ServiceRowView({ row, site, tiebreaker, inventory, selected, conn, canM
   canManage: boolean
   onSelect: (service: string) => void
   onDone: () => void
-}) {
+}>) {
   const t = useTranslations('cephCockpit')
   const missing = t('overview.missing')
   const stateLabel = row.rawState ?? t(`services.state.${row.state}`)
@@ -177,54 +177,22 @@ function CreatePicker({ open, mons, mgrs, onClose, onPick }: {
   )
 }
 
-export default function ServicesTab({ conn, live, inventory, url }: CockpitTabProps) {
+/** The rows of one page, under the header of their kind. */
+function ServiceGroups({ inventory: inv, layout, rows, slice, lastPage, selected, conn, canManage, onSelect, onDone }: Readonly<{
+  inventory: CephInventory
+  layout: SiteLayout | null
+  /** Every service of the cluster: the header of a kind counts them all. */
+  rows: ServiceRow[]
+  /** The ones of the page shown. */
+  slice: ServiceRow[]
+  lastPage: boolean
+  selected: string | null
+  conn: string
+  canManage: boolean
+  onSelect: (service: string) => void
+  onDone: () => void
+}>) {
   const t = useTranslations('cephCockpit')
-  const format = useFormatter()
-  const { hasPermission } = useRBAC()
-  const canManage = hasPermission('storage.admin')
-  const inv = inventory.inventory
-  const { layout } = useSiteTolerance(conn, inv, live.live)
-  const [page, setPage] = useState(0)
-  const [followed, setFollowed] = useState<string | null>(null)
-  const [picking, setPicking] = useState(false)
-  const [creating, setCreating] = useState<{ kind: 'mon' | 'mgr'; node: string } | null>(null)
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
-  const reloadRef = useRef(inventory.reload)
-
-  useEffect(() => { reloadRef.current = inventory.reload }, [inventory.reload])
-  // The follow-up reads end with the tab and with the connection they were scheduled for.
-  useEffect(() => () => {
-    for (const id of timers.current) clearTimeout(id)
-    timers.current = []
-  }, [conn])
-
-  const rows = useMemo(() => (inv ? serviceRows(inv) : []), [inv])
-  const versions = useMemo(() => (inv ? runningVersions(inv, rows) : []), [inv, rows])
-  const monNodes = useMemo(() => (inv ? nodesWithout('mon', inv, rows) : []), [inv, rows])
-  const mgrNodes = useMemo(() => (inv ? nodesWithout('mgr', inv, rows) : []), [inv, rows])
-
-  if (!inv) return <Skeleton variant='rounded' height={320} data-testid='services-loading' />
-
-  const selected = url.item?.kind === 'service' ? url.item.name : null
-  const mixed = versions.length > 1
-  const reload = () => {
-    for (const id of timers.current) clearTimeout(id)
-    timers.current = RELOAD_DELAYS_MS.map(delay => setTimeout(() => reloadRef.current(), delay))
-  }
-
-  const pageCount = Math.max(1, Math.ceil(rows.length / SERVICES_PAGE_SIZE))
-  // The page follows the row the URL selects (deep link), not the other way round.
-  if (selected !== followed) {
-    setFollowed(selected)
-    const at = selected ? rows.findIndex(r => r.service === selected) : -1
-
-    if (at >= 0) setPage(Math.floor(at / SERVICES_PAGE_SIZE))
-  }
-
-  const shownPage = Math.min(page, pageCount - 1)
-  const slice = rows.slice(shownPage * SERVICES_PAGE_SIZE, (shownPage + 1) * SERVICES_PAGE_SIZE)
-  const from = shownPage * SERVICES_PAGE_SIZE + 1
-  const to = Math.min(rows.length, (shownPage + 1) * SERVICES_PAGE_SIZE)
 
   const groupMeta = (kind: ServiceKind): string => {
     const list = rows.filter(r => r.kind === kind)
@@ -275,14 +243,14 @@ export default function ServicesTab({ conn, live, inventory, url }: CockpitTabPr
         selected={row.service === selected}
         conn={conn}
         canManage={canManage}
-        onSelect={service => url.set({ item: selected === service ? null : { kind: 'service', name: service } })}
-        onDone={reload}
+        onSelect={onSelect}
+        onDone={onDone}
       />,
     )
   }
 
   // A kind with no daemon still shows its group, so "no CephFS" is read at a glance (on the last page only).
-  if (shownPage === pageCount - 1) {
+  if (lastPage) {
     for (const kind of SERVICE_KINDS) {
       if (!rows.some(r => r.kind === kind)) {
         body.push(
@@ -294,6 +262,58 @@ export default function ServicesTab({ conn, live, inventory, url }: CockpitTabPr
       }
     }
   }
+
+  return <>{body}</>
+}
+
+export default function ServicesTab({ conn, live, inventory, url }: Readonly<CockpitTabProps>) {
+  const t = useTranslations('cephCockpit')
+  const format = useFormatter()
+  const { hasPermission } = useRBAC()
+  const canManage = hasPermission('storage.admin')
+  const inv = inventory.inventory
+  const { layout } = useSiteTolerance(conn, inv, live.live)
+  const [page, setPage] = useState(0)
+  const [followed, setFollowed] = useState<string | null>(null)
+  const [picking, setPicking] = useState(false)
+  const [creating, setCreating] = useState<{ kind: 'mon' | 'mgr'; node: string } | null>(null)
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
+  const reloadRef = useRef(inventory.reload)
+
+  useEffect(() => { reloadRef.current = inventory.reload }, [inventory.reload])
+  // The follow-up reads end with the tab and with the connection they were scheduled for.
+  useEffect(() => () => {
+    for (const id of timers.current) clearTimeout(id)
+    timers.current = []
+  }, [conn])
+
+  const rows = useMemo(() => (inv ? serviceRows(inv) : []), [inv])
+  const versions = useMemo(() => (inv ? runningVersions(inv, rows) : []), [inv, rows])
+  const monNodes = useMemo(() => (inv ? nodesWithout('mon', inv, rows) : []), [inv, rows])
+  const mgrNodes = useMemo(() => (inv ? nodesWithout('mgr', inv, rows) : []), [inv, rows])
+
+  if (!inv) return <Skeleton variant='rounded' height={320} data-testid='services-loading' />
+
+  const selected = url.item?.kind === 'service' ? url.item.name : null
+  const mixed = versions.length > 1
+  const reload = () => {
+    for (const id of timers.current) clearTimeout(id)
+    timers.current = RELOAD_DELAYS_MS.map(delay => setTimeout(() => reloadRef.current(), delay))
+  }
+
+  const pageCount = Math.max(1, Math.ceil(rows.length / SERVICES_PAGE_SIZE))
+  // The page follows the row the URL selects (deep link), not the other way round.
+  if (selected !== followed) {
+    setFollowed(selected)
+    const at = selected ? rows.findIndex(r => r.service === selected) : -1
+
+    if (at >= 0) setPage(Math.floor(at / SERVICES_PAGE_SIZE))
+  }
+
+  const shownPage = Math.min(page, pageCount - 1)
+  const slice = rows.slice(shownPage * SERVICES_PAGE_SIZE, (shownPage + 1) * SERVICES_PAGE_SIZE)
+  const from = shownPage * SERVICES_PAGE_SIZE + 1
+  const to = Math.min(rows.length, (shownPage + 1) * SERVICES_PAGE_SIZE)
 
   const createDisabled = !canManage || (monNodes.length === 0 && mgrNodes.length === 0)
   const createReason = !canManage ? t('services.create.noPermission') : (createDisabled ? t('services.create.noNode') : t('services.create.button'))
@@ -337,7 +357,20 @@ export default function ServicesTab({ conn, live, inventory, url }: CockpitTabPr
                 <TableCell align='right'>{t('services.col.actions')}</TableCell>
               </TableRow>
             </TableHead>
-            <TableBody>{body}</TableBody>
+            <TableBody>
+              <ServiceGroups
+                inventory={inv}
+                layout={layout}
+                rows={rows}
+                slice={slice}
+                lastPage={shownPage === pageCount - 1}
+                selected={selected}
+                conn={conn}
+                canManage={canManage}
+                onSelect={service => url.set({ item: selected === service ? null : { kind: 'service', name: service } })}
+                onDone={reload}
+              />
+            </TableBody>
           </Table>
         </Box>
 

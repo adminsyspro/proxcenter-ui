@@ -288,6 +288,21 @@ function leavesSites(rule: CrushRule, crush: CrushMap, layout: SiteLayout): bool
   return roots.size > 1
 }
 
+/** The sites whose loss would stop the pool; null when its copies cannot be told to be in the sites. */
+function fatalSites(pool: CephInventory['pools']['list'][number], crush: CrushMap, layout: SiteLayout): string[] | null {
+  const rule = crush.rules.find(r => r.id === pool.crushRule)
+  const copies = rule ? layout.sites.map(s => copiesInSite(rule, pool.size, s.name, crush)) : []
+
+  if (!rule || copies.includes(null) || leavesSites(rule, crush, layout)) return null
+
+  const perSite = copies as number[]
+  // In stretch mode Ceph lowers min_size by itself when a site goes: one copy left is enough.
+  const need = layout.stretch ? 1 : pool.minSize
+  const present = placeableCopies(rule, pool.size, perSite) - perSite.reduce((n, c, k) => n + (layout.sites[k].lost ? c : 0), 0)
+
+  return layout.sites.filter((s, k) => !s.lost && present - perSite[k] < need).map(s => s.name)
+}
+
 function poolCheck(inv: CephInventory, crush: CrushMap, layout: SiteLayout): PoolsCheck {
   const failing = new Map<string, string[]>()
   const unread: string[] = []
@@ -295,22 +310,10 @@ function poolCheck(inv: CephInventory, crush: CrushMap, layout: SiteLayout): Poo
   if (inv.unread?.length) return { state: 'unknown', site: null, names: [], unread }
 
   for (const pool of inv.pools.list) {
-    const rule = crush.rules.find(r => r.id === pool.crushRule)
-    const copies = rule ? layout.sites.map(s => copiesInSite(rule, pool.size, s.name, crush)) : []
+    const fatal = fatalSites(pool, crush, layout)
 
-    if (!rule || copies.includes(null) || leavesSites(rule, crush, layout)) {
-      unread.push(pool.name)
-      continue
-    }
-
-    const perSite = copies as number[]
-    // In stretch mode Ceph lowers min_size by itself when a site goes: one copy left is enough.
-    const need = layout.stretch ? 1 : pool.minSize
-    const present = placeableCopies(rule, pool.size, perSite) - perSite.reduce((n, c, k) => n + (layout.sites[k].lost ? c : 0), 0)
-
-    for (const [k, site] of layout.sites.entries()) {
-      if (!site.lost && present - perSite[k] < need) failing.set(site.name, [...(failing.get(site.name) ?? []), pool.name])
-    }
+    if (!fatal) unread.push(pool.name)
+    for (const site of fatal ?? []) failing.set(site, [...(failing.get(site) ?? []), pool.name])
   }
 
   const worst = [...failing.entries()].sort(([, a], [, b]) => b.length - a.length)[0]
@@ -368,23 +371,23 @@ export function siteTolerance(inv: CephInventory, degraded: number, crush: Crush
     }
   }
 
-  const states = [checks.pools, checks.mons, checks.corosync].map(c => c.state)
+  const states = new Set([checks.pools, checks.mons, checks.corosync].map(c => c.state))
   const lostSites = layout.sites.filter(s => s.lost).map(s => s.name)
   let level: SiteVerdict['level'] = 'ok'
 
   if (lostSites.length > 0) level = 'lost'
-  else if (states.includes('fail')) level = 'notGuaranteed'
+  else if (states.has('fail')) level = 'notGuaranteed'
   else if (degraded > 0 || inv.stretch?.degraded || inv.stretch?.recovering) level = 'rebuilding'
-  else if (states.includes('unknown')) level = 'unknown'
+  else if (states.has('unknown')) level = 'unknown'
 
   return { level, lostSites, ...checks }
 }
 
 /** A placement group that misses a copy, or that serves nothing (down, incomplete, peering...). */
 function missesCopies(state: string): boolean {
-  const tokens = state.split('+')
+  const tokens = new Set(state.split('+'))
 
-  return !tokens.includes('active') || tokens.includes('undersized') || tokens.includes('degraded')
+  return !tokens.has('active') || tokens.has('undersized') || tokens.has('degraded')
 }
 
 interface LiveCopies {

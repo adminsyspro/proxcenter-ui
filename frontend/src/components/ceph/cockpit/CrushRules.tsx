@@ -75,7 +75,7 @@ function toleranceText(t: ReturnType<typeof useTranslations>, domain: ReturnType
   }
 }
 
-function PoolTolerance({ pool, rule, buckets, upOsds }: { pool: Pool; rule: CrushRule; buckets: CrushBucket[]; upOsds?: ReadonlySet<number> }) {
+function PoolTolerance({ pool, rule, buckets, upOsds }: Readonly<{ pool: Pool; rule: CrushRule; buckets: CrushBucket[]; upOsds?: ReadonlySet<number> }>) {
   const t = useTranslations('cephCockpit')
   const domain = useDomainLabel()
   const tol = poolTolerance(pool, rule, buckets, upOsds)
@@ -98,14 +98,14 @@ export function poolsOfRule(pools: Pool[], rule: CrushRule): Pool[] {
   return pools.filter(p => (p.crushRuleName ? p.crushRuleName === rule.name : p.crushRule === rule.id))
 }
 
-export default function CrushRules({ rules, buckets, pools, upOsds, onPool }: {
+export default function CrushRules({ rules, buckets, pools, upOsds, onPool }: Readonly<{
   rules: CrushRule[]
   buckets: CrushBucket[]
   pools: Pool[]
   /** The OSDs that are up: a failure domain with none left is counted as already lost. */
   upOsds?: ReadonlySet<number>
   onPool: (name: string) => void
-}) {
+}>) {
   const t = useTranslations('cephCockpit')
 
   if (rules.length === 0) return <Typography sx={{ py: 3, textAlign: 'center', color: 'text.secondary' }}>{t('crush.rules.empty')}</Typography>

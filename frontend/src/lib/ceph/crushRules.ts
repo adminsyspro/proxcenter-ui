@@ -236,7 +236,7 @@ function takenInTurnTolerance(pool: { size: number; minSize: number }, rule: Cru
   const tops = parts.map(p => buckets.find(b => b.name === p.take.item))
   const domain = tops[0]?.type ?? ''
 
-  if (tops.some(b => !b || b.type !== domain) || new Set(tops).size !== tops.length) return null
+  if (tops.some(b => b?.type !== domain) || new Set(tops).size !== tops.length) return null
 
   const isUp = (id: number, seen = new Set<number>()): boolean => {
     if (seen.has(id)) return false

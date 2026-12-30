@@ -545,7 +545,7 @@ interface MapBodyProps {
 }
 
 /** Name, type and state of a site, with its OSDs, monitors and mean fill at the right. */
-function SiteHeader({ group, layout, inventory, ratios }: { group: SiteGroup; layout: SiteLayout; inventory: CephInventory; ratios: Ratios }) {
+function SiteHeader({ group, layout, inventory, ratios }: Readonly<{ group: SiteGroup; layout: SiteLayout; inventory: CephInventory; ratios: Ratios }>) {
   const t = useTranslations('cephCockpit')
   const percent = usePercent()
   const domain = useDomainLabel()
@@ -572,7 +572,7 @@ function SiteHeader({ group, layout, inventory, ratios }: { group: SiteGroup; la
 }
 
 /** The tie-breaker monitor of a stretch cluster: it carries no data, only a vote. */
-function TiebreakerRow({ inventory, layout }: { inventory: CephInventory; layout: SiteLayout }) {
+function TiebreakerRow({ inventory, layout }: Readonly<{ inventory: CephInventory; layout: SiteLayout }>) {
   const t = useTranslations('cephCockpit')
   const mon = inventory.monitors.list.find(m => m.name === layout.tiebreaker)
 
@@ -622,7 +622,7 @@ function SitesMap({ layout, dense, ...body }: MapBodyProps & { layout: SiteLayou
 const checksKey = (checks: CephHealthIssue[]) =>
   checks.map(c => `${c.severity}\u0001${c.name}\u0001${c.detail.map(d => d.message).join('\u0002')}`).join('\u0000')
 
-export default function HostMap({ inventory, ratios, onOpenOsd, hostFlags = EMPTY_FLAGS, osdFlags = EMPTY_FLAGS, checks = EMPTY_CHECKS, action, problemOnly = false, onProblemOnlyChange, view = null, onViewChange, sites = null }: HostMapProps) {
+export default function HostMap({ inventory, ratios, onOpenOsd, hostFlags = EMPTY_FLAGS, osdFlags = EMPTY_FLAGS, checks = EMPTY_CHECKS, action, problemOnly = false, onProblemOnlyChange, view = null, onViewChange, sites = null }: Readonly<HostMapProps>) {
   const t = useTranslations('cephCockpit')
   const allHosts = useMemo(() => hostGroups(inventory), [inventory])
   const stableChecks = useStableByKey(checks, checksKey(checks))

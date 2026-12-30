@@ -100,3 +100,24 @@ describe('LicensesSection, the Proxmox licences', () => {
     expect(opened.mock.calls.map(([target]) => target.scope)).toEqual(['primary', 'msp'])
   })
 })
+
+describe('LicensesSection, the mark of a license', () => {
+  const mark = (over: Partial<LicenseSectionRow>) => {
+    const { container, unmount } = renderRows([optionRow(over)])
+    const box = container.querySelector('tbody td i, tbody td img')!
+    const found = box.tagName === 'IMG' ? box.getAttribute('src') : box.className
+    unmount()
+    return found
+  }
+  it('draws the logo of the nodes it counts, or the icon of its add-on', () => {
+    expect(mark({ role: 'primary', edition: 'enterprise', capabilities: [] })).toMatch(/^\/images\/proxmox-logo(-dark)?\.svg$/)
+    expect(mark({ role: 'import', edition: 'enterprise', capabilities: [] })).toMatch(/proxmox-logo/)
+    expect(mark({ capabilities: ['kubernetes'] })).toBe('/images/kubernetes-logo.svg')
+    expect(mark({ capabilities: ['control_plane_ha'] })).toBe('ri-shield-check-line')
+    expect(mark({ capabilities: ['api_access'] })).toBe('ri-code-box-line')
+    expect(mark({ capabilities: ['vdi'] })).toBe('ri-computer-line')
+  })
+  it('keeps the puzzle for a key of several add-ons, or of one it does not know', () => {
+    for (const capabilities of [['api_access', 'vdi'], ['something_new'], ['api_access', 'something_new'], []]) expect(mark({ capabilities })).toBe('ri-puzzle-line')
+  })
+})

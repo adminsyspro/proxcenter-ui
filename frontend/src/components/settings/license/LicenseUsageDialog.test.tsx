@@ -9,7 +9,7 @@ import type { VdiLicenceNow } from '@/lib/vdi/licence'
 
 import LicenseUsageDialog, { type UsageTarget } from './LicenseUsageDialog'
 
-const target: UsageTarget = { kind: 'vdi', scope: '', name: 'ProxCenter VDI', subtitle: 'Option', icon: 'ri-puzzle-line' }
+const target: UsageTarget = { kind: 'vdi', scope: '', name: 'ProxCenter VDI', subtitle: 'Option', mark: 'ri-computer-line' }
 const vdi: NonNullable<LicenceUsage['vdi']> = { licensed: 50, level: 'over', overDays: 3, until: '2027-12-29T00:00:00Z', term: 'running', growthRefused: null }
 const usage: LicenceUsage = {
   kind: 'vdi', now: 54, licensed: 50, highest: { peak: 56, at: '2026-12-30T10:00:00Z' }, days: [{ day: '2026-12-28', peak: 45, licensed: 50 }, { day: '2026-12-30', peak: 56, licensed: 50 }],

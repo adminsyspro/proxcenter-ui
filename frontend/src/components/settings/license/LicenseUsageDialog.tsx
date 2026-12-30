@@ -17,8 +17,9 @@ import { daysBefore, dayOf, HISTORY_DAYS, usageLevel, type UsageDay, type UsageK
 import type { LicenceUsage } from '@/lib/license/usage/read'
 
 import { formatDate } from './format'
+import LicenseMark from './LicenseMark'
 
-export type UsageTarget = { kind: UsageKind; scope: string; name: string; subtitle: string; icon: string }
+export type UsageTarget = { kind: UsageKind; scope: string; name: string; subtitle: string; mark: string }
 
 const RANGES = [30, 90, HISTORY_DAYS] as const
 const usageUrl = ({ kind, scope }: UsageTarget, action = '') => `/api/v1/license/usage/${kind}${action}${scope ? `?scope=${encodeURIComponent(scope)}` : ''}`
@@ -77,9 +78,8 @@ function Figure({ label, children }: { label: string; children: React.ReactNode 
 }
 
 function PartIcon({ kind }: { kind: UsageKind }) {
-  const dark = useTheme().palette.mode === 'dark'
   if (kind === 'vdi') return <i className='ri-building-line' aria-hidden='true' style={{ fontSize: 16, opacity: 0.7 }} />
-  return <img src={kind === 'kubernetes' ? '/images/kubernetes-logo.svg' : dark ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt='' width={16} height={16} />
+  return <LicenseMark mark={kind} size={16} />
 }
 
 function UsageBody({ target, usage, onReset }: { target: UsageTarget; usage: LicenceUsage; onReset: () => void }) {
@@ -183,7 +183,7 @@ export default function LicenseUsageDialog({ target, onClose, onChanged }: { tar
           <>
             <DialogTitle component='div' id='licence-usage-header' sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pr: 2 }}>
               <Box sx={{ width: 36, height: 36, borderRadius: 1.5, bgcolor: 'action.hover', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'text.secondary' }}>
-                <i className={shown.icon} style={{ fontSize: 18 }} aria-hidden='true' />
+                <LicenseMark mark={shown.mark} size={20} />
               </Box>
               <Box sx={{ minWidth: 0, flex: 1 }}>
                 <Typography id='licence-usage-title' variant='h6' component='h2' noWrap sx={{ fontWeight: 600, lineHeight: 1.3 }}>{shown.name}</Typography>

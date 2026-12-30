@@ -507,7 +507,7 @@ describe('LicenseTab additional licenses', () => {
   it('names the features an option removal takes away, and cancels', async () => {
     await mountMulti()
 
-    const optionRow = screen.getAllByRole('row').find(r => r.querySelector('.ri-puzzle-line')) as HTMLElement
+    const optionRow = screen.getAllByRole('row').find(r => r.querySelector('.ri-shield-check-line')) as HTMLElement
     await click(within(optionRow).getByRole('button', { name: 'settings.licenseRemoveImport' }))
     expect(dialog().textContent).toContain('settings.licenseRemoveOptionConfirm')
     await click(within(dialog()).getByRole('button', { name: 'common.cancel' }))

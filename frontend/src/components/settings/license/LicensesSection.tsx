@@ -11,6 +11,7 @@ import { rowScope } from '@/lib/license/usage/scope'
 import type { HeldLicense } from '@/lib/license/summary'
 import type { LicenseTableRow, TenantRollupRow } from '@/lib/license/view'
 
+import LicenseMark, { licenseMark } from './LicenseMark'
 import type { UsageTarget } from './LicenseUsageDialog'
 import { formatDate } from './format'
 
@@ -36,7 +37,7 @@ function roleLabel(row: LicenseSectionRow, t: Translate): string {
 
 /** The detail of what the license `row` counts. */
 export const usageTarget = (row: LicenseSectionRow, kind: UsageKind, name: string, t: Translate, locale: string): UsageTarget => ({
-  kind, name, scope: kind === 'proxmox' ? rowScope(row) : '', icon: row.role === 'option' ? 'ri-puzzle-line' : 'ri-key-2-line',
+  kind, name, scope: kind === 'proxmox' ? rowScope(row) : '', mark: licenseMark(row),
   subtitle: [roleLabel(row, t), row.expiresAt && t('settings.licenseTab.usage.validUntil', { date: formatDate(row.expiresAt, locale) })].filter(Boolean).join(' · '),
 })
 
@@ -198,7 +199,7 @@ export default function LicensesSection({ rows, held, t, locale, connName, canIm
                   <TableCell sx={{ py: 1.25 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                       <Box sx={{ width: 32, height: 32, borderRadius: 1.5, bgcolor: 'action.hover', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'text.secondary' }}>
-                        <i className={row.role === 'option' ? 'ri-puzzle-line' : 'ri-key-2-line'} style={{ fontSize: 16 }} aria-hidden='true' />
+                        <LicenseMark mark={licenseMark(row)} size={18} />
                       </Box>
                       <Box sx={{ minWidth: 0 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>

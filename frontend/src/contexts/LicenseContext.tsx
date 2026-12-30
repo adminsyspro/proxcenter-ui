@@ -71,10 +71,11 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
         setError(null)
       } else {
         // The status route carries `offline` on its error answers too: keep
-        // it, so an air-gapped instance stays offline with the orchestrator down.
+        // it, so an air-gapped instance stays offline with the orchestrator down,
+        // and the VDI option it was last known to hold.
         const body = await res.json().catch(() => null)
         setError('Failed to load license status')
-        setStatus({ ...COMMUNITY_FALLBACK, ...(body?.offline === true ? { offline: true } : {}) })
+        setStatus({ ...COMMUNITY_FALLBACK, ...(body?.offline === true ? { offline: true } : {}), ...(body?.option_terms ? { option_terms: body.option_terms } : {}) })
       }
     } catch (e: any) {
       console.error('Failed to load license status:', e)

@@ -42,7 +42,12 @@ describe('GET /api/v1/license/status carries the offline flag', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('fetch failed')))
     held.terms = { vdi: { quantity: 50, until: '2027-12-29T00:00:00Z' } }
     expect(Object.keys((await (await GET()).json()).option_terms)).toEqual(['vdi'])
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 502 })))
+    expect(await (await GET()).json()).toMatchObject({ error: 'HTTP 502', option_terms: { vdi: {} } })
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ edition: 'enterprise', option_terms: null })))
+    expect(await (await GET()).json()).toMatchObject({ edition: 'enterprise', option_terms: { vdi: {} } })
     held.terms = null
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('fetch failed')))
     expect(await (await GET()).json()).not.toHaveProperty('option_terms')
   })
 

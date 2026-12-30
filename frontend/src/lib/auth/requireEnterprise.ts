@@ -10,7 +10,7 @@ import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 // Every feature gate waits on this call, so an orchestrator that accepts the
 // connection but never answers must not hold the request until undici's 300s
 // default: past this budget the verdict is the fail-closed fallback.
-const LICENSE_STATUS_TIMEOUT_MS = 10_000
+export const LICENSE_STATUS_TIMEOUT_MS = 10_000
 
 const COMMUNITY_FALLBACK = {
   enterprise: false,

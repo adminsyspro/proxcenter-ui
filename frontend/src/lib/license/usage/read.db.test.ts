@@ -78,20 +78,28 @@ describe('the hourly reading', () => {
     const kept = await prismaTest.licenseUsageDay.findMany({ orderBy: [{ kind: 'asc' }, { scope: 'asc' }] })
     expect(kept.map(d => [d.kind, d.scope, d.peak])).toEqual([['proxmox', 'msp', 2], ['proxmox', 'primary', 7], ['vdi', '', 0]])
   })
-  it('leaves out the licence whose count lacks a cluster, and keeps the quantity of the day', async () => {
-    const lacking = (first: string[], second: string[]) => licence({ nodeLicenses: [
-      { license_id: 'prim', is_primary: true, max_nodes: 8, used_nodes: 3, connections: first }, { license_id: 'msp-2026', series: 'msp', max_nodes: 0, used_nodes: 1, connections: second },
-    ] })
-    const kept = async () => { await sampleLicenseUsage(); const days = await prismaTest.licenseUsageDay.findMany({ where: { kind: 'proxmox' } }); await prismaTest.licenseUsageDay.deleteMany({ where: { kind: 'proxmox' } }); return days.map(d => d.scope).sort((a, b) => a.localeCompare(b)) }
-    lacking(['c-a'], ['c-c'])
-    expect(await kept()).toEqual(['msp'])
-    await prismaTest.connection.update({ where: { id: 'c-b' }, data: { licenseExcluded: true } })
-    expect(await kept()).toEqual(['msp', 'primary'])
-    await prismaTest.connection.update({ where: { id: 'c-b' }, data: { licenseExcluded: false } })
+  it('counts a cluster that is not reached any more with its last count, in the licence it is in', async () => {
+    const answers = (first: Record<string, number>, second: Record<string, number>) => licence({ nodeLicenses: [
+      { license_id: 'prim', is_primary: true, max_nodes: 8, connection_nodes: first }, { license_id: 'msp-2026', series: 'msp', max_nodes: 0, connection_nodes: second },
+    ].map(l => ({ ...l, connections: Object.keys(l.connection_nodes), used_nodes: Object.values(l.connection_nodes).reduce((a, b) => a + b, 0) })) })
+    const kept = async () => { await prismaTest.licenseUsageDay.deleteMany({ where: { kind: 'proxmox' } }); await sampleLicenseUsage(); return Object.fromEntries((await prismaTest.licenseUsageDay.findMany({ where: { kind: 'proxmox' } })).map(d => [d.scope, d.peak])) }
+    await prismaTest.setting.deleteMany({ where: { key: 'license.node_counts' } })
+    answers({ 'c-a': 3 }, { 'c-c': 2 })
+    expect(await kept()).toEqual({ primary: 3, msp: 2 }) // c-b never answered: nothing is known of it
+    answers({ 'c-a': 3, 'c-b': 4 }, { 'c-c': 2 })
+    expect(await kept()).toEqual({ primary: 7, msp: 2 })
     await prismaTest.license.create({ data: { id: 'row', licenseId: 'msp-2026', blob: 'x', edition: 'enterprise', maxNodes: 0, expiresAt: new Date(until), installFingerprint: '', mappings: { create: { connectionId: 'c-c' } } } })
-    lacking(['c-a', 'c-b'], [])
-    expect(await kept()).toEqual(['primary'])
+    answers({ 'c-a': 3 }, {})
+    expect(await kept()).toEqual({ primary: 7, msp: 2 })
+    await prismaTest.connection.update({ where: { id: 'c-b' }, data: { licenseExcluded: true } })
+    expect(await kept()).toEqual({ primary: 3, msp: 2 })
+    await prismaTest.connection.update({ where: { id: 'c-b' }, data: { licenseExcluded: false } })
+    expect(await kept()).toEqual({ primary: 3, msp: 2 })
     await prismaTest.license.deleteMany({ where: { id: 'row' } })
+  })
+  it('keeps the largest quantity licensed in the day', async () => {
+    licence()
+    await sampleLicenseUsage()
     const quantity = async () => (await prismaTest.licenseUsageDay.findFirst({ where: { kind: 'vdi' } }))?.licensed
     expect(await quantity()).toBe(2)
     for (const [n, largest] of [[5, 5], [1, 5]]) {

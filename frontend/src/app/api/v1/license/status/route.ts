@@ -6,6 +6,7 @@ import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { requireProviderTenant } from "@/lib/tenant"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 import { withoutQuantitiesForCaller } from "@/lib/k8s/license/audience"
+import { LICENSE_STATUS_TIMEOUT_MS } from "@/lib/auth/requireEnterprise"
 import { recallTerms } from "@/lib/license/heldTerms"
 
 export const runtime = "nodejs"
@@ -59,6 +60,12 @@ async function withVisibleConnection(data: any): Promise<any> {
   return { ...data, connection: visible }
 }
 
+/** What was last said of the VDI, for when the orchestrator cannot say: its pages stay, as its desktops do (lib/license/heldTerms). */
+async function recalledTerms(): Promise<Record<string, unknown>> {
+  const terms = await recallTerms()
+  return terms ? withoutQuantitiesForCaller({ option_terms: terms }) : {}
+}
+
 export async function GET() {
   const offline = isOfflineMode()
 
@@ -66,27 +73,26 @@ export async function GET() {
     const res = await fetch(`${ORCHESTRATOR_URL}/api/v1/license/status`, {
       headers: orchestratorServiceHeaders(),
       cache: "no-store",
+      signal: AbortSignal.timeout(LICENSE_STATUS_TIMEOUT_MS),
     })
 
     const data = await res.json()
 
     if (!res.ok) {
       return NextResponse.json(
-        { error: data?.error || `HTTP ${res.status}`, offline },
+        { error: data?.error || `HTTP ${res.status}`, offline, ...(await recalledTerms()) },
         { status: res.status }
       )
     }
 
     // The option quantities (K8S nodes) are installation-wide: the provider side only.
-    return NextResponse.json({ ...(await forCallerTenant(await withoutQuantitiesForCaller(await withVisibleConnection(data)))), offline })
+    return NextResponse.json({ ...(await forCallerTenant(await withoutQuantitiesForCaller(await withVisibleConnection(data)))), ...(data?.option_terms === null && await recalledTerms()), offline })
   } catch (e: any) {
     // Return default community license when orchestrator is unavailable (silent)
     if (e?.message?.includes('ECONNREFUSED') ||
         e?.message?.includes('fetch failed') ||
         e?.message?.includes('timeout')) {
-      // The VDI goes on with what was last said of it: its pages stay too.
-      const terms = await recallTerms()
-      return NextResponse.json({ ...DEFAULT_COMMUNITY_STATUS, ...(terms && await withoutQuantitiesForCaller({ option_terms: terms })), offline })
+      return NextResponse.json({ ...DEFAULT_COMMUNITY_STATUS, ...(await recalledTerms()), offline })
     }
 
     // Log only unexpected errors

@@ -8,7 +8,7 @@ vi.mock('@/lib/audit', () => ({ audit: async () => 'a' }))
 
 const { waitingFor } = await import('@/lib/vdi/__tests__/heldRows')
 const { endSessionRow, openServerSessionRow, openSessionRow } = await import('@/lib/vdi/sessionState')
-const { connectedPeople, purgeUsage, readUsage, recordPeople, recordPeopleNow, recordUsage, resetHighest } = await import('./store')
+const { connectedPeople, purgeUsage, readUsage, recordPeople, recordPeopleNow, recordUsage, resetHighest, _pause } = await import('./store')
 
 const today = () => new Date().toISOString().slice(0, 10)
 const before = (days: number) => new Date(new Date(today()).getTime() - days * 86_400_000)
@@ -67,12 +67,15 @@ describe('the people connected', () => {
       await open('d2', 'bob')
       expect(await endSessionRow('d2-bob', 'closed', new Date())).toBe(true)
     }, { timeout: 15_000 })
-    expect(warn).toHaveBeenCalledTimes(3)
+    expect(warn).toHaveBeenCalledTimes(1)
     warn.mockRestore()
     expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } })).toMatchObject({ state: 'in_use' })
     expect(await peaks()).toEqual({ day: [], highest: null })
     await recordPeopleNow()
     expect(await peaks()).toEqual({ day: [1], highest: 1 })
+    _pause.end()
+    await open('d3', 'carol')
+    expect(await peaks()).toEqual({ day: [2], highest: 2 })
   })
 
   it('frees the place when the session ends, and keeps the level reached', async () => {

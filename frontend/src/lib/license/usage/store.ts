@@ -47,6 +47,11 @@ const countPeople = async (tx: Prisma.TransactionClient, ending: string | null) 
   await recordUsage("vdi", "", await connectedPeople(tx, ending), tx)
 }
 
+/** After a count that failed, the sessions of this process go on without one for this long: waits must not add up behind one another. */
+const PAUSE_MS = 30_000
+let pausedUntil = 0
+export const _pause = { end: () => { pausedUntil = 0 } }
+
 /**
  * Count the connected people in the transaction that opened a session, or that
  * ends `ending`, as its last step: of two openings at once, the second counts
@@ -56,12 +61,14 @@ const countPeople = async (tx: Prisma.TransactionClient, ending: string | null) 
  * finds.
  */
 export async function recordPeople(tx: Prisma.TransactionClient, ending: string | null = null): Promise<void> {
+  if (Date.now() < pausedUntil) return
   await tx.$executeRaw`SAVEPOINT license_usage`
   try {
-    await tx.$executeRaw`SET LOCAL lock_timeout = '1s'`
+    await tx.$executeRaw`SET LOCAL lock_timeout = '500ms'`
     await countPeople(tx, ending)
   } catch (e) {
     await tx.$executeRaw`ROLLBACK TO SAVEPOINT license_usage`
+    pausedUntil = Date.now() + PAUSE_MS
     console.warn("[license-usage] connected people not counted:", e instanceof Error ? e.message : "unknown error")
   }
 }

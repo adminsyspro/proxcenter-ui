@@ -27,15 +27,15 @@ const usageUrl = ({ kind, scope }: UsageTarget, action = '') => `/api/v1/license
 const dayText = (day: string, locale: string, dateStyle?: 'short') =>
   new Intl.DateTimeFormat(locale, dateStyle ? { dateStyle, timeZone: 'UTC' } : { day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(day))
 
-/** The highest level of each day; one that nobody measured leaves its place empty. */
+/** The highest level of each day, red above the licence of now and the one it had; a day that nobody measured leaves its place empty. */
 function DaysChart({ days, licensed, range }: { days: UsageDay[]; licensed: number | null; range: number }) {
   const t = useTranslations('settings.licenseTab.usage')
   const locale = useLocale()
   const theme = useTheme()
   const data = useMemo(() => {
-    const peaks = new Map(days.map(d => [d.day, d.peak]))
+    const kept = new Map(days.map(d => [d.day, d]))
     const last = new Date(days.at(-1)?.day ?? dayOf(new Date()))
-    return Array.from({ length: range }, (_, i) => dayOf(daysBefore(last, range - 1 - i))).map(day => ({ day, peak: peaks.get(day) ?? null }))
+    return Array.from({ length: range }, (_, i) => dayOf(daysBefore(last, range - 1 - i))).map(day => ({ day, peak: kept.get(day)?.peak ?? null, licensed: kept.get(day)?.licensed ?? 0 }))
   }, [days, range])
   const tick = { fontSize: 10, fill: theme.palette.text.secondary }
 
@@ -45,7 +45,7 @@ function DaysChart({ days, licensed, range }: { days: UsageDay[]; licensed: numb
         <BarChart data={data} barCategoryGap={range > 90 ? 0 : '15%'} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid strokeDasharray='3 3' stroke={alpha(theme.palette.divider, 0.5)} vertical={false} />
           <XAxis dataKey='day' tickFormatter={d => dayText(d, locale)} minTickGap={36} tick={tick} axisLine={{ stroke: theme.palette.divider }} tickLine={false} />
-          <YAxis allowDecimals={false} domain={[0, (max: number) => Math.max(1, Math.ceil(Math.max(max, licensed ?? 0) * 1.1))]} tick={tick} axisLine={false} tickLine={false} width={36} />
+          <YAxis allowDecimals={false} domain={[0, (max: number) => axisTop(Math.max(max, licensed ?? 0) * 1.1)]} tick={tick} axisLine={false} tickLine={false} width={36} />
           <RechartsTooltip
             cursor={false}
             wrapperStyle={{ backgroundColor: 'transparent', boxShadow: 'none' }}
@@ -55,7 +55,7 @@ function DaysChart({ days, licensed, range }: { days: UsageDay[]; licensed: numb
             }}
           />
           <Bar dataKey='peak' radius={range > 90 ? 0 : [3, 3, 0, 0]} maxBarSize={22} isAnimationActive={false}>
-            {data.map(d => <Cell key={d.day} fill={licensed !== null && (d.peak ?? 0) > licensed ? theme.palette.error.main : theme.palette.primary.main} fillOpacity={0.85} />)}
+            {data.map(d => <Cell key={d.day} fill={licensed !== null && (d.peak ?? 0) > Math.max(licensed, d.licensed) ? theme.palette.error.main : theme.palette.primary.main} fillOpacity={0.85} />)}
           </Bar>
           {licensed !== null && <ReferenceLine y={licensed} stroke={theme.palette.text.primary} strokeDasharray='6 5' />}
         </BarChart>
@@ -63,6 +63,9 @@ function DaysChart({ days, licensed, range }: { days: UsageDay[]; licensed: numb
     </Box>
   )
 }
+
+/** Whole numbers at even distances on the axis. */
+const axisTop = (max: number) => (max <= 4 ? Math.max(1, Math.ceil(max)) : Math.ceil(max / 4) * 4)
 
 function Figure({ label, children }: { label: string; children: React.ReactNode }) {
   return (

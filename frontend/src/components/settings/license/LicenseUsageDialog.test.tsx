@@ -12,7 +12,7 @@ import LicenseUsageDialog, { type UsageTarget } from './LicenseUsageDialog'
 const target: UsageTarget = { kind: 'vdi', scope: '', name: 'ProxCenter VDI', subtitle: 'Option', icon: 'ri-puzzle-line' }
 const vdi: NonNullable<LicenceUsage['vdi']> = { licensed: 50, level: 'over', overDays: 3, until: '2027-12-29T00:00:00Z', term: 'running', growthRefused: null }
 const usage: LicenceUsage = {
-  kind: 'vdi', now: 54, licensed: 50, highest: { peak: 56, at: '2026-12-30T10:00:00Z' }, days: [{ day: '2026-12-28', peak: 45 }, { day: '2026-12-30', peak: 56 }],
+  kind: 'vdi', now: 54, licensed: 50, highest: { peak: 56, at: '2026-12-30T10:00:00Z' }, days: [{ day: '2026-12-28', peak: 45, licensed: 50 }, { day: '2026-12-30', peak: 56, licensed: 50 }],
   parts: [{ id: 'default', name: 'Default', count: 33 }, { id: 'msp', name: 'Durand', count: 1 }], vdi,
 }
 const answers = vi.fn<(url: string, init?: RequestInit) => Response>()
@@ -36,6 +36,15 @@ describe('LicenseUsageDialog', () => {
     await within(dialog).findByText('Allowed')
     for (const text of ['54', '50', '56', 'on 12/30/26', '33 users', '1 user', 'Tenant']) expect(within(dialog).getByText(text)).toBeTruthy()
     expect(within(dialog).getByRole('alert').textContent).toContain('VDI license exceeded: 54 users connected out of 50. Nobody is refused.')
+  })
+  it('shows the same licence again when it is opened again, with the same answer', async () => {
+    const at = (shown: UsageTarget | null) => <SWRConfig value={{ revalidateOnMount: true }}><LicenseUsageDialog target={shown} onClose={() => {}} /></SWRConfig>
+    const { rerender } = renderWithProviders(at({ ...target }))
+    await screen.findByText('Allowed')
+    rerender(at(null))
+    await waitFor(() => expect(screen.queryByText('Allowed')).toBeNull())
+    rerender(at({ ...target }))
+    expect(await screen.findByText('Allowed')).toBeTruthy()
   })
   it('asks before it resets the highest level, then reads again', async () => {
     show({ kind: 'proxmox', scope: 'msp 1' })

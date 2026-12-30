@@ -6,6 +6,7 @@ import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { requireProviderTenant } from "@/lib/tenant"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 import { withoutQuantitiesForCaller } from "@/lib/k8s/license/audience"
+import { recallTerms } from "@/lib/license/heldTerms"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -83,7 +84,9 @@ export async function GET() {
     if (e?.message?.includes('ECONNREFUSED') ||
         e?.message?.includes('fetch failed') ||
         e?.message?.includes('timeout')) {
-      return NextResponse.json({ ...DEFAULT_COMMUNITY_STATUS, offline })
+      // The VDI goes on with what was last said of it: its pages stay too.
+      const terms = await recallTerms()
+      return NextResponse.json({ ...DEFAULT_COMMUNITY_STATUS, ...(terms && await withoutQuantitiesForCaller({ option_terms: terms })), offline })
     }
 
     // Log only unexpected errors

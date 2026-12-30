@@ -21,7 +21,7 @@ const licence = (over: Record<string, unknown> = {}) => vi.spyOn(_impl, 'getServ
     { license_id: 'msp-2026', series: 'msp', max_nodes: 0, unlimited: true, used_nodes: 2, connections: ['c-c'], connection_nodes: { 'c-c': 2 } },
   ], ...over,
 })
-const overFor = (days: number, peak: number) => prismaTest.licenseUsageDay.createMany({ data: Array.from({ length: days }, (_, i) => ({ kind: 'vdi', scope: '', day: new Date(new Date(new Date().toISOString().slice(0, 10)).getTime() - (i + 1) * 86_400_000), peak })) })
+const overFor = (days: number, peak: number, licensed: number | null = 2) => prismaTest.licenseUsageDay.createMany({ data: Array.from({ length: days }, (_, i) => ({ kind: 'vdi', scope: '', day: new Date(new Date(new Date().toISOString().slice(0, 10)).getTime() - (i + 1) * 86_400_000), peak, licensed })) })
 
 beforeEach(async () => {
   await truncate(['license_usage_days', 'license_usage_peaks', 'vdi_sessions', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms'])
@@ -78,6 +78,28 @@ describe('the hourly reading', () => {
     const kept = await prismaTest.licenseUsageDay.findMany({ orderBy: [{ kind: 'asc' }, { scope: 'asc' }] })
     expect(kept.map(d => [d.kind, d.scope, d.peak])).toEqual([['proxmox', 'msp', 2], ['proxmox', 'primary', 7], ['vdi', '', 0]])
   })
+  it('leaves out the licence whose count lacks a cluster, and keeps the quantity of the day', async () => {
+    const lacking = (first: string[], second: string[]) => licence({ nodeLicenses: [
+      { license_id: 'prim', is_primary: true, max_nodes: 8, used_nodes: 3, connections: first }, { license_id: 'msp-2026', series: 'msp', max_nodes: 0, used_nodes: 1, connections: second },
+    ] })
+    const kept = async () => { await sampleLicenseUsage(); const days = await prismaTest.licenseUsageDay.findMany({ where: { kind: 'proxmox' } }); await prismaTest.licenseUsageDay.deleteMany({ where: { kind: 'proxmox' } }); return days.map(d => d.scope).sort((a, b) => a.localeCompare(b)) }
+    lacking(['c-a'], ['c-c'])
+    expect(await kept()).toEqual(['msp'])
+    await prismaTest.connection.update({ where: { id: 'c-b' }, data: { licenseExcluded: true } })
+    expect(await kept()).toEqual(['msp', 'primary'])
+    await prismaTest.connection.update({ where: { id: 'c-b' }, data: { licenseExcluded: false } })
+    await prismaTest.license.create({ data: { id: 'row', licenseId: 'msp-2026', blob: 'x', edition: 'enterprise', maxNodes: 0, expiresAt: new Date(until), installFingerprint: '', mappings: { create: { connectionId: 'c-c' } } } })
+    lacking(['c-a', 'c-b'], [])
+    expect(await kept()).toEqual(['primary'])
+    await prismaTest.license.deleteMany({ where: { id: 'row' } })
+    const quantity = async () => (await prismaTest.licenseUsageDay.findFirst({ where: { kind: 'vdi' } }))?.licensed
+    expect(await quantity()).toBe(2)
+    for (const [n, largest] of [[5, 5], [1, 5]]) {
+      licence({ optionTerms: { vdi: { quantity: n, until } } })
+      await sampleLicenseUsage()
+      expect(await quantity()).toBe(largest)
+    }
+  })
   it('writes nothing for what the installation does not hold, or when the licence cannot be read', async () => {
     licence({ options: [], optionTerms: undefined, nodeLicenses: undefined, licensed: false, resolved: false })
     await sampleLicenseUsage()
@@ -95,6 +117,11 @@ describe('growthRefusal', () => {
     await overFor(10, 3)
     expect(await code()).toEqual([403, 'licence_over'])
     licence({ optionTerms: { vdi: { quantity: 3, until } } })
+    expect(await code()).toBeNull()
+  })
+  it('does not refuse for days that a larger licence covered', async () => {
+    await overFor(20, 3, 50)
+    licence()
     expect(await code()).toBeNull()
   })
   it('refuses thirty days after the end', async () => {

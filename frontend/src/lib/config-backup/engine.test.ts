@@ -58,6 +58,7 @@ describe('configuration backup engine', () => {
     })
     await prismaTest.setting.create({ data: { key: 'cb.config', tenantId: 'default', value: { ranges: ['10.0.0.0/24'] } } })
     await prismaTest.setting.create({ data: { key: 'syslog_orchestrator_cursor', tenantId: 'default', value: { at: 'before' } } })
+    await prismaTest.setting.create({ data: { key: 'license.vdi_term', tenantId: 'default', value: { quantity: 5, until: null } } })
     await prismaTest.$executeRawUnsafe(`INSERT INTO ${s('replication_jobs')} VALUES ('job-1', 'nightly', 'active', 'node-a', now())`)
     await prismaTest.$executeRawUnsafe(`INSERT INTO ${s('restore_drill_settings')} (id, max_concurrent) VALUES (7, 2)`)
     await prismaTest.user.create({ data: { id: 'cb-user', email: 'cb-user@example.com', createdAt: now, updatedAt: now } })
@@ -68,6 +69,7 @@ describe('configuration backup engine', () => {
     expect(payload.migration).toMatch(/^\d{14}_/)
     expect(payload.tables.Connection.find(r => r.id === 'cb-conn')?.apiTokenEnc).toMatch(/^\{\{pcx-secret:/)
     expect(payload.tables.settings.map(r => r.key)).not.toContain('syslog_orchestrator_cursor')
+    expect(payload.tables.settings.map(r => r.key)).not.toContain('license.vdi_term')
 
     // What happens between the backup and the restore.
     await prismaTest.connection.delete({ where: { id: 'cb-conn' } })
@@ -92,6 +94,7 @@ describe('configuration backup engine', () => {
     // Runtime state outside the export is neither restored nor wiped.
     const cursor = await prismaTest.setting.findUniqueOrThrow({ where: { key_tenantId: { key: 'syslog_orchestrator_cursor', tenantId: 'default' } } })
     expect(cursor.value).toEqual({ at: 'after' })
+    expect(await prismaTest.setting.count({ where: { key: 'license.vdi_term' } })).toBe(1)
 
     const [job] = await prismaTest.$queryRawUnsafe<{ status: string; run_holder: string; run_heartbeat_at: Date | null }[]>(
       `SELECT status, run_holder, run_heartbeat_at FROM ${s('replication_jobs')}`,

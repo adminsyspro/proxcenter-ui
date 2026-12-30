@@ -19304,7 +19304,7 @@
       }
     },
     "licence": {
-      "near": "{now} VDI users connected out of {licensed}.",
+      "near": "{now, plural, one {# VDI user} other {# VDI users}} connected out of {licensed}.",
       "over": "VDI license exceeded: {now} users connected out of {licensed}. Nobody is refused.",
       "held": "VDI license exceeded on {days} of the last {window} days: creating or growing a pool is blocked. Nobody is refused.",
       "grace": "The VDI license ended on {date}. Creating or growing a pool will be blocked from {stop}.",

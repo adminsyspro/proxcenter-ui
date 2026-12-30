@@ -34,13 +34,19 @@ describe('an ended licence', () => {
   it('refuses a new pool and a larger one, and lets all the rest of a pool change', async () => {
     held('2020-01-01T00:00:00Z')
     await pool({ maxSize: 3, minSize: 1 })
-    for (const res of [await callRoute(pools.POST, { body: newPool }), await patch({ maxSize: 4 }), await patch({ maxSize: 4, name: 'other' })]) {
+    for (const res of [await callRoute(pools.POST, { body: newPool }), await patch({ maxSize: 4 }), await patch({ maxSize: 4, name: 'other' }), await patch({ minSize: 2 }), await patch({ spareCount: 2 })]) {
       expect(res.status).toBe(403)
       expect(await res.json()).toEqual({ error: 'licence_ended' })
     }
     expect((await patch({ maxSize: 3, name: 'renamed', enabled: false })).status).toBe(200)
     expect((await patch({ maxSize: 2 })).status).toBe(200)
     expect(await prismaTest.vdiPool.findMany({ select: { name: true, maxSize: true } })).toEqual([{ name: 'renamed', maxSize: 2 }])
+  })
+  it('is not what an exceeded one says', async () => {
+    held('2099-01-01T00:00:00Z', 1)
+    await prismaTest.licenseUsageDay.createMany({ data: Array.from({ length: 10 }, (_, i) => ({ kind: 'vdi', scope: '', day: new Date(Date.now() - i * 86_400_000), peak: 2, licensed: 1 })) })
+    const res = await callRoute(pools.POST, { body: newPool })
+    expect([res.status, await res.json()]).toEqual([403, { error: 'licence_over' }])
   })
   it('refuses nothing in its thirty days of grace', async () => {
     held(new Date(Date.now() - 29 * 86_400_000).toISOString())

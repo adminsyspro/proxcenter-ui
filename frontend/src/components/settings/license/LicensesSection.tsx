@@ -73,6 +73,7 @@ function rowUsage(row: LicenseSectionRow, options: Record<'kubernetes' | 'vdi', 
     if (options[kind].counting.has(row.rowId)) return { kind, usage: options[kind].usage }
   }
   if (row.role === 'option' || row.heldOnly || !['active', 'exceeded'].includes(row.state)) return null
+  if (row.uncounted) return null
   return { kind: 'proxmox', usage: { used: row.usedNodes, licensed: row.unlimited ? null : row.maxNodes } }
 }
 

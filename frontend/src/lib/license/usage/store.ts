@@ -24,6 +24,14 @@ export async function recordUsage(kind: UsageKind, scope: string, count: number,
     ON CONFLICT (kind, scope) DO UPDATE SET peak = EXCLUDED.peak, reached_at = EXCLUDED.reached_at WHERE kept.peak < EXCLUDED.peak`
 }
 
+/** Keep `licensed` as the quantity of the day, where it is the largest of it. */
+export async function recordLicensed(kind: UsageKind, scope: string, licensed: number): Promise<void> {
+  await prisma.$executeRaw`
+    INSERT INTO ${table("license_usage_days")} AS kept (kind, scope, day, peak, licensed)
+    VALUES (${kind}, ${scope}, (clock_timestamp() AT TIME ZONE 'UTC')::date, 0, ${licensed})
+    ON CONFLICT (kind, scope, day) DO UPDATE SET licensed = EXCLUDED.licensed WHERE kept.licensed IS NULL OR kept.licensed < EXCLUDED.licensed`
+}
+
 /** The people with an open session, whatever their number of desktops and applications, every tenant together. `ending`: a session that this transaction ends, still counted. */
 export async function connectedPeople(db: Prisma.TransactionClient = prisma, ending: string | null = null): Promise<number> {
   const [{ n }] = await db.$queryRaw<{ n: number }[]>`
@@ -34,18 +42,31 @@ export async function connectedPeople(db: Prisma.TransactionClient = prisma, end
 /** Last of all the locks of a transaction: whoever waits for it then sees what the others wrote. */
 const holdPeople = (tx: Prisma.TransactionClient) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('proxcenter.license_usage.vdi'))`
 
-/**
- * Count the connected people in the transaction that opened a session, or that
- * ends `ending`, as its last step: of two openings at once, the second counts
- * both. An end counts too, before it frees the place: the first event of a new
- * day then always says how many the day before left connected.
- */
-export async function recordPeople(tx: Prisma.TransactionClient, ending: string | null = null): Promise<void> {
+const countPeople = async (tx: Prisma.TransactionClient, ending: string | null) => {
   await holdPeople(tx)
   await recordUsage("vdi", "", await connectedPeople(tx, ending), tx)
 }
 
-export const recordPeopleNow = () => prisma.$transaction(tx => recordPeople(tx))
+/**
+ * Count the connected people in the transaction that opened a session, or that
+ * ends `ending`, as its last step: of two openings at once, the second counts
+ * both. An end counts too, before it frees the place: the first event of a new
+ * day then always says how many the day before left connected. No session waits
+ * long for its count, nor fails with it: what is missed, the hourly reading
+ * finds.
+ */
+export async function recordPeople(tx: Prisma.TransactionClient, ending: string | null = null): Promise<void> {
+  await tx.$executeRaw`SAVEPOINT license_usage`
+  try {
+    await tx.$executeRaw`SET LOCAL lock_timeout = '1s'`
+    await countPeople(tx, ending)
+  } catch (e) {
+    await tx.$executeRaw`ROLLBACK TO SAVEPOINT license_usage`
+    console.warn("[license-usage] connected people not counted:", e instanceof Error ? e.message : "unknown error")
+  }
+}
+
+export const recordPeopleNow = () => prisma.$transaction(tx => countPeople(tx, null))
 
 export type UsageHistory = {
   now: number
@@ -58,14 +79,14 @@ export type UsageHistory = {
 /** What is kept of `kind`, with `now` as counted a moment ago. */
 export async function readUsage(kind: UsageKind, scope: string, now: number, at = new Date()): Promise<UsageHistory> {
   const [rows, kept] = await Promise.all([
-    prisma.licenseUsageDay.findMany({ where: { kind, scope, day: { gte: new Date(dayOf(daysBefore(at, HISTORY_DAYS - 1))) } }, orderBy: { day: "asc" }, select: { day: true, peak: true } }),
+    prisma.licenseUsageDay.findMany({ where: { kind, scope, day: { gte: new Date(dayOf(daysBefore(at, HISTORY_DAYS - 1))) } }, orderBy: { day: "asc" }, select: { day: true, peak: true, licensed: true } }),
     prisma.licenseUsagePeak.findUnique({ where: { kind_scope: { kind, scope } } }),
   ])
   const today = dayOf(at)
-  const days = rows.map(r => ({ day: dayOf(r.day), peak: r.peak })).filter(d => d.day <= today)
+  const days: UsageDay[] = rows.map(r => ({ day: dayOf(r.day), peak: r.peak, licensed: r.licensed })).filter(d => d.day <= today)
   const last = days.at(-1)
   if (last?.day === today) last.peak = Math.max(last.peak, now)
-  else days.push({ day: today, peak: now })
+  else days.push({ day: today, peak: now, licensed: null })
   return {
     now, days,
     highest: kept && kept.peak >= now ? { peak: kept.peak, at: kept.reachedAt.toISOString() } : { peak: now, at: at.toISOString() },

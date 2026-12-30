@@ -19304,7 +19304,7 @@
       }
     },
     "licence": {
-      "near": "{now} usuarios de VDI conectados de {licensed}.",
+      "near": "{now, plural, one {# usuario de VDI conectado} other {# usuarios de VDI conectados}} de {licensed}.",
       "over": "Licencia de VDI superada: {now} usuarios conectados de {licensed}. No se rechaza a nadie.",
       "held": "Licencia de VDI superada {days} de los últimos {window} días: crear o ampliar un pool está bloqueado. No se rechaza a nadie.",
       "grace": "La licencia de VDI caducó el {date}. Crear o ampliar un pool se bloqueará a partir del {stop}.",

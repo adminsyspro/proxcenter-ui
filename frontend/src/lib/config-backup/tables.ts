@@ -134,10 +134,11 @@ export const BACKUP_SECTIONS: BackupSection[] = [
   {
     key: 'general',
     tables: [
-      // Cursors and build/status caches are runtime state, not configuration.
+      // Cursors, build/status caches and the licence this installation was last
+      // seen with are runtime state, not configuration.
       {
         name: 'settings',
-        exportWhere: "key NOT IN ('syslog_orchestrator_cursor', 'templates.catalog.status', 'templates.catalog.builds')",
+        exportWhere: "key NOT IN ('syslog_orchestrator_cursor', 'templates.catalog.status', 'templates.catalog.builds', 'license.vdi_term')",
       },
       { name: 'uploaded_assets' },
       // The HTTPS certificates, uploaded ones included: the `tls` settings row

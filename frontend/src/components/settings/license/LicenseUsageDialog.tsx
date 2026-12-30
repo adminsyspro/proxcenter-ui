@@ -151,7 +151,7 @@ export default function LicenseUsageDialog({ target, onClose, onChanged }: { tar
   if (target && target !== shown) setShown(target)
   const { data, error, mutate } = useSWRFetch<{ data: LicenceUsage }>(target ? usageUrl(target) : null, { refreshInterval: 30_000, keepPreviousData: false })
   const [last, setLast] = useState<{ of: UsageTarget; usage: LicenceUsage } | null>(null)
-  if (target && data && last?.usage !== data.data) setLast({ of: target, usage: data.data })
+  if (target && data && (last?.of !== target || last.usage !== data.data)) setLast({ of: target, usage: data.data })
   const usage = last && last.of === shown ? last.usage : null
   const [asking, setAsking] = useState(false)
   const [failed, setFailed] = useState(false)

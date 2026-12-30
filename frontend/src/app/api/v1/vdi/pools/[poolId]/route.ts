@@ -50,7 +50,9 @@ async function handlePatch(req: Request, ctx: Ctx) {
   if (patch.domainId === pool!.domainId) delete patch.domainId
   if ((patch.minSize ?? pool!.minSize) > (patch.maxSize ?? pool!.maxSize)) return vdiCode("min_above_max", 400)
   if (pool!.deletingAt) return vdiCode("pool_deleting", 409)
-  const refused = (patch.maxSize ?? 0) > pool!.maxSize ? await growthRefusal() : null
+  // More desktops, whichever size asks for them.
+  const grows = (["minSize", "maxSize", "spareCount"] as const).some(size => (patch[size] ?? 0) > pool![size])
+  const refused = grows ? await growthRefusal() : null
   if (refused) return refused
   if (patch.name && patch.name !== pool!.name && await prisma.vdiPool.findFirst({ where: { tenantId: user.tenantId, name: patch.name }, select: { id: true } })) {
     return vdiCode("name_taken", 409)

@@ -3264,6 +3264,7 @@ model LicenseUsageDay {
   scope String
   day   DateTime @db.Date
   peak  Int
+  licensed Int?
 
   @@id([kind, scope, day])
   @@index([day])

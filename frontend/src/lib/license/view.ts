@@ -34,6 +34,8 @@ export interface LicenseTableRow {
   rowId: string
   licenseId: string
   role: 'primary' | 'import' | 'option'
+  /** An import that no cluster is counted in: it has no usage to show. */
+  uncounted?: boolean
   edition: string
   licensedTo: string
   usedNodes: number
@@ -122,6 +124,7 @@ export function buildLicenseTableRows(
       edition: imp.edition || '',
       licensedTo: imp.customer || '',
       usedNodes: usage ? usage.used_nodes : 0,
+      ...(!isOption && !usage ? { uncounted: true } : {}),
       maxNodes: isOption ? 0 : imp.max_nodes,
       unlimited: isOption ? false : imp.max_nodes <= 0,
       expiresAt: imp.expires_at || null,

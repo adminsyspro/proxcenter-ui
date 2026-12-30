@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const held = vi.hoisted(() => ({ terms: null as Record<string, { quantity: number; until: string }> | null }))
 const { checkPermissionMock, requireProviderTenantMock } = vi.hoisted(() => ({
   checkPermissionMock: vi.fn<(...a: any[]) => Promise<Response | null>>(),
   requireProviderTenantMock: vi.fn<() => Promise<Response | null>>(),
@@ -7,6 +8,8 @@ const { checkPermissionMock, requireProviderTenantMock } = vi.hoisted(() => ({
 
 vi.mock('@/lib/rbac', () => ({ checkPermission: checkPermissionMock, PERMISSIONS: { ADMIN_SETTINGS: 'admin.settings' } }))
 vi.mock('@/lib/tenant', () => ({ requireProviderTenant: requireProviderTenantMock }))
+
+vi.mock('@/lib/license/heldTerms', () => ({ recallTerms: async () => held.terms }))
 
 import { GET } from './route'
 
@@ -33,6 +36,14 @@ describe('GET /api/v1/license/status carries the offline flag', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('fetch failed')))
     const body = await (await GET()).json()
     expect(body).toMatchObject({ edition: 'community', offline: false })
+  })
+
+  it('still says that the VDI is held while the orchestrator is down', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('fetch failed')))
+    held.terms = { vdi: { quantity: 50, until: '2027-12-29T00:00:00Z' } }
+    expect(Object.keys((await (await GET()).json()).option_terms)).toEqual(['vdi'])
+    held.terms = null
+    expect(await (await GET()).json()).not.toHaveProperty('option_terms')
   })
 
   it('carries offline on the orchestrator error answer', async () => {

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { daysOver, usageLevel, vdiLicence } from './levels'
+import { daysOver, usageLevel, vdiLicence, type UsageDay } from './levels'
 
 const at = new Date('2026-12-30T10:00:00Z')
 const day = (n: number) => new Date(at.getTime() - n * 86_400_000).toISOString().slice(0, 10)
-const over = (from: number, count: number) => Array.from({ length: count }, (_, i) => ({ day: day(from + i), peak: 51 }))
-const licence = (days: { day: string; peak: number }[], until: string | null = '2027-12-29T00:00:00Z', quantity = 50, now = 10) => vdiLicence({ quantity, until }, { now, days }, at)
+const over = (from: number, count: number, licensed: number | null = 50) => Array.from({ length: count }, (_, i) => ({ day: day(from + i), peak: 51, licensed }))
+const licence = (days: UsageDay[], until: string | null = '2027-12-29T00:00:00Z', quantity = 50, now = 10) => vdiLicence({ quantity, until }, { now, days }, at)
 
 describe('usageLevel', () => {
   it('is near from 80 %, over only above the quantity', () => {
@@ -19,6 +19,10 @@ describe('daysOver', () => {
     expect(daysOver([...over(0, 1), ...over(29, 3)], 50, at)).toBe(2)
     expect(daysOver(over(0, 5), 51, at)).toBe(0)
     expect(daysOver(over(0, 5), null, at)).toBe(0)
+  })
+  it('makes no fault of the days that a larger licence covered, nor of those without a known one', () => {
+    expect(daysOver([...over(0, 2), ...over(2, 20, 100)], 20, at)).toBe(2)
+    expect(daysOver(over(0, 20, null), 20, at)).toBe(0)
   })
 })
 

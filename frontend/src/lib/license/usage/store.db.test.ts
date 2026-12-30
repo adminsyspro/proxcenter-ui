@@ -8,7 +8,7 @@ vi.mock('@/lib/audit', () => ({ audit: async () => 'a' }))
 
 const { waitingFor } = await import('@/lib/vdi/__tests__/heldRows')
 const { endSessionRow, openServerSessionRow, openSessionRow } = await import('@/lib/vdi/sessionState')
-const { connectedPeople, purgeUsage, readUsage, recordPeople, recordUsage, resetHighest } = await import('./store')
+const { connectedPeople, purgeUsage, readUsage, recordPeople, recordPeopleNow, recordUsage, resetHighest } = await import('./store')
 
 const today = () => new Date().toISOString().slice(0, 10)
 const before = (days: number) => new Date(new Date(today()).getTime() - days * 86_400_000)
@@ -59,6 +59,22 @@ describe('the people connected', () => {
     expect(await peaks()).toEqual({ day: [2], highest: 2 })
   })
 
+  it('lets a session open and end when it cannot be counted in time, and finds it later', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await prismaTest.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('proxcenter.license_usage.vdi'))`
+      expect(await open('d1', 'alice')).toMatchObject({ id: 'd1-alice' })
+      await open('d2', 'bob')
+      expect(await endSessionRow('d2-bob', 'closed', new Date())).toBe(true)
+    }, { timeout: 15_000 })
+    expect(warn).toHaveBeenCalledTimes(3)
+    warn.mockRestore()
+    expect(await prismaTest.vdiDesktop.findUnique({ where: { id: 'd1' } })).toMatchObject({ state: 'in_use' })
+    expect(await peaks()).toEqual({ day: [], highest: null })
+    await recordPeopleNow()
+    expect(await peaks()).toEqual({ day: [1], highest: 1 })
+  })
+
   it('frees the place when the session ends, and keeps the level reached', async () => {
     await open('d1', 'alice')
     await open('d2', 'bob')
@@ -97,7 +113,7 @@ describe('what is kept', () => {
     await recordUsage('proxmox', 'msp-1', 3)
     await recordUsage('kubernetes', '', 9)
     expect((await readUsage('proxmox', 'primary', 6)).highest.peak).toBe(7)
-    expect((await readUsage('proxmox', 'msp-1', 3)).days).toEqual([{ day: today(), peak: 3 }])
+    expect((await readUsage('proxmox', 'msp-1', 3)).days).toEqual([{ day: today(), peak: 3, licensed: null }])
     expect((await readUsage('kubernetes', '', 9)).highest.peak).toBe(9)
     expect((await readUsage('vdi', '', 0)).highest.peak).toBe(0)
   })
@@ -106,7 +122,7 @@ describe('what is kept', () => {
     await prismaTest.licenseUsageDay.createMany({ data: [[365, 90], [364, 20], [3, 30]].map(([d, peak]) => ({ kind: 'vdi', scope: '', day: before(d), peak })) })
     const usage = await readUsage('vdi', '', 12)
     expect(usage.days).toEqual([
-      { day: before(364).toISOString().slice(0, 10), peak: 20 }, { day: before(3).toISOString().slice(0, 10), peak: 30 }, { day: today(), peak: 12 },
+      { day: before(364).toISOString().slice(0, 10), peak: 20, licensed: null }, { day: before(3).toISOString().slice(0, 10), peak: 30, licensed: null }, { day: today(), peak: 12, licensed: null },
     ])
     expect(await purgeUsage()).toBe(0)
     await prismaTest.licenseUsageDay.create({ data: { kind: 'vdi', scope: '', day: before(366), peak: 5 } })

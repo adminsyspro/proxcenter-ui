@@ -20,8 +20,8 @@ export const HISTORY_DAYS = 365
 
 const DAY_MS = 86_400_000
 
-/** One day (UTC, YYYY-MM-DD) and its highest level. */
-export type UsageDay = { day: string; peak: number }
+/** One day (UTC, YYYY-MM-DD), its highest level, and the largest quantity licensed then (null: no limit known). */
+export type UsageDay = { day: string; peak: number; licensed: number | null }
 
 export type UsageLevel = "ok" | "near" | "over"
 
@@ -35,11 +35,15 @@ export function usageLevel(used: number, licensed: number | null): UsageLevel {
 export const dayOf = (at: Date): string => at.toISOString().slice(0, 10)
 export const daysBefore = (at: Date, days: number): Date => new Date(at.getTime() - days * DAY_MS)
 
-/** The days of the last `window`, today included, above `licensed`: compared with the licence of now, so that a larger one frees at once. */
+/**
+ * The days of the last `window`, today included, above the licence they had,
+ * and above `licensed`, that of now: a larger one frees at once, and a smaller
+ * one makes no fault of the days before it.
+ */
 export function daysOver(days: UsageDay[], licensed: number | null, now: Date, window = OVER_WINDOW_DAYS): number {
   if (licensed === null) return 0
   const first = dayOf(daysBefore(now, window - 1))
-  return days.filter(d => d.day >= first && d.peak > licensed).length
+  return days.filter(d => d.day >= first && d.licensed !== null && d.peak > d.licensed && d.peak > licensed).length
 }
 
 /** An option key: the quantity it carries (0: none), and when it ends (null: not said). */

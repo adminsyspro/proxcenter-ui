@@ -6,6 +6,8 @@ CREATE TABLE "license_usage_days" (
     "scope" TEXT NOT NULL,
     "day" DATE NOT NULL,
     "peak" INTEGER NOT NULL,
+    -- The largest quantity licensed that day, null when none was known.
+    "licensed" INTEGER,
 
     CONSTRAINT "license_usage_days_pkey" PRIMARY KEY ("kind", "scope", "day")
 );

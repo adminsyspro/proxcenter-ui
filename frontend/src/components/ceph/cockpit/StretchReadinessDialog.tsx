@@ -258,9 +258,11 @@ export default function StretchReadinessDialog({ conn, inventory, crush, nearful
     if (failed) return <Alert severity='error' data-testid='stretch-error'>{k('error')}</Alert>
     if (readiness) return <Answer readiness={readiness} />
 
+    const hint = chosen ? 'hintRun' : 'hintChoose'
+
     return (
       <Box data-testid='stretch-hint' sx={{ flex: 1, minHeight: 120, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', color: 'text.secondary', fontSize: 13 }}>
-        {busy ? <CircularProgress size={28} aria-label={k('checking')} /> : k(chosen ? 'hintRun' : 'hintChoose')}
+        {busy ? <CircularProgress size={28} aria-label={k('checking')} /> : k(hint)}
       </Box>
     )
   }

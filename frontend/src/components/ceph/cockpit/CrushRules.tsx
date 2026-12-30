@@ -89,12 +89,15 @@ function Placement({ rule }: Readonly<{ rule: CrushRule }>) {
 
   if (path.length === 0) return null
 
+  // The same step can come twice in a rule: its rank is part of what it is.
+  const steps = rule.steps.map((step, rank) => ({ step, id: `${rank}-${step.op}` }))
+
   return (
     <Tooltip
       describeChild
       title={(
         <Box component='ol' data-testid='crush-steps' sx={{ m: 0, pl: 4 }}>
-          {rule.steps.map((step, k) => <li key={k} data-testid={`crush-step-${step.op}`}><StepText step={step} /></li>)}
+          {steps.map(({ step, id }) => <li key={id} data-testid={`crush-step-${step.op}`}><StepText step={step} /></li>)}
         </Box>
       )}
     >

@@ -143,13 +143,12 @@ export function declaredSites(inv: CephInventory, crush: CrushMap): SiteChoices 
     if (held.length !== 2) continue
     held.forEach((b, i) => b.nodes.forEach(n => { out[n] = i === 0 ? 'a' : 'b' }))
 
+    const placeOf = (site: string) => (['a', 'b'] as const)[held.findIndex(b => b.name === site)] ?? 'tie'
+
     for (const m of inv.monitors.list) {
       const at = m.crushLocation?.[type]
-      const node = monNode(m, inv)
 
-      if (!at || out[node]) continue
-      if (at === held[0].name) out[node] = 'a'
-      else out[node] = at === held[1].name ? 'b' : 'tie'
+      if (at) out[monNode(m, inv)] ??= placeOf(at)
     }
 
     return out
@@ -394,7 +393,7 @@ function checkOsdsOutside({ inv, placeOf }: Context): ReadinessItem<RecommendedI
 }
 
 /** Any other class, a missing one included, says nothing about the disk. */
-const FLASH_CLASSES = ['ssd', 'nvme']
+const FLASH_CLASSES = new Set(['ssd', 'nvme'])
 
 function checkFlash({ inv }: Context): ReadinessItem<RecommendedId> {
   if (osdsUnread(inv)) return item('flash', 'unknown', 'unread')
@@ -403,7 +402,7 @@ function checkFlash({ inv }: Context): ReadinessItem<RecommendedId> {
 
   if (hdd.length > 0) return item('flash', 'fail', 'hdd', { names: hdd, count: hdd.length })
 
-  const unclassed = inv.osds.list.filter(o => !FLASH_CLASSES.includes(o.deviceClass)).map(o => o.name).sort(natural)
+  const unclassed = inv.osds.list.filter(o => !FLASH_CLASSES.has(o.deviceClass)).map(o => o.name).sort(natural)
 
   if (unclassed.length > 0) return item('flash', 'unknown', 'unclassed', { names: unclassed, count: unclassed.length })
 
@@ -484,7 +483,9 @@ function chooseSites(inv: CephInventory, crush: CrushMap, matches: SiteMatch[], 
     return { match, rule: rules[0] ?? null, used, exact: Number(match.count === 2) }
   })
 
-  return options.sort((x, y) => y.used - x.used || y.exact - x.exact)[0] ?? { match: null, rule: null }
+  options.sort((x, y) => y.used - x.used || y.exact - x.exact)
+
+  return options[0] ?? { match: null, rule: null }
 }
 
 /**

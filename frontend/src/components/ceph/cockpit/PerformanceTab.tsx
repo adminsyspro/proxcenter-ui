@@ -403,7 +403,7 @@ function SlowestCard({ source, history, osds, inventory, onOpen, onAll, t }: {
 
 const NO_OSDS: CephOsd[] = []
 
-export default function PerformanceTab({ conn, live, inventory, url, enterprise, focus, onNavigate }: CockpitTabProps) {
+export default function PerformanceTab({ conn, live, inventory, url, enterprise, focus, onNavigate }: Readonly<CockpitTabProps>) {
   useFocusedBlock(focus)
 
   const t = useTranslations('cephCockpit')

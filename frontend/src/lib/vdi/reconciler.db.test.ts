@@ -6,9 +6,9 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
+import { prismaTest, testSchema, truncate } from '@/__tests__/setup/prisma-test'
 
-vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 
 const { runVdiPass, VdiRefusal, newReconcilerMemory } = await import('./reconciler')
 const { AGENT_SILENT } = await import('./windowsGuest')

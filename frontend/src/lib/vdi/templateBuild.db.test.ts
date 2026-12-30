@@ -9,7 +9,7 @@
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
+import { prismaTest, testSchema, truncate } from '@/__tests__/setup/prisma-test'
 import { makeBuild } from '@/__tests__/setup/vdi-build'
 
 const m = vi.hoisted(() => ({
@@ -30,7 +30,7 @@ const noted = vi.hoisted(() => (system: 'windows' | 'linux', fn: (...a: any[]) =
   m.asked.push({ system, vmid: target.vmid, declared: String(m.pve.vms.get(target.vmid)?.config.ostype) })
   return fn(target, ...rest)
 })
-vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/proxmox/client', async (io) => ({ ...(await io<typeof import('@/lib/proxmox/client')>()), pveFetch: (...a: [unknown, string, any]) => m.pve.fetch(...a) }))
 vi.mock('@/lib/connections/getConnection', async (io) => ({ ...(await io<typeof import('@/lib/connections/getConnection')>()), getConnectionById: async (id: string) => ({ id, apiToken: m.apiToken }) }))
 vi.mock('@/lib/cache/guestSetRefresh', () => ({ refreshCachedGuests: m.refreshCachedGuests }))

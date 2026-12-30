@@ -3254,3 +3254,30 @@ model EncryptionKekSettings {
 
   @@map("encryption_kek_settings")
 }
+
+// What the licences count: kind is `proxmox` (nodes), `kubernetes` (nodes) or
+// `vdi` (connected users); scope tells the Proxmox licences apart (`primary`,
+// or the series or id of an imported one) and is empty for the others. The
+// highest level of each day (UTC), kept a year; a day nobody measured has no row.
+model LicenseUsageDay {
+  kind  String
+  scope String
+  day   DateTime @db.Date
+  peak  Int
+
+  @@id([kind, scope, day])
+  @@index([day])
+  @@map("license_usage_days")
+}
+
+// The highest level since the administrator last reset it, which leaves the days alone.
+model LicenseUsagePeak {
+  kind      String
+  scope     String
+  peak      Int
+  reachedAt DateTime  @default(now()) @map("reached_at") @db.Timestamptz(3)
+  resetAt   DateTime? @map("reset_at") @db.Timestamptz(3)
+
+  @@id([kind, scope])
+  @@map("license_usage_peaks")
+}

@@ -10,6 +10,7 @@ import { prisma } from "@/lib/db/prisma"
 import { checkDesktopNetworks, checkPoolScope, checkRdpPool, poolCreateSchema, poolWarnings } from "@/lib/vdi/api"
 import { DomainRefusal } from "@/lib/vdi/domains"
 import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
+import { growthRefusal } from "@/lib/vdi/licence"
 import { holdDomain } from "@/lib/vdi/poolDomain"
 import { REPLACED, updateView } from "@/lib/vdi/poolUpdateView"
 import { COUNTED, poolView } from "@/lib/vdi/poolView"
@@ -40,6 +41,8 @@ async function handlePost(req: Request) {
   const parsed = poolCreateSchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: "invalid_input", details: parsed.error.flatten() }, { status: 400 })
   const input = parsed.data
+  const refused = await growthRefusal()
+  if (refused) return refused
 
   const guests = await readGuests(input.connectionId).catch(() => null)
   const scope = await checkPoolScope(user, input, guests)

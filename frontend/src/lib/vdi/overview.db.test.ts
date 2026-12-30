@@ -4,11 +4,11 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { prismaTest } from '@/__tests__/setup/prisma-test'
+import { prismaTest, testSchema } from '@/__tests__/setup/prisma-test'
 import { makeBuild } from '@/__tests__/setup/vdi-build'
 import { desktop, pool, resetVdi } from '@/app/api/v1/vdi/__tests__/vdiFixtures'
 
-vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/audit', () => ({ audit: async () => 'a' }))
 
 const { buildVdiOverview } = await import('./overview')

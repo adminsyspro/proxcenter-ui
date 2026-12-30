@@ -34,12 +34,13 @@ export async function quotaResponseForCaller(res: Response): Promise<Response> {
   return NextResponse.json({ error: K8S_NODE_QUOTA_ERROR }, { status: 403 })
 }
 
-/** A license answer (status, features) without the option quantities, unless the caller may read them. */
+/** A license answer (status, features) without the option quantities, unless the caller may read them; of the terms, only which options are held stays. */
 export async function withoutQuantitiesForCaller<T extends Record<string, unknown>>(data: T): Promise<T> {
-  if (!data || typeof data !== 'object' || !('option_quantities' in data)) return data
+  if (!data || typeof data !== 'object' || !('option_quantities' in data || 'option_terms' in data)) return data
   if (await _audience.canSeeQuotaFigures()) return data
-  const { option_quantities: _q, ...rest } = data
-  return rest as T
+  const { option_quantities: _q, option_terms: terms, ...rest } = data
+  const held = terms && typeof terms === 'object' ? { option_terms: Object.fromEntries(Object.keys(terms).map(id => [id, {}])) } : {}
+  return { ...rest, ...held } as unknown as T
 }
 
 /** The usage as the caller may read it: the figures, or for a tenant only whether the licence is full. */

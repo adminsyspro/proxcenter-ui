@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prismaTest, testSchema, truncate } from '@/__tests__/setup/prisma-test'
 
 const auditMock = vi.hoisted(() => vi.fn(async () => 'a'))
-vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
 
 const { waitingFor } = await import('./__tests__/heldRows')

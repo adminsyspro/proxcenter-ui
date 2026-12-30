@@ -4,13 +4,13 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { prismaTest } from '@/__tests__/setup/prisma-test'
+import { prismaTest, testSchema } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
 
 import { access, desktop, guests, pool, resetVdi } from './vdiFixtures'
 
 const auditMock = vi.hoisted(() => vi.fn(async (_: any) => 'a'))
-vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, h: unknown) => h }))
 vi.mock('@/lib/vdi/guard', async (io) => ({ ...(await io<typeof import('@/lib/vdi/guard')>()), requireVdiManage: async () => ({ denied: null, user: access.user }) }))

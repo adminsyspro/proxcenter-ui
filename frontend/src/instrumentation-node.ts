@@ -31,6 +31,7 @@ import { startVdcUsageSampler } from '@/lib/vdc/usageHistory/sampler'
 import { startGpuUsageSampler } from '@/lib/gpu/billing/sampler'
 import { loadKeyring, startKeyringHeartbeat } from '@/lib/crypto/keyring/keyring'
 import { startKeyMigration } from '@/lib/crypto/keyring/migrationScheduler'
+import { startLicenseUsageSampler } from '@/lib/license/usage/sampler'
 import { startVdiReconciler } from '@/lib/vdi/reconcilerRuntime'
 import { startTlsListener } from '@/lib/tls/bootstrap'
 import { startTlsReconciler } from '@/lib/tls/reconciler'
@@ -195,6 +196,15 @@ export async function registerNode(): Promise<void> {
     startVdiReconciler()
   } catch (err) {
     console.error('[startup] VDI reconciler failed to start (non-fatal):', err)
+  }
+
+  try {
+    // What the licences count (Proxmox nodes, Kubernetes nodes, VDI users),
+    // read every hour for the levels by day of the licence page. Every
+    // replica: only a higher level is written.
+    startLicenseUsageSampler()
+  } catch (err) {
+    console.error('[startup] license usage sampler failed to start (non-fatal):', err)
   }
 
   try {

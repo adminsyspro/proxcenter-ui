@@ -31,6 +31,8 @@ export interface QuotaRun {
   scaling: number | null
   /** detached_at set: the cluster was removed with its VMs kept (rule 2 skips it). */
   detached?: boolean
+  /** The cluster it deploys. */
+  name?: string | null
 }
 
 export function runNodes(run: QuotaRun): number {
@@ -48,18 +50,22 @@ export function clusterNodes(c: QuotaCluster, indexed: Map<string, number>, run:
   return Math.max(healthNodes(c.healthDetail), indexed.get(c.id) ?? 0, run ? runNodes(run) : 0)
 }
 
-export function countK8sNodes(clusters: QuotaCluster[], indexed: Map<string, number>, runs: QuotaRun[]): number {
+/** What the total is made of: a registered cluster, or a run counted without one (rule 2). */
+export type K8sNodeShare = { clusterId: string; nodes: number } | { runId: string; nodes: number }
+
+export function k8sNodeShares(clusters: QuotaCluster[], indexed: Map<string, number>, runs: QuotaRun[]): K8sNodeShare[] {
   const runById = new Map(runs.map(r => [r.id, r]))
-  const registered = new Set<string>()
-  let total = 0
-  for (const c of clusters) {
-    if (c.provisioningRunId) registered.add(c.provisioningRunId)
-    total += clusterNodes(c, indexed, c.provisioningRunId ? runById.get(c.provisioningRunId) : undefined)
-  }
-  for (const r of runs) {
-    if (!registered.has(r.id) && !r.detached && (COUNTED_RUN_STATUSES as readonly string[]).includes(r.status)) total += runNodes(r)
-  }
-  return total
+  const registered = new Set(clusters.map(c => c.provisioningRunId))
+  return [
+    ...clusters.map(c => ({ clusterId: c.id, nodes: clusterNodes(c, indexed, c.provisioningRunId ? runById.get(c.provisioningRunId) : undefined) })),
+    ...runs
+      .filter(r => !registered.has(r.id) && !r.detached && (COUNTED_RUN_STATUSES as readonly string[]).includes(r.status))
+      .map(r => ({ runId: r.id, nodes: runNodes(r) })),
+  ]
+}
+
+export function countK8sNodes(clusters: QuotaCluster[], indexed: Map<string, number>, runs: QuotaRun[]): number {
+  return k8sNodeShares(clusters, indexed, runs).reduce((sum, s) => sum + s.nodes, 0)
 }
 
 /**

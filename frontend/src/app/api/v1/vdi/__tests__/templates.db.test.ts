@@ -4,7 +4,7 @@
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { prismaTest } from '@/__tests__/setup/prisma-test'
+import { prismaTest, testSchema } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
 import { makeBuild } from '@/__tests__/setup/vdi-build'
 
@@ -12,7 +12,7 @@ import { access, desktop, grant, NOW, noRights, pool, resetVdi } from './vdiFixt
 
 const auditMock = vi.hoisted(() => vi.fn(async (_: any) => 'a'))
 const m = vi.hoisted(() => ({ guests: new Map<string, Map<number, any> | null>(), os: 'linux', pve: null as any, quota: vi.fn() }))
-vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, h: unknown) => h }))
 vi.mock('@/lib/auth/principal', async () => ({ getPrincipal: (await import('./vdiFixtures')).principal }))

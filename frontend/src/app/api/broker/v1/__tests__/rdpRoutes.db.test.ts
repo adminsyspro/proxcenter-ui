@@ -9,7 +9,7 @@ import path from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
-import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
+import { prismaTest, testSchema, truncate } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
 
 import { ErrorBody } from '@/lib/vdi/broker/schemas'
@@ -26,7 +26,7 @@ const m = vi.hoisted(() => ({
   logoff: vi.fn<(...a: any[]) => Promise<number>>(),
   os: vi.fn<(...a: any[]) => Promise<any>>(),
 }))
-vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/auth/requireEnterprise', () => ({ hasServerFeature: async () => true }))
 vi.mock('next/headers', () => ({ headers: vi.fn(async () => new Headers()) }))
 vi.mock('@/lib/auth/principal', () => ({

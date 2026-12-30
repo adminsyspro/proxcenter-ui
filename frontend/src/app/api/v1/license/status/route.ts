@@ -39,7 +39,7 @@ async function canSeePairingSecrets(): Promise<boolean> {
 // What a tenant's interface reads of the licence: whether it is licensed, its
 // edition, features and options, and when it ends. The licensee, the usage,
 // the instance, the portal link and the licence ids are the provider's.
-const TENANT_FIELDS = ["licensed", "edition", "features", "options", "expired", "expires_at", "days_remaining", "expiration_warn"]
+const TENANT_FIELDS = ["licensed", "edition", "features", "options", "option_terms", "expired", "expires_at", "days_remaining", "expiration_warn"]
 
 async function forCallerTenant(data: any): Promise<any> {
   if (!data || typeof data !== "object") return data

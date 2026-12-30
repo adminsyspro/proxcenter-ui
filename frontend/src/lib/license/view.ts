@@ -5,6 +5,10 @@ export interface PerLicenseUsage {
   unlimited?: boolean
   exceeded?: boolean
   connections?: string[]
+  /** How many of used_nodes each of `connections` counts for. */
+  connection_nodes?: Record<string, number>
+  /** As in ImportedLicenseDTO. */
+  series?: string
   is_primary?: boolean
 }
 export interface ImportedLicenseDTO {

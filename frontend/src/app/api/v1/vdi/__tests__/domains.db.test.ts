@@ -5,13 +5,13 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { prismaTest } from '@/__tests__/setup/prisma-test'
+import { prismaTest, testSchema } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
 
 import { access, pool, resetVdi } from './vdiFixtures'
 
 vi.hoisted(() => { process.env.APP_SECRET ||= 'domains-route-test' })
-vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/vdi/guard', async (io) => {
   const real = await io<typeof import('@/lib/vdi/guard')>()
   const gate = async () => (access.denied ? { denied: access.denied } : { denied: null, user: access.user })

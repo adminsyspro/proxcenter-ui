@@ -4,10 +4,12 @@
  * end goes through here, one at a time per desktop: otherwise a session ended
  * while it starts, or two ended together, would leave the desktop `in_use` for
  * ever, and a start during the last end would leave it free under its user.
+ * What the licence counts, the people connected, is written along with them.
  */
 import type { Prisma } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
+import { recordPeople } from "@/lib/license/usage/store"
 
 import { markUsed, withPlaces } from "./appPlaces"
 import { MAX_SESSION_APPS } from "./broker/schemas"
@@ -28,6 +30,7 @@ export function openSessionRow(data: Prisma.VdiSessionUncheckedCreateInput) {
   return changeSessions(data.desktopId, async tx => {
     const session = await createRow(tx, data)
     await tx.vdiDesktop.updateMany({ where: { id: data.desktopId, state: "assigned" }, data: { state: "in_use" } })
+    await recordPeople(tx)
     return session
   })
 }
@@ -59,7 +62,9 @@ export function openServerSessionRow(
     const others = await personSessions(person, tx)
     if (!mayOpen(others)) return "elsewhere"
     if (!(await markUsed(data.serverAccountId, tx))) return "no_place"
-    return { session: await createRow(tx, data), others }
+    const session = await createRow(tx, data)
+    await recordPeople(tx)
+    return { session, others }
   })
 }
 
@@ -84,6 +89,7 @@ export async function endSessionRow(id: string, closeReason: string, endedAt: Da
     if ((await tx.vdiSession.count({ where: { desktopId, endedAt: null } })) === 0) {
       await tx.vdiDesktop.updateMany({ where: { id: desktopId, state: "in_use" }, data: { state: "assigned", lastSessionEndAt: endedAt } })
     }
+    await recordPeople(tx, id)
     return true
   })
 }

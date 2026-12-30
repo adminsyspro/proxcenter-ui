@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { prismaTest } from '@/__tests__/setup/prisma-test'
+import { prismaTest, testSchema } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
 
 import { access, desktop, guests, pool, resetVdi } from './vdiFixtures'
@@ -16,7 +16,7 @@ const m = vi.hoisted(() => ({
   identity: vi.fn<(...a: any[]) => Promise<any>>(),
   linuxIdentity: vi.fn<(...a: any[]) => Promise<any>>(),
 }))
-vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/audit', () => ({ audit: m.audit }))
 vi.mock('@/lib/audit/scope', () => ({ markAuditExplicit: m.explicit }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, h: unknown) => h }))

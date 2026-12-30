@@ -157,5 +157,12 @@ describe('GET /api/v1/license/status and the K8S add-on quantity', () => {
     body = await (await GET()).json()
     expect(body).not.toHaveProperty('option_quantities')
   })
-})
 
+  it('says to a tenant which options are held, ended or not, without their quantity nor their end', async () => {
+    const terms = { vdi: { quantity: 50, until: '2027-12-29T00:00:00Z' } }
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify({ ...status, option_terms: terms }), { status: 200 })))
+    expect((await (await GET()).json()).option_terms).toEqual(terms)
+    requireProviderTenantMock.mockResolvedValue(new Response('no', { status: 403 }))
+    expect((await (await GET()).json()).option_terms).toEqual({ vdi: {} })
+  })
+})

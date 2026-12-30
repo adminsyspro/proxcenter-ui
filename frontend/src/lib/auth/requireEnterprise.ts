@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server"
 
 import { effectiveHasFeature } from "@/lib/license/features"
+import { recallTerms, rememberTerms } from "@/lib/license/heldTerms"
+import type { UsageTerm } from "@/lib/license/usage/levels"
+import type { PerLicenseUsage } from "@/lib/license/view"
 import { orchestratorServiceHeaders } from "@/lib/orchestrator/headers"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
@@ -31,6 +34,15 @@ export type ServerLicense = {
   optionQuantities?: Record<string, number>
 
   /**
+   * The option keys held, ended ones included: the quantity each carries, and
+   * its end. When the orchestrator does not say, what it last said of the VDI,
+   * whose users go on then; absent when it never did.
+   */
+  optionTerms?: Record<string, UsageTerm>
+  /** The Proxmox nodes each licence counts. */
+  nodeLicenses?: PerLicenseUsage[]
+
+  /**
    * True only when the orchestrator answered with a parseable payload. Absent or
    * false means this verdict is the fail-closed fallback: safe to DENY on, never
    * safe to GRANT a privilege on (issue #633 follow-up).
@@ -48,6 +60,26 @@ function readQuantities(raw: Record<string, unknown> | undefined): Record<string
   return out
 }
 
+/** The option_terms of the orchestrator; null when it could not read the keys, undefined from one that does not know them. */
+function readTerms(raw: unknown): Record<string, UsageTerm> | null | undefined {
+  if (raw === null || raw === undefined) return raw
+  if (typeof raw !== "object") return undefined
+  const out: Record<string, UsageTerm> = {}
+  for (const [id, term] of Object.entries(raw as Record<string, { quantity?: unknown; until?: unknown } | null>)) {
+    const n = term?.quantity
+    out[id] = {
+      quantity: typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0,
+      until: typeof term?.until === "string" && !Number.isNaN(Date.parse(term.until)) ? term.until : null,
+    }
+  }
+  return out
+}
+
+const withRecalledTerms = async (license: ServerLicense): Promise<ServerLicense> => {
+  const optionTerms = await recallTerms()
+  return optionTerms ? { ...license, optionTerms } : license
+}
+
 /**
  * Fetch license status from the orchestrator.
  * Fail-closed: any error, non-2xx response, or unreachable orchestrator
@@ -62,9 +94,7 @@ export async function getServerLicense(): Promise<ServerLicense> {
       signal: AbortSignal.timeout(LICENSE_STATUS_TIMEOUT_MS),
     })
 
-    if (!res.ok) {
-      return { ...COMMUNITY_FALLBACK, optionQuantities: {} }
-    }
+    if (!res.ok) return withRecalledTerms({ ...COMMUNITY_FALLBACK, optionQuantities: {} })
 
     const data: {
       licensed?: boolean
@@ -73,10 +103,14 @@ export async function getServerLicense(): Promise<ServerLicense> {
       features?: string[]
       options?: string[]
       option_quantities?: Record<string, unknown>
+      option_terms?: unknown
+      node_status?: { per_license?: unknown }
     } = await res.json()
 
     const expired = data.expired === true
-    return {
+    const optionTerms = readTerms(data.option_terms)
+    if (optionTerms) await rememberTerms(optionTerms)
+    const license: ServerLicense = {
       enterprise:
         data.licensed === true &&
         !expired &&
@@ -87,10 +121,13 @@ export async function getServerLicense(): Promise<ServerLicense> {
       features: data.features ?? [],
       options: data.options ?? [],
       optionQuantities: readQuantities(data.option_quantities),
+      ...(optionTerms && { optionTerms }),
+      ...(Array.isArray(data.node_status?.per_license) && { nodeLicenses: data.node_status.per_license }),
       resolved: true,
     }
+    return optionTerms === null ? withRecalledTerms(license) : license
   } catch {
-    return { ...COMMUNITY_FALLBACK, optionQuantities: {} }
+    return withRecalledTerms({ ...COMMUNITY_FALLBACK, optionQuantities: {} })
   }
 }
 

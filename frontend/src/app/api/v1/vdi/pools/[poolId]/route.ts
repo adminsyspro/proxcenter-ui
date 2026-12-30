@@ -16,6 +16,7 @@ import { isApps, peopleSeenLately, seenSessions, someSilent } from "@/lib/vdi/ap
 import { inventoryNow } from "@/lib/vdi/desktopVm"
 import { DomainRefusal } from "@/lib/vdi/domains"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
+import { growthRefusal } from "@/lib/vdi/licence"
 import { holdDomain, holdPoolWithoutDesktop } from "@/lib/vdi/poolDomain"
 import { COUNTED, poolView } from "@/lib/vdi/poolView"
 
@@ -49,6 +50,8 @@ async function handlePatch(req: Request, ctx: Ctx) {
   if (patch.domainId === pool!.domainId) delete patch.domainId
   if ((patch.minSize ?? pool!.minSize) > (patch.maxSize ?? pool!.maxSize)) return vdiCode("min_above_max", 400)
   if (pool!.deletingAt) return vdiCode("pool_deleting", 409)
+  const refused = (patch.maxSize ?? 0) > pool!.maxSize ? await growthRefusal() : null
+  if (refused) return refused
   if (patch.name && patch.name !== pool!.name && await prisma.vdiPool.findFirst({ where: { tenantId: user.tenantId, name: patch.name }, select: { id: true } })) {
     return vdiCode("name_taken", 409)
   }

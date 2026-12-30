@@ -7,13 +7,13 @@ import { generateKeyPairSync } from 'node:crypto'
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { prismaTest } from '@/__tests__/setup/prisma-test'
+import { prismaTest, testSchema } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
 
 import { access, resetVdi } from './vdiFixtures'
 
 const auditMock = vi.hoisted(() => vi.fn(async () => 'a'))
-vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/audit', async (io) => ({ ...(await io<typeof import('@/lib/audit')>()), audit: auditMock }))
 vi.mock('@/lib/vdi/guard', async (io) => {
   const real = await io<typeof import('@/lib/vdi/guard')>()

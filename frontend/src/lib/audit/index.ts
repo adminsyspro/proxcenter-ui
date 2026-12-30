@@ -263,6 +263,7 @@ export type AuditAction =
   // Firewalling draft published in one call (app/api/v1/firewall/publish)
   | "firewall.publish"
   // VDI (roadmap#285)
+  | "license.usage.reset"
   | "vdi.pool.create"
   | "vdi.pool.update"
   | "vdi.pool.version"

@@ -168,6 +168,10 @@ export interface LicenseStatusLike {
   option_quantities?: Record<string, number>
   /** Same, as getServerLicense names it. */
   optionQuantities?: Record<string, number>
+  /** Orchestrator field: the option keys held, ended ones included. */
+  option_terms?: Record<string, unknown> | null
+  /** Same, as getServerLicense names it. */
+  optionTerms?: Record<string, unknown>
 }
 
 export function isEnterpriseEdition(edition?: string): boolean {
@@ -179,13 +183,17 @@ export function isEnterpriseEdition(edition?: string): boolean {
  * (requireFeature, inventory poller). Fail-closed: null/undefined status,
  * unlicensed or expired always deny. Option capabilities are only honored on
  * an Enterprise-tier edition (defense in depth: the backend already enforces
- * the same rule when computing the union).
+ * the same rule when computing the union). The VDI is held as long as a key
+ * of it is, ended or not: its users then go on, and only its pools stop
+ * growing (lib/license/usage/levels).
  */
 export function effectiveHasFeature(
   status: LicenseStatusLike | null | undefined,
   id: string,
 ): boolean {
-  if (!status || status.licensed !== true || status.expired === true) return false
+  if (!status) return false
+  if (id === Features.VDI && (status.option_terms ?? status.optionTerms)?.[id]) return true
+  if (status.licensed !== true || status.expired === true) return false
   const editionFeatures = EDITION_FEATURES[status.edition || '']
   if (editionFeatures?.includes(id as FeatureId)) return true
   return isEnterpriseEdition(status.edition) && (status.options ?? []).includes(id)

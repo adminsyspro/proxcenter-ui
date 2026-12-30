@@ -9,10 +9,10 @@ import { createRequire } from 'node:module'
 import https from 'node:https'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
+import { prismaTest, testSchema, truncate } from '@/__tests__/setup/prisma-test'
 import { generateSelfSigned } from '@/lib/tls/selfSigned'
 
-vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/auth/requireEnterprise', () => ({ hasServerFeature: vi.fn(async () => true) }))
 vi.mock('next-auth/jwt', () => ({ getToken: vi.fn(async () => null) }))
 vi.mock('@/lib/demo/demo-api', () => ({ demoResponse: () => null }))

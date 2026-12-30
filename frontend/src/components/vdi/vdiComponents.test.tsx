@@ -791,6 +791,9 @@ describe('PortalsTab settings refresh', () => {
 describe('PortalsTab', () => {
   const broker = { fingerprint: 'ab12'.repeat(16), port: 11443, listener: 'active' as const, lastConfigAt: null }
   const now = Date.now()
+  // The clock stays where the dates were taken: a slow run does not make them older.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now }) })
+  afterEach(() => { vi.useRealTimers() })
   const portals = [
     { id: 'pa', name: 'hq', publicKey: 'k', allowedCidrs: ['10.0.0.0/24'], enabled: true, lastSeenAt: new Date(now - 10_000).toISOString(), lastVersion: '1.2.0', loginMessage: null, supportText: null, supportUrl: null, createdAt: '', realms: [{ id: 'r1', name: 'corp' }, { id: 'r2', name: 'sso' }] },
     { id: 'pb', name: 'lab', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, loginMessage: null, supportText: null, supportUrl: null, createdAt: '', realms: [] as { id: string; name: string }[] },

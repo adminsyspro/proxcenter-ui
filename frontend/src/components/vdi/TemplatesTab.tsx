@@ -141,6 +141,12 @@ export default function TemplatesTab() {
 
   const list = listOf(templates)
   /** What is planned and not begun is given up at once: nothing was replaced. */
+  const versionText = (v: VdiTemplateVersion | undefined) => {
+    if (v?.step !== 'done' || v.vmid === null) return t(copyText(v))
+    // Its number may be the one of another VM by now.
+    return v.presence === 'gone' ? t('templates.deleteVersionGone') : t('templates.deleteVersion', { name: v.name, vmid: v.vmid })
+  }
+
   const cancelUpdate = (about: VdiTemplateRow, pool: VdiTemplatePool) =>
     pool.update?.state === 'scheduled' ? void remove(updateUrl(pool)) : setDialog({ open: 'cancelUpdate', template: about, pool })
 
@@ -193,7 +199,7 @@ export default function TemplatesTab() {
       />
       <Confirm
         open={dialog.open === 'deleteVersion'} title={template && version ? t('templates.deleteVersionTitle', { version: version.version, name: template.name }) : ''}
-        text={t(version?.step === 'done' ? 'templates.deleteVersion' : copyText(version))} confirm={t('templates.delete')}
+        text={versionText(version)} confirm={t('templates.delete')}
         onClose={closeDialog} onConfirm={() => remove(`${BUILDS}/${version!.id}`)}
       />
       <Confirm

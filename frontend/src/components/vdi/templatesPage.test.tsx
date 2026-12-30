@@ -263,7 +263,7 @@ describe('the VDI tab', () => {
     it.each([
       ['a failed one', building({ step: 'error', error: 'build_sysprep_failed' }), 'Delete', /The copy is destroyed/, 'Delete'],
       ['one under way', building({}), 'Delete', /The copy is destroyed/, 'Delete'],
-      ['a finished one, with all its versions', template({ pools: [], versions: [{ ...READY, desktops: 0, servers: 0 }] }), 'Delete', /destroyed in Proxmox with all its versions/, 'Delete'],
+      ['a finished one, with all its versions', template({ pools: [], versions: [{ ...READY, desktops: 0, servers: 0 }] }), 'Delete', /destroyed in Proxmox with all its versions.*cannot be undone/, 'Delete'],
       ['one whose cluster is gone', building({ step: 'error', error: 'build_connection_gone' }), 'Delete', /cannot destroy the copy/, 'Delete'],
       ['one whose copy is gone', building({ step: 'error', error: 'build_copy_missing' }), 'Delete', /only destroys a VM it still recognises/, 'Delete'],
       ['one that was interrupted', building({ step: 'error', error: 'build_interrupted' }), 'Delete', /only destroys a VM it still recognises/, 'Delete'],
@@ -421,12 +421,18 @@ describe('the VDI tab', () => {
       await waitFor(() => expect(sent()).toEqual([['DELETE', '/api/v1/vdi/template-builds/b3', undefined]]))
     })
 
+    it('say that the VM is gone already, without the number that another may have', async () => {
+      show(twoVersions({ versions: [V2, { ...V1, presence: 'gone', desktops: 0 }], pools: [pool({ version: 2 })] }))
+      fireEvent.click(remove(1))
+      expect(within(await screen.findByRole('dialog')).getByText('Its VM is no longer in Proxmox: only the version is removed. This cannot be undone.')).toBeTruthy()
+    })
+
     it('are deleted when nothing uses them, and not the only one', async () => {
-      const { unmount } = show(twoVersions({ versions: [V2, { ...V1, desktops: 0 }], pools: [pool({ version: 2 })] }))
+      const { unmount } = show(twoVersions({ versions: [V2, { ...V1, name: 'win11-v1', desktops: 0 }], pools: [pool({ version: 2 })] }))
       expect(remove(2).disabled).toBe(true)
       fireEvent.click(remove(1))
       const d = within(await screen.findByRole('dialog'))
-      expect(d.getByText('It is destroyed in Proxmox.')).toBeTruthy()
+      expect(d.getByText('Its VM win11-v1 (#900) is destroyed in Proxmox. The other versions and the source VM are not touched. This cannot be undone.')).toBeTruthy()
       fireEvent.click(d.getByRole('button', { name: 'Delete' }))
       await waitFor(() => expect(sent()).toEqual([['DELETE', '/api/v1/vdi/template-builds/b1', undefined]]))
       unmount()

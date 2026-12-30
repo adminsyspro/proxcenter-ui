@@ -250,7 +250,7 @@ describe('the VDI tab', () => {
     it.each([
       ['a failed one', building({ step: 'error', error: 'build_sysprep_failed' }), 'Delete', /The copy is destroyed/, 'Delete'],
       ['one under way', building({}), 'Delete', /The copy is destroyed/, 'Delete'],
-      ['a finished one, whose template stays', template(), 'Remove from the list', /The template stays/, 'Remove from the list'],
+      ['a finished one, whose template stays', template({ pools: [] }), 'Remove from the list', /The template stays/, 'Remove from the list'],
       ['one whose cluster is gone', building({ step: 'error', error: 'build_connection_gone' }), 'Delete', /cannot destroy the copy/, 'Delete'],
       ['one whose copy is gone', building({ step: 'error', error: 'build_copy_missing' }), 'Delete', /only destroys a VM it still recognises/, 'Delete'],
       ['one that was interrupted', building({ step: 'error', error: 'build_interrupted' }), 'Delete', /only destroys a VM it still recognises/, 'Delete'],
@@ -265,9 +265,21 @@ describe('the VDI tab', () => {
       await waitFor(() => expect(mutate).toHaveBeenCalled())
     })
 
-    it('says why a template cannot be taken off the list while a pool uses it', async () => {
-      refuse('template_in_use')
+    it('does not offer it for a template that a pool uses, and says why', async () => {
+      const { unmount } = show(template())
+      expect(button('Remove from the list').disabled).toBe(true)
+      expect(sheet().getByLabelText(/A pool uses this template/)).toBeTruthy()
+      unmount()
+      inTable()
       show(template())
+      fireEvent.click(row().getByRole('button', { name: 'Actions for win11-rdp' }))
+      expect((await screen.findByRole('menuitem', { name: 'Remove from the list' })).getAttribute('aria-disabled')).toBe('true')
+      expect(screen.getByLabelText(/A pool uses this template/)).toBeTruthy()
+    })
+
+    it('says that a pool was made from it meanwhile', async () => {
+      refuse('template_in_use')
+      show(template({ pools: [] }))
       fireEvent.click(button('Remove from the list'))
       fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from the list' }))
       expect(await screen.findByText(/A pool uses this template/)).toBeTruthy()
@@ -323,7 +335,7 @@ describe('the VDI tab', () => {
 
     it.each([
       ['template_changed', {}, /another VM has its number/], ['template_not_ready', {}, /not ready yet/], ['template_edit_forbidden', {}, /not allowed to configure/],
-      ['template_edit_conflict', {}, /changed in Proxmox meanwhile/], ['template_edit_refused', {}, /Proxmox refused the change/], ['name_taken', {}, /A VM or a preparation already/],
+      ['template_edit_conflict', {}, /changed in Proxmox meanwhile/], ['template_edit_refused', {}, /Proxmox refused the change/], ['template_numa_layout', {}, /between NUMA nodes by hand/], ['name_taken', {}, /A VM or a preparation already/],
       ['quota_exceeded', { violations: ['RAM: 9216 / 8192 MB'] }, /RAM: 9216/],
     ])('says why it was refused, and stays open: %s', async (code, more, text) => {
       refuse(code, more)
@@ -369,6 +381,8 @@ describe('the VDI tab', () => {
       fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'sales' } })
       expect(dialog.getByRole('combobox', { name: 'Template' }).textContent).not.toContain('another')
       expect((dialog.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+      // Read again without it: still no other, and what is missing is said.
+      expect(dialog.getByText('Template not found')).toBeTruthy()
       offers(OTHER, MINE)
       page.rerender(<TemplatesPage />)
       expect(dialog.getByRole('combobox', { name: 'Template' }).textContent).toContain('win11-rdp')

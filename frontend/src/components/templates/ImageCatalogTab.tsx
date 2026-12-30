@@ -83,12 +83,12 @@ export default function ImageCatalogTab({ onDeploy }: { onDeploy?: (image: Cloud
     </TabActions>
   )
 
-  if (catalog.loading) return <>{actions}<Box sx={{ p: 2 }}><TableSkeleton rows={6} columns={4} /></Box></>
+  if (catalog.loading) return <>{actions}<Box sx={{ p: 4 }}><TableSkeleton rows={6} columns={4} /></Box></>
 
   return (
     <>
       {actions}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', px: 2, py: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap', px: 4, py: 3, borderBottom: 1, borderColor: 'divider' }}>
         <TextField
           size='small'
           placeholder={t('templates.catalog.search')}

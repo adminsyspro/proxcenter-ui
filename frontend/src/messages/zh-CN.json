@@ -17808,7 +17808,8 @@
       "template_changed": "此模板已不在 Proxmox 中，或其编号已被另一台虚拟机使用。未做任何更改。",
       "template_edit_forbidden": "您无权配置此虚拟机",
       "template_edit_conflict": "此模板在此期间已在 Proxmox 中被更改。此处未做任何更改，请重新保存。",
-      "template_edit_refused": "Proxmox 拒绝了更改（原因见 ProxCenter 日志）"
+      "template_edit_refused": "Proxmox 拒绝了更改（原因见 ProxCenter 日志）",
+      "template_numa_layout": "此模板的 CPU 和内存已手动分配到 NUMA 节点：请在 Proxmox 中更改。未做任何更改。"
     },
     "portals": {
       "title": "门户",

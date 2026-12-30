@@ -33,7 +33,7 @@ export function TemplateState({ template, iconOnly }: { template: VdiTemplateRow
   const [icon, color] = ICONS[state.tone]
 
   return (
-    <Box component='span' sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0, maxWidth: '100%', flexShrink: iconOnly ? 0 : 1 }}>
+    <Box component='span' sx={{ display: 'inline-flex', alignItems: 'center', gap: 1.5, minWidth: 0, maxWidth: '100%', flexShrink: iconOnly ? 0 : 1 }}>
       <Box component='i' className={icon} title={iconOnly ? state.text : undefined} {...(iconOnly ? { role: 'img', 'aria-label': state.text } : { 'aria-hidden': true })} sx={{ fontSize: 16, color, flexShrink: 0 }} />
       {!iconOnly && <Typography component='span' variant='body2' noWrap title={state.text}>{state.text}</Typography>}
     </Box>
@@ -53,14 +53,14 @@ export function SystemCell({ system }: { system: string | null }) {
   const text = useSystemText()(system)
 
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 }}>
       {system && <GuestOsLogo guestOs={system} />}
       <Typography variant='body2' noWrap>{text}</Typography>
     </Box>
   )
 }
 
-export interface TemplateAction { id: 'edit' | 'pool' | 'delete'; label: string; icon: string; disabled?: boolean; run: () => void }
+export interface TemplateAction { id: 'edit' | 'pool' | 'delete'; label: string; icon: string; disabled?: boolean; /** Why it is disabled. */ hint?: string; run: () => void }
 
 /** What can be done with a template, for the buttons of its sheet and the menu of its row. */
 export function useTemplateActions(ask: (action: TemplateAction['id'], template: VdiTemplateRow) => void) {
@@ -69,8 +69,9 @@ export function useTemplateActions(ask: (action: TemplateAction['id'], template:
   return (template: VdiTemplateRow): TemplateAction[] => {
     const { build, presence } = template
     const done = build?.step === 'done'
+    const used = done && template.pools.length > 0
     const actions: Array<TemplateAction | false> = [
-      !!build && { id: 'delete', label: t(done ? 'templates.forget' : 'templates.delete'), icon: 'ri-delete-bin-line', disabled: build.step === 'deleting', run: () => ask('delete', template) },
+      !!build && { id: 'delete', label: t(done ? 'templates.forget' : 'templates.delete'), icon: 'ri-delete-bin-line', disabled: used || build.step === 'deleting', hint: used ? t('errors.template_in_use') : undefined, run: () => ask('delete', template) },
       done && { id: 'edit', label: t('templates.edit'), icon: 'ri-edit-line', run: () => ask('edit', template) },
       (!build || done) && { id: 'pool', label: t('templates.createPool'), icon: 'ri-add-line', disabled: presence !== 'there', run: () => ask('pool', template) },
     ]

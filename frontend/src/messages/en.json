@@ -17821,7 +17821,8 @@
       "template_changed": "This template is no longer in Proxmox, or another VM has its number. Nothing was changed.",
       "template_edit_forbidden": "You are not allowed to configure this VM",
       "template_edit_conflict": "This template was changed in Proxmox meanwhile. Nothing was changed here, save again.",
-      "template_edit_refused": "Proxmox refused the change (reason in the ProxCenter log)"
+      "template_edit_refused": "Proxmox refused the change (reason in the ProxCenter log)",
+      "template_numa_layout": "The CPU and memory of this template are shared out between NUMA nodes by hand: change them in Proxmox. Nothing was changed."
     },
     "portals": {
       "title": "Portals",

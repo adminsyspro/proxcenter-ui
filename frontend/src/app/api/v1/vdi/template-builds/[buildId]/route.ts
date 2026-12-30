@@ -1,6 +1,6 @@
 // One template build (roadmap#285): change its template once it is finished
 // (lib/vdi/templateEdit.ts), or delete it. A finished one is only forgotten, its
-// template stays. Any other is handed to the reconciler, which stops the copy
+// template stays; not while a pool uses it. Any other is handed to the reconciler, which stops the copy
 // under way, destroys the VM once Proxmox says that it is the one of this build,
 // then removes the row. Not one that became the template of a pool after all.
 import type { VdiTemplateBuild } from "@prisma/client"
@@ -27,6 +27,14 @@ async function isTemplateInUse(build: VdiTemplateBuild): Promise<boolean> {
   return copy !== null && isPoolTemplate(build, copy.config)
 }
 
+/** A finished template that pools clone: without its row, the list would show it again as one made by hand, its note and its source lost. */
+async function hasPools({ tenantId, connectionId, vmid, createdAt }: VdiTemplateBuild): Promise<boolean> {
+  if (vmid === null) return false
+  // Its number, and the pools with it, may be those of a newer one.
+  if (await prisma.vdiTemplateBuild.count({ where: { tenantId, connectionId, vmid, createdAt: { gt: createdAt } } })) return false
+  return (await prisma.vdiPool.count({ where: { tenantId, connectionId, templateVmid: vmid, deletingAt: null } })) > 0
+}
+
 async function handlePatch(req: Request, ctx: Ctx) {
   const access = await requireVdiManage()
   if (access.denied) return access.denied
@@ -35,12 +43,7 @@ async function handlePatch(req: Request, ctx: Ctx) {
 
   const edited = await editTemplate(access.user as VdiUser, (await ctx.params).buildId, parsed.data)
   if (edited.ok === false) return NextResponse.json({ error: edited.code, ...(edited.violations && { violations: edited.violations }) }, { status: edited.status })
-  const { build, before, after } = edited
-  await audit({
-    action: "vdi.template.edit", category: "vdi", resourceType: "vdi_template_build", resourceId: build.id, resourceName: build.name,
-    details: { vmid: build.vmid, before, after },
-  })
-  return NextResponse.json({ data: buildView(build) })
+  return NextResponse.json({ data: buildView(edited.build) })
 }
 
 async function handleDelete(_req: Request, ctx: Ctx) {
@@ -54,7 +57,7 @@ async function handleDelete(_req: Request, ctx: Ctx) {
     const build = await prisma.vdiTemplateBuild.findFirst({ where: mine })
     if (!build) return vdiCode("not_found", 404)
     const deleting = build.step !== "done"
-    if (build.step === "error" && (await isTemplateInUse(build))) return vdiCode("template_in_use", 409)
+    if (build.step === "error" ? await isTemplateInUse(build) : !deleting && (await hasPools(build))) return vdiCode("template_in_use", 409)
     if (build.step !== "deleting") {
       const asRead = { ...mine, step: build.step }
       const { count } = deleting

@@ -93,6 +93,22 @@ describe('the list with its sheet', () => {
     expect(screen.queryByRole('heading')).toBeNull()
   })
 
+  it('stays on the one it shows when another comes first', () => {
+    const { rerender } = renderWithProviders(<Page items={[A]} />)
+    rerender(<Page items={[B, A]} />)
+    expect(heading()).toBe('Alpha')
+    expect(entry('Alpha').getAttribute('aria-current')).toBe('true')
+  })
+
+  it('comes back to the chosen one once a search shows it again', () => {
+    const { rerender } = renderWithProviders(<Page items={[A, B]} />)
+    fireEvent.click(entry('Beta'))
+    rerender(<Page items={[A]} />)
+    expect(heading()).toBe('Alpha')
+    rerender(<Page items={[A, B]} />)
+    expect(heading()).toBe('Beta')
+  })
+
   it('opens the sheet over the list on a narrow screen', async () => {
     screenIs(700)
     renderWithProviders(<Page items={[A, B]} />)

@@ -15,7 +15,7 @@ export default function SideSheet({ open, onClose, children }: { open: boolean; 
   return (
     <Drawer
       anchor='right' open={open} onClose={onClose}
-      slotProps={{ paper: { role: 'dialog', 'aria-modal': true, 'aria-labelledby': titleId, sx: { width: 'min(780px, 96vw)', p: 2.5 } } }}
+      slotProps={{ paper: { role: 'dialog', 'aria-modal': true, 'aria-labelledby': titleId, sx: { width: 'min(780px, 96vw)', p: 5 } } }}
     >
       <SheetContext.Provider value={sheet}>{children}</SheetContext.Provider>
     </Drawer>

@@ -17808,7 +17808,8 @@
       "template_changed": "Esta plantilla ya no está en Proxmox, u otra VM tiene su número. No se ha modificado nada.",
       "template_edit_forbidden": "No tiene permiso para configurar esta VM",
       "template_edit_conflict": "Esta plantilla se modificó entretanto en Proxmox. Aquí no se ha modificado nada, guarde de nuevo.",
-      "template_edit_refused": "Proxmox rechazó la modificación (motivo en el registro de ProxCenter)"
+      "template_edit_refused": "Proxmox rechazó la modificación (motivo en el registro de ProxCenter)",
+      "template_numa_layout": "La CPU y la memoria de esta plantilla están repartidas a mano entre nodos NUMA: modifíquelas en Proxmox. No se ha modificado nada."
     },
     "portals": {
       "title": "Portales",

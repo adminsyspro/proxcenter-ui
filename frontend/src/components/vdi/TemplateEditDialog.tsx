@@ -88,7 +88,7 @@ export default function TemplateEditDialog({ open, template, onClose, onSubmit }
     <Dialog open={open} onClose={onClose} maxWidth='xs' fullWidth>
       <DialogTitle>{t('templates.editTitle', { name: first?.name ?? '' })}</DialogTitle>
       <DialogContent sx={{ pt: '20px !important' }}>
-        <Stack spacing={2.5}>
+        <Stack spacing={5}>
           {refusal && (
             <Alert severity='error'>
               {refusal.code === 'name_taken' ? t('templates.refusals.name_taken') : <ErrorText code={refusal.code} />}
@@ -100,7 +100,7 @@ export default function TemplateEditDialog({ open, template, onClose, onSubmit }
             error={wrong.name} helperText={t('templates.newNameHelp')} slotProps={{ htmlInput: { maxLength: 63, spellCheck: false } }}
           />
           <TextField size='small' fullWidth label={t('templates.note')} value={form.note} onChange={set('note')} slotProps={{ htmlInput: { maxLength: 200 } }} />
-          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
             <TextField size='small' label={t('templates.cores')} value={form.cores} onChange={set('cores')} disabled={!there} error={wrong.cores} slotProps={{ htmlInput: { inputMode: 'numeric' } }} />
             <TextField size='small' label={t('templates.memory')} value={form.memory} onChange={set('memory')} disabled={!there} error={wrong.memory} slotProps={{ htmlInput: { inputMode: 'decimal' } }} />
           </Box>

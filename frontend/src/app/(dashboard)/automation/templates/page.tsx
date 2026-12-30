@@ -198,7 +198,7 @@ export default function TemplatesPage() {
               sx={{ minHeight: 48 }}
             />}
           </Tabs>
-          <Box ref={setActionsSlot} sx={{ flexShrink: 0, ml: 2, mr: 2.5 }} />
+          <Box ref={setActionsSlot} sx={{ flexShrink: 0, ml: 4, mr: 4.5 }} />
         </Box>
 
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'auto' }}>

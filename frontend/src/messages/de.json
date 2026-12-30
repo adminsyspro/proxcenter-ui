@@ -17392,7 +17392,8 @@
       "template_changed": "Diese Vorlage ist nicht mehr in Proxmox, oder eine andere VM hat ihre Nummer. Es wurde nichts geändert.",
       "template_edit_forbidden": "Sie dürfen diese VM nicht konfigurieren",
       "template_edit_conflict": "Diese Vorlage wurde inzwischen in Proxmox geändert. Hier wurde nichts geändert, speichern Sie erneut.",
-      "template_edit_refused": "Proxmox hat die Änderung abgelehnt (Grund im ProxCenter-Protokoll)"
+      "template_edit_refused": "Proxmox hat die Änderung abgelehnt (Grund im ProxCenter-Protokoll)",
+      "template_numa_layout": "CPU und Arbeitsspeicher dieser Vorlage sind manuell auf NUMA-Knoten verteilt: Ändern Sie sie in Proxmox. Es wurde nichts geändert."
     },
     "portals": {
       "title": "Portale",

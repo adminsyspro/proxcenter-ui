@@ -139,7 +139,7 @@ export function getInventoryFromCache(tenantId = 'default', vdcContext: string |
 export function setCachedInventory(data: CachedInventory, tenantId = 'default', vdcContext: string | null = null, epoch?: number): void {
   if (epoch !== undefined && epoch !== inventoryCacheEpoch()) return
   const store = getCacheStore()
-  store.set(inventoryCacheKey(tenantId, vdcContext), { data: withoutTombstoned(data), timestamp: Date.now(), version: SCHEMA_VERSION })
+  store.set(inventoryCacheKey(tenantId, vdcContext), { data: patchClusters(withoutTombstoned(data), withWritten), timestamp: Date.now(), version: SCHEMA_VERSION })
 }
 
 /* ------------------------------------------------------------------ */
@@ -377,7 +377,7 @@ export function reconcileCachedGuests(connId: string, rows: ResourceGuestRow[]):
     const prefix = `${connId}:`
     if (key.startsWith(prefix) && !listed.has(key.slice(prefix.length))) tombstones.delete(key)
   }
-  patchCachedConnection(connId, cluster => (cluster.nodes?.length ? reconcileCluster(cluster, current) : cluster))
+  patchCachedConnection(connId, cluster => (cluster.nodes?.length ? withWritten(reconcileCluster(cluster, current)) : cluster))
 }
 
 /**
@@ -387,6 +387,7 @@ export function reconcileCachedGuests(connId: string, rows: ResourceGuestRow[]):
 export function forgetCachedGuest(connId: string, type: string, vmid: string | number): void {
   const id = guestId(type, vmid)
   getTombstones().set(tombstoneKey(connId, id), Date.now() + FRESH_TTL_MS)
+  getWritten().delete(tombstoneKey(connId, id))
   patchCachedConnection(connId, cluster => dropGuest(cluster, id))
 }
 
@@ -397,16 +398,57 @@ export function forgetCachedGuest(connId: string, type: string, vmid: string | n
  * invalidateInventoryCache no other guest or tenant is refetched. No Proxmox call.
  */
 export function setCachedGuestStatus(connId: string, type: string, vmid: string | number, status: string): void {
-  const id = guestId(type, vmid)
-  patchCachedConnection(connId, cluster => {
-    let changed = false
-    const nodes = (cluster.nodes ?? []).map((n: any) => {
-      if (!(n.guests ?? []).some((g: any) => guestId(g.type, g.vmid) === id && g.status !== status)) return n
-      changed = true
-      return { ...n, guests: n.guests.map((g: any) => (guestId(g.type, g.vmid) === id ? { ...g, status } : g)) }
-    })
-    return changed ? { ...cluster, nodes } : cluster
+  patchCachedConnection(connId, cluster => withGuestFields(cluster, guestId(type, vmid), { status }))
+}
+
+// The configs ProxCenter just wrote, by `${connId}:${type}/${vmid}`, with the
+// time each lapses. Proxmox takes some seconds to list one: a read made in
+// between (a fetch, a poll) would put the former name and figures back.
+const WRITTEN_KEY = '__proxcenter_inventory_written__' as const
+const WRITTEN_TTL_MS = 30_000
+
+type Written = { connId: string; id: string; fields: Record<string, unknown>; lapsesAt: number }
+
+function getWritten(): Map<string, Written> {
+  if (!(globalThis as any)[WRITTEN_KEY]) {
+    ;(globalThis as any)[WRITTEN_KEY] = new Map<string, Written>()
+  }
+  return (globalThis as any)[WRITTEN_KEY]
+}
+
+/** `cluster` with what was just written to its guests, whatever Proxmox lists. */
+function withWritten(cluster: any): any {
+  const now = Date.now()
+  let next = cluster
+  for (const [key, w] of getWritten()) {
+    if (w.lapsesAt <= now) getWritten().delete(key)
+    else if (w.connId === cluster?.id) next = withGuestFields(next, w.id, w.fields)
+  }
+  return next
+}
+
+/** `cluster` with `fields` on guest `id`, or itself when there is nothing to change. */
+function withGuestFields(cluster: any, id: string, fields: Record<string, unknown>): any {
+  const differs = (g: any) => guestId(g.type, g.vmid) === id && Object.entries(fields).some(([k, v]) => g[k] !== v)
+  let changed = false
+  const nodes = (cluster.nodes ?? []).map((n: any) => {
+    if (!(n.guests ?? []).some(differs)) return n
+    changed = true
+    return { ...n, guests: n.guests.map((g: any) => (differs(g) ? { ...g, ...fields } : g)) }
   })
+  return changed ? { ...cluster, nodes } : cluster
+}
+
+/**
+ * The name, the processors and the memory (bytes) of the one guest `vmid` of
+ * `connId`, as Proxmox just accepted them: shown now, and kept over what it
+ * still lists for some seconds. No Proxmox call.
+ */
+export function setCachedGuestConfig(connId: string, type: string, vmid: string | number, config: { name: string; cores: number; memory: number }): void {
+  const id = guestId(type, vmid)
+  const fields = { name: config.name, maxcpu: config.cores, cores: config.cores, maxmem: config.memory }
+  getWritten().set(tombstoneKey(connId, id), { connId, id, fields, lapsesAt: Date.now() + WRITTEN_TTL_MS })
+  patchCachedConnection(connId, withWritten)
 }
 
 /** A guest ProxCenter is creating under this vmid: no longer the destroyed one. */

@@ -17822,7 +17822,8 @@
       "template_changed": "Ce modèle n'est plus dans Proxmox, ou une autre machine a pris son numéro. Rien n'a été modifié.",
       "template_edit_forbidden": "Vous n'avez pas le droit de configurer cette machine",
       "template_edit_conflict": "Ce modèle a été modifié entre-temps dans Proxmox. Rien n'a été modifié ici, enregistrez de nouveau.",
-      "template_edit_refused": "Proxmox a refusé la modification (raison dans le journal de ProxCenter)"
+      "template_edit_refused": "Proxmox a refusé la modification (raison dans le journal de ProxCenter)",
+      "template_numa_layout": "Le processeur et la mémoire de ce modèle sont répartis à la main entre des nœuds NUMA : modifiez-les dans Proxmox. Rien n'a été modifié."
     },
     "portals": {
       "title": "Portails",

@@ -105,14 +105,14 @@ export default function TemplatesTab() {
       </TabActions>
 
       {(error || warnings.length > 0) && (
-        <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <Box sx={{ p: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
           {error && <Alert severity='error' onClose={() => setError(null)}><RefusalText code={error} /></Alert>}
           <PoolWarnings warnings={warnings} onChange={setWarnings} />
         </Box>
       )}
 
-      {typeof list === 'string' ? <Box sx={{ p: 2 }}><ListState state={list} onRetry={() => void templates.mutate()} /></Box> : list.length === 0 ? (
-        <Typography variant='body2' sx={{ py: 6, textAlign: 'center', color: 'text.secondary' }}>{t('templates.empty')}</Typography>
+      {typeof list === 'string' ? <Box sx={{ p: 4 }}><ListState state={list} onRetry={() => void templates.mutate()} /></Box> : list.length === 0 ? (
+        <Typography variant='body2' sx={{ py: 12, textAlign: 'center', color: 'text.secondary' }}>{t('templates.empty')}</Typography>
       ) : (
         <Catalogue
           label={t('templates.name')}
@@ -127,7 +127,7 @@ export default function TemplatesTab() {
       <TemplateBuildDialog open={preparing} options={options.data?.data ?? null} onClose={() => setPreparing(false)} onSubmit={prepare} />
       <TemplateEditDialog open={dialog.open === 'edit'} template={template} onClose={closeDialog} onSubmit={edit} />
       <PoolDialog
-        open={dialog.open === 'pool'} options={options.data?.data ?? null} onClose={closeDialog} onSubmit={createPool}
+        open={dialog.open === 'pool'} options={options.data?.data ?? null} reading={options.isValidating} onClose={closeDialog} onSubmit={createPool}
         template={template && template.vmid !== null ? { connectionId: template.connectionId, vdcId: template.vdcId, vmid: template.vmid, server: template.system === 'windows_server' } : null}
       />
       <Dialog open={dialog.open === 'delete'} onClose={closeDialog} maxWidth='xs' fullWidth>

@@ -10,7 +10,7 @@ import { callRoute } from '@/__tests__/setup/route-test'
 import { access, desktop, grant, NOW, noRights, pool, resetVdi } from './vdiFixtures'
 
 const auditMock = vi.hoisted(() => vi.fn(async (_: any) => 'a'))
-const m = vi.hoisted(() => ({ guests: new Map<string, Map<number, any> | null>(), os: 'linux', pve: null as any, refreshed: 0, quota: vi.fn() }))
+const m = vi.hoisted(() => ({ guests: new Map<string, Map<number, any> | null>(), os: 'linux', pve: null as any, quota: vi.fn() }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, h: unknown) => h }))
@@ -23,7 +23,8 @@ vi.mock('@/lib/vdi/reconcilerRuntime', async (io) => ({ ...(await io<typeof impo
 vi.mock('@/lib/vdi/templateOs', async (io) => ({ ...(await io<typeof import('@/lib/vdi/templateOs')>()), osWithin: async () => ({ type: m.os, name: null }) }))
 vi.mock('@/lib/proxmox/client', async (io) => ({ ...(await io<typeof import('@/lib/proxmox/client')>()), pveFetch: (...a: [unknown, string, any]) => m.pve.fetch(...a) }))
 vi.mock('@/lib/connections/getConnection', async (io) => ({ ...(await io<typeof import('@/lib/connections/getConnection')>()), getConnectionById: async (id: string) => ({ id }) }))
-vi.mock('@/lib/cache/guestSetRefresh', () => ({ refreshCachedGuests: async () => { m.refreshed++ } }))
+const cached = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/cache/inventoryCache', async (io) => ({ ...(await io<typeof import('@/lib/cache/inventoryCache')>()), setCachedGuestConfig: cached }))
 vi.mock('@/lib/vdc/quota', async (io) => ({ ...(await io<typeof import('@/lib/vdc/quota')>()), checkVdcQuota: m.quota }))
 
 const { FakePve } = await import('@/lib/vdi/__tests__/fakePve')
@@ -50,7 +51,7 @@ beforeEach(async () => {
   auditMock.mockClear()
   m.quota.mockReset().mockResolvedValue({ allowed: true, violations: [] })
   m.os = 'linux'
-  m.refreshed = 0
+  cached.mockClear()
   m.pve = new FakePve()
   inventory([])
 })
@@ -132,6 +133,18 @@ describe('GET /api/v1/vdi/templates', () => {
     expect(await list()).toMatchObject([{ key: 'theirs', name: 'win-tpl', cpu: 4, presence: 'there', source: { name: 'msp-win', power: 'stopped' } }])
   })
 
+  it('shows nothing of a cluster that is no longer the tenant own', async () => {
+    await row('b1', { tenantId: 'msp' })
+    await pool({ tenantId: 'msp' })
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    inventory([[501, template()], [100, template({ name: 'win-office' })], [28600, template({ name: 'debian' })]])
+    const nothing = { location: '-', cpu: null, memory: null, presence: 'unknown' }
+    expect(await list()).toMatchObject([
+      { key: 'b1', name: 'b1', ...nothing, source: { name: null, node: 'pve1', power: 'unknown' } },
+      { key: 'c1:28600', name: '#28600', ...nothing },
+    ])
+  })
+
   it('asks for the right', async () => {
     access.denied = Response.json({ error: 'forbidden' }, { status: 403 })
     expect((await callRoute(templates.GET as any)).status).toBe(403)
@@ -148,7 +161,7 @@ describe('PATCH /api/v1/vdi/template-builds/[buildId]', () => {
     expect(await patch('b1', { name: 'win-crm', note: ' Sage ', cores: 6, memoryMb: 8192 })).toEqual([200, { data: expect.objectContaining({ id: 'b1', name: 'win-crm', note: 'Sage' }) }])
     expect(put()).toEqual([{ name: 'win-crm', cores: '6', sockets: '1', memory: '8192', digest: 'digest-501-0' }])
     expect(await stored()).toMatchObject({ name: 'win-crm', note: 'Sage' })
-    expect(m.refreshed).toBe(1)
+    expect(cached).toHaveBeenCalledExactlyOnceWith('c1', 'qemu', 501, { name: 'win-crm', cores: 6, memory: 8 * GIB })
     expect(auditMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       action: 'vdi.template.edit', category: 'vdi', resourceType: 'vdi_template_build', resourceId: 'b1', resourceName: 'win-crm',
       details: { vmid: 501, before: { name: 'b1', cores: 4, memoryMb: 4096, note: 'before' }, after: { name: 'win-crm', cores: 6, memoryMb: 8192, note: 'Sage' } },
@@ -165,19 +178,44 @@ describe('PATCH /api/v1/vdi/template-builds/[buildId]', () => {
   })
 
   it('writes only what changes: the rest of the memory line stays, a lower limit follows', async () => {
-    m.pve.add({ vmid: 501, config: config({ memory: 'current=4096,max=16384', balloon: 4096, vcpus: 2 }) })
+    m.pve.add({ vmid: 501, config: config({ memory: 'current=4096,max=16384', balloon: 4096 }) })
     expect((await patch('b1', { name: 'b1', cores: 4, memoryMb: 2048 }))[0]).toBe(200)
     expect(put()).toEqual([{ memory: 'current=2048,max=16384', balloon: '2048', digest: 'digest-501-0' }])
-    m.pve.calls = []
-    expect((await patch('b1', { cores: 1 }))[0]).toBe(200)
-    expect(put()).toEqual([{ cores: '1', sockets: '1', delete: 'vcpus', digest: 'digest-501-1' }])
   })
 
-  it('does the rest when it is asked again after the row failed', async () => {
-    m.pve.add({ vmid: 501, config: config({ name: 'win-crm' }) })
-    expect((await patch('b1', { name: 'win-crm' }))[0]).toBe(200)
+  it('counts the processors a VM starts with, as the list does, and lets it start with all those asked for', async () => {
+    m.pve.add({ vmid: 501, config: config({ vcpus: 2 }) })
+    expect((await patch('b1', { cores: 2 }))[0]).toBe(200)
     expect(put()).toEqual([])
-    expect((await stored())?.name).toBe('win-crm')
+    expect((await patch('b1', { cores: 4 }))[0]).toBe(200)
+    expect(put()).toEqual([{ cores: '4', sockets: '1', delete: 'vcpus', digest: 'digest-501-0' }])
+    expect(cached).toHaveBeenLastCalledWith('c1', 'qemu', 501, expect.objectContaining({ cores: 4 }))
+    expect(auditMock).toHaveBeenLastCalledWith(expect.objectContaining({ details: { vmid: 501, before: expect.objectContaining({ cores: 2 }), after: expect.objectContaining({ cores: 4 }) } }))
+  })
+
+  it('journals what Proxmox took when the row then fails, and does the rest when it is asked again', async () => {
+    m.pve.add({ vmid: 501, config: config() })
+    const both = { name: 'win-crm', note: 'Sage' }
+    vi.spyOn(prismaTest.vdiTemplateBuild, 'updateMany').mockRejectedValueOnce(new Error('database gone'))
+    await expect(patch('b1', both)).rejects.toThrow('database gone')
+    expect(await stored()).toMatchObject({ name: 'b1', note: 'before' })
+    expect(auditMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ details: { vmid: 501, before: { name: 'b1', cores: 4, memoryMb: 4096 }, after: { name: 'win-crm', cores: 4, memoryMb: 4096 } } }))
+    m.pve.calls = []
+    cached.mockClear()
+    expect((await patch('b1', both))[0]).toBe(200)
+    expect(put()).toEqual([])
+    expect(await stored()).toMatchObject(both)
+    // The list may still have shown the former one.
+    expect(cached).toHaveBeenCalledExactlyOnceWith('c1', 'qemu', 501, { name: 'win-crm', cores: 4, memory: 4 * GIB })
+  })
+
+  it('leaves the change in the log when nothing can be written to the database', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    m.pve.add({ vmid: 501, config: config() })
+    vi.spyOn(prismaTest.vdiTemplateBuild, 'updateMany').mockRejectedValueOnce(new Error('database gone'))
+    auditMock.mockRejectedValueOnce(new Error('no journal'))
+    await expect(patch('b1', { memoryMb: 8192 })).rejects.toThrow('database gone')
+    expect(log.mock.calls.flat().join(' ')).toMatch(/"memoryMb":4096.*"memoryMb":8192.*no journal/)
   })
 
   it.each([
@@ -207,6 +245,15 @@ describe('PATCH /api/v1/vdi/template-builds/[buildId]', () => {
       prepare()
       await refused(both, [409, 'template_changed'])
       expect(m.pve.writes()).toEqual([])
+    })
+
+    it('when its memory is shared out between NUMA nodes by hand, but for its name', async () => {
+      m.pve.add({ vmid: 501, config: config({ numa: 1, numa0: 'cpus=0-3,memory=4096' }) })
+      await refused({ cores: 1 }, [409, 'template_numa_layout'])
+      await refused({ note: 'after', memoryMb: 2048 }, [409, 'template_numa_layout'])
+      expect(m.pve.writes()).toEqual([])
+      expect((await patch('b1', { name: 'win-crm', cores: 4 }))[0]).toBe(200)
+      expect(put()).toEqual([{ name: 'win-crm', digest: 'digest-501-0' }])
     })
 
     it('without the right to configure that VM', async () => {
@@ -261,10 +308,14 @@ describe('PATCH /api/v1/vdi/template-builds/[buildId]', () => {
 
     it('counts what is added in its quota, and nothing when it is less', async () => {
       theirs()
+      const quota = { maxVcpus: 8, maxRamMb: null, maxStorageMb: null, maxVms: 5, maxSnapshots: null, maxBackups: null }
+      await prismaTest.vdcQuota.deleteMany({ where: { vdcId: 'vdc-msp' } })
+      await prismaTest.vdcQuota.create({ data: { id: 'q1', vdcId: 'vdc-msp', ...quota } as any })
       expect((await patch('theirs', { cores: 6, memoryMb: 2048 }))[0]).toBe(200)
-      expect(m.quota).toHaveBeenCalledExactlyOnceWith('c1', 'vdc-msp-pool', null, { type: 'config', addVcpus: 2, addRamMb: 0, addVms: 0 })
+      expect(m.quota).toHaveBeenCalledExactlyOnceWith('c1', 'vdc-msp-pool', quota, { type: 'config', addVcpus: 2, addRamMb: 0, addVms: 0 })
       expect((await patch('theirs', { cores: 1 }))[0]).toBe(200)
       expect(m.quota).toHaveBeenCalledTimes(1)
+      await prismaTest.vdcQuota.deleteMany({ where: { vdcId: 'vdc-msp' } })
     })
 
     it('refuses over the quota, with its figures, and a VM that left its pool', async () => {

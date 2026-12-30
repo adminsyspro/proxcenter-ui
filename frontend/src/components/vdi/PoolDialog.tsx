@@ -45,6 +45,8 @@ interface Props {
   /** The template a new pool starts with; the list of them may not have it yet. */
   template?: { connectionId: string; vdcId: string | null; vmid: number; server: boolean } | null
   options: VdiOptions | null
+  /** `options` is being read again. */
+  reading?: boolean
   onClose: () => void
   /** Resolves to an error code of the API, or null once saved. */
   onSubmit: (body: PoolBody) => Promise<string | null>
@@ -62,7 +64,7 @@ const NO_TEMPLATE: Record<VdiPoolType, string> = { persistent: '', apps: '' }
  * the pool exists, the Windows account of the users once it has a desktop. A
  * pool made before RDP has nothing of RDP to set.
  */
-export default function PoolDialog({ open, pool, template: given, options, onClose, onSubmit }: Props) {
+export default function PoolDialog({ open, pool, template: given, options, reading, onClose, onSubmit }: Props) {
   const t = useTranslations('vdi')
   const editing = !!pool
   // Made before RDP, and so for good: the server applies it no RDP rule.
@@ -169,8 +171,9 @@ export default function PoolDialog({ open, pool, template: given, options, onClo
   const fits = chosen?.os?.type === 'windows' || (linux && !apps)
   // An existing pool keeps its template, whatever can be read of it now.
   let templateHelp: string | undefined
-  if (!editing && !fits && apps && options && !awaited) templateHelp = t('dialog.serverTemplate')
-  else if (!editing && !fits && template !== '' && !awaited) templateHelp = t('dialog.rdpNeedsSystem')
+  if (awaited) templateHelp = reading ? undefined : t('errors.template_not_found')
+  else if (!editing && !fits && apps && options) templateHelp = t('dialog.serverTemplate')
+  else if (!editing && !fits && template !== '') templateHelp = t('dialog.rdpNeedsSystem')
   // In a vDC only part of what the provider allows may be taken.
   const proposable = (vdcMode ? vdc?.proposedNetworks : options?.allowedNetworks) ?? []
   // Over the limit none is filled in: cutting the list would choose for the administrator.

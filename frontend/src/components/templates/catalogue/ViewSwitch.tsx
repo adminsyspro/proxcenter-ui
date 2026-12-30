@@ -15,7 +15,7 @@ export default function ViewSwitch() {
   return (
     <ToggleButtonGroup exclusive size='small' aria-label={t('label')} value={view} onChange={(_e, v: CatalogueView | null) => { if (v) choose(v) }}>
       {VIEWS.map(([id, icon]) => (
-        <ToggleButton key={id} value={id} aria-label={t(id)} sx={{ py: 0.75, px: 1.25 }}>
+        <ToggleButton key={id} value={id} aria-label={t(id)} sx={{ height: 30, px: 2.5 }}>
           <Tooltip title={t(id)}><i className={icon} style={{ fontSize: 16 }} /></Tooltip>
         </ToggleButton>
       ))}

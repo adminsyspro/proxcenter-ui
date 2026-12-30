@@ -4,7 +4,7 @@
  * TTL ever corrected a cache entry. The poller and the mutation routes now
  * patch the guest set of every cached inventory holding the connection.
  */
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   clearGuestTombstone,
@@ -13,6 +13,7 @@ import {
   hasCachedConnection,
   invalidateInventoryCache,
   reconcileCachedGuests,
+  setCachedGuestConfig,
   setCachedGuestStatus,
   setCachedInventory,
 } from './inventoryCache'
@@ -55,6 +56,7 @@ const guestsOf = (data: any, connId: string) =>
 beforeEach(() => {
   invalidateInventoryCache()
   ;(globalThis as any).__proxcenter_inventory_tombstones__?.clear()
+  ;(globalThis as any).__proxcenter_inventory_written__?.clear()
 })
 
 describe('reconcileCachedGuests', () => {
@@ -226,5 +228,41 @@ describe('setCachedGuestStatus', () => {
     setCachedGuestStatus('connA', 'qemu', 999, 'running')
     setCachedGuestStatus('nope', 'qemu', 200, 'running')
     expect(cached()).toBe(before)
+  })
+})
+
+describe('setCachedGuestConfig', () => {
+  afterEach(() => { vi.useRealTimers() })
+  const guest = (vmid: number) => cached().clusters.find((c: any) => c.id === 'connA').nodes.flatMap((n: any) => n.guests).find((g: any) => g.vmid === vmid)
+
+  it('gives the one guest its new name and figures, and leaves the rest of it', () => {
+    setCachedInventory(inventory())
+    const [before, other] = [guest(200), guest(100)]
+    setCachedGuestConfig('connA', 'qemu', 200, { name: 'renamed', cores: 6, memory: 2048 })
+    expect(guest(200)).toEqual({ ...before, name: 'renamed', maxcpu: 6, cores: 6, maxmem: 2048 })
+    expect(guest(100)).toBe(other)
+  })
+
+  it('keeps them over what Proxmox still lists, for a time and for that guest alone', () => {
+    vi.useFakeTimers()
+    setCachedInventory(inventory())
+    setCachedGuestConfig('connA', 'qemu', 200, { name: 'renamed', cores: 6, memory: 2048 })
+    // A full read that started before the change, then a poll.
+    setCachedInventory(inventory())
+    expect(guest(200)).toMatchObject({ name: 'renamed', maxcpu: 6, maxmem: 2048 })
+    reconcileCachedGuests('connA', [100, 101, 200].map(vmid => ({ vmid, type: 'qemu', node: vmid === 200 ? 'n2' : 'n1', name: 'as listed', status: 'running' })))
+    expect([100, 200].map(id => [guest(id).name, guest(id).status])).toEqual([['as listed', 'running'], ['renamed', 'running']])
+    vi.advanceTimersByTime(30_000)
+    setCachedInventory(inventory())
+    expect(guest(200).name).not.toBe('renamed')
+  })
+
+  it('leaves them with the guest: its number may be given again', () => {
+    setCachedInventory(inventory())
+    setCachedGuestConfig('connA', 'qemu', 200, { name: 'renamed', cores: 6, memory: 2048 })
+    forgetCachedGuest('connA', 'qemu', 200)
+    clearGuestTombstone('connA', 'qemu', 200)
+    setCachedInventory(inventory())
+    expect(guest(200).name).not.toBe('renamed')
   })
 })

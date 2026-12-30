@@ -12,6 +12,8 @@
 import type { VdiTemplateBuild } from "@prisma/client"
 import { z } from "zod"
 
+import { audit } from "@/lib/audit"
+import { setCachedGuestConfig } from "@/lib/cache/inventoryCache"
 import { isConnectionNotFoundError } from "@/lib/connections/getConnection"
 import { prisma } from "@/lib/db/prisma"
 import { mergeMemoryProperty, parseMemoryProperty } from "@/lib/proxmox/memoryProperty"
@@ -35,10 +37,10 @@ export const buildPatchSchema = z.object({
 export type BuildPatch = z.infer<typeof buildPatchSchema>
 type Settings = { name: string; cores: number; memoryMb: number }
 
-/** Proxmox gives one core, and 512 MB, to a VM that says nothing. */
+/** As Proxmox counts them: one core, and 512 MB, for a VM that says nothing; `vcpus` where a VM starts with fewer than it has. */
 const settingsOf = (config: VmConfig): Settings => ({
   name: String(config.name ?? ""),
-  cores: (Number(config.cores) || 1) * (Number(config.sockets) || 1),
+  cores: Number(config.vcpus) || (Number(config.cores) || 1) * (Number(config.sockets) || 1),
   memoryMb: parseMemoryProperty(config.memory).current ?? 512,
 })
 
@@ -49,7 +51,7 @@ export function configChange(config: VmConfig, patch: BuildPatch): Record<string
   if (patch.name !== undefined && patch.name !== now.name) change.name = patch.name
   if (patch.cores !== undefined && patch.cores !== now.cores) {
     Object.assign(change, { cores: `${patch.cores}`, sockets: "1" })
-    // Fewer processors at the start than the VM has: that number would no longer fit.
+    // The desktops start with what was asked for, not with a part of it.
     if (config.vcpus !== undefined) change.delete = "vcpus"
   }
   if (patch.memoryMb !== undefined && patch.memoryMb !== now.memoryMb) {
@@ -60,10 +62,19 @@ export function configChange(config: VmConfig, patch: BuildPatch): Record<string
   return change
 }
 
+/** What the template is once `change` is written. */
+const settingsAfter = (config: VmConfig, change: Record<string, string>): Settings => {
+  const { delete: dropped, ...set } = change
+  return settingsOf({ ...config, ...set, ...(dropped && { [dropped]: undefined }) })
+}
+
+/** Processors and memory shared out by hand between NUMA nodes: Proxmox starts no VM whose shares do not add up to its memory. */
+const hasNumaLayout = (config: VmConfig) => Object.keys(config).some(k => /^numa\d+$/.test(k))
+
 const isConflict = (e: unknown) => /detected modified configuration/i.test(e instanceof Error ? e.message : String(e))
 
-/** On Proxmox: null once it is as asked. */
-async function changeTemplate(user: VdiUser, build: VdiTemplateBuild & { vmid: number }, vdcPool: string | null, patch: BuildPatch): Promise<Refusal | { ok: true; before: Settings; after: Settings }> {
+/** On Proxmox. `written`: something had to be. */
+async function changeTemplate(user: VdiUser, build: VdiTemplateBuild & { vmid: number }, vdcPool: string | null, patch: BuildPatch): Promise<Refusal | { ok: true; written: boolean; before: Settings; after: Settings }> {
   const owner = { connectionId: build.connectionId, tenantId: user.tenantId }
   const read = await onConnection(owner, async conn => {
     const vms = await clusterVms(conn)
@@ -77,8 +88,14 @@ async function changeTemplate(user: VdiUser, build: VdiTemplateBuild & { vmid: n
 
   const change = configChange(config, patch)
   const before = settingsOf(config)
-  const after = settingsOf({ ...config, ...change })
-  if (Object.keys(change).length === 0) return { ok: true, before, after }
+  const after = settingsAfter(config, change)
+  // The lists read the inventory: late, they would show what was there before.
+  const show = () => setCachedGuestConfig(build.connectionId, "qemu", vm.vmid, { name: after.name, cores: after.cores, memory: after.memoryMb * 1024 ** 2 })
+  if (Object.keys(change).length === 0) {
+    show()
+    return { ok: true, written: false, before, after }
+  }
+  if ((change.cores || change.memory) && hasNumaLayout(config)) return refuse("template_numa_layout", 409)
   if (change.name && await nameTaken(user, { connectionId: build.connectionId, name: change.name }, vdcPool, vms.filter(v => v.vmid !== vm.vmid))) return refuse("name_taken", 409)
 
   const more = { addVcpus: Math.max(0, after.cores - before.cores), addRamMb: Math.max(0, after.memoryMb - before.memoryMb) }
@@ -90,12 +107,11 @@ async function changeTemplate(user: VdiUser, build: VdiTemplateBuild & { vmid: n
     if (!check.allowed) return { ...refuse("quota_exceeded", 409), violations: check.violations }
   }
   await templateBuildPve.changeCopy(owner, vm, { ...change, ...(config.digest ? { digest: String(config.digest) } : {}) })
-  // The lists read the inventory: late, they would show what was there before.
-  await templateBuildPve.templateMade(owner).catch(e => logVdiFailure(`template ${build.id}, inventory after its change`, e))
-  return { ok: true, before, after }
+  show()
+  return { ok: true, written: true, before, after }
 }
 
-export async function editTemplate(user: VdiUser, buildId: string, patch: BuildPatch): Promise<Refusal | { ok: true; build: VdiTemplateBuild; before: Record<string, unknown>; after: Record<string, unknown> }> {
+export async function editTemplate(user: VdiUser, buildId: string, patch: BuildPatch): Promise<Refusal | { ok: true; build: VdiTemplateBuild }> {
   const mine = { id: buildId, tenantId: user.tenantId }
   const build = await prisma.vdiTemplateBuild.findFirst({ where: mine })
   if (!build) return refuse("not_found", 404)
@@ -104,6 +120,7 @@ export async function editTemplate(user: VdiUser, buildId: string, patch: BuildP
   const scope = await checkConnectionScope(user, build)
   if (scope.ok === false) return scope
 
+  let written = false
   let before: Record<string, unknown> = {}
   let after: Record<string, unknown> = {}
   if (patch.name !== undefined || patch.cores !== undefined || patch.memoryMb !== undefined) {
@@ -118,17 +135,26 @@ export async function editTemplate(user: VdiUser, buildId: string, patch: BuildP
       return refusedByProxmox(e) ? refuse("template_edit_refused", 502) : refuse("inventory_unavailable", 503)
     }
     if (changed.ok === false) return changed
-    ;({ before, after } = changed)
+    ;({ written, before, after } = changed)
   }
-  if (patch.note !== undefined) {
-    before = { ...before, note: build.note }
-    after = { ...after, note: patch.note || null }
+  const next = { name: patch.name ?? build.name, note: patch.note === undefined ? build.note : patch.note || null }
+  let saved = false
+  try {
+    const { count } = await prisma.vdiTemplateBuild.updateMany({
+      where: { ...mine, step: "done" },
+      data: { ...(patch.name !== undefined && { name: next.name }), ...(patch.note !== undefined && { note: next.note }) },
+    })
+    saved = count === 1
+  } finally {
+    // What Proxmox took is journaled even when the row then fails: asked again, there is nothing left to write.
+    if (saved || written) {
+      const note = saved && patch.note !== undefined
+      const details = { vmid, before: { ...before, ...(note && { note: build.note }) }, after: { ...after, ...(note && { note: next.note }) } }
+      // The journal is in the same database: without it, the log of ProxCenter is what is left.
+      await audit({ action: "vdi.template.edit", category: "vdi", resourceType: "vdi_template_build", resourceId: build.id, resourceName: next.name, details })
+        .catch(e => logVdiFailure(`template ${build.id}, journal of its change ${JSON.stringify(details)}`, e))
+    }
   }
-  const { count } = await prisma.vdiTemplateBuild.updateMany({
-    where: { ...mine, step: "done" },
-    data: { ...(patch.name !== undefined && { name: patch.name }), ...(patch.note !== undefined && { note: patch.note || null }) },
-  })
   // Taken off the list meanwhile.
-  if (count !== 1) return refuse("not_found", 404)
-  return { ok: true, build: { ...build, name: patch.name ?? build.name, note: patch.note === undefined ? build.note : patch.note || null }, before, after }
+  return saved ? { ok: true, build: { ...build, ...next } } : refuse("not_found", 404)
 }

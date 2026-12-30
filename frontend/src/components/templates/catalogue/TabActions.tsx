@@ -15,7 +15,7 @@ export const TabActionsSlot = createContext<HTMLElement | null | undefined>(unde
 export default function TabActions({ children }: { children: ReactNode }) {
   const slot = useContext(TabActionsSlot)
   if (slot === null) return null
-  const row = <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1.25 }}>{children}</Box>
+  const row = <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2.5 }}>{children}</Box>
 
   return slot ? createPortal(row, slot) : row
 }

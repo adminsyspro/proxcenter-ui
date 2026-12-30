@@ -567,6 +567,18 @@ describe('DELETE', () => {
     expect((await del('b1')).status).toBe(404)
   })
 
+  it('DELETE leaves a finished build whose template a pool uses, but not an older one of the same number', async () => {
+    await row('old', { step: 'done', createdAt: new Date('2026-01-01T00:00:00Z') })
+    await row('b1', { step: 'done' })
+    await pool({ templateVmid: 501 })
+    const res = await del('b1')
+    expect([res.status, await res.json()]).toEqual([409, { error: 'template_in_use' }])
+    expect((await del('old')).status).toBe(200)
+    await prismaTest.vdiPool.updateMany({ data: { deletingAt: NOW } })
+    expect((await del('b1')).status).toBe(200)
+    expect(m.pve.calls).toEqual([])
+  })
+
   it('ask for the right', async () => {
     access.denied = Response.json({ error: 'forbidden' }, { status: 403 })
     await row('b1')

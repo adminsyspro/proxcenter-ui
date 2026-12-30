@@ -3,7 +3,7 @@
 import { useState } from 'react'
 
 import { useTranslations } from 'next-intl'
-import { IconButton, Link, ListItemIcon, Menu, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { IconButton, Link, ListItemIcon, Menu, MenuItem, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material'
 
 import { useSpecs } from '@/components/templates/catalogue/useSpecs'
 
@@ -64,12 +64,17 @@ export default function TemplatesTable({ templates, actionsOf, onOpen }: { templ
         </TableBody>
       </Table>
       <Menu open={!!about} anchorEl={menu?.at} onClose={() => setMenu(null)}>
-        {about && [...actionsOf(about)].reverse().map(a => (
-          <MenuItem key={a.id} disabled={a.disabled} onClick={() => { setMenu(null); a.run() }}>
-            <ListItemIcon><i className={a.icon} /></ListItemIcon>
-            {a.label}
-          </MenuItem>
-        ))}
+        {about && [...actionsOf(about)].reverse().map(a => {
+          const item = (
+            <MenuItem key={a.id} disabled={a.disabled} onClick={() => { setMenu(null); a.run() }}>
+              <ListItemIcon><i className={a.icon} /></ListItemIcon>
+              {a.label}
+            </MenuItem>
+          )
+
+          // A disabled entry hears no pointer. The others stay children of the menu, for its arrow keys.
+          return a.hint ? <Tooltip key={a.id} title={a.hint} placement='left'><span>{item}</span></Tooltip> : item
+        })}
       </Menu>
     </>
   )

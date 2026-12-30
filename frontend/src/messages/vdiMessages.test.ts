@@ -154,7 +154,7 @@ const requiredKeys = [
   'vdi.pools.deleteConfirmDomain', 'vdi.domains.errors.no_answer', 'vdi.audit.details.replacedAccountSid',
   ...['create', 'update', 'delete', 'test', 'unavailable'].map(e => `vdi.domains.events.${e}`),
   // Every refusal of a change to a template.
-  ...['template_not_ready', 'template_changed', 'template_edit_forbidden', 'template_edit_conflict', 'template_edit_refused'].map(c => `vdi.errors.${c}`),
+  ...['template_not_ready', 'template_changed', 'template_edit_forbidden', 'template_edit_conflict', 'template_edit_refused', 'template_numa_layout'].map(c => `vdi.errors.${c}`),
   ...['system', 'note', 'pools', 'state', 'gone', 'size', 'sizes.persistent', 'sizes.apps', 'edit', 'createPool', 'actions', 'editTitle', 'editHelp', 'cores', 'memory'].map(k => `vdi.templates.${k}`),
   'vdi.audit.actions.template_edit',
   ...['label', 'list', 'table'].map(k => `templates.view.${k}`),

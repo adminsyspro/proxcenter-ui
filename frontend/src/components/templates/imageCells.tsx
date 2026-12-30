@@ -13,7 +13,7 @@ export function ImageType({ image }: { image: CatalogImage }) {
   const iso = isIsoImage(image)
 
   return (
-    <Box component='span' sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, maxWidth: '100%' }}>
+    <Box component='span' sx={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 }}>
       <i className={iso ? 'ri-disc-line' : 'ri-cloud-line'} style={{ fontSize: 16, flexShrink: 0, opacity: 0.8 }} />
       <Box component='span' sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{t(iso ? 'formatIsoChip' : 'formatCloudChip')}</Box>
     </Box>

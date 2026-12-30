@@ -17808,7 +17808,8 @@
       "template_changed": "이 템플릿이 Proxmox에 더 이상 없거나 다른 VM이 그 번호를 사용합니다. 변경된 내용이 없습니다.",
       "template_edit_forbidden": "이 VM을 구성할 권한이 없습니다",
       "template_edit_conflict": "그사이 Proxmox에서 이 템플릿이 변경되었습니다. 여기서는 변경된 내용이 없으니 다시 저장하세요.",
-      "template_edit_refused": "Proxmox가 변경을 거부했습니다(이유는 ProxCenter 로그 참조)"
+      "template_edit_refused": "Proxmox가 변경을 거부했습니다(이유는 ProxCenter 로그 참조)",
+      "template_numa_layout": "이 템플릿의 CPU와 메모리는 NUMA 노드에 수동으로 배분되어 있습니다. Proxmox에서 변경하세요. 변경된 내용이 없습니다."
     },
     "portals": {
       "title": "포털",

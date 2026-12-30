@@ -61,6 +61,8 @@ const TONE: Record<Tolerance['level'], { icon: string; color: string }> = {
 }
 
 function toleranceText(t: ReturnType<typeof useTranslations>, domain: ReturnType<typeof useDomainLabel>, tol: Tolerance): string {
+  if (tol.lost) return t('crush.tolerance.lost', { lost: tol.lost, lostDomain: domain(tol.domain, tol.lost), left: tol.tolerated })
+
   switch (tol.level) {
     case 'tolerates':
       return t('crush.tolerance.tolerates', { count: tol.tolerated, domain: domain(tol.domain, tol.tolerated) })
@@ -73,10 +75,10 @@ function toleranceText(t: ReturnType<typeof useTranslations>, domain: ReturnType
   }
 }
 
-function PoolTolerance({ pool, rule, buckets }: { pool: Pool; rule: CrushRule; buckets: CrushBucket[] }) {
+function PoolTolerance({ pool, rule, buckets, upOsds }: { pool: Pool; rule: CrushRule; buckets: CrushBucket[]; upOsds?: ReadonlySet<number> }) {
   const t = useTranslations('cephCockpit')
   const domain = useDomainLabel()
-  const tol = poolTolerance(pool, rule, buckets)
+  const tol = poolTolerance(pool, rule, buckets, upOsds)
   const tone = TONE[tol.level]
 
   return (
@@ -96,10 +98,12 @@ export function poolsOfRule(pools: Pool[], rule: CrushRule): Pool[] {
   return pools.filter(p => (p.crushRuleName ? p.crushRuleName === rule.name : p.crushRule === rule.id))
 }
 
-export default function CrushRules({ rules, buckets, pools, onPool }: {
+export default function CrushRules({ rules, buckets, pools, upOsds, onPool }: {
   rules: CrushRule[]
   buckets: CrushBucket[]
   pools: Pool[]
+  /** The OSDs that are up: a failure domain with none left is counted as already lost. */
+  upOsds?: ReadonlySet<number>
   onPool: (name: string) => void
 }) {
   const t = useTranslations('cephCockpit')
@@ -144,7 +148,7 @@ export default function CrushRules({ rules, buckets, pools, onPool }: {
                 </Box>
               ))}
             </Box>
-            {used.map(p => <PoolTolerance key={p.name} pool={p} rule={rule} buckets={buckets} />)}
+            {used.map(p => <PoolTolerance key={p.name} pool={p} rule={rule} buckets={buckets} upOsds={upOsds} />)}
           </Box>
         )
       })}

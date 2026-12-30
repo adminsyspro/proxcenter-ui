@@ -8,6 +8,8 @@ import { getConnectionById } from "@/lib/connections/getConnection"
 import { formatBytes } from "@/utils/format"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { denyIaasTenantCeph } from "@/lib/ceph/tenantGuard"
+import { isMultiSiteCandidate, parseCrushLocation } from "@/lib/ceph/siteTolerance"
+import type { CephInventory } from "@/lib/ceph/types"
 
 export const runtime = "nodejs"
 
@@ -24,6 +26,28 @@ return Number.parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
 /** A byte count from PVE: a finite number >= 0, else 0. */
 const bytesOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null)
+
+/**
+ * Corosync votes of the cluster (two reads). Null when PVE refuses one of them: the site verdict then says it does not
+ * know, and the rest of the inventory is unaffected.
+ */
+async function readCorosync(conn: Parameters<typeof pveFetch>[0], online: Set<unknown>): Promise<CephInventory["corosync"]> {
+  try {
+    const [members, qdevice] = await Promise.all([
+      pveFetch<{ name?: string; node?: string; quorum_votes?: string | number }[]>(conn, "/cluster/config/nodes"),
+      pveFetch<Record<string, unknown> | null>(conn, "/cluster/config/qdevice"),
+    ])
+    const nodes = (Array.isArray(members) ? members : [])
+      .map(m => ({ name: String(m?.name ?? m?.node ?? ""), votes: Number(m?.quorum_votes ?? 1) }))
+      .filter(m => m.name !== "" && Number.isFinite(m.votes))
+      .map(m => ({ ...m, online: online.has(m.name) }))
+
+    // PVE answers an empty object when no QDevice is set up.
+    return { nodes, qdevice: qdevice !== null && typeof qdevice === "object" && Object.keys(qdevice).length > 0 }
+  } catch {
+    return null
+  }
+}
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> | { id: string } }) {
   try {
@@ -100,6 +124,10 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const nodeName = read.node
     const [statusResult, osdResult, monResult, poolsResult, mdsResult, rulesResult, fsResult, mgrResult] = read.value
 
+    const unread: NonNullable<CephInventory["unread"]> = [
+      ...(osdResult.status === 'rejected' ? ['osds' as const] : []),
+      ...(poolsResult.status === 'rejected' ? ['pools' as const] : []),
+    ]
     const status = statusResult.status === 'fulfilled' ? statusResult.value : null
     const osdList = osdResult.status === 'fulfilled' ? osdResult.value : []
     const monList = monResult.status === 'fulfilled' ? monResult.value.list : []
@@ -203,6 +231,17 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const monmap = status.monmap || {}
     const numMons = monmap.num_mons || (monList?.length || 0)
     const quorum = status.quorum_names || []
+    // PVE adds the monitor map dump to the status: stretch mode, tie-breaker and CRUSH location of each monitor.
+    const monLocations = new Map<string, Record<string, string> | null>(
+      (Array.isArray(monmap.mons) ? monmap.mons as { name?: string; crush_location?: unknown }[] : []).map(m => [String(m?.name), parseCrushLocation(m?.crush_location)]),
+    )
+    // A muted check still tells the state of the stretch mode.
+    const stretch = {
+      enabled: monmap.stretch_mode === true,
+      tiebreaker: strOrNull(monmap.tiebreaker_mon),
+      degraded: "DEGRADED_STRETCH_MODE" in healthChecks,
+      recovering: "RECOVERING_STRETCH_MODE" in healthChecks,
+    }
 
     // Managers (mgr) placement, derived from the mgrmap. mgr daemon names are
     // the hostname (possibly FQDN), so host = name before the first dot.
@@ -337,6 +376,7 @@ return {
         version: mon.ceph_version_short || null,
         // "running" or "stopped" as PVE reports the service: a stopped monitor stays listed so that it can be started again.
         state: strOrNull(mon.state),
+        crushLocation: monLocations.get(String(mon.name)) ?? null,
 
         // Stats si disponibles
         storeStats: mon.store_stats || null,
@@ -419,6 +459,9 @@ return {
       }
     })
 
+    // Only a cluster spread over sites pays for the Corosync reads.
+    const corosync = isMultiSiteCandidate({ crushTree, stretch }) ? await readCorosync(conn, online) : undefined
+
     // Construire la réponse
     const cephData = {
       hasCeph: true,
@@ -500,6 +543,10 @@ return {
         total: mdsServers.length,
         list: mdsServers,
       },
+
+      stretch,
+      corosync,
+      ...(unread.length > 0 && { unread }),
 
       // CRUSH topology
       crushTree,

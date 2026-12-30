@@ -1,5 +1,6 @@
 import { isProblemOsd, type OsdContext } from './osdTable'
 import { compareHealthChecks, osdToScrub, osdsCited } from './cephHealthLinks'
+import { siteOfHost, type Site, type SiteLayout } from './siteTolerance'
 import type { CephHealthIssue, CephInventory, CephOsd } from './types'
 
 /*
@@ -87,6 +88,19 @@ export function hostGroups(inv: Pick<CephInventory, 'osds' | 'monitors' | 'manag
         mds: mds.filter(m => m.host === name).length,
       }
     })
+}
+
+export interface SiteGroup {
+  /** Null for the hosts that are in no site. */
+  site: Site | null
+  hosts: HostGroup[]
+}
+
+/** The hosts under their site, in the order of the layout, the hosts without a site last. A site left with no host is not listed. */
+export function siteGroups(hosts: HostGroup[], layout: SiteLayout): SiteGroup[] {
+  const groups: SiteGroup[] = [...layout.sites, null].map(site => ({ site, hosts: hosts.filter(h => siteOfHost(h.name, layout) === (site?.name ?? null)) }))
+
+  return groups.filter(g => g.hosts.length > 0)
 }
 
 export interface HostSummary {

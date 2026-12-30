@@ -9,13 +9,15 @@ import { useFormatter, useTranslations } from 'next-intl'
 import { flagsOnOsd, hostFlagsForNode, type ScopedFlagMap } from '@/lib/ceph/osdFlagsView'
 import {
   DENSE_MID_RATIO, DENSE_PROBLEM_FILTER_MIN_HOSTS, denseNameWidth, denseRowMinWidth, fillTone, hostGroups, hostMapMode, hostSummary, osdCell, osdIssues, problemHosts,
-  type FillTone, type HostGroup, type OsdIssue, type Ratios,
+  siteGroups, type FillTone, type HostGroup, type OsdIssue, type Ratios, type SiteGroup,
 } from '@/lib/ceph/hostMap'
 import { osdDotState } from '@/lib/ceph/osdTable'
 import { osdLatencyMs } from '@/lib/ceph/overview'
+import { siteOfMon, type SiteLayout } from '@/lib/ceph/siteTolerance'
 import type { CephHealthIssue, CephInventory, CephOsd } from '@/lib/ceph/types'
 
 import { TOGGLE_SX } from './CephHeader'
+import { useDomainLabel } from './CrushRules'
 import type { HostMapView } from './hooks/useCockpitUrlState'
 import { CephOsdGlyph, fillCardLg, HostGlyph, SectionCard, TABULAR, softColor, usePercent, useStableByKey } from './ui'
 
@@ -43,6 +45,8 @@ export interface HostMapProps {
   /** Explicit view (compact cards or dense squares); null or absent: the automatic mode. */
   view?: HostMapView | null
   onViewChange?: (view: HostMapView) => void
+  /** Sites of the cluster: the hosts are then grouped by site. Null or absent: one map, as on a cluster in one place. */
+  sites?: SiteLayout | null
 }
 
 type Translate = ReturnType<typeof useTranslations<'cephCockpit'>>
@@ -462,10 +466,11 @@ function SummaryBadge({ host, ratios }: { host: HostGroup; ratios: Ratios }) {
 
 type CellInputs = Map<number, { flags: string[]; issues: OsdIssue[] }>
 
-function DenseMap({ inventory, hosts, ratios, hostFlags, osdFlags, issues, onOpenOsd }: MapBodyProps) {
+function DenseMap({ inventory, hosts, ratios, hostFlags, osdFlags, issues, onOpenOsd, widthOf = hosts, legend = true }: MapBodyProps & { widthOf?: HostGroup[]; legend?: boolean }) {
   const t = useTranslations('cephCockpit')
   const flagsOf = (name: string) => hostFlagsForNode(hostFlags, name).flags
-  const nameWidth = denseNameWidth(hosts, flagsOf)
+  // The sites of one map share the widths of all its hosts, so their columns line up.
+  const nameWidth = denseNameWidth(widthOf, flagsOf)
 
   // Flags and issues of each OSD, rebuilt only when the inventory, the flags or the checks change.
   const cells = useMemo<CellInputs>(() => {
@@ -484,8 +489,8 @@ function DenseMap({ inventory, hosts, ratios, hostFlags, osdFlags, issues, onOpe
 
   return (
     <>
-      <DenseLegend ratios={ratios} />
-      <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${denseRowMinWidth(hosts, flagsOf)}px), 1fr))`, columnGap: 3 }}
+      {legend && <DenseLegend ratios={ratios} />}
+      <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${denseRowMinWidth(widthOf, flagsOf)}px), 1fr))`, columnGap: 3 }}
         data-testid='host-grid'
       >
         {hosts.map(host => (
@@ -539,11 +544,85 @@ interface MapBodyProps {
   onOpenOsd: (id: number) => void
 }
 
+/** Name, type and state of a site, with its OSDs, monitors and mean fill at the right. */
+function SiteHeader({ group, layout, inventory, ratios }: { group: SiteGroup; layout: SiteLayout; inventory: CephInventory; ratios: Ratios }) {
+  const t = useTranslations('cephCockpit')
+  const percent = usePercent()
+  const domain = useDomainLabel()
+  const { site, hosts } = group
+  const osds = hosts.flatMap(h => h.osds)
+  const mons = site ? inventory.monitors.list.filter(m => siteOfMon(m, layout) === site.name) : []
+  const quorum = mons.filter(m => m.inQuorum).length
+  const up = osds.filter(o => o.up).length
+  const figures = [
+    t('overview.sites.osds', { up, total: osds.length }),
+    mons.length > 0 ? t('overview.sites.mons', { up: quorum, total: mons.length }) : null,
+    up > 0 ? percent(hostSummary(osds, ratios).avg) : null,
+  ].filter(Boolean)
+
+  return (
+    <Box data-testid='site-header' data-site={site?.name ?? ''} data-lost={site?.lost ? 'true' : 'false'} sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 0.25, pb: 1, mb: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>
+      <Box component='i' className='ri-building-line' aria-hidden sx={{ fontSize: 17, color: site?.lost ? 'error.main' : 'text.secondary' }} />
+      <Typography component='span' noWrap sx={{ fontSize: 14, fontWeight: 700, minWidth: 0 }}>{site?.name ?? t('overview.sites.none')}</Typography>
+      {site && <Typography component='span' variant='caption' sx={{ color: 'text.secondary', flex: 'none' }}>{domain(layout.type, 1)}</Typography>}
+      {site?.lost && <Typography component='span' sx={{ fontSize: 12.5, fontWeight: 600, color: 'error.main', flex: 'none' }}>{t('overview.sites.down')}</Typography>}
+      <Typography component='span' variant='caption' noWrap sx={{ ml: 'auto', color: 'text.secondary', ...TABULAR }}>{figures.join(t('ui.separator'))}</Typography>
+    </Box>
+  )
+}
+
+/** The tie-breaker monitor of a stretch cluster: it carries no data, only a vote. */
+function TiebreakerRow({ inventory, layout }: { inventory: CephInventory; layout: SiteLayout }) {
+  const t = useTranslations('cephCockpit')
+  const mon = inventory.monitors.list.find(m => m.name === layout.tiebreaker)
+
+  if (!layout.tiebreaker) return null
+
+  const inQuorum = mon?.inQuorum === true
+  const place = mon ? siteOfMon(mon, layout) : null
+
+  return (
+    <Box data-testid='site-tiebreaker' data-quorum={inQuorum ? 'true' : 'false'} sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 1.75, px: 1.5, py: 1.25, border: '1px dashed', borderColor: 'divider', borderRadius: 1.5 }}>
+      <Box component='i' className='ri-scales-3-line' aria-hidden sx={{ fontSize: 17, color: 'text.secondary' }} />
+      <Typography component='span' sx={{ fontSize: 13, fontWeight: 700 }}>{t('overview.sites.tiebreaker')}</Typography>
+      {place && <Typography component='span' variant='caption' sx={{ color: 'text.secondary', mr: 1.25 }}>{place}</Typography>}
+      <HostGlyph host={mon?.host ?? layout.tiebreaker} inventory={inventory} />
+      <Typography component='span' sx={{ fontSize: 13, fontWeight: 700 }}>{mon?.host ?? layout.tiebreaker}</Typography>
+      <Tag tone={inQuorum ? 'ok' : 'error'}>{t('overview.hostMap.mon')}</Tag>
+      <Typography component='span' variant='caption' sx={{ ml: 'auto', color: inQuorum ? 'text.secondary' : 'error.main' }}>
+        {t(inQuorum ? 'overview.sites.inQuorum' : 'overview.sites.outOfQuorum')}
+      </Typography>
+    </Box>
+  )
+}
+
+/** The map of a cluster spread over sites: one block per site, side by side when each site has a single host. */
+function SitesMap({ layout, dense, ...body }: MapBodyProps & { layout: SiteLayout; dense: boolean }) {
+  const { hosts, inventory, ratios } = body
+  const groups = useMemo(() => siteGroups(hosts, layout), [hosts, layout])
+  const columns = !dense && groups.every(g => g.hosts.length === 1)
+
+  return (
+    <>
+      {dense && <DenseLegend ratios={ratios} />}
+      <Box data-testid='site-map' data-columns={columns ? 'true' : 'false'} sx={{ display: 'grid', gap: 1.75, gridTemplateColumns: columns ? 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))' : 'minmax(0, 1fr)' }}>
+        {groups.map(g => (
+          <Box key={g.site?.name ?? ''} sx={{ minWidth: 0 }}>
+            <SiteHeader group={g} layout={layout} inventory={inventory} ratios={ratios} />
+            {dense ? <DenseMap {...body} hosts={g.hosts} widthOf={hosts} legend={false} /> : <CardsMap {...body} hosts={g.hosts} />}
+          </Box>
+        ))}
+      </Box>
+      <TiebreakerRow inventory={inventory} layout={layout} />
+    </>
+  )
+}
+
 /** A key that changes only when what a check says changes: the checks of a Live tick are a new array every 5 s. */
 const checksKey = (checks: CephHealthIssue[]) =>
   checks.map(c => `${c.severity}\u0001${c.name}\u0001${c.detail.map(d => d.message).join('\u0002')}`).join('\u0000')
 
-export default function HostMap({ inventory, ratios, onOpenOsd, hostFlags = EMPTY_FLAGS, osdFlags = EMPTY_FLAGS, checks = EMPTY_CHECKS, action, problemOnly = false, onProblemOnlyChange, view = null, onViewChange }: HostMapProps) {
+export default function HostMap({ inventory, ratios, onOpenOsd, hostFlags = EMPTY_FLAGS, osdFlags = EMPTY_FLAGS, checks = EMPTY_CHECKS, action, problemOnly = false, onProblemOnlyChange, view = null, onViewChange, sites = null }: HostMapProps) {
   const t = useTranslations('cephCockpit')
   const allHosts = useMemo(() => hostGroups(inventory), [inventory])
   const stableChecks = useStableByKey(checks, checksKey(checks))
@@ -582,23 +661,23 @@ export default function HostMap({ inventory, ratios, onOpenOsd, hostFlags = EMPT
     </Box>
   )
 
+  let map = mode === 'cards' ? <CardsMap {...body} /> : <DenseMap {...body} />
+
+  if (sites) map = <SitesMap {...body} layout={sites} dense={mode === 'dense'} />
+
   return (
     <Box data-testid='host-map' data-mode={mode} sx={fillCardLg}>
       <SectionCard
         icon='ri-server-line'
         title={t('overview.hostMap.title')}
-        subtitle={mode === 'cards' ? t('overview.hostMap.legendCards') : filtering ? t('overview.hostMap.hiddenHealthy', { count: hidden }) : undefined}
+        subtitle={mode === 'dense' && filtering ? t('overview.hostMap.hiddenHealthy', { count: hidden }) : undefined}
         action={header}
       >
         {allHosts.length === 0 ? (
           <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('overview.hostMap.empty')}</Typography>
         ) : hosts.length === 0 ? (
           <Typography variant='body2' sx={{ color: 'text.secondary' }} data-testid='host-map-no-problem'>{t('overview.hostMap.noProblemHost')}</Typography>
-        ) : mode === 'cards' ? (
-          <CardsMap {...body} />
-        ) : (
-          <DenseMap {...body} />
-        )}
+        ) : map}
       </SectionCard>
     </Box>
   )

@@ -1103,6 +1103,9 @@
     "cephNooutOrphanDesc": "当集群中没有任何节点处于维护状态，而主机上的 Ceph noout 标志持续超过此时长时告警",
     "cephNooutHoursUnit": "小时",
     "cephNooutMinutesUnit": "分钟",
+    "cephStretch": "Ceph 延伸集群",
+    "cephStretchDesc": "当延伸模式降级或正在恢复，或仲裁监视器不在仲裁中时告警：在此期间集群无法再失去站点",
+    "cephStretchDetail": "仅适用于 Ceph 延伸模式的集群",
     "batchFailed": "{total} 个操作中有 {failed} 个失败：{error}"
   },
   "inventory": {
@@ -14468,7 +14471,6 @@
       },
       "hostMap": {
         "title": "主机和 OSD",
-        "legendCards": "圆环 = 使用率，边框 = 状态",
         "problemOnly": "仅显示有问题的主机",
         "hiddenHealthy": "{count, plural, other {已隐藏 # 台主机，均正常}}",
         "noProblemHost": "没有有问题的主机",
@@ -14507,7 +14509,56 @@
         "unavailable": "历史数据不可用",
         "notEnough": "{period}内暂无数据"
       },
-      "missing": "–"
+      "missing": "–",
+      "sites": {
+        "title": {
+          "ok": "可以承受一个站点故障",
+          "rebuilding": "正在重建副本",
+          "notGuaranteed": "失去一个站点可能导致中断",
+          "lost": "无法再失去站点",
+          "unknown": "无法判断是否可以失去一个站点"
+        },
+        "detail": {
+          "ok": "失去任意一个站点后，每个存储池仍有足够的副本，投票仍保持多数。",
+          "rebuilding": "所有站点均在运行，但在重建完成之前部分数据缺少副本。",
+          "lost": "{count, plural, other {{sites} 已停机}}：虚拟机依赖其余的副本。"
+        },
+        "reason": {
+          "crushUnread": "无法读取 CRUSH 映射。",
+          "poolsFail": "失去 {site} 后，{count, plural, other {存储池 {pools}}} 可能停止：剩余副本不足。",
+          "monsFail": "失去 {site} 后，监视器将失去多数。",
+          "corosyncFail": "失去 {site} 后，Corosync 将失去多数票。",
+          "poolsUnknown": "{pools} 的副本位置未知。",
+          "placeUnknown": "{names} 所在站点未知。",
+          "monsUnread": "无法读取监视器。",
+          "corosyncUnread": "无法读取 Corosync 投票。",
+          "qdevice": "未读取 Corosync QDevice 的投票。",
+          "poolsUnread": "无法读取存储池。",
+          "osdsUnread": "无法读取 OSD。"
+        },
+        "fact": {
+          "stretch": "延伸模式",
+          "pools": "存储池",
+          "protected": "{total} 个中 {count} 个受保护",
+          "mons": "监视器",
+          "corosync": "Corosync",
+          "votes": "{count}/{total} 票",
+          "copiesMissing": "缺少副本"
+        },
+        "stretch": {
+          "healthy": "健康",
+          "degraded": "降级",
+          "recovering": "恢复中"
+        },
+        "more": "{names} 等另外 {count} 个",
+        "osds": "{up}/{total} OSD",
+        "mons": "{up}/{total} mon",
+        "down": "已停机",
+        "none": "无站点",
+        "tiebreaker": "仲裁节点",
+        "inQuorum": "在仲裁中",
+        "outOfQuorum": "不在仲裁中"
+      }
     },
     "osd": {
       "search": "搜索 OSD 或主机",
@@ -14796,7 +14847,8 @@
         "tolerates": "可承受丢失 {count} 个{domain}而不中断。",
         "blocks": "一旦丢失一个{domain}，I/O 即阻塞，直到重建完成。",
         "insufficient": "需要 {needed} 个带有正确类别 OSD 的{domain}，仅找到 {domains} 个。",
-        "unknown": "无法计算此规则的容错能力。"
+        "unknown": "无法计算此规则的容错能力。",
+        "lost": "已有 {lost} 个{lostDomain}停机：{left, plural, =0 {无法再失去} other {还可再失去 # 个}}。"
       }
     },
     "services": {
@@ -14836,7 +14888,8 @@
         "peon": "普通成员",
         "active": "活动",
         "standby": "备用",
-        "rank": "排名 {rank}"
+        "rank": "排名 {rank}",
+        "tiebreaker": "仲裁节点"
       },
       "empty": {
         "mon": "未报告监视器",

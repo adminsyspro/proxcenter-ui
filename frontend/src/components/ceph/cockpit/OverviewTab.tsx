@@ -16,6 +16,8 @@ import type { CockpitTabProps } from './CephCockpit'
 import HostMap from './HostMap'
 import { useCephHistory } from './hooks/useCephHistory'
 import { useHostMapView } from './hooks/useHostMapView'
+import { useSiteTolerance } from './hooks/useSiteTolerance'
+import SiteToleranceStrip from './SiteToleranceStrip'
 import { fillColumnLg, SparkLines, TrendSlot, StatTile, TABULAR, ThresholdBar, toneColor, type IoTone } from './ui'
 
 /*
@@ -122,6 +124,7 @@ export default function OverviewTab({ conn, live, inventory, url, enterprise, ra
   const mapView = useHostMapView(url)
   const l = live.live
   const inv = inventory.inventory
+  const sites = useSiteTolerance(conn, inv, l)
 
   const series = useMemo(() => {
     if (range === 'live') return seriesFromBuffer(live.buffer)
@@ -251,6 +254,8 @@ export default function OverviewTab({ conn, live, inventory, url, enterprise, ra
         </Box>
       </Box>
 
+      {inv && <SiteToleranceStrip inventory={inv} state={sites} />}
+
       <Focusable id={FOCUS_IDS.flags}>
         {inv ? (
           <HostMap
@@ -264,6 +269,7 @@ export default function OverviewTab({ conn, live, inventory, url, enterprise, ra
             onProblemOnlyChange={on => url.set({ hosts: on ? 'problem' : 'all' })}
             view={mapView.view}
             onViewChange={mapView.choose}
+            sites={sites.layout}
             action={(
               <Link component='button' type='button' underline='hover' onClick={() => onNavigate({ tab: 'crush' })} sx={{ fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                 {t('overview.hostMap.crush')}

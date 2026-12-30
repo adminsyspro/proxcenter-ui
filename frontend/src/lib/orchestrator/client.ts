@@ -1056,6 +1056,7 @@ export interface Alert {
     | 'snapshot_stale'
     | 'osd_latency'
     | 'ceph_noout'
+    | 'ceph_stretch'
     | 'disk_latency'
     | 'disk_latency_peak'
     | 'replication_rpo'
@@ -1117,6 +1118,8 @@ export interface AlertThresholds {
   ceph_noout_max_hours: number
   /** Minutes a per-host Ceph noout flag may exist while no node of the cluster is in maintenance (ui#1164). 0 disables the check. */
   ceph_noout_orphan_minutes: number
+  /** 1 reports a Ceph stretch cluster that is degraded, recovering or without its tie-breaker (ui#1679). 0 disables the check. */
+  ceph_stretch_alerts: number
   /** Guest disk latency in ms that raises a warning (#881). 0 disables the check. */
   disk_latency_warning: number
   /** Guest disk latency in ms that raises a critical alert (#881). */

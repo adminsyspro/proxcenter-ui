@@ -41,6 +41,8 @@ const DEFAULTS = {
   // minutes a flag may exist while no node is in maintenance. 0 = disabled.
   ceph_noout_max_hours: 8,
   ceph_noout_orphan_minutes: 30,
+  // Ceph stretch cluster (ui#1679): 0/1 switch.
+  ceph_stretch_alerts: 1,
   disk_latency_warning: 0,
   disk_latency_critical: 100,
   disk_latency_window_minutes: 5,
@@ -305,6 +307,16 @@ export default function AlertThresholdsTab() {
           markFormat={(v) => `${v}`}
           enabled={thresholds.ceph_noout_orphan_minutes > 0}
           onToggle={(checked) => setThresholds(th => ({ ...th, ceph_noout_orphan_minutes: checked ? 30 : 0 }))}
+          tDisabled={t('alerts.snapshotDisabled')}
+        />
+
+        <ToggleCard
+          icon='ri-building-line'
+          label={t('alerts.cephStretch')}
+          description={t('alerts.cephStretchDesc')}
+          detail={t('alerts.cephStretchDetail')}
+          enabled={thresholds.ceph_stretch_alerts > 0}
+          onToggle={(checked) => setThresholds(th => ({ ...th, ceph_stretch_alerts: checked ? 1 : 0 }))}
           tDisabled={t('alerts.snapshotDisabled')}
         />
 

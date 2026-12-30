@@ -15,6 +15,7 @@ import type { CephInventory, CephOsd } from '@/lib/ceph/types'
 import type { CockpitTabProps } from './CephCockpit'
 import CrushRules, { useDomainLabel } from './CrushRules'
 import { useCephCrush } from './hooks/useCephCrush'
+import { useSiteTolerance } from './hooks/useSiteTolerance'
 import { CephOsdGlyph, fillColumnLg, fillGrowLg, HostGlyph, Tag, TABULAR, ThresholdBar, useStableByKey, usePercent } from './ui'
 
 /*
@@ -168,6 +169,10 @@ export default function CrushTab({ conn, live, inventory, url, ratios, osdFlags 
   const rawIssues = useMemo(() => osdIssues(checks ?? []), [checks])
   const issues = useStableByKey(rawIssues, [...rawIssues].map(([id, list]) => `${id}:${list.map(i => `${i.code}/${i.severity}`).join(',')}`).join('|'))
   const classes = useMemo(() => crushClasses(osds), [osds])
+  const { layout } = useSiteTolerance(conn, inv, live.live)
+  // Only on a cluster spread over sites: elsewhere the tolerance is the one of the rule, as ever.
+  const countLost = layout !== null && !inv?.unread?.includes('osds')
+  const upOsds = useMemo(() => (countLost ? new Set(osds.filter(o => o.up).map(o => o.id)) : undefined), [countLost, osds])
   const activeClass = classes.includes(deviceClass) ? deviceClass : ''
 
   const tree = useMemo(() => {
@@ -280,6 +285,7 @@ export default function CrushTab({ conn, live, inventory, url, ratios, osdFlags 
             rules={crush.rules}
             buckets={crush.buckets}
             pools={inv.pools.list}
+            upOsds={upOsds}
             onPool={name => url.set({ tab: 'pools', item: { kind: 'pool', name } })}
           />
         </Box>

@@ -1103,6 +1103,9 @@
     "cephNooutOrphanDesc": "當 Ceph noout 旗標設定於主機上，而叢集中沒有任何節點處於維護狀態超過此時間時，發出警示",
     "cephNooutHoursUnit": "小時",
     "cephNooutMinutesUnit": "分鐘",
+    "cephStretch": "Ceph 延伸叢集",
+    "cephStretchDesc": "當延伸模式降級或正在復原，或仲裁監視器不在仲裁中時告警：在此期間叢集無法再失去站點",
+    "cephStretchDetail": "僅適用於 Ceph 延伸模式的叢集",
     "batchFailed": "{total} 項動作中有 {failed} 項失敗：{error}"
   },
   "inventory": {
@@ -14468,7 +14471,6 @@
       },
       "hostMap": {
         "title": "主機與 OSD",
-        "legendCards": "圓環 = 使用率，邊框 = 狀態",
         "problemOnly": "僅顯示有問題的主機",
         "hiddenHealthy": "{count, plural, one {# 台主機已隱藏，全部正常} other {# 台主機已隱藏，全部正常}}",
         "noProblemHost": "沒有主機有問題",
@@ -14507,7 +14509,56 @@
         "unavailable": "歷史資料無法使用",
         "notEnough": "{period} 內尚無資料"
       },
-      "missing": "–"
+      "missing": "–",
+      "sites": {
+        "title": {
+          "ok": "可承受一個站點故障",
+          "rebuilding": "正在重建副本",
+          "notGuaranteed": "失去一個站點可能導致中斷",
+          "lost": "無法再失去站點",
+          "unknown": "無法判斷是否可以失去一個站點"
+        },
+        "detail": {
+          "ok": "失去任一站點後，每個儲存池仍有足夠的副本，投票仍保有多數。",
+          "rebuilding": "所有站點皆在運作，但在重建完成之前部分資料缺少副本。",
+          "lost": "{count, plural, other {{sites} 已停機}}：虛擬機依賴其餘的副本。"
+        },
+        "reason": {
+          "crushUnread": "無法讀取 CRUSH 對應表。",
+          "poolsFail": "失去 {site} 後，{count, plural, other {儲存池 {pools}}} 可能停止：剩餘副本不足。",
+          "monsFail": "失去 {site} 後，監視器將失去多數。",
+          "corosyncFail": "失去 {site} 後，Corosync 將失去多數票。",
+          "poolsUnknown": "{pools} 的副本位置不明。",
+          "placeUnknown": "{names} 所在站點不明。",
+          "monsUnread": "無法讀取監視器。",
+          "corosyncUnread": "無法讀取 Corosync 投票。",
+          "qdevice": "未讀取 Corosync QDevice 的投票。",
+          "poolsUnread": "無法讀取儲存池。",
+          "osdsUnread": "無法讀取 OSD。"
+        },
+        "fact": {
+          "stretch": "延伸模式",
+          "pools": "儲存池",
+          "protected": "{total} 個中 {count} 個受保護",
+          "mons": "監視器",
+          "corosync": "Corosync",
+          "votes": "{count}/{total} 票",
+          "copiesMissing": "缺少副本"
+        },
+        "stretch": {
+          "healthy": "健康",
+          "degraded": "降級",
+          "recovering": "復原中"
+        },
+        "more": "{names} 等另外 {count} 個",
+        "osds": "{up}/{total} OSD",
+        "mons": "{up}/{total} mon",
+        "down": "已停機",
+        "none": "無站點",
+        "tiebreaker": "仲裁節點",
+        "inQuorum": "在仲裁中",
+        "outOfQuorum": "不在仲裁中"
+      }
     },
     "osd": {
       "search": "搜尋 OSD 或主機",
@@ -14796,7 +14847,8 @@
         "tolerates": "可承受失去 {count} 個 {domain} 而不中斷。",
         "blocks": "一旦失去一個 {domain}，I/O 便會封鎖，直到其重建完成。",
         "insufficient": "需要 {needed} 個持有正確類別 OSD 的 {domain}，目前找到 {domains} 個。",
-        "unknown": "無法計算此規則的容錯能力。"
+        "unknown": "無法計算此規則的容錯能力。",
+        "lost": "已有 {lost} 個{lostDomain}停機：{left, plural, =0 {無法再失去} other {還可再失去 # 個}}。"
       }
     },
     "services": {
@@ -14836,7 +14888,8 @@
         "peon": "peon",
         "active": "作用中",
         "standby": "待命",
-        "rank": "rank {rank}"
+        "rank": "rank {rank}",
+        "tiebreaker": "仲裁節點"
       },
       "empty": {
         "mon": "未回報任何 Monitor",

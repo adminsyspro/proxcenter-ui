@@ -1103,6 +1103,9 @@
     "cephNooutOrphanDesc": "Alert when a Ceph noout flag is set on a host while no node of the cluster is in maintenance for longer than this",
     "cephNooutHoursUnit": "h",
     "cephNooutMinutesUnit": "min",
+    "cephStretch": "Ceph stretch cluster",
+    "cephStretchDesc": "Alert when the stretch mode is degraded or recovering, or when the tie-breaker monitor is out of quorum: until then the cluster cannot lose another site",
+    "cephStretchDetail": "Only for clusters in Ceph stretch mode",
     "batchFailed": "{failed} of {total} actions failed: {error}"
   },
   "inventory": {
@@ -14468,7 +14471,6 @@
       },
       "hostMap": {
         "title": "Hosts and OSDs",
-        "legendCards": "ring = fill, border = state",
         "problemOnly": "Problem hosts only",
         "hiddenHealthy": "{count, plural, one {# host hidden, all healthy} other {# hosts hidden, all healthy}}",
         "noProblemHost": "No problem host",
@@ -14507,7 +14509,56 @@
         "unavailable": "History unavailable",
         "notEnough": "No data yet over {period}"
       },
-      "missing": "–"
+      "missing": "–",
+      "sites": {
+        "title": {
+          "ok": "Can lose a site",
+          "rebuilding": "Rebuilding copies",
+          "notGuaranteed": "The loss of a site may cause an outage",
+          "lost": "Cannot lose another site",
+          "unknown": "Cannot tell whether a site can be lost"
+        },
+        "detail": {
+          "ok": "Without any one site, every pool keeps enough copies and the votes keep their majority.",
+          "rebuilding": "Every site is up, but some data lacks a copy until the rebuild ends.",
+          "lost": "{count, plural, one {{sites} is down} other {{sites} are down}}: guests rely on the copies left elsewhere."
+        },
+        "reason": {
+          "crushUnread": "The CRUSH map could not be read.",
+          "poolsFail": "Without {site}, {count, plural, one {pool {pools} could stop} other {pools {pools} could stop}}: too few copies left.",
+          "monsFail": "Without {site}, the monitors lose their majority.",
+          "corosyncFail": "Without {site}, Corosync loses its majority of votes.",
+          "poolsUnknown": "Where the copies of {pools} go is not known.",
+          "placeUnknown": "The site of {names} is not known.",
+          "monsUnread": "The monitors could not be read.",
+          "corosyncUnread": "The Corosync votes could not be read.",
+          "qdevice": "The vote of the Corosync QDevice is not read.",
+          "poolsUnread": "The pools could not be read.",
+          "osdsUnread": "The OSDs could not be read."
+        },
+        "fact": {
+          "stretch": "Stretch mode",
+          "pools": "Pools",
+          "protected": "{count} of {total} protected",
+          "mons": "Monitors",
+          "corosync": "Corosync",
+          "votes": "{count}/{total} votes",
+          "copiesMissing": "copies missing"
+        },
+        "stretch": {
+          "healthy": "healthy",
+          "degraded": "degraded",
+          "recovering": "recovering"
+        },
+        "more": "{names} and {count} more",
+        "osds": "{up}/{total} OSDs",
+        "mons": "{up}/{total} mon",
+        "down": "down",
+        "none": "No site",
+        "tiebreaker": "Tie-breaker",
+        "inQuorum": "in quorum",
+        "outOfQuorum": "out of quorum"
+      }
     },
     "osd": {
       "search": "Search OSD or host",
@@ -14796,7 +14847,8 @@
         "tolerates": "survives the loss of {count} {domain} without interruption.",
         "blocks": "I/O blocks as soon as one {domain} is lost, until it is rebuilt.",
         "insufficient": "needs {needed} {domain} holding an OSD of the right class, found {domains}.",
-        "unknown": "Tolerance cannot be computed for this rule."
+        "unknown": "Tolerance cannot be computed for this rule.",
+        "lost": "{lost} {lostDomain} already down: {left, plural, =0 {cannot lose another one} other {can still lose #}}."
       }
     },
     "services": {
@@ -14836,7 +14888,8 @@
         "peon": "peon",
         "active": "active",
         "standby": "standby",
-        "rank": "rank {rank}"
+        "rank": "rank {rank}",
+        "tiebreaker": "Tie-breaker"
       },
       "empty": {
         "mon": "No monitor reported",

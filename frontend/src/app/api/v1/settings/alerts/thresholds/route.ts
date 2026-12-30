@@ -39,6 +39,10 @@ const DEFAULT_THRESHOLDS = {
   // left without removing it). 0 disables each check on its own.
   ceph_noout_max_hours: 8,
   ceph_noout_orphan_minutes: 30,
+  // Ceph stretch cluster degraded, recovering or without its tie-breaker
+  // (ui#1679). 0/1 switch, float64 on the Go side. Says nothing on a cluster
+  // that is not in stretch mode.
+  ceph_stretch_alerts: 1,
   // Guest disk latency in milliseconds, derived from QEMU block statistics
   // (#881). 0 disables the check like the OSD one; the window is how long a
   // disk or storage must stay above a threshold before it alerts.

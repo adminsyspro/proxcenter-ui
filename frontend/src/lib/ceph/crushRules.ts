@@ -27,6 +27,8 @@ export type Tolerance = {
   domain: string
   domains: number
   needed: number
+  /** Domains whose OSDs are all down right now; absent when there is none. */
+  lost?: number
 }
 
 function cleanLine(raw: string): string {
@@ -141,7 +143,7 @@ export function parseCrushMap(text: string): { buckets: CrushBucket[]; rules: Cr
 }
 
 const CHOOSE_OP = /^choose(leaf)?_(firstn|indep)$/
-const isChoose = (s: CrushStep) => CHOOSE_OP.test(s.op)
+export const isChoose = (s: CrushStep) => CHOOSE_OP.test(s.op)
 
 /** Op de réglage (set_chooseleaf_tries, ...) : sans effet sur le placement. */
 const isSetOp = (s: CrushStep) => s.op.startsWith('set_')
@@ -159,8 +161,31 @@ export function isSupportedRule(rule: Pick<CrushRule, 'steps'>): boolean {
   return rule.steps.every(s => s.op === 'take' || s.op === 'emit' || isChoose(s) || isSetOp(s))
 }
 
+export interface RuleSegment {
+  take: CrushStep
+  chooses: CrushStep[]
+}
+
+/** The take ... emit blocks of a rule; null when it holds a step this model does not know. */
+export function ruleSegments(rule: Pick<CrushRule, 'steps'>): RuleSegment[] | null {
+  const out: RuleSegment[] = []
+  let open: RuleSegment | null = null
+
+  for (const s of rule.steps) {
+    if (isSetOp(s)) continue
+    if (s.op === 'take' && !open) open = { take: s, chooses: [] }
+    else if (s.op === 'emit' && open) {
+      out.push(open)
+      open = null
+    } else if (isChoose(s) && open) open.chooses.push(s)
+    else return null
+  }
+
+  return out.length > 0 && !open ? out : null
+}
+
 /** Résout `num` contre size : 0 = size, > 0 = num, < 0 = size + num. */
-function resolveNum(num: number | undefined, size: number): number {
+export function resolveNum(num: number | undefined, size: number): number {
   const n = num ?? 0
 
   if (n > 0) return n
@@ -198,11 +223,68 @@ export function ruleFailureDomain(
   return { domain, perDomain, deviceClass }
 }
 
-/** Tolérance d'un pool (taille et min_size viennent du pool, pas de la CRUSH map). */
-export function poolTolerance(pool: { size: number; minSize: number }, rule: CrushRule, buckets: CrushBucket[]): Tolerance {
+/**
+ * Tolerance of a pool whose rule takes several buckets in turn, each with a fixed share of the copies: the stretch rule
+ * of the Ceph documentation. Null for any other rule. The buckets that hold the most copies are lost first.
+ */
+function takenInTurnTolerance(pool: { size: number; minSize: number }, rule: CrushRule, buckets: CrushBucket[], upOsds?: ReadonlySet<number>): Tolerance | null {
+  const parts = ruleSegments(rule)
+
+  if (!parts || parts.length < 2) return null
+
+  const byId = new Map(buckets.map(b => [b.id, b]))
+  const tops = parts.map(p => buckets.find(b => b.name === p.take.item))
+  const domain = tops[0]?.type ?? ''
+
+  if (tops.some(b => !b || b.type !== domain) || new Set(tops).size !== tops.length) return null
+
+  const isUp = (id: number, seen = new Set<number>()): boolean => {
+    if (seen.has(id)) return false
+    seen.add(id)
+
+    const b = byId.get(id)
+
+    if (!b) return false
+
+    return b.type === 'osd' ? !upOsds || upOsds.has(id) : b.children.some(c => isUp(c, seen))
+  }
+
+  let left = pool.size
+  let copies = 0
+  const alive: number[] = []
+
+  for (const [i, { chooses }] of parts.entries()) {
+    const share = Math.min(left, chooses.reduce((n, s) => n * Math.max(0, resolveNum(s.num, pool.size)), 1))
+
+    left -= share
+    if (!isUp((tops[i] as CrushBucket).id)) continue
+    alive.push(share)
+    copies += share
+  }
+
+  if (left > 0) return null
+
+  const lost = parts.length - alive.length
+  let tolerated = 0
+
+  for (const share of alive.sort((a, b) => b - a)) {
+    copies -= share
+    if (copies < Math.max(1, pool.minSize)) break
+    tolerated++
+  }
+
+  return { level: tolerated >= 1 ? 'tolerates' : 'blocks', tolerated, domain, domains: parts.length, needed: parts.length, ...(lost > 0 && { lost }) }
+}
+
+/**
+ * Tolérance d'un pool (taille et min_size viennent du pool, pas de la CRUSH map).
+ * `upOsds` : OSD actifs ; un domaine qui n'en a plus aucun est déjà perdu et se déduit de ce que le pool supporte encore,
+ * sauf si les autres domaines suffisent à porter toutes les copies : Ceph les y reconstruit.
+ */
+export function poolTolerance(pool: { size: number; minSize: number }, rule: CrushRule, buckets: CrushBucket[], upOsds?: ReadonlySet<number>): Tolerance {
   const unknown: Tolerance = { level: 'unknown', tolerated: 0, domain: '', domains: 0, needed: 0 }
 
-  if (!isSupportedRule(rule)) return unknown
+  if (!isSupportedRule(rule)) return takenInTurnTolerance(pool, rule, buckets, upOsds) ?? unknown
 
   const { domain, perDomain, deviceClass } = ruleFailureDomain(rule, pool.size)
   const byId = new Map(buckets.map(b => [b.id, b]))
@@ -211,7 +293,7 @@ export function poolTolerance(pool: { size: number; minSize: number }, rule: Cru
 
   if (!root) return unknown
 
-  const holdsOsd = (id: number, seen: Set<number>): boolean => {
+  const holdsOsd = (id: number, seen: Set<number>, among?: ReadonlySet<number>): boolean => {
     if (seen.has(id)) return false
 
     seen.add(id)
@@ -219,13 +301,14 @@ export function poolTolerance(pool: { size: number; minSize: number }, rule: Cru
     const b = byId.get(id)
 
     if (!b) return false
-    if (b.type === 'osd') return !deviceClass || b.deviceClass === deviceClass
+    if (b.type === 'osd') return (!deviceClass || b.deviceClass === deviceClass) && (!among || among.has(id))
 
-    return b.children.some(c => holdsOsd(c, seen))
+    return b.children.some(c => holdsOsd(c, seen, among))
   }
 
   // domaines atteignables depuis le bucket du take, pas toute la carte
   let domains = 0
+  let lost = 0
   const visited = new Set<number>()
 
   const walk = (id: number) => {
@@ -237,7 +320,10 @@ export function poolTolerance(pool: { size: number; minSize: number }, rule: Cru
 
     if (!b) return
     if (b.type === domain) {
-      if (holdsOsd(b.id, new Set())) domains++
+      if (holdsOsd(b.id, new Set())) {
+        domains++
+        if (upOsds && !holdsOsd(b.id, new Set(), upOsds)) lost++
+      }
 
       return
     }
@@ -252,6 +338,12 @@ export function poolTolerance(pool: { size: number; minSize: number }, rule: Cru
   if (domains < needed) return { level: 'insufficient', tolerated: 0, domain, domains, needed }
 
   const tolerated = Math.max(0, Math.floor((pool.size - pool.minSize) / perDomain))
+
+  if (lost > 0 && domains - lost < needed) {
+    const left = Math.max(0, tolerated - lost)
+
+    return { level: left >= 1 ? 'tolerates' : 'blocks', tolerated: left, domain, domains, needed, lost }
+  }
 
   return { level: tolerated >= 1 ? 'tolerates' : 'blocks', tolerated, domain, domains, needed }
 }

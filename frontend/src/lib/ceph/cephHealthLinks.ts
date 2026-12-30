@@ -61,6 +61,11 @@ export const HEALTH_CODE_ORDER: readonly string[] = [
   'POOL_FULL',
   'POOL_TOO_FEW_PGS',
   'POOL_TOO_MANY_PGS',
+  'DEGRADED_STRETCH_MODE',
+  'RECOVERING_STRETCH_MODE',
+  'INCORRECT_NUM_BUCKETS_STRETCH_MODE',
+  'NONEXISTENT_MON_CRUSH_LOC_STRETCH_MODE',
+  'STRETCH_MODE_BUCKET_WEIGHT_IMBALANCE',
   'MON_DOWN',
   'MON_CLOCK_SKEW',
   'MGR_DOWN',
@@ -76,10 +81,22 @@ export const HEALTH_CODE_ORDER: readonly string[] = [
   'OBJECT_MISPLACED',
 ]
 
+/** Ceph names this check after the CRUSH bucket whose OSDs are all down: OSD_HOST_DOWN, OSD_RACK_DOWN, OSD_DATACENTER_DOWN... */
+function isBucketDown(code: string): boolean {
+  return /^OSD_[A-Z]+_DOWN$/.test(code)
+}
+
+/** The entry of the table a code is ranked with. */
+function healthFamily(code: string): string {
+  if (code.startsWith('MDS_')) return 'MDS_*'
+  if (code.startsWith('FS_')) return 'FS_*'
+
+  return isBucketDown(code) ? 'OSD_HOST_DOWN' : code
+}
+
 /** Rang d'un code dans la table (les familles `MDS_*` et `FS_*` partagent leur rang), ou Infinity. */
 export function healthCodeRank(code: string): number {
-  const family = code.startsWith('MDS_') ? 'MDS_*' : code.startsWith('FS_') ? 'FS_*' : code
-  const i = HEALTH_CODE_ORDER.indexOf(family)
+  const i = HEALTH_CODE_ORDER.indexOf(healthFamily(code))
 
   return i === -1 ? Number.POSITIVE_INFINITY : i
 }
@@ -115,9 +132,10 @@ export function compareHealthChecks(a: CephHealthIssue, b: CephHealthIssue): num
 export function healthTarget(issue: CephHealthIssue): HealthTarget | null {
   const code = issue.name
 
+  if (isBucketDown(code)) return { tab: 'osd', filter: 'down' }
+
   switch (code) {
     case 'OSD_DOWN':
-    case 'OSD_HOST_DOWN':
       return { tab: 'osd', filter: 'down' }
     case 'OSD_NEARFULL':
     case 'OSD_BACKFILLFULL':
@@ -142,6 +160,13 @@ export function healthTarget(issue: CephHealthIssue): HealthTarget | null {
 
       return name === null ? { tab: 'pools' } : { tab: 'pools', item: { kind: 'pool', name } }
     }
+    case 'DEGRADED_STRETCH_MODE':
+    case 'RECOVERING_STRETCH_MODE':
+      return { tab: 'overview' }
+    case 'INCORRECT_NUM_BUCKETS_STRETCH_MODE':
+    case 'STRETCH_MODE_BUCKET_WEIGHT_IMBALANCE':
+      return { tab: 'crush' }
+    case 'NONEXISTENT_MON_CRUSH_LOC_STRETCH_MODE':
     case 'MON_DOWN':
     case 'MON_CLOCK_SKEW':
     case 'MGR_DOWN':

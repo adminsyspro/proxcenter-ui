@@ -1103,6 +1103,9 @@
     "cephNooutOrphanDesc": "Alarm, wenn ein Ceph-noout-Flag auf einem Host gesetzt ist, obwohl kein Knoten des Clusters seit länger als dieser Dauer in Wartung ist",
     "cephNooutHoursUnit": "Std.",
     "cephNooutMinutesUnit": "Min.",
+    "cephStretch": "Ceph-Stretch-Cluster",
+    "cephStretchDesc": "Alarm, wenn der Stretch-Modus beeinträchtigt ist oder sich erholt oder der Tie-Breaker-Monitor nicht im Quorum ist: Bis dahin darf kein weiterer Standort ausfallen",
+    "cephStretchDetail": "Nur für Cluster im Ceph-Stretch-Modus",
     "batchFailed": "{failed} von {total} Aktionen fehlgeschlagen: {error}"
   },
   "inventory": {
@@ -14468,7 +14471,6 @@
       },
       "hostMap": {
         "title": "Hosts und OSDs",
-        "legendCards": "Ring = Füllstand, Rahmen = Zustand",
         "problemOnly": "Nur Hosts mit Problemen",
         "hiddenHealthy": "{count, plural, one {# Host ausgeblendet, alle gesund} other {# Hosts ausgeblendet, alle gesund}}",
         "noProblemHost": "Kein Host mit Problemen",
@@ -14507,7 +14509,56 @@
         "unavailable": "Verlauf nicht verfügbar",
         "notEnough": "Noch keine Daten für {period}"
       },
-      "missing": "–"
+      "missing": "–",
+      "sites": {
+        "title": {
+          "ok": "Verkraftet den Ausfall eines Standorts",
+          "rebuilding": "Kopien werden wiederhergestellt",
+          "notGuaranteed": "Der Ausfall eines Standorts kann zu einer Unterbrechung führen",
+          "lost": "Kein weiterer Standort darf ausfallen",
+          "unknown": "Unklar, ob ein Standort ausfallen darf"
+        },
+        "detail": {
+          "ok": "Fällt ein beliebiger Standort aus, behält jeder Pool genügend Kopien und die Stimmen behalten ihre Mehrheit.",
+          "rebuilding": "Alle Standorte sind aktiv, aber einigen Daten fehlt bis zum Ende der Wiederherstellung eine Kopie.",
+          "lost": "{count, plural, one {{sites} ist ausgefallen} other {{sites} sind ausgefallen}}: Gäste nutzen die verbleibenden Kopien."
+        },
+        "reason": {
+          "crushUnread": "Die CRUSH-Map konnte nicht gelesen werden.",
+          "poolsFail": "Ohne {site} {count, plural, one {könnte Pool {pools} stoppen} other {könnten die Pools {pools} stoppen}}: zu wenige Kopien übrig.",
+          "monsFail": "Ohne {site} verlieren die Monitore ihre Mehrheit.",
+          "corosyncFail": "Ohne {site} verliert Corosync seine Stimmenmehrheit.",
+          "poolsUnknown": "Es ist nicht bekannt, wo die Kopien von {pools} liegen.",
+          "placeUnknown": "Der Standort von {names} ist nicht bekannt.",
+          "monsUnread": "Die Monitore konnten nicht gelesen werden.",
+          "corosyncUnread": "Die Corosync-Stimmen konnten nicht gelesen werden.",
+          "qdevice": "Die Stimme des Corosync-QDevice wird nicht gelesen.",
+          "poolsUnread": "Die Pools konnten nicht gelesen werden.",
+          "osdsUnread": "Die OSDs konnten nicht gelesen werden."
+        },
+        "fact": {
+          "stretch": "Stretch-Modus",
+          "pools": "Pools",
+          "protected": "{count} von {total} geschützt",
+          "mons": "Monitore",
+          "corosync": "Corosync",
+          "votes": "{count}/{total} Stimmen",
+          "copiesMissing": "Kopien fehlen"
+        },
+        "stretch": {
+          "healthy": "gesund",
+          "degraded": "beeinträchtigt",
+          "recovering": "Wiederherstellung"
+        },
+        "more": "{names} und {count} weitere",
+        "osds": "{up}/{total} OSDs",
+        "mons": "{up}/{total} mon",
+        "down": "ausgefallen",
+        "none": "Kein Standort",
+        "tiebreaker": "Tie-Breaker",
+        "inQuorum": "im Quorum",
+        "outOfQuorum": "nicht im Quorum"
+      }
     },
     "osd": {
       "search": "OSD oder Host suchen",
@@ -14796,7 +14847,8 @@
         "tolerates": "übersteht den Verlust von {count} {domain} ohne Unterbrechung.",
         "blocks": "E/A blockiert, sobald ein(e) {domain} ausfällt, bis die Daten neu aufgebaut sind.",
         "insufficient": "braucht {needed} {domain} mit einem OSD der richtigen Klasse, gefunden: {domains}.",
-        "unknown": "Die Toleranz lässt sich für diese Regel nicht berechnen."
+        "unknown": "Die Toleranz lässt sich für diese Regel nicht berechnen.",
+        "lost": "{lost} {lostDomain} bereits ausgefallen: {left, plural, =0 {kein weiterer Ausfall möglich} other {# weitere dürfen ausfallen}}."
       }
     },
     "services": {
@@ -14836,7 +14888,8 @@
         "peon": "Peon",
         "active": "aktiv",
         "standby": "Standby",
-        "rank": "Rang {rank}"
+        "rank": "Rang {rank}",
+        "tiebreaker": "Tie-Breaker"
       },
       "empty": {
         "mon": "Kein Monitor gemeldet",

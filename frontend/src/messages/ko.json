@@ -6775,7 +6775,8 @@
       "scale": "스케일",
       "rollback": "롤백",
       "workers": "워커 변경",
-      "consoleClose": "콘솔 닫힘"
+      "consoleClose": "콘솔 닫힘",
+      "licenseUsageReset": "라이선스 최고치 초기화"
     }
   },
   "security": {

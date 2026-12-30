@@ -6775,7 +6775,8 @@
       "scale": "Mise à l'échelle",
       "rollback": "Retour arrière",
       "workers": "Workers modifiés",
-      "consoleClose": "Console fermée"
+      "consoleClose": "Console fermée",
+      "licenseUsageReset": "Plus haut niveau de la licence réinitialisé"
     }
   },
   "security": {

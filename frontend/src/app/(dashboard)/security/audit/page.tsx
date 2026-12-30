@@ -105,6 +105,7 @@ const ACTION_KEYS: Record<string, string> = {
   enable: 'audit.actions.enable',
   disable: 'audit.actions.disable',
   audit_purge: 'audit.actions.auditPurge',
+  'license.usage.reset': 'audit.actions.licenseUsageReset',
 
   // Route wrapper verbs (#1105)
   upgrade: 'audit.actions.upgrade',

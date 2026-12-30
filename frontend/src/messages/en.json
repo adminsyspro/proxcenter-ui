@@ -6775,7 +6775,8 @@
       "scale": "Scale",
       "rollback": "Roll back",
       "workers": "Workers changed",
-      "consoleClose": "Console closed"
+      "consoleClose": "Console closed",
+      "licenseUsageReset": "Highest license level reset"
     }
   },
   "security": {

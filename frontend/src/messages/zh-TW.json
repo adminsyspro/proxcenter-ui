@@ -6775,7 +6775,8 @@
       "scale": "調整規模",
       "rollback": "回復",
       "workers": "Worker 已變更",
-      "consoleClose": "已關閉主控台"
+      "consoleClose": "已關閉主控台",
+      "licenseUsageReset": "重設授權最高值"
     }
   },
   "security": {

@@ -6775,7 +6775,8 @@
       "scale": "扩缩容",
       "rollback": "回滚",
       "workers": "工作节点变更",
-      "consoleClose": "控制台已关闭"
+      "consoleClose": "控制台已关闭",
+      "licenseUsageReset": "重置许可证最高值"
     }
   },
   "security": {

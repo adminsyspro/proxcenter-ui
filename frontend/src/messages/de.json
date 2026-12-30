@@ -6775,7 +6775,8 @@
       "scale": "Skalieren",
       "rollback": "Zurücksetzen",
       "workers": "Worker geändert",
-      "consoleClose": "Konsole geschlossen"
+      "consoleClose": "Konsole geschlossen",
+      "licenseUsageReset": "Höchststand der Lizenz zurückgesetzt"
     }
   },
   "security": {

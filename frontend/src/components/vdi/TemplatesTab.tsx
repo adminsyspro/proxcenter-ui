@@ -3,7 +3,7 @@
 import { useState } from 'react'
 
 import { useTranslations } from 'next-intl'
-import { Alert, Box, Button, CardContent } from '@mui/material'
+import { Alert, CardContent } from '@mui/material'
 
 import { useSWRFetch } from '@/hooks/useSWRFetch'
 
@@ -23,13 +23,13 @@ export function useTemplateBuilds(enabled: boolean) {
 /**
  * The VDI tab of the templates (roadmap#285): those prepared for the pools of
  * desktops and of applications. The page shows it to who administers the VDI of
- * the whole tenant; the routes refuse anybody else.
+ * the whole tenant; the routes refuse anybody else. The page also holds the
+ * button that opens the form, on the row of its tabs.
  */
-export default function TemplatesTab() {
+export default function TemplatesTab({ preparing, onClose }: { preparing: boolean; onClose: () => void }) {
   const t = useTranslations('vdi')
   const builds = useTemplateBuilds(true)
   const options = useSWRFetch<{ data: VdiOptions }>('/api/v1/vdi/options')
-  const [preparing, setPreparing] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const prepare = async (body: TemplateBuildBody) => {
@@ -46,14 +46,9 @@ export default function TemplatesTab() {
 
   return (
     <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid='vdi-templates'>
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <Button size='small' variant='contained' startIcon={<i className='ri-instance-line' />} onClick={() => setPreparing(true)}>
-          {t('templates.prepare')}
-        </Button>
-      </Box>
       {error && <Alert severity='error' onClose={() => setError(null)}><RefusalText code={error} /></Alert>}
       <TemplateBuildsList builds={listOf(builds)} onDelete={remove} />
-      <TemplateBuildDialog open={preparing} options={options.data?.data ?? null} onClose={() => setPreparing(false)} onSubmit={prepare} />
+      <TemplateBuildDialog open={preparing} options={options.data?.data ?? null} onClose={onClose} onSubmit={prepare} />
     </CardContent>
   )
 }

@@ -129,6 +129,32 @@ describe('the VDI tab', () => {
     expect(within(await screen.findByRole('dialog')).getByRole('combobox', { name: 'Source VM' })).toBeTruthy()
   })
 
+  it('has its button on the row of the tabs, for that tab alone', () => {
+    access.query = ''
+    renderWithProviders(<TemplatesPage />)
+    expect(screen.queryByRole('button', { name: 'Prepare a template' })).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'VDI' }))
+    const button = screen.getByRole('button', { name: 'Prepare a template' })
+    expect(within(screen.getByTestId('vdi-templates')).queryByRole('button', { name: 'Prepare a template' })).toBeNull()
+    expect(button.parentElement?.contains(screen.getByRole('tablist'))).toBe(true)
+    fireEvent.click(screen.getAllByRole('tab')[0])
+    expect(screen.getByTestId('catalog')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Prepare a template' })).toBeNull()
+  })
+
+  it('does not open the form again by itself when the right comes back', async () => {
+    const { rerender } = renderWithProviders(<TemplatesPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare a template' }))
+    await screen.findByRole('dialog')
+    access.licensed = false
+    rerender(<TemplatesPage />)
+    expect(screen.queryByTestId('vdi-templates')).toBeNull()
+    access.licensed = true
+    rerender(<TemplatesPage />)
+    expect(screen.getByTestId('vdi-templates')).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: 'Source VM' })).toBeNull()
+  })
+
   it('deletes a preparation after the confirmation', async () => {
     renderWithProviders(<TemplatesPage />)
     fireEvent.click(within(screen.getByTestId('vdi-build-b1')).getByRole('button', { name: 'Delete' }))

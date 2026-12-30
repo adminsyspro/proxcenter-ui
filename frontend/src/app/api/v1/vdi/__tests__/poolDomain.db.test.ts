@@ -22,7 +22,7 @@ vi.mock('@/lib/vdi/guard', async (io) => {
 })
 vi.mock('@/lib/vdi/reconcilerRuntime', () => ({ readGuests: async () => guests, readNodeCapacities: async () => null }))
 const systems = vi.hoisted(() => new Map<number, string>())
-vi.mock('@/lib/vdi/templateOs', () => ({ templateOs: async (p: { templateVmid: number }) => ({ type: systems.get(p.templateVmid) ?? 'windows', name: null }) }))
+vi.mock('@/lib/vdi/templateOs', async (io) => ({ ...(await io<typeof import('@/lib/vdi/templateOs')>()), templateOs: async (p: { templateVmid: number }) => ({ type: systems.get(p.templateVmid) ?? 'windows', name: null }) }))
 
 const { _impl: infra } = await import('@/lib/guestFileRestore/guestAddresses')
 const pools = await import('../pools/route')

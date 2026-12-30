@@ -11,6 +11,10 @@ import { DeployButton, ImageDate, ImageSource, ImageType } from './imageCells'
 import type { ImageGroup } from './useImageCatalog'
 import VendorLogo from './VendorLogo'
 
+/** Below, the site an image comes from has no room for its name; its sheet has it. */
+const WIDE = '@media (min-width:1300px)'
+const SOURCE_SX = { display: 'none', [WIDE]: { display: 'table-cell' } }
+
 /** The images one per row, as the newest of their versions; a row opens the sheet with all of them. */
 export default function ImageTable({ groups, onOpen, onDeploy }: { groups: ImageGroup[]; onOpen: (group: ImageGroup) => void; onDeploy?: (image: CloudImage) => void }) {
   const t = useTranslations('templates.catalog')
@@ -26,7 +30,7 @@ export default function ImageTable({ groups, onOpen, onDeploy }: { groups: Image
           <TableCell sx={{ width: '15%' }}>{t('typeLabel')}</TableCell>
           <TableCell sx={{ width: '15%' }}>{specs.label}</TableCell>
           <TableCell sx={{ width: '7%' }}>{t('diskLabel')}</TableCell>
-          <TableCell>{t('sourceLabel')}</TableCell>
+          <TableCell sx={SOURCE_SX}>{t('sourceLabel')}</TableCell>
           <TableCell sx={{ width: 110 }}>{tc('date')}</TableCell>
           {onDeploy && <TableCell sx={{ width: 130 }} />}
         </TableRow>
@@ -56,7 +60,7 @@ export default function ImageTable({ groups, onOpen, onDeploy }: { groups: Image
               <TableCell><ImageType image={image} /></TableCell>
               <TableCell>{specs.of(image.recommendedCores, image.recommendedMemory)}</TableCell>
               <TableCell>{specs.disk(image.defaultDiskSize)}</TableCell>
-              <TableCell><ImageSource image={image} /></TableCell>
+              <TableCell sx={SOURCE_SX}><ImageSource image={image} /></TableCell>
               <TableCell><ImageDate image={image} /></TableCell>
               {onDeploy && <TableCell align='right'><DeployButton image={image} onDeploy={onDeploy} /></TableCell>}
             </TableRow>

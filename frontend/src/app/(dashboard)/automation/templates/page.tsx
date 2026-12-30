@@ -59,6 +59,20 @@ export default function TemplatesPage() {
   // Where the open tab puts its buttons.
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
 
+  // The buttons come after the tabs and take room from them: on a narrow screen the open tab may end up out of sight.
+  useEffect(() => {
+    const tabs = actionsSlot?.parentElement?.querySelector('.MuiTabs-scroller')
+    if (!tabs) return
+    let later: ReturnType<typeof setTimeout>
+    const seen = new ResizeObserver(() => {
+      clearTimeout(later)
+      // Once the tabs have ended their own scrolling (300 ms), which aims at the room there was before.
+      later = setTimeout(() => tabs.querySelector('[role=tab][aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 400)
+    })
+    seen.observe(tabs)
+    return () => { clearTimeout(later); seen.disconnect() }
+  }, [actionsSlot])
+
   // Deploy wizard state
   const [wizardOpen, setWizardOpen] = useState(false)
   const [selectedImage, setSelectedImage] = useState<CloudImage | null>(null)

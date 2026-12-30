@@ -29,7 +29,7 @@ const loadHistory = vi.hoisted(() => vi.fn(async (_u: unknown, timeframe: string
 vi.mock('@/lib/vdi/loadHistory', async (io) => ({ ...(await io<typeof import('@/lib/vdi/loadHistory')>()), vdiLoadHistory: loadHistory }))
 const systems = vi.hoisted(() => new Map<number, 'windows' | 'linux' | 'other'>())
 const osRead = vi.hoisted(() => ({ during: null as null | (() => Promise<void>) }))
-vi.mock('@/lib/vdi/templateOs', () => ({
+vi.mock('@/lib/vdi/templateOs', async (io) => ({ ...(await io<typeof import('@/lib/vdi/templateOs')>()),
   templateOs: async (p: { templateVmid: number }) => {
     const during = osRead.during
     osRead.during = null

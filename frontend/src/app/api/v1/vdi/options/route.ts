@@ -13,9 +13,10 @@ import { prisma } from "@/lib/db/prisma"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { requireVdiManage, type VdiUser } from "@/lib/vdi/guard"
 import { networkContains, tenantNetworks, vdcNetworks } from "@/lib/vdi/networks"
+import { osWithin } from "@/lib/vdi/osWithin"
 import { domainChoices } from "@/lib/vdi/poolDomain"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
-import { osWithin, UNKNOWN_OS, type DesktopOs } from "@/lib/vdi/templateOs"
+import { UNKNOWN_OS, type DesktopOs } from "@/lib/vdi/templateOs"
 
 export const runtime = "nodejs"
 

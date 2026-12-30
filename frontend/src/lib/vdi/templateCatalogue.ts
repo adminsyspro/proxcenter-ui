@@ -8,9 +8,9 @@ import type { VdiTemplateBuild } from "@prisma/client"
 
 import { prisma } from "@/lib/db/prisma"
 
+import { osWithin } from "./osWithin"
 import { readGuests } from "./reconcilerRuntime"
 import { buildView } from "./templateBuildStart"
-import { osWithin } from "./templateOs"
 
 type Guests = NonNullable<Awaited<ReturnType<typeof readGuests>>>
 type Guest = NonNullable<ReturnType<Guests["get"]>>

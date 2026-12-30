@@ -20,7 +20,7 @@ vi.mock('@/lib/vdi/guard', async (io) => ({
   requireVdiManage: async () => (access.denied ? { denied: access.denied } : { denied: null, user: access.user }),
 }))
 vi.mock('@/lib/vdi/reconcilerRuntime', async (io) => ({ ...(await io<typeof import('@/lib/vdi/reconcilerRuntime')>()), readGuests: async (id: string) => m.guests.get(id) ?? null }))
-vi.mock('@/lib/vdi/templateOs', async (io) => ({ ...(await io<typeof import('@/lib/vdi/templateOs')>()), osWithin: async () => ({ type: m.os, name: null }) }))
+vi.mock('@/lib/vdi/osWithin', () => ({ osWithin: async () => ({ type: m.os, name: null }) }))
 vi.mock('@/lib/proxmox/client', async (io) => ({ ...(await io<typeof import('@/lib/proxmox/client')>()), pveFetch: (...a: [unknown, string, any]) => m.pve.fetch(...a) }))
 vi.mock('@/lib/connections/getConnection', async (io) => ({ ...(await io<typeof import('@/lib/connections/getConnection')>()), getConnectionById: async (id: string) => ({ id }) }))
 const cached = vi.hoisted(() => vi.fn())

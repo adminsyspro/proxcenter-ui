@@ -113,7 +113,8 @@ export const GenerateVerticalMenu = ({ menuData }: { menuData: MenuDataItem[] })
 
       return (
         <VerticalMenuItem
-          key={index}
+          // By its address: the rank of an entry moves when another one appears, and its highlight would stay behind.
+          key={menuItem.href ?? index}
           prefix={menuItemPrefix}
           suffix={menuItemSuffix}
           {...rest}
@@ -183,7 +184,8 @@ export const GenerateHorizontalMenu = ({ menuData }: { menuData: MenuDataItem[] 
 
       return (
         <HorizontalMenuItem
-          key={index}
+          // By its address: the rank of an entry moves when another one appears, and its highlight would stay behind.
+          key={menuItem.href ?? index}
           prefix={menuItemPrefix}
           suffix={menuItemSuffix}
           {...rest}

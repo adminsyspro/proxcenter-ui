@@ -212,6 +212,14 @@ describe('GET /api/v1/internal/alert-config', () => {
     expect(body.thresholds.ceph_noout_orphan_minutes).toBe(0)
   })
 
+  it('hands the stretch cluster alert to the orchestrator, on unless stored off (ui#1679)', async () => {
+    findManyMock.mockResolvedValue([])
+    getSettingMock.mockResolvedValueOnce({ memory_warning: 90 })
+    expect((await (await GET(makeReq({ 'X-API-Key': 'secret-key' }))).json()).thresholds.ceph_stretch_alerts).toBe(1)
+    getSettingMock.mockResolvedValueOnce({ ceph_stretch_alerts: 0 })
+    expect((await (await GET(makeReq({ 'X-API-Key': 'secret-key' }))).json()).thresholds.ceph_stretch_alerts).toBe(0)
+  })
+
   it('preserves an explicit 0 for the disable-the-check convention', async () => {
     // 0 means "check disabled" for both families, exactly like
     // snapshot_max_age_days. A falsy-guarded merge would silently re-enable them.

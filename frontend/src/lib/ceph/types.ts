@@ -129,6 +129,8 @@ export interface CephInventory {
       version?: string | null
       /** The service state PVE reports ("running", "stopped"); absent on older servers. */
       state?: string | null
+      /** CRUSH location the monitor was started with ({ datacenter: 'a' }), null when it has none. Absent on older servers. */
+      crushLocation?: Record<string, string> | null
       storeStats: unknown
     }[]
   }
@@ -178,6 +180,15 @@ export interface CephInventory {
       version?: string | null
     }[]
   }
+  /** Reads PVE refused or did not answer: the matching list is empty for want of an answer. Absent when every read came back. */
+  unread?: ('osds' | 'pools')[]
+  /** Stretch mode as the monmap and the health checks report it. Absent on older servers. */
+  stretch?: { enabled: boolean; tiebreaker: string | null; degraded: boolean; recovering: boolean }
+  /**
+   * Corosync votes, read only when the CRUSH tree spreads over several sites. Null when PVE refused the read
+   * or the node is not clustered; absent when it was not read.
+   */
+  corosync?: { nodes: { name: string; votes: number; online: boolean }[]; qdevice: boolean } | null
   crushTree: CephCrushNode[]
   crushRules: CephCrushRule[]
   managers: {

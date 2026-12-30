@@ -99,7 +99,7 @@ describe('AlertThresholdsTab resource usage', () => {
 
 describe('AlertThresholdsTab performance and replication', () => {
   it('turns every check on, moves each slider, and saves them', async () => {
-    stubFetch({ osd_latency_critical: 0, ceph_noout_max_hours: 0, ceph_noout_orphan_minutes: 0, disk_latency_critical: 0, disk_latency_peak_critical: 0, replication_rpo_grace_percent: 0, replication_failure_alerts: 0 })
+    stubFetch({ osd_latency_critical: 0, ceph_noout_max_hours: 0, ceph_noout_orphan_minutes: 0, ceph_stretch_alerts: 0, disk_latency_critical: 0, disk_latency_peak_critical: 0, replication_rpo_grace_percent: 0, replication_failure_alerts: 0 })
     renderWithProviders(<AlertThresholdsTab />)
     await openSection('Performance & replication')
 
@@ -118,6 +118,11 @@ describe('AlertThresholdsTab performance and replication', () => {
     const orphan = await card('Ceph noout without maintenance')
     toggle(orphan)
     setSlider(orphan.getByRole('slider'), 60)
+
+    const stretch = await card('Ceph stretch cluster')
+    expect(stretch.getByText('Disabled')).not.toBeNull()
+    toggle(stretch)
+    expect(stretch.getByText('Only for clusters in Ceph stretch mode')).not.toBeNull()
 
     const disk = await card('Guest disk latency')
     toggle(disk)
@@ -144,7 +149,7 @@ describe('AlertThresholdsTab performance and replication', () => {
 
     expect(lastPut()).toMatchObject({
       osd_latency_warning: 150, osd_latency_critical: 400,
-      ceph_noout_max_hours: 12, ceph_noout_orphan_minutes: 60,
+      ceph_noout_max_hours: 12, ceph_noout_orphan_minutes: 60, ceph_stretch_alerts: 1,
       disk_latency_warning: 40, disk_latency_critical: 200,
       disk_latency_peak_warning: 150, disk_latency_peak_critical: 700,
       replication_rpo_grace_percent: 50, replication_failure_alerts: 1,
@@ -156,13 +161,13 @@ describe('AlertThresholdsTab performance and replication', () => {
     renderWithProviders(<AlertThresholdsTab />)
     await openSection('Performance & replication')
 
-    for (const title of ['Ceph OSD latency', 'Ceph noout left set', 'Ceph noout without maintenance', 'Guest disk latency peak', 'Replication RPO', 'Replication failures']) {
+    for (const title of ['Ceph OSD latency', 'Ceph noout left set', 'Ceph noout without maintenance', 'Ceph stretch cluster', 'Guest disk latency peak', 'Replication RPO', 'Replication failures']) {
       toggle(await card(title))
     }
     await save()
 
     expect(lastPut()).toMatchObject({
-      osd_latency_warning: 0, ceph_noout_max_hours: 0, ceph_noout_orphan_minutes: 0,
+      osd_latency_warning: 0, ceph_noout_max_hours: 0, ceph_noout_orphan_minutes: 0, ceph_stretch_alerts: 0,
       disk_latency_peak_warning: 0, replication_rpo_grace_percent: 0, replication_failure_alerts: 0,
     })
   })

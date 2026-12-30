@@ -16,7 +16,10 @@ import { nodesWithout, runningVersions, serviceRows, SERVICE_KINDS, type Service
 
 import type { CephInventory } from '@/lib/ceph/types'
 
+import { siteOfMon, type SiteLayout } from '@/lib/ceph/siteTolerance'
+
 import type { CockpitTabProps } from './CephCockpit'
+import { useSiteTolerance } from './hooks/useSiteTolerance'
 import { fillColumnLg, fillGrowLg, HostGlyph, StateDot, Tag, TABULAR } from './ui'
 
 /*
@@ -51,15 +54,18 @@ function DisabledActions({ service, reason }: { service: string; reason: string 
   )
 }
 
-function ServiceRowView({ row, inventory, selected, conn, canManage, onSelect, onDone }: {
+function ServiceRowView({ row, site, tiebreaker, inventory, selected, conn, canManage, onSelect, onDone }: Readonly<{
   row: ServiceRow
+  /** Site of a monitor, on a cluster spread over sites. */
+  site: string | null
+  tiebreaker: boolean
   inventory: CephInventory
   selected: boolean
   conn: string
   canManage: boolean
   onSelect: (service: string) => void
   onDone: () => void
-}) {
+}>) {
   const t = useTranslations('cephCockpit')
   const missing = t('overview.missing')
   const stateLabel = row.rawState ?? t(`services.state.${row.state}`)
@@ -100,12 +106,20 @@ function ServiceRowView({ row, inventory, selected, conn, canManage, onSelect, o
         <Box data-testid='service-host' sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
           <HostGlyph host={row.host} inventory={inventory} />
           {row.host}
+          {site && <Typography component='span' variant='caption' data-testid='service-site' sx={{ ml: 0.5, color: 'text.secondary' }}>{site}</Typography>}
         </Box>
       </TableCell>
       <TableCell sx={{ fontSize: 12.5 }}>
         <Box component='span' data-testid='service-state' sx={{ color: row.dot === 'warn' ? 'warning.main' : 'text.primary' }}>{stateLabel}</Box>
       </TableCell>
-      <TableCell>{role}</TableCell>
+      <TableCell>
+        {tiebreaker ? (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            {role}
+            <Tag>{t('services.role.tiebreaker')}</Tag>
+          </Box>
+        ) : role}
+      </TableCell>
       <TableCell sx={{ ...TABULAR, fontSize: 12.5, color: row.addr ? 'text.secondary' : 'text.disabled' }}>{row.addr ?? missing}</TableCell>
       <TableCell sx={{ ...TABULAR, fontSize: 12.5, color: row.version ? 'text.primary' : 'text.disabled' }} data-testid='service-version'>{row.version ?? missing}</TableCell>
       {row.node ? (
@@ -163,12 +177,102 @@ function CreatePicker({ open, mons, mgrs, onClose, onPick }: {
   )
 }
 
-export default function ServicesTab({ conn, inventory, url }: CockpitTabProps) {
+/** The rows of one page, under the header of their kind. */
+function ServiceGroups({ inventory: inv, layout, rows, slice, lastPage, selected, conn, canManage, onSelect, onDone }: Readonly<{
+  inventory: CephInventory
+  layout: SiteLayout | null
+  /** Every service of the cluster: the header of a kind counts them all. */
+  rows: ServiceRow[]
+  /** The ones of the page shown. */
+  slice: ServiceRow[]
+  lastPage: boolean
+  selected: string | null
+  conn: string
+  canManage: boolean
+  onSelect: (service: string) => void
+  onDone: () => void
+}>) {
+  const t = useTranslations('cephCockpit')
+
+  const groupMeta = (kind: ServiceKind): string => {
+    const list = rows.filter(r => r.kind === kind)
+
+    if (kind === 'mon') return t('services.group.monMeta', { inQuorum: list.filter(r => r.state === 'quorum').length, total: list.length })
+    if (kind === 'mgr') {
+      const active = list.filter(r => r.state === 'active').length
+      const stopped = list.filter(r => r.state === 'stopped').length
+      const standby = list.length - active - stopped
+
+      return stopped > 0 ? t('services.group.mgrMetaStopped', { active, standby, stopped }) : t('services.group.mgrMeta', { active, standby })
+    }
+
+    return list.length === 0 ? t('services.group.none') : t('services.group.mdsMeta', { active: list.filter(r => r.state === 'active').length, total: list.length })
+  }
+
+  const monOf = (row: ServiceRow) => (row.kind === 'mon' ? inv.monitors.list.find(m => `mon.${m.name}` === row.service) : undefined)
+
+  const header = (kind: ServiceKind) => (
+    <TableRow key={`group-${kind}`} data-testid={`service-group-${kind}`} sx={{ bgcolor: 'action.hover' }}>
+      <TableCell colSpan={COLUMNS} sx={{ py: 0.75 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          <i className={KIND_ICON[kind]} style={{ fontSize: 15, opacity: 0.7 }} aria-hidden />
+          <Typography component='span' sx={{ fontSize: 12.5, fontWeight: 700 }}>{t(`services.group.${kind}`)}</Typography>
+          <Typography component='span' variant='caption' sx={{ color: 'text.secondary', ...TABULAR }}>{t('ui.separator').trim()} {groupMeta(kind)}</Typography>
+        </Box>
+      </TableCell>
+    </TableRow>
+  )
+
+  const body: React.ReactNode[] = []
+  let last: ServiceKind | null = null
+
+  for (const row of slice) {
+    if (row.kind !== last) {
+      body.push(header(row.kind))
+      last = row.kind
+    }
+    const mon = layout ? monOf(row) : undefined
+
+    body.push(
+      <ServiceRowView
+        key={row.service}
+        row={row}
+        site={mon && layout ? siteOfMon(mon, layout) : null}
+        tiebreaker={mon !== undefined && layout?.tiebreaker === mon.name}
+        inventory={inv}
+        selected={row.service === selected}
+        conn={conn}
+        canManage={canManage}
+        onSelect={onSelect}
+        onDone={onDone}
+      />,
+    )
+  }
+
+  // A kind with no daemon still shows its group, so "no CephFS" is read at a glance (on the last page only).
+  if (lastPage) {
+    for (const kind of SERVICE_KINDS) {
+      if (!rows.some(r => r.kind === kind)) {
+        body.push(
+          <Fragment key={`empty-${kind}`}>
+            {header(kind)}
+            <TableRow><TableCell colSpan={COLUMNS} sx={{ color: 'text.secondary', fontSize: 12.5 }}>{t(`services.empty.${kind}`)}</TableCell></TableRow>
+          </Fragment>,
+        )
+      }
+    }
+  }
+
+  return <>{body}</>
+}
+
+export default function ServicesTab({ conn, live, inventory, url }: Readonly<CockpitTabProps>) {
   const t = useTranslations('cephCockpit')
   const format = useFormatter()
   const { hasPermission } = useRBAC()
   const canManage = hasPermission('storage.admin')
   const inv = inventory.inventory
+  const { layout } = useSiteTolerance(conn, inv, live.live)
   const [page, setPage] = useState(0)
   const [followed, setFollowed] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
@@ -210,69 +314,6 @@ export default function ServicesTab({ conn, inventory, url }: CockpitTabProps) {
   const slice = rows.slice(shownPage * SERVICES_PAGE_SIZE, (shownPage + 1) * SERVICES_PAGE_SIZE)
   const from = shownPage * SERVICES_PAGE_SIZE + 1
   const to = Math.min(rows.length, (shownPage + 1) * SERVICES_PAGE_SIZE)
-
-  const groupMeta = (kind: ServiceKind): string => {
-    const list = rows.filter(r => r.kind === kind)
-
-    if (kind === 'mon') return t('services.group.monMeta', { inQuorum: list.filter(r => r.state === 'quorum').length, total: list.length })
-    if (kind === 'mgr') {
-      const active = list.filter(r => r.state === 'active').length
-      const stopped = list.filter(r => r.state === 'stopped').length
-      const standby = list.length - active - stopped
-
-      return stopped > 0 ? t('services.group.mgrMetaStopped', { active, standby, stopped }) : t('services.group.mgrMeta', { active, standby })
-    }
-
-    return list.length === 0 ? t('services.group.none') : t('services.group.mdsMeta', { active: list.filter(r => r.state === 'active').length, total: list.length })
-  }
-
-  const header = (kind: ServiceKind) => (
-    <TableRow key={`group-${kind}`} data-testid={`service-group-${kind}`} sx={{ bgcolor: 'action.hover' }}>
-      <TableCell colSpan={COLUMNS} sx={{ py: 0.75 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-          <i className={KIND_ICON[kind]} style={{ fontSize: 15, opacity: 0.7 }} aria-hidden />
-          <Typography component='span' sx={{ fontSize: 12.5, fontWeight: 700 }}>{t(`services.group.${kind}`)}</Typography>
-          <Typography component='span' variant='caption' sx={{ color: 'text.secondary', ...TABULAR }}>{t('ui.separator').trim()} {groupMeta(kind)}</Typography>
-        </Box>
-      </TableCell>
-    </TableRow>
-  )
-
-  const body: React.ReactNode[] = []
-  let last: ServiceKind | null = null
-
-  for (const row of slice) {
-    if (row.kind !== last) {
-      body.push(header(row.kind))
-      last = row.kind
-    }
-    body.push(
-      <ServiceRowView
-        key={row.service}
-        row={row}
-        inventory={inv}
-        selected={row.service === selected}
-        conn={conn}
-        canManage={canManage}
-        onSelect={service => url.set({ item: selected === service ? null : { kind: 'service', name: service } })}
-        onDone={reload}
-      />,
-    )
-  }
-
-  // A kind with no daemon still shows its group, so "no CephFS" is read at a glance (on the last page only).
-  if (shownPage === pageCount - 1) {
-    for (const kind of SERVICE_KINDS) {
-      if (!rows.some(r => r.kind === kind)) {
-        body.push(
-          <Fragment key={`empty-${kind}`}>
-            {header(kind)}
-            <TableRow><TableCell colSpan={COLUMNS} sx={{ color: 'text.secondary', fontSize: 12.5 }}>{t(`services.empty.${kind}`)}</TableCell></TableRow>
-          </Fragment>,
-        )
-      }
-    }
-  }
 
   const createDisabled = !canManage || (monNodes.length === 0 && mgrNodes.length === 0)
   const createReason = !canManage ? t('services.create.noPermission') : (createDisabled ? t('services.create.noNode') : t('services.create.button'))
@@ -316,7 +357,20 @@ export default function ServicesTab({ conn, inventory, url }: CockpitTabProps) {
                 <TableCell align='right'>{t('services.col.actions')}</TableCell>
               </TableRow>
             </TableHead>
-            <TableBody>{body}</TableBody>
+            <TableBody>
+              <ServiceGroups
+                inventory={inv}
+                layout={layout}
+                rows={rows}
+                slice={slice}
+                lastPage={shownPage === pageCount - 1}
+                selected={selected}
+                conn={conn}
+                canManage={canManage}
+                onSelect={service => url.set({ item: selected === service ? null : { kind: 'service', name: service } })}
+                onDone={reload}
+              />
+            </TableBody>
           </Table>
         </Box>
 

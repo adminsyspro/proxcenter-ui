@@ -11,7 +11,7 @@ const issue = (name: string, details: string[] = []): CephHealthIssue => ({
 })
 
 describe('healthTarget', () => {
-  it.each(['OSD_DOWN', 'OSD_HOST_DOWN'])('%s opens the down filter', code => {
+  it.each(['OSD_DOWN', 'OSD_HOST_DOWN', 'OSD_RACK_DOWN', 'OSD_DATACENTER_DOWN'])('%s opens the down filter', code => {
     expect(healthTarget(issue(code))).toEqual({ tab: 'osd', filter: 'down' })
   })
 
@@ -110,5 +110,25 @@ describe('compareHealthChecks', () => {
 
   it('is zero only for the same code and severity', () => {
     expect(compareHealthChecks(sev('X', 'HEALTH_WARN'), sev('X', 'HEALTH_WARN'))).toBe(0)
+  })
+})
+
+describe('stretch mode checks (ui#1679)', () => {
+  const issue = (name: string) => ({ name, severity: 'HEALTH_WARN', summary: '', detail: [] })
+
+  it('leads to the tab that explains each of them', () => {
+    expect(healthTarget(issue('DEGRADED_STRETCH_MODE'))).toEqual({ tab: 'overview' })
+    expect(healthTarget(issue('RECOVERING_STRETCH_MODE'))).toEqual({ tab: 'overview' })
+    expect(healthTarget(issue('INCORRECT_NUM_BUCKETS_STRETCH_MODE'))).toEqual({ tab: 'crush' })
+    expect(healthTarget(issue('STRETCH_MODE_BUCKET_WEIGHT_IMBALANCE'))).toEqual({ tab: 'crush' })
+    expect(healthTarget(issue('NONEXISTENT_MON_CRUSH_LOC_STRETCH_MODE'))).toEqual({ tab: 'services' })
+  })
+
+  it('ranks a whole site down like a host down', () => {
+    expect([issue('MON_DOWN'), issue('OSD_DATACENTER_DOWN')].sort(compareHealthChecks)[0].name).toBe('OSD_DATACENTER_DOWN')
+  })
+
+  it('comes before the monitor that is down with its site', () => {
+    expect([issue('MON_DOWN'), issue('DEGRADED_STRETCH_MODE')].sort(compareHealthChecks)[0].name).toBe('DEGRADED_STRETCH_MODE')
   })
 })

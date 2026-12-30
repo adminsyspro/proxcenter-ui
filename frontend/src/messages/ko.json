@@ -1103,6 +1103,9 @@
     "cephNooutOrphanDesc": "클러스터의 어떤 노드도 유지보수 상태가 아닌데 호스트에 Ceph noout 플래그가 이 시간보다 오래 설정되어 있으면 경고합니다",
     "cephNooutHoursUnit": "시간",
     "cephNooutMinutesUnit": "분",
+    "cephStretch": "Ceph 스트레치 클러스터",
+    "cephStretchDesc": "스트레치 모드가 저하되었거나 복구 중이거나 타이브레이커 모니터가 쿼럼 밖에 있으면 알립니다. 그동안 클러스터는 다른 사이트를 잃을 수 없습니다",
+    "cephStretchDetail": "Ceph 스트레치 모드 클러스터에만 해당",
     "batchFailed": "{total}개 중 {failed}개 작업 실패: {error}"
   },
   "inventory": {
@@ -14468,7 +14471,6 @@
       },
       "hostMap": {
         "title": "호스트 및 OSD",
-        "legendCards": "링 = 사용률, 테두리 = 상태",
         "problemOnly": "문제 있는 호스트만",
         "hiddenHealthy": "{count, plural, other {호스트 #개 숨김, 모두 정상}}",
         "noProblemHost": "문제 있는 호스트 없음",
@@ -14507,7 +14509,56 @@
         "unavailable": "기록을 사용할 수 없음",
         "notEnough": "{period} 동안 아직 데이터 없음"
       },
-      "missing": "–"
+      "missing": "–",
+      "sites": {
+        "title": {
+          "ok": "사이트 하나를 잃어도 됩니다",
+          "rebuilding": "복제본 재구축 중",
+          "notGuaranteed": "사이트를 잃으면 중단될 수 있습니다",
+          "lost": "더 이상 사이트를 잃을 수 없습니다",
+          "unknown": "사이트를 잃어도 되는지 알 수 없습니다"
+        },
+        "detail": {
+          "ok": "어느 사이트가 없어져도 모든 풀에 충분한 복제본이 남고 투표 과반수가 유지됩니다.",
+          "rebuilding": "모든 사이트가 작동 중이지만 재구축이 끝날 때까지 일부 데이터의 복제본이 부족합니다.",
+          "lost": "{count, plural, other {{sites} 중단됨}}: 게스트가 남은 복제본에 의존합니다."
+        },
+        "reason": {
+          "crushUnread": "CRUSH 맵을 읽을 수 없습니다.",
+          "poolsFail": "{site}이(가) 없으면 {count, plural, other {풀 {pools}}}이(가) 중단될 수 있습니다. 남은 복제본이 부족합니다.",
+          "monsFail": "{site}이(가) 없으면 모니터가 과반수를 잃습니다.",
+          "corosyncFail": "{site}이(가) 없으면 Corosync가 투표 과반수를 잃습니다.",
+          "poolsUnknown": "{pools}의 복제본이 어디에 놓이는지 알 수 없습니다.",
+          "placeUnknown": "{names}의 사이트를 알 수 없습니다.",
+          "monsUnread": "모니터를 읽을 수 없습니다.",
+          "corosyncUnread": "Corosync 투표를 읽을 수 없습니다.",
+          "qdevice": "Corosync QDevice의 투표는 읽지 않습니다.",
+          "poolsUnread": "풀을 읽을 수 없습니다.",
+          "osdsUnread": "OSD를 읽을 수 없습니다."
+        },
+        "fact": {
+          "stretch": "스트레치 모드",
+          "pools": "풀",
+          "protected": "{total}개 중 {count}개 보호됨",
+          "mons": "모니터",
+          "corosync": "Corosync",
+          "votes": "{count}/{total} 투표",
+          "copiesMissing": "복제본 부족"
+        },
+        "stretch": {
+          "healthy": "정상",
+          "degraded": "저하됨",
+          "recovering": "복구 중"
+        },
+        "more": "{names} 외 {count}개",
+        "osds": "OSD {up}/{total}",
+        "mons": "mon {up}/{total}",
+        "down": "중단됨",
+        "none": "사이트 없음",
+        "tiebreaker": "타이브레이커",
+        "inQuorum": "쿼럼 내",
+        "outOfQuorum": "쿼럼 외"
+      }
     },
     "osd": {
       "search": "OSD 또는 호스트 검색",
@@ -14796,7 +14847,8 @@
         "tolerates": "{domain} {count}개가 손실되어도 중단 없이 유지됩니다.",
         "blocks": "{domain} 하나만 손실되어도 재구축될 때까지 I/O가 차단됩니다.",
         "insufficient": "올바른 클래스의 OSD를 가진 {domain} {needed}개가 필요하지만 {domains}개만 있습니다.",
-        "unknown": "이 규칙의 내성을 계산할 수 없습니다."
+        "unknown": "이 규칙의 내성을 계산할 수 없습니다.",
+        "lost": "{lostDomain} {lost}개가 이미 중단됨: {left, plural, =0 {더 잃을 수 없습니다} other {#개 더 잃을 수 있습니다}}."
       }
     },
     "services": {
@@ -14836,7 +14888,8 @@
         "peon": "피온",
         "active": "활성",
         "standby": "대기",
-        "rank": "랭크 {rank}"
+        "rank": "랭크 {rank}",
+        "tiebreaker": "타이브레이커"
       },
       "empty": {
         "mon": "보고된 모니터 없음",

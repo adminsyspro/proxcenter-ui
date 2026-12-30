@@ -1103,6 +1103,9 @@
     "cephNooutOrphanDesc": "Alerte quand un drapeau Ceph noout est posé sur un hôte alors qu'aucun nœud du cluster n'est en maintenance depuis plus longtemps que ceci",
     "cephNooutHoursUnit": "h",
     "cephNooutMinutesUnit": "min",
+    "cephStretch": "Cluster Ceph étendu",
+    "cephStretchDesc": "Alerter quand le mode stretch est dégradé ou en reprise, ou quand le moniteur tie-breaker est hors quorum : d’ici là, le cluster ne peut pas perdre un autre site",
+    "cephStretchDetail": "Seulement pour les clusters en mode stretch Ceph",
     "batchFailed": "{failed} actions sur {total} ont échoué : {error}"
   },
   "inventory": {
@@ -14468,7 +14471,6 @@
       },
       "hostMap": {
         "title": "Hôtes et OSD",
-        "legendCards": "anneau = remplissage, bordure = état",
         "problemOnly": "Hôtes à problème seulement",
         "hiddenHealthy": "{count, plural, one {# hôte masqué, tous sains} other {# hôtes masqués, tous sains}}",
         "noProblemHost": "Aucun hôte à problème",
@@ -14507,7 +14509,56 @@
         "unavailable": "Historique indisponible",
         "notEnough": "Pas encore de données sur {period}"
       },
-      "missing": "–"
+      "missing": "–",
+      "sites": {
+        "title": {
+          "ok": "Peut perdre un site",
+          "rebuilding": "Reconstruction des copies en cours",
+          "notGuaranteed": "La perte d’un site peut causer une coupure",
+          "lost": "Ne peut plus perdre de site",
+          "unknown": "Impossible de dire si un site peut être perdu"
+        },
+        "detail": {
+          "ok": "Sans n’importe lequel des sites, chaque pool garde assez de copies et les votes gardent leur majorité.",
+          "rebuilding": "Tous les sites sont actifs, mais il manque une copie à certaines données jusqu’à la fin de la reconstruction.",
+          "lost": "{count, plural, one {{sites} est hors service} other {{sites} sont hors service}} : les invités reposent sur les copies restantes."
+        },
+        "reason": {
+          "crushUnread": "La carte CRUSH n’a pas pu être lue.",
+          "poolsFail": "Sans {site}, {count, plural, one {le pool {pools} pourrait s’arrêter} other {les pools {pools} pourraient s’arrêter}} : trop peu de copies restantes.",
+          "monsFail": "Sans {site}, les moniteurs perdent leur majorité.",
+          "corosyncFail": "Sans {site}, Corosync perd sa majorité de votes.",
+          "poolsUnknown": "L’emplacement des copies de {pools} n’est pas connu.",
+          "placeUnknown": "Le site de {names} n’est pas connu.",
+          "monsUnread": "Les moniteurs n’ont pas pu être lus.",
+          "corosyncUnread": "Les votes Corosync n’ont pas pu être lus.",
+          "qdevice": "Le vote du QDevice Corosync n’est pas lu.",
+          "poolsUnread": "Les pools n’ont pas pu être lus.",
+          "osdsUnread": "Les OSD n’ont pas pu être lus."
+        },
+        "fact": {
+          "stretch": "Mode stretch",
+          "pools": "Pools",
+          "protected": "{count} sur {total} protégés",
+          "mons": "Moniteurs",
+          "corosync": "Corosync",
+          "votes": "{count}/{total} votes",
+          "copiesMissing": "copies manquantes"
+        },
+        "stretch": {
+          "healthy": "sain",
+          "degraded": "dégradé",
+          "recovering": "en reprise"
+        },
+        "more": "{names} et {count} de plus",
+        "osds": "{up}/{total} OSD",
+        "mons": "{up}/{total} mon",
+        "down": "hors service",
+        "none": "Sans site",
+        "tiebreaker": "Tie-breaker",
+        "inQuorum": "dans le quorum",
+        "outOfQuorum": "hors quorum"
+      }
     },
     "osd": {
       "search": "Rechercher un OSD ou un hôte",
@@ -14796,7 +14847,8 @@
         "tolerates": "supporte la perte de {count} {domain} sans interruption.",
         "blocks": "les I/O se bloquent dès la première perte de {domain}, jusqu'à la reconstruction.",
         "insufficient": "demande {needed} {domain} portant un OSD de la bonne classe, {domains} trouvé(s).",
-        "unknown": "Tolérance non calculable pour cette règle."
+        "unknown": "Tolérance non calculable pour cette règle.",
+        "lost": "{lost} {lostDomain} déjà hors service : {left, plural, =0 {ne peut pas en perdre d’autre} other {peut encore en perdre #}}."
       }
     },
     "services": {
@@ -14836,7 +14888,8 @@
         "peon": "peon",
         "active": "actif",
         "standby": "en veille",
-        "rank": "rang {rank}"
+        "rank": "rang {rank}",
+        "tiebreaker": "Tie-breaker"
       },
       "empty": {
         "mon": "Aucun moniteur remonté",

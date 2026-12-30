@@ -2121,6 +2121,7 @@ export const EXTRA_MOCKS: MockDataMap = {
     osd_latency_critical: 250,
     ceph_noout_max_hours: 8,
     ceph_noout_orphan_minutes: 30,
+    ceph_stretch_alerts: 1,
     // Same story for the guest disk latency check (#881): the demo has a
     // "Disk I/O latency" alert above, so its card shows the check enabled.
     disk_latency_warning: 30,

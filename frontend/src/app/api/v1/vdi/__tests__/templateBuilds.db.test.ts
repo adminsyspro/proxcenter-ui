@@ -532,7 +532,7 @@ describe('DELETE', () => {
     // Again: nothing new.
     expect((await del('b1')).status).toBe(202)
     expect(auditMock).toHaveBeenCalledTimes(1)
-    expect(m.pve.calls).toEqual([])
+    expect(m.pve.writes()).toEqual([])
   })
 
   describe('DELETE of a failed build whose VMID a pool clones', () => {
@@ -569,10 +569,28 @@ describe('DELETE', () => {
   it('asks for the right to delete that VM once it is ready, and not before', async () => {
     await row('b1', { step: 'done' })
     await row('b2', { step: 'boot' })
+    m.pve.add({ vmid: 501, node: 'pve2', config: { name: 'b1', description: 'proxcenter-vdi-build: b1', template: 1 } })
     await noRights()
-    const res = await del('b1')
-    expect([res.status, await res.json()]).toEqual([403, { error: 'template_delete_forbidden' }])
-    expect((await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'b1' } }))?.step).toBe('done')
+    const refused = async () => {
+      const res = await del('b1')
+      expect([res.status, await res.json()]).toEqual([403, { error: 'template_delete_forbidden' }])
+      expect((await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'b1' } }))?.step).toBe('done')
+    }
+    await refused()
+    expect((await del('b2')).status).toBe(202)
+    // Where it was made is not where it is.
+    await grant(['vm.delete'], 'vm', 'c1:pve1:qemu:501')
+    await refused()
+    await grant(['vm.delete'], 'vm', 'c1:pve2:qemu:501')
+    expect((await del('b1')).status).toBe(202)
+  })
+
+  it('asks for no right on a VM that is gone, or that is somebody else\'s by now', async () => {
+    await noRights()
+    await row('b1', { step: 'done' })
+    expect((await del('b1')).status).toBe(202)
+    await row('b2', { step: 'done', vmid: 502 })
+    m.pve.add({ vmid: 502, config: { name: 'crm', description: '', template: 0 } })
     expect((await del('b2')).status).toBe(202)
   })
 
@@ -592,7 +610,7 @@ describe('DELETE', () => {
     await prismaTest.vdiPoolUpdate.updateMany({ data: { state: 'cancelled' } })
     expect((await del('old')).status).toBe(202)
     expect((await del('b1')).status).toBe(202)
-    expect(m.pve.calls).toEqual([])
+    expect(m.pve.writes()).toEqual([])
   })
 
   it('DELETE of a template hands all its versions to the reconciler, or none', async () => {

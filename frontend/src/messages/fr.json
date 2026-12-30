@@ -17843,7 +17843,8 @@
       "update_sessions_open": "Windows n'a pas fermé les sessions d'un serveur",
       "update_app_missing": "Il manque à la nouvelle version le programme d'une application publiée",
       "update_not_open": "Un serveur n'a pas reçu les applications du pool",
-      "template_delete_forbidden": "Vous n'avez pas le droit de supprimer cette machine"
+      "template_delete_forbidden": "Vous n'avez pas le droit de supprimer cette machine",
+      "update_too_few_open": "Trop peu de serveurs du pool sont ouverts pour en remplacer un autre"
     },
     "portals": {
       "title": "Portails",

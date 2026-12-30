@@ -337,6 +337,15 @@ describe('a pool of desktops', () => {
       guests.delete(d.vmid)
     })
 
+    it('clones nothing while one that somebody else gave back is being destroyed: it counts in the quota', async () => {
+      const { waitsForDestroys } = await import('./poolUpdate')
+      const p = await pool()
+      await desktop(1, { state: 'deleting' })
+      const [d] = await rows()
+      const waits = (more: object) => waitsForDestroys({ updating: new Set(['p1']) } as any, { ...p, desktops: [{ ...d, ...more }] } as any)
+      expect([{}, { error: 'destroy_failed' }, { error: 'destroy_failed', updateId: 'u1' }, { error: 'ad_unreachable' }].map(waits)).toEqual([true, false, true, false])
+    })
+
     it('goes on beside one that somebody else gave back', async () => {
       await pool({ maxSize: 8 })
       for (const n of [1, 2]) await desktop(n)
@@ -512,6 +521,44 @@ describe('a pool of applications', () => {
       // Empty: it is gone at once.
       expect(await row('d3')).toBeNull()
       expect((await rows()).filter(isOpen)).toHaveLength(2)
+    })
+
+    it('replaces one of the version that had failed, when it is asked for again', async () => {
+      await pool({ ...APPS, templateVmid: V2 })
+      for (const n of [1, 2]) await server(n)
+      await desktop(3, { templateVmid: V2, state: 'error', error: 'clone_failed', createdAt: new Date(clock.getTime() - 60 * MIN) })
+      await update({ keepOpen: 2 })
+      await toEnd()
+      expect((await theUpdate()).state).toBe('done')
+      expect((await rows()).map(d => [d.state, d.templateVmid])).toEqual(Array(3).fill(['ready', V2]))
+      expect(await row('d3')).toBeNull()
+    })
+
+    it.each([
+      ['a server whose VM is missing', { state: 'error', error: 'vm_missing' }],
+      ['a new one that an administrator closed', { templateVmid: V2, maintenanceAt: new Date() }],
+    ])('stops when %s leaves too few open, and says so', async (_what, more) => {
+      await pool(APPS)
+      for (const n of [1, 2]) await server(n)
+      await server(3, 0, more)
+      if ('state' in more) guests.delete(603)
+      await update({ keepOpen: 2 })
+      expect(await toEnd(60)).toBeGreaterThan(28)
+      expect(await theUpdate()).toMatchObject({ state: 'stopped', error: 'update_too_few_open' })
+      expect((await rows()).filter(d => d.templateVmid === V1 && isOpen(d))).toHaveLength(2)
+    })
+
+    it('goes on for as long as a replacement is being made, whatever another server answers', async () => {
+      await pool(APPS)
+      for (const n of [1, 2, 3]) await server(n)
+      vi.mocked(deps.readServer).mockImplementation(async (_p, d) => (d.vmid === 603 ? { status: 'pending' as const, detail: 'agent_silent' } : { status: 'ok' as const, info: info(0) }))
+      await update({ keepOpen: 2 })
+      for (let i = 0; i < 40; i++) {
+        await pass('left')
+        // Its steps go on: none of them lasts too long.
+        await prismaTest.vdiDesktop.updateMany({ where: { state: 'provisioning' }, data: { prepStepAt: clock } })
+      }
+      expect([(await theUpdate()).state, (await theUpdate()).error]).toEqual(['running', null])
     })
 
     it('stops when a new server never gets the applications, and says so', async () => {

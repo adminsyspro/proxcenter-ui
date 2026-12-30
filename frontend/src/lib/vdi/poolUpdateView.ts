@@ -39,8 +39,12 @@ const nobodyHadIt = (d: Replaced) => d.assignedVdiUserId === null && !hadAccount
 export const isReplaceable = (pool: Pick<VdiPool, "templateVmid">, d: Replaced) => isOld(pool, d) && d.state === "ready" && nobodyHadIt(d)
 
 /** One of another version that failed before anybody had it. Not one whose VM is missing: it may come back, with people on it if it is a server. */
-export const isBroken = (pool: Pick<VdiPool, "templateVmid">, d: Replaced) =>
-  isOld(pool, d) && d.state === "error" && d.error !== "vm_missing" && nobodyHadIt(d) && d.lastSessionEndAt === null
+export const isBroken = (pool: Pick<VdiPool, "templateVmid">, d: Replaced) => isOld(pool, d) && failedUnused(d)
+const failedUnused = (d: Replaced) => d.state === "error" && d.error !== "vm_missing" && nobodyHadIt(d) && d.lastSessionEndAt === null
+
+/** One of the very version that failed before this update began: it was asked for again, and it takes the place of another. */
+export const isLeftover = (pool: Pick<VdiPool, "templateVmid">, u: Pick<VdiPoolUpdate, "startedAt">, d: Replaced & Pick<VdiDesktop, "createdAt">) =>
+  !isOld(pool, d) && failedUnused(d) && u.startedAt !== null && d.createdAt < u.startedAt
 
 /** Destroyed by the update, not by somebody else, and still there: it takes the place, the quota and the name of the next one. Not one whose VM is gone, and that only waits for its directory. */
 export const isBeingReplaced = (d: Pick<VdiDesktop, "state" | "error" | "updateId">) =>

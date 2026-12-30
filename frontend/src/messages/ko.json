@@ -17829,7 +17829,8 @@
       "update_sessions_open": "Windows가 서버의 세션을 닫지 않았습니다",
       "update_app_missing": "새 버전에 게시된 애플리케이션의 프로그램이 없습니다",
       "update_not_open": "서버가 풀의 애플리케이션을 받지 못했습니다",
-      "template_delete_forbidden": "이 VM을 삭제할 권한이 없습니다"
+      "template_delete_forbidden": "이 VM을 삭제할 권한이 없습니다",
+      "update_too_few_open": "다른 서버를 교체하기에는 풀에서 열려 있는 서버가 너무 적습니다"
     },
     "portals": {
       "title": "포털",

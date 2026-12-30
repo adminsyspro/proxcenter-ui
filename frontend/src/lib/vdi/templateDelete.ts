@@ -13,6 +13,7 @@ import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 
 import { holdsOnVm, type VdiUser } from "./guard"
 import { isUsedTemplate } from "./templateBuild"
+import { belongsTo } from "./templateBuildCopy"
 import { templateBuildPve } from "./templateBuildPve"
 import { refuse, type Refusal } from "./templateBuildStart"
 import { isNumberUsed } from "./templateDrop"
@@ -27,6 +28,21 @@ async function isUsed(build: VdiTemplateBuild): Promise<boolean> {
   return copy !== null && isUsedTemplate(build, copy.config)
 }
 
+/** The right of the deletion of a VM, on that very one, where it is now. None to ask for a copy that never served, which goes with its preparation, nor for a VM that is gone or somebody else's by now: it is left alone. */
+async function mayDelete(user: VdiUser, build: VdiTemplateBuild): Promise<boolean> {
+  const { connectionId, vmid, step } = build
+  if (step !== "done" || vmid === null) return true
+  let node = build.node
+  try {
+    const found = await templateBuildPve.copyOnPve({ connectionId, tenantId: DEFAULT_TENANT_ID }, vmid)
+    if (!found || !belongsTo(found.config, build)) return true
+    node = found.node
+  } catch {
+    // Without an answer, the place where it was made.
+  }
+  return holdsOnVm(user, { connectionId, node, vmid }, PERMISSIONS.VM_DELETE)
+}
+
 /** All of them or none: `what` is a version, or a template. */
 export async function deleteVersions(user: VdiUser, what: { id: string } | { templateId: string }): Promise<Refusal | { ok: true }> {
   const where = { ...what, tenantId: user.tenantId }
@@ -35,9 +51,7 @@ export async function deleteVersions(user: VdiUser, what: { id: string } | { tem
     const builds = await prisma.vdiTemplateBuild.findMany({ where, orderBy: { version: "asc" } })
     if (builds.length === 0) return refuse("not_found", 404)
     const left = builds.filter(b => b.step !== "deleting")
-    // The right of the deletion of a VM, on that very one. A copy that never served goes with its preparation.
-    const mayDelete = await Promise.all(left.map(b => b.step !== "done" || b.vmid === null || holdsOnVm(user, { connectionId: b.connectionId, node: b.node, vmid: b.vmid }, PERMISSIONS.VM_DELETE)))
-    if (mayDelete.includes(false)) return refuse("template_delete_forbidden", 403)
+    if ((await Promise.all(left.map(b => mayDelete(user, b)))).includes(false)) return refuse("template_delete_forbidden", 403)
     if ((await Promise.all(left.map(isUsed))).includes(true)) return refuse("template_in_use", 409)
     const done = await prisma.$transaction(async tx => {
       for (const { id, step } of left) {

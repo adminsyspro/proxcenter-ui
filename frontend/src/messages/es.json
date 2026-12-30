@@ -17829,7 +17829,8 @@
       "update_sessions_open": "Windows no cerró las sesiones de un servidor",
       "update_app_missing": "A la nueva versión le falta el programa de una aplicación publicada",
       "update_not_open": "Un servidor no recibió las aplicaciones del pool",
-      "template_delete_forbidden": "No tiene permiso para eliminar esta VM"
+      "template_delete_forbidden": "No tiene permiso para eliminar esta VM",
+      "update_too_few_open": "Hay muy pocos servidores del pool abiertos para reemplazar otro"
     },
     "portals": {
       "title": "Portales",

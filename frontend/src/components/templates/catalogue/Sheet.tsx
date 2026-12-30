@@ -5,7 +5,7 @@ import { useContext, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { Box, IconButton, Typography } from '@mui/material'
 
-import { SheetContext } from './SideSheet'
+import { SheetContext } from './SheetDialog'
 
 const CUT = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const
 

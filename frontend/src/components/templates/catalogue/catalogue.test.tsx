@@ -126,6 +126,8 @@ describe('the list with its sheet', () => {
     expect(screen.queryByRole('heading')).toBeNull()
     fireEvent.click(entry('Beta'))
     expect(await screen.findByRole('dialog', { name: 'Beta' })).toBeTruthy()
+    // In the middle of the page, never a panel on its side.
+    expect([!!document.querySelector('.MuiDialog-root'), !!document.querySelector('.MuiDrawer-root')]).toEqual([true, false])
   })
 })
 

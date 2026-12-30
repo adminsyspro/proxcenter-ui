@@ -5,7 +5,7 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { Box, ButtonBase, Typography, useMediaQuery } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 
-import SideSheet from './SideSheet'
+import SheetDialog from './SheetDialog'
 
 /** Below, the sheet has no room beside the list: it opens over it. */
 const NARROW = '(max-width:899.95px)'
@@ -86,7 +86,7 @@ export default function Catalogue<T>({ view, label, items, keyOf, entryOf, sheet
   return (
     <>
       {view === 'table' ? <Box sx={{ overflowX: 'auto' }}>{table(pick)}</Box> : list}
-      <SideSheet open={open && !!picked} onClose={close}>{picked && sheet(picked)}</SideSheet>
+      <SheetDialog open={open && !!picked} onClose={close}>{picked && sheet(picked)}</SheetDialog>
     </>
   )
 }

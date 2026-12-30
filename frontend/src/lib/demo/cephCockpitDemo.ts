@@ -23,6 +23,8 @@ import type { OkToStopPayload } from '@/lib/ceph/okToStop'
 import type { CephCrushNode, CephCrushRule, CephInventory, CephLive } from '@/lib/ceph/types'
 import type { CephHistory, CephHistoryPoint } from '@/lib/orchestrator/client'
 
+import { DEMO_STRETCH_RULE, type SiteOf } from './cephSitesDemo'
+
 /** Same windows and steps as src/app/api/v1/orchestrator/ceph/[connectionId]/history/route.ts. */
 export const DEMO_CEPH_HISTORY_RANGES: Record<string, { seconds: number; step: number }> = {
   '1h': { seconds: 3600, step: 60 },
@@ -84,6 +86,17 @@ function osdsByHost(osds: OsdList): Map<string, OsdList> {
   return hosts
 }
 
+/** The first id of a site bucket, clear of those of the hosts. */
+const SITE_ID = -100
+
+function hostsBySite(hosts: string[], siteOf: SiteOf): Map<string, string[]> {
+  const out = new Map<string, string[]>()
+
+  for (const host of hosts) out.set(siteOf(host), [...(out.get(siteOf(host)) ?? []), host])
+
+  return out
+}
+
 /** The device classes of the OSDs, in the order they first appear. */
 function deviceClasses(osds: OsdList): string[] {
   return [...new Set(osds.map(o => o.deviceClass).filter(Boolean))]
@@ -91,9 +104,9 @@ function deviceClasses(osds: OsdList): string[] {
 
 /**
  * `crushTree` of the inventory (what the route extracts from PVE's OSD tree): the `default` root, one host bucket
- * per OSD host (ids -2, -3... like the decompiled map below) and the OSDs as leaves.
+ * per OSD host (ids -2, -3... like the decompiled map below) under its site if it has one, and the OSDs as leaves.
  */
-export function demoCrushTree(osds: OsdList): CephCrushNode[] {
+export function demoCrushTree(osds: OsdList, siteOf?: SiteOf): CephCrushNode[] {
   const hosts = [...osdsByHost(osds)].map(([host, list], i): CephCrushNode => ({
     id: -2 - i,
     name: host,
@@ -101,12 +114,26 @@ export function demoCrushTree(osds: OsdList): CephCrushNode[] {
     type_id: 1,
     children: list.map((o): CephCrushNode => ({ id: o.id, name: o.name, type: 'osd', type_id: 0, status: o.up ? 'up' : 'down' })),
   }))
+  const sites = siteOf && [...hostsBySite(hosts.map(h => h.name), siteOf)].map(([name, names], i): CephCrushNode => ({
+    id: SITE_ID - i, name, type: 'datacenter', type_id: 8, children: hosts.filter(h => names.includes(h.name)),
+  }))
 
-  return [{ id: -1, name: 'default', type: 'root', type_id: 11, children: hosts }]
+  return [{ id: -1, name: 'default', type: 'root', type_id: 11, children: sites ?? hosts }]
 }
 
-/** `crushRules` of the inventory: the default replicated rule and one rule per device class, as PVE lists them. */
-export function demoCrushRules(osds: OsdList): CephCrushRule[] {
+export function demoCrushRules(osds: OsdList, siteOf?: SiteOf): CephCrushRule[] {
+  const classes = deviceClasses(osds)
+  const none = { type: '', num: 0, item: -1, item_name: '' }
+  const stretch: CephCrushRule = {
+    id: classes.length + 1,
+    name: DEMO_STRETCH_RULE,
+    steps: [
+      { ...none, op: 'take', item_name: 'default' },
+      { ...none, op: 'choose_firstn', type: 'datacenter' },
+      { ...none, op: 'chooseleaf_firstn', type: 'host', num: 2 },
+      { ...none, op: 'emit' },
+    ],
+  }
   const rule = (id: number, name: string, root: string): CephCrushRule => ({
     id,
     name,
@@ -117,18 +144,18 @@ export function demoCrushRules(osds: OsdList): CephCrushRule[] {
     ],
   })
 
-  return [rule(0, 'replicated_rule', 'default'), ...deviceClasses(osds).map((cls, i) => rule(i + 1, `replicated_${cls}`, `default~${cls}`))]
+  return [rule(0, 'replicated_rule', 'default'), ...classes.map((cls, i) => rule(i + 1, `replicated_${cls}`, `default~${cls}`)), ...(siteOf ? [stretch] : [])]
 }
 
 /** A decompiled CRUSH map with one host bucket per OSD host under `default`, then parsed like the route does. */
-export function demoCephCrush(inv: CephInventory): ReturnType<typeof parseCrushMap> {
+export function demoCephCrush(inv: CephInventory, siteOf?: SiteOf): ReturnType<typeof parseCrushMap> {
   const hosts = osdsByHost(inv.osds.list)
 
   const weight = (bytes: number) => (bytes / 1024 ** 4).toFixed(5)
   const lines: string[] = ['# begin crush map', '', '# devices']
 
   for (const osd of inv.osds.list) lines.push(`device ${osd.id} osd.${osd.id} class ${osd.deviceClass || 'hdd'}`)
-  lines.push('', '# types', 'type 0 osd', 'type 1 host', 'type 11 root', '', '# buckets')
+  lines.push('', '# types', 'type 0 osd', 'type 1 host', 'type 8 datacenter', 'type 11 root', '', '# buckets')
 
   let id = -2
 
@@ -138,8 +165,17 @@ export function demoCephCrush(inv: CephInventory): ReturnType<typeof parseCrushM
     lines.push('}')
   }
 
+  const bytesOf = (names: string[]) => names.reduce((n, h) => n + (hosts.get(h) ?? []).reduce((m, o) => m + o.totalBytes, 0), 0)
+  const sites = siteOf ? hostsBySite([...hosts.keys()], siteOf) : null
+
+  for (const [i, [site, names]] of [...(sites ?? [])].entries()) {
+    lines.push(`datacenter ${site} {`, `\tid ${SITE_ID - i}`, '\talg straw2', '\thash 0')
+    for (const host of names) lines.push(`\titem ${host} weight ${weight(bytesOf([host]))}`)
+    lines.push('}')
+  }
+
   lines.push('root default {', '\tid -1', '\talg straw2', '\thash 0')
-  for (const [host, osds] of hosts) lines.push(`\titem ${host} weight ${weight(osds.reduce((n, o) => n + o.totalBytes, 0))}`)
+  for (const [name, names] of sites ?? [...hosts.keys()].map((h): [string, string[]] => [h, [h]])) lines.push(`\titem ${name} weight ${weight(bytesOf(names))}`)
   lines.push('}', '', '# rules')
   lines.push('rule replicated_rule {', '\tid 0', '\ttype replicated', '\tstep take default', '\tstep chooseleaf firstn 0 type host', '\tstep emit', '}')
 
@@ -148,6 +184,7 @@ export function demoCephCrush(inv: CephInventory): ReturnType<typeof parseCrushM
   classes.forEach((cls, i) => {
     lines.push(`rule replicated_${cls} {`, `\tid ${i + 1}`, '\ttype replicated', `\tstep take default class ${cls}`, '\tstep chooseleaf firstn 0 type host', '\tstep emit', '}')
   })
+  if (siteOf) lines.push(`rule ${DEMO_STRETCH_RULE} {`, `\tid ${classes.length + 1}`, '\ttype replicated', '\tstep take default', '\tstep choose firstn 0 type datacenter', '\tstep chooseleaf firstn 2 type host', '\tstep emit', '}')
   lines.push('', '# end crush map')
 
   return parseCrushMap(lines.join('\n'))

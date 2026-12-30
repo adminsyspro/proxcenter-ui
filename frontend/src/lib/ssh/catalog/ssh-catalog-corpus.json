@@ -168,6 +168,30 @@
   "readOnly": true
  },
  {
+  "op": "ceph.site-latency",
+  "command": "for p in '10.0.0.1'; do echo \"peer $p\"; LC_ALL=C ping -n -q -c 10 -i 0.2 -W 1 \"$p\" 2>/dev/null; done; true",
+  "ok": true,
+  "readOnly": true
+ },
+ {
+  "op": "ceph.site-latency",
+  "command": "for p in '10.0.0.1'; do echo \"peer $p\"; LC_ALL=C ping -n -q -c 10 -i 0.2 -W 1 \"$p\" 2>/dev/null; done; true",
+  "ok": true,
+  "readOnly": true
+ },
+ {
+  "op": "ceph.site-latency",
+  "command": "for p in '10.0.0.1' 'fd00::1' '10.0.0.3'; do echo \"peer $p\"; LC_ALL=C ping -n -q -c 10 -i 0.2 -W 1 \"$p\" 2>/dev/null; done; true",
+  "ok": true,
+  "readOnly": true
+ },
+ {
+  "op": "ceph.site-latency",
+  "command": "for p in '10.0.0.1' 'fd00::1' '10.0.0.3'; do echo \"peer $p\"; LC_ALL=C ping -n -q -c 10 -i 0.2 -W 1 \"$p\" 2>/dev/null; done; true",
+  "ok": true,
+  "readOnly": true
+ },
+ {
   "op": "ceph.provision",
   "command": "if [ \"$(id -u)\" = 0 ]; then echo PXC_OK; elif command -v sudo >/dev/null 2>&1 && sudo -n -l '/usr/bin/pveceph' 'install' '--version' 'tentacle' '--repository' 'no-subscription' >/dev/null 2>&1; then echo PXC_OK; else echo PXC_NO; fi",
   "ok": true,
@@ -447,6 +471,46 @@
  {
   "op": "ceph.ok-to-stop",
   "command": "sudo -n ceph osd ok-to-stop 1;id -f json 2>/dev/null; true",
+  "ok": false
+ },
+ {
+  "op": "ceph.site-latency",
+  "command": "for p in '10.0.0.1'\\''; id; '\\'''; do echo \"peer $p\"; LC_ALL=C ping -n -q -c 10 -i 0.2 -W 1 \"$p\" 2>/dev/null; done; true",
+  "ok": false
+ },
+ {
+  "op": "ceph.site-latency",
+  "command": "for p in '10.0.0.1'\\''; id; '\\'''; do echo \"peer $p\"; LC_ALL=C ping -n -q -c 10 -i 0.2 -W 1 \"$p\" 2>/dev/null; done; true",
+  "ok": false
+ },
+ {
+  "op": "ceph.site-latency",
+  "command": "for p in '10.0.0.1'; do echo \"peer $p\"; LC_ALL=C ping -n -q -c 100000 -i 0.2 -W 1 \"$p\" 2>/dev/null; done; true",
+  "ok": false
+ },
+ {
+  "op": "ceph.site-latency",
+  "command": "for p in '10.0.0.1'; do echo \"peer $p\"; LC_ALL=C ping -n -q -c 100000 -i 0.2 -W 1 \"$p\" 2>/dev/null; done; true",
+  "ok": false
+ },
+ {
+  "op": "ceph.site-latency",
+  "command": "for p in '-f'; do echo \"peer $p\"; LC_ALL=C ping -n -q -c 10 -i 0.2 -W 1 \"$p\" 2>/dev/null; done; true",
+  "ok": false
+ },
+ {
+  "op": "ceph.site-latency",
+  "command": "for p in '-f'; do echo \"peer $p\"; LC_ALL=C ping -n -q -c 10 -i 0.2 -W 1 \"$p\" 2>/dev/null; done; true",
+  "ok": false
+ },
+ {
+  "op": "ceph.site-latency",
+  "command": "for p in '10.0.0.1' '10.0.0.2' '10.0.0.3' '10.0.0.4'; do echo \"peer $p\"; LC_ALL=C ping -n -q -c 10 -i 0.2 -W 1 \"$p\" 2>/dev/null; done; true",
+  "ok": false
+ },
+ {
+  "op": "ceph.site-latency",
+  "command": "for p in '10.0.0.1' '10.0.0.2' '10.0.0.3' '10.0.0.4'; do echo \"peer $p\"; LC_ALL=C ping -n -q -c 10 -i 0.2 -W 1 \"$p\" 2>/dev/null; done; true",
   "ok": false
  },
  {

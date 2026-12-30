@@ -14519,9 +14519,10 @@
           "unknown": "사이트를 잃어도 되는지 알 수 없습니다"
         },
         "detail": {
-          "ok": "어느 사이트가 없어져도 모든 풀에 충분한 복제본이 남고 투표 과반수가 유지됩니다.",
+          "ok": "어느 사이트가 없어져도 모든 풀에 충분한 복제본이 남고 투표 과반수가 유지됩니다. 사이트 간 링크만 끊기는 경우는 보장되지 않습니다.",
           "rebuilding": "모든 사이트가 작동 중이지만 재구축이 끝날 때까지 일부 데이터의 복제본이 부족합니다.",
-          "lost": "{count, plural, other {{sites} 중단됨}}: 게스트가 남은 복제본에 의존합니다."
+          "lost": "{count, plural, other {{sites} 중단됨}}: 게스트가 남은 복제본에 의존합니다.",
+          "noSpareVote": "Corosync에 여유 투표가 없습니다. 노드가 하나 더 중단되면 클러스터가 쿼럼을 잃습니다."
         },
         "reason": {
           "crushUnread": "CRUSH 맵을 읽을 수 없습니다.",
@@ -14808,16 +14809,14 @@
       },
       "rules": {
         "title": "규칙 및 장애 내성",
-        "source": "출처: 디컴파일된 CRUSH 맵",
         "empty": "CRUSH 맵에 규칙이 없습니다",
         "type": {
-          "replicated": "복제",
           "erasure": "이레이저 코딩"
         },
         "class": "클래스 {class}",
-        "pools": "풀:",
-        "noPool": "없음",
-        "openPool": "풀 {name} 열기"
+        "openPool": "풀 {name} 열기",
+        "unused": "사용하는 풀 없음",
+        "placement": "배치: {path}"
       },
       "domain": {
         "osd": "{count, plural, other {OSD}}",
@@ -15186,6 +15185,180 @@
         "level": "수준",
         "daemon": "데몬",
         "message": "메시지"
+      }
+    },
+    "stretch": {
+      "open": "스트레치 준비 상태",
+      "title": {
+        "dialog": "스트레치 클러스터 준비 상태",
+        "ready": "스트레치 모드 준비 완료",
+        "warnings": "준비 완료(경고 있음)",
+        "unknown": "일부 항목을 확인하지 못함",
+        "notReady": "준비되지 않음"
+      },
+      "detail": {
+        "ready": "{steps, plural, =0 {모든 전제 조건을 충족하여 스트레치 모드를 활성화할 수 있습니다.} other {모든 전제 조건을 충족했으며 직접 해야 할 단계가 #개 남았습니다.}}",
+        "warnings": "{count, plural, other {스트레치 모드를 막는 항목은 없지만 #개 항목을 확인해야 합니다.}}",
+        "unknown": "{count, plural, other {#개 항목을 확인하지 못했습니다. 읽은 내용 중 스트레치 모드를 막는 것은 없습니다.}}",
+        "notReady": "{count, plural, other {스트레치 모드를 활성화하기 전에 #개 항목을 수정해야 합니다.}}"
+      },
+      "sites": "사이트",
+      "sitesHint": "이 확인에만 사용됩니다. 클러스터는 변경되지 않습니다.",
+      "node": "노드",
+      "osds": "OSD",
+      "site": "사이트",
+      "siteOf": "{node}의 사이트",
+      "place": {
+        "a": "사이트 A",
+        "b": "사이트 B",
+        "tie": "타이브레이커",
+        "none": "선택 안 함"
+      },
+      "hintChoose": "각 노드의 사이트를 선택하세요. 사이트마다 노드가 하나 이상 필요합니다.",
+      "hintRun": "확인을 실행하여 클러스터를 읽고 사이트 간 지연 시간을 측정하세요.",
+      "checking": "확인 중",
+      "check": "확인",
+      "again": "다시 확인",
+      "checkedAt": "{time}에 확인함",
+      "error": "확인에 실패했습니다. 클러스터를 읽을 수 없습니다. 다시 시도하세요.",
+      "unread": "확인 안 됨: 읽을 수 없음",
+      "state": {
+        "ok": "충족",
+        "warn": "충족, 경고 있음",
+        "fail": "미충족",
+        "unknown": "확인 안 됨"
+      },
+      "group": {
+        "required": "Ceph 필수 조건",
+        "before": "변경하기 전에",
+        "recommended": "권장 사항",
+        "steps": "직접 해야 할 작업"
+      },
+      "item": {
+        "mons": {
+          "label": "모니터",
+          "counts": "사이트 A {a}개, 사이트 B {b}개, 타이브레이커 {tie}개",
+          "unplaced": "사이트 A {a}개, 사이트 B {b}개, 타이브레이커 {tie}개, 사이트 없음 {none}개"
+        },
+        "weight": {
+          "label": "두 사이트의 가중치",
+          "same": "사이트마다 {weight}",
+          "close": "사이트 A {a}, 사이트 B {b}: Ceph가 허용하는 {ratio} 이내",
+          "far": "사이트 A {a}, 사이트 B {b}: Ceph는 최대 {ratio} 차이까지 허용",
+          "version": "사이트 A {a}, 사이트 B {b}: Ceph 20.2.2부터 허용되지만 버전을 읽을 수 없음",
+          "differs": "사이트 A {a}, 사이트 B {b}: 이 Ceph 버전은 동일한 가중치를 요구함",
+          "empty": "{site}에 OSD 없음"
+        },
+        "replicated": {
+          "label": "복제 풀만 사용",
+          "all": "{count, plural, =0 {풀 없음} other {풀 #개}}",
+          "erasure": "{count, plural, other {이레이저 코딩 풀: {names}}}"
+        },
+        "poolSize": {
+          "label": "풀 크기",
+          "all": "모든 풀이 기본 크기 {size}/{minSize}입니다",
+          "other": "{count, plural, other {기본 크기 {size}/{minSize}가 아닌 풀: {names}}}"
+        },
+        "latency": {
+          "label": "사이트 간 지연 시간",
+          "figures": "평균 {avg}ms, 최대 {max}ms(한도: {limit}ms)",
+          "partial": "평균 {avg}ms, {names}의 측정값 없음",
+          "loss": "패킷 손실 {loss}%, 평균 {avg}ms",
+          "moved": "확인 안 됨: 사이트가 변경되었습니다. 다시 확인하세요",
+          "silent": "확인 안 됨: {names}에서 ping 응답 없음",
+          "ssh-disabled": "확인 안 됨: 이 연결에 SSH가 활성화되어 있지 않음",
+          "ssh-host-key": "확인 안 됨: 설정에서 SSH 호스트 키 확인이 필요함",
+          "ssh-failed": "확인 안 됨: SSH 명령 실패",
+          "no-address": "확인 안 됨: 양쪽 사이트에 Ceph 주소가 있는 온라인 노드 없음"
+        },
+        "nodes": {
+          "label": "노드 수 동일",
+          "counts": "사이트 A {a}개, 사이트 B {b}개",
+          "unplaced": "{count, plural, other {사이트가 없는 노드: {names}}}"
+        },
+        "monsPerSite": {
+          "label": "사이트당 모니터 2~3개",
+          "counts": "사이트 A {a}개, 사이트 B {b}개"
+        },
+        "osdsOutside": {
+          "label": "두 사이트에만 OSD 배치",
+          "none": "다른 곳에 없음",
+          "outside": "{count, plural, other {두 사이트 밖에 OSD가 있는 노드: {names}}}"
+        },
+        "flash": {
+          "label": "SSD 또는 NVMe만 사용",
+          "all": "{count, plural, other {OSD #개}}",
+          "hdd": "{count, plural, other {하드 디스크: {names}}}",
+          "unclassed": "확인 안 됨: 디스크 유형을 알 수 없음({names})"
+        },
+        "managers": {
+          "label": "매니저",
+          "both": "사이트마다 하나 이상",
+          "missing": "{site}에 없음",
+          "neither": "두 사이트 모두에 없음"
+        },
+        "room": {
+          "label": "복사본 4개를 위한 공간",
+          "after": "각 사이트가 {ratio} 찹니다"
+        },
+        "crushSites": {
+          "label": "CRUSH 맵의 사이트",
+          "todo": "해야 함",
+          "extra": "{type} 유형 버킷 {count}개: Ceph는 정확히 2개만 허용"
+        },
+        "rule": {
+          "label": "사이트당 복사본 2개 규칙",
+          "todo": "해야 함"
+        },
+        "monLocations": {
+          "label": "각 모니터의 위치",
+          "count": "{total}개 중 {done}개 완료"
+        },
+        "election": {
+          "label": "선출 전략 \"connectivity\"",
+          "todo": "해야 함"
+        },
+        "pgs": {
+          "label": "PG",
+          "all": "{count, plural, =0 {아직 없음} other {모두 active+clean ({count})}}",
+          "unclean": "{count, plural, other {#개가 active+clean이 아닙니다. 복구가 끝날 때까지 기다리세요}}"
+        },
+        "health": {
+          "label": "클러스터 상태",
+          "ok": "{status}",
+          "issues": "{count, plural, =0 {{status}} other {{status}: {names}}}"
+        },
+        "hosts": {
+          "label": "사이트별 OSD 노드",
+          "counts": "사이트 A {a}개, 사이트 B {b}개",
+          "few": "사이트 A {a}개, 사이트 B {b}개: 사이트의 두 사본에는 노드 2개가 필요합니다",
+          "tight": "사이트 A {a}개, 사이트 B {b}개: 3개면 손실된 노드를 같은 사이트에서 재구축할 수 있습니다"
+        },
+        "tieLatency": {
+          "label": "타이브레이커까지의 지연 시간",
+          "no-address": "확인 안 됨: 타이브레이커가 오프라인이거나 다른 노드의 주소를 알 수 없습니다"
+        },
+        "links": {
+          "label": "Corosync 링크 2개 이상",
+          "count": "{count, plural, =1 {링크 1개뿐} other {모든 노드에 링크 #개}}"
+        },
+        "ruleClass": {
+          "label": "규칙에 장치 클래스 없음",
+          "none": "없음",
+          "classed": "{count, plural, other {{names}이(가) 장치 클래스에 묶여 있으며, 스트레치 모드는 이를 지원하지 않습니다}}"
+        },
+        "tieGuests": {
+          "label": "타이브레이커에 게스트 없음",
+          "none": "실행될 수 없음",
+          "running": "{count, plural, other {{names}이(가) 있습니다}}",
+          "resources": "HA가 {names}을(를) 여기서 시작할 수 있습니다: 이를 막는 엄격한 노드 선호도 규칙이 없습니다",
+          "storages": "{count, plural, other {스토리지 {names}에 게스트를 둘 수 있습니다}}",
+          "moved": "확인 안 됨: 사이트가 변경되었습니다. 다시 확인하세요"
+        },
+        "rebuild": {
+          "label": "손실된 노드 재구축 공간",
+          "after": "사이트의 다른 노드는 {ratio} 찹니다"
+        }
       }
     }
   },

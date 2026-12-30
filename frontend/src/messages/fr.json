@@ -14519,9 +14519,10 @@
           "unknown": "Impossible de dire si un site peut être perdu"
         },
         "detail": {
-          "ok": "Sans n’importe lequel des sites, chaque pool garde assez de copies et les votes gardent leur majorité.",
+          "ok": "Sans l'un des sites, chaque pool garde assez de copies et les votes gardent leur majorité. La coupure du seul lien entre les sites n'est pas couverte.",
           "rebuilding": "Tous les sites sont actifs, mais il manque une copie à certaines données jusqu’à la fin de la reconstruction.",
-          "lost": "{count, plural, one {{sites} est hors service} other {{sites} sont hors service}} : les invités reposent sur les copies restantes."
+          "lost": "{count, plural, one {{sites} est hors service} other {{sites} sont hors service}} : les invités reposent sur les copies restantes.",
+          "noSpareVote": "Corosync n'a plus de vote d'avance : un nœud de plus en panne et le cluster perd son quorum."
         },
         "reason": {
           "crushUnread": "La carte CRUSH n’a pas pu être lue.",
@@ -14808,16 +14809,14 @@
       },
       "rules": {
         "title": "Règles et tolérance aux pannes",
-        "source": "source : CRUSH map décompilée",
         "empty": "Aucune règle dans la CRUSH map",
         "type": {
-          "replicated": "répliquée",
           "erasure": "erasure coding"
         },
         "class": "classe {class}",
-        "pools": "pools :",
-        "noPool": "aucun",
-        "openPool": "Ouvrir le pool {name}"
+        "openPool": "Ouvrir le pool {name}",
+        "unused": "Utilisées par aucun pool",
+        "placement": "Répartition : {path}"
       },
       "domain": {
         "osd": "{count, plural, other {OSD}}",
@@ -15186,6 +15185,180 @@
         "level": "Niveau",
         "daemon": "Démon",
         "message": "Message"
+      }
+    },
+    "stretch": {
+      "open": "Prérequis stretch",
+      "title": {
+        "dialog": "Prérequis du cluster étendu",
+        "ready": "Prêt pour le mode stretch",
+        "warnings": "Prêt, avec des avertissements",
+        "unknown": "Tout n'a pas pu être vérifié",
+        "notReady": "Pas prêt"
+      },
+      "detail": {
+        "ready": "{steps, plural, =0 {Tous les prérequis sont remplis, le mode stretch peut être activé.} one {Tous les prérequis sont remplis, il reste # étape à faire à la main.} other {Tous les prérequis sont remplis, il reste # étapes à faire à la main.}}",
+        "warnings": "{count, plural, one {Rien ne bloque le mode stretch, mais # point mérite votre attention.} other {Rien ne bloque le mode stretch, mais # points méritent votre attention.}}",
+        "unknown": "{count, plural, one {# point n'a pas pu être vérifié. Rien de ce qui a été lu ne bloque le mode stretch.} other {# points n'ont pas pu être vérifiés. Rien de ce qui a été lu ne bloque le mode stretch.}}",
+        "notReady": "{count, plural, one {# point à corriger avant d'activer le mode stretch.} other {# points à corriger avant d'activer le mode stretch.}}"
+      },
+      "sites": "Sites",
+      "sitesHint": "Sert uniquement à cette vérification. Rien n'est modifié sur le cluster.",
+      "node": "Nœud",
+      "osds": "OSD",
+      "site": "Site",
+      "siteOf": "Site de {node}",
+      "place": {
+        "a": "Site A",
+        "b": "Site B",
+        "tie": "Tie-breaker",
+        "none": "Non choisi"
+      },
+      "hintChoose": "Choisissez le site de chaque nœud, avec au moins un nœud sur chaque site.",
+      "hintRun": "Lancez la vérification pour lire le cluster et mesurer la latence entre les sites.",
+      "checking": "Vérification en cours",
+      "check": "Vérifier",
+      "again": "Vérifier à nouveau",
+      "checkedAt": "Vérifié à {time}",
+      "error": "La vérification a échoué : le cluster n'a pas pu être lu. Réessayez.",
+      "unread": "Non vérifié : lecture impossible",
+      "state": {
+        "ok": "Rempli",
+        "warn": "Rempli, avec un avertissement",
+        "fail": "Non rempli",
+        "unknown": "Non vérifié"
+      },
+      "group": {
+        "required": "Exigé par Ceph",
+        "before": "Avant tout changement",
+        "recommended": "Recommandé",
+        "steps": "Reste à faire à la main"
+      },
+      "item": {
+        "mons": {
+          "label": "Moniteurs",
+          "counts": "{a} sur le site A, {b} sur le site B, {tie} sur le tie-breaker",
+          "unplaced": "{a} sur le site A, {b} sur le site B, {tie} sur le tie-breaker, {none} sans site"
+        },
+        "weight": {
+          "label": "Poids des deux sites",
+          "same": "{weight} sur chaque site",
+          "close": "{a} sur le site A, {b} sur le site B : dans les {ratio} que Ceph accepte",
+          "far": "{a} sur le site A, {b} sur le site B : Ceph accepte {ratio} d'écart au plus",
+          "version": "{a} sur le site A, {b} sur le site B : accepté depuis Ceph 20.2.2, mais la version n'a pas pu être lue",
+          "differs": "{a} sur le site A, {b} sur le site B : cette version de Ceph exige le même poids",
+          "empty": "Aucun OSD sur {site}"
+        },
+        "replicated": {
+          "label": "Pools répliqués uniquement",
+          "all": "{count, plural, =0 {Aucun pool} one {# pool} other {# pools}}",
+          "erasure": "{count, plural, one {{names} est en erasure coding} other {{names} sont en erasure coding}}"
+        },
+        "poolSize": {
+          "label": "Taille des pools",
+          "all": "Tous les pools ont la taille par défaut, {size}/{minSize}",
+          "other": "{count, plural, one {{names} n'a pas la taille par défaut, {size}/{minSize}} other {{names} n'ont pas la taille par défaut, {size}/{minSize}}}"
+        },
+        "latency": {
+          "label": "Latence entre les sites",
+          "figures": "{avg} ms en moyenne, {max} ms au plus (limite : {limit} ms)",
+          "partial": "{avg} ms en moyenne, mais aucune mesure pour {names}",
+          "loss": "{loss} % des paquets perdus, {avg} ms en moyenne",
+          "moved": "Non vérifié : les sites ont changé, relancez la vérification",
+          "silent": "Non vérifié : pas de réponse au ping de {names}",
+          "ssh-disabled": "Non vérifié : SSH n'est pas activé sur cette connexion",
+          "ssh-host-key": "Non vérifié : une clé d'hôte SSH attend une confirmation dans les paramètres",
+          "ssh-failed": "Non vérifié : la commande SSH a échoué",
+          "no-address": "Non vérifié : pas de nœud en ligne avec une adresse Ceph sur chaque site"
+        },
+        "nodes": {
+          "label": "Même nombre de nœuds",
+          "counts": "{a} sur le site A, {b} sur le site B",
+          "unplaced": "{count, plural, one {{names} n'a pas de site} other {{names} n'ont pas de site}}"
+        },
+        "monsPerSite": {
+          "label": "2 ou 3 moniteurs par site",
+          "counts": "{a} sur le site A, {b} sur le site B"
+        },
+        "osdsOutside": {
+          "label": "OSD sur les deux sites uniquement",
+          "none": "Aucun ailleurs",
+          "outside": "{count, plural, one {{names} a des OSD mais n'est sur aucun des deux sites} other {{names} ont des OSD mais ne sont sur aucun des deux sites}}"
+        },
+        "flash": {
+          "label": "SSD ou NVMe uniquement",
+          "all": "{count, plural, one {# OSD} other {# OSD}}",
+          "hdd": "{count, plural, one {{names} est un disque dur} other {{names} sont des disques durs}}",
+          "unclassed": "Non vérifié : le type de disque de {names} n'est pas connu"
+        },
+        "managers": {
+          "label": "Managers",
+          "both": "Au moins un sur chaque site",
+          "missing": "Aucun sur {site}",
+          "neither": "Aucun sur les deux sites"
+        },
+        "room": {
+          "label": "Place pour 4 copies",
+          "after": "Chaque site serait rempli à {ratio}"
+        },
+        "crushSites": {
+          "label": "Sites dans la carte CRUSH",
+          "todo": "À faire",
+          "extra": "{count} buckets de type {type} : Ceph en accepte exactement 2"
+        },
+        "rule": {
+          "label": "Règle à 2 copies par site",
+          "todo": "À faire"
+        },
+        "monLocations": {
+          "label": "Emplacement de chaque moniteur",
+          "count": "{done} sur {total} faits"
+        },
+        "election": {
+          "label": "Stratégie d'élection « connectivity »",
+          "todo": "À faire"
+        },
+        "pgs": {
+          "label": "Groupes de placement (PG)",
+          "all": "{count, plural, =0 {Aucun pour le moment} other {Tous active+clean ({count})}}",
+          "unclean": "{count, plural, one {# n'est pas active+clean : attendez la fin de la reconstruction} other {# ne sont pas active+clean : attendez la fin de la reconstruction}}"
+        },
+        "health": {
+          "label": "Santé du cluster",
+          "ok": "{status}",
+          "issues": "{count, plural, =0 {{status}} other {{status} : {names}}}"
+        },
+        "hosts": {
+          "label": "Nœuds avec OSD par site",
+          "counts": "{a} sur le site A, {b} sur le site B",
+          "few": "{a} sur le site A, {b} sur le site B : les deux copies d'un site demandent 2 nœuds",
+          "tight": "{a} sur le site A, {b} sur le site B : avec 3, un nœud perdu pourrait être reconstruit dans son site"
+        },
+        "tieLatency": {
+          "label": "Latence vers le tie-breaker",
+          "no-address": "Non vérifié : le tie-breaker est hors ligne, ou l'adresse des autres nœuds n'est pas connue"
+        },
+        "links": {
+          "label": "Plus d'un lien Corosync",
+          "count": "{count, plural, one {Un seul lien} other {# liens sur chaque nœud}}"
+        },
+        "ruleClass": {
+          "label": "Pas de classe de disque dans les règles",
+          "none": "Aucune",
+          "classed": "{count, plural, one {{names} est liée à une classe de disque, ce que le mode stretch ne permet pas} other {{names} sont liées à une classe de disque, ce que le mode stretch ne permet pas}}"
+        },
+        "tieGuests": {
+          "label": "Pas de VM sur le tie-breaker",
+          "none": "Aucune ne peut y tourner",
+          "running": "{count, plural, one {{names} s'y trouve} other {{names} s'y trouvent}}",
+          "resources": "La HA peut y démarrer {names} : aucune règle d'affinité de nœud stricte ne l'empêche",
+          "storages": "{count, plural, one {Le stockage {names} peut y accueillir des VM} other {Les stockages {names} peuvent y accueillir des VM}}",
+          "moved": "Non vérifié : les sites ont changé, relancez la vérification"
+        },
+        "rebuild": {
+          "label": "Place pour reconstruire un nœud perdu",
+          "after": "Les autres nœuds du site seraient remplis à {ratio}"
+        }
       }
     }
   },

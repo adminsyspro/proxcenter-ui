@@ -14519,9 +14519,10 @@
           "unknown": "無法判斷是否可以失去一個站點"
         },
         "detail": {
-          "ok": "失去任一站點後，每個儲存池仍有足夠的副本，投票仍保有多數。",
+          "ok": "失去任一站點後，每個儲存池仍有足夠的副本，投票仍保有多數。僅站點之間的鏈路中斷不在保障範圍內。",
           "rebuilding": "所有站點皆在運作，但在重建完成之前部分資料缺少副本。",
-          "lost": "{count, plural, other {{sites} 已停機}}：虛擬機依賴其餘的副本。"
+          "lost": "{count, plural, other {{sites} 已停機}}：虛擬機依賴其餘的副本。",
+          "noSpareVote": "Corosync 已沒有多餘的投票：再有一個節點停機，叢集就會失去仲裁。"
         },
         "reason": {
           "crushUnread": "無法讀取 CRUSH 對應表。",
@@ -14808,16 +14809,14 @@
       },
       "rules": {
         "title": "規則與容錯",
-        "source": "來源：反編譯的 CRUSH 對應表",
         "empty": "CRUSH 對應表中沒有規則",
         "type": {
-          "replicated": "複寫型",
           "erasure": "糾刪碼型"
         },
         "class": "類別 {class}",
-        "pools": "集區：",
-        "noPool": "無",
-        "openPool": "開啟集區 {name}"
+        "openPool": "開啟集區 {name}",
+        "unused": "沒有集區使用",
+        "placement": "分布：{path}"
       },
       "domain": {
         "osd": "{count, plural, one {OSD} other {OSD}}",
@@ -15186,6 +15185,180 @@
         "level": "層級",
         "daemon": "Daemon",
         "message": "訊息"
+      }
+    },
+    "stretch": {
+      "open": "延伸模式就緒檢查",
+      "title": {
+        "dialog": "延伸叢集就緒檢查",
+        "ready": "可以啟用延伸模式",
+        "warnings": "可以啟用，但有警告",
+        "unknown": "部分項目無法檢查",
+        "notReady": "尚未就緒"
+      },
+      "detail": {
+        "ready": "{steps, plural, =0 {所有先決條件均已滿足，可以啟用延伸模式。} other {所有先決條件均已滿足，還有 # 個步驟需要手動完成。}}",
+        "warnings": "{count, plural, other {沒有任何問題會阻止延伸模式，但有 # 項需要注意。}}",
+        "unknown": "{count, plural, other {有 # 項無法檢查。已讀取的內容中沒有會阻止延伸模式的問題。}}",
+        "notReady": "{count, plural, other {啟用延伸模式前需要修正 # 項。}}"
+      },
+      "sites": "站點",
+      "sitesHint": "僅用於本次檢查，不會變更叢集。",
+      "node": "節點",
+      "osds": "OSD",
+      "site": "站點",
+      "siteOf": "{node} 的站點",
+      "place": {
+        "a": "站點 A",
+        "b": "站點 B",
+        "tie": "仲裁節點",
+        "none": "未選擇"
+      },
+      "hintChoose": "請選擇每個節點的站點，每個站點至少一個節點。",
+      "hintRun": "執行檢查以讀取叢集並測量站點之間的延遲。",
+      "checking": "正在檢查",
+      "check": "檢查",
+      "again": "重新檢查",
+      "checkedAt": "檢查時間 {time}",
+      "error": "檢查失敗：無法讀取叢集。請重試。",
+      "unread": "未檢查：無法讀取",
+      "state": {
+        "ok": "已滿足",
+        "warn": "已滿足，但有警告",
+        "fail": "未滿足",
+        "unknown": "未檢查"
+      },
+      "group": {
+        "required": "Ceph 要求",
+        "before": "進行任何變更之前",
+        "recommended": "建議",
+        "steps": "仍需手動完成"
+      },
+      "item": {
+        "mons": {
+          "label": "監視器",
+          "counts": "站點 A {a} 個，站點 B {b} 個，仲裁節點 {tie} 個",
+          "unplaced": "站點 A {a} 個，站點 B {b} 個，仲裁節點 {tie} 個，無站點 {none} 個"
+        },
+        "weight": {
+          "label": "兩個站點的權重",
+          "same": "每個站點 {weight}",
+          "close": "站點 A {a}，站點 B {b}：在 Ceph 接受的 {ratio} 以內",
+          "far": "站點 A {a}，站點 B {b}：Ceph 最多接受 {ratio} 的差異",
+          "version": "站點 A {a}，站點 B {b}：Ceph 20.2.2 起可接受，但無法讀取版本",
+          "differs": "站點 A {a}，站點 B {b}：此 Ceph 版本要求權重相同",
+          "empty": "{site}沒有 OSD"
+        },
+        "replicated": {
+          "label": "僅使用副本集區",
+          "all": "{count, plural, =0 {沒有集區} other {# 個集區}}",
+          "erasure": "{count, plural, other {{names} 使用糾刪碼}}"
+        },
+        "poolSize": {
+          "label": "集區大小",
+          "all": "所有集區均為預設大小 {size}/{minSize}",
+          "other": "{count, plural, other {{names} 不是預設大小 {size}/{minSize}}}"
+        },
+        "latency": {
+          "label": "站點之間的延遲",
+          "figures": "平均 {avg} ms，最高 {max} ms（上限 {limit} ms）",
+          "partial": "平均 {avg} ms，但沒有 {names} 的測量值",
+          "loss": "封包遺失 {loss}%，平均 {avg} ms",
+          "moved": "未檢查：站點已變更，請重新檢查",
+          "silent": "未檢查：{names} 沒有回應 ping",
+          "ssh-disabled": "未檢查：此連線未啟用 SSH",
+          "ssh-host-key": "未檢查：有 SSH 主機金鑰等待在設定中確認",
+          "ssh-failed": "未檢查：SSH 命令失敗",
+          "no-address": "未檢查：兩個站點沒有都具備帶 Ceph 位址的線上節點"
+        },
+        "nodes": {
+          "label": "節點數量相同",
+          "counts": "站點 A {a} 個，站點 B {b} 個",
+          "unplaced": "{count, plural, other {{names} 沒有站點}}"
+        },
+        "monsPerSite": {
+          "label": "每個站點 2 或 3 個監視器",
+          "counts": "站點 A {a} 個，站點 B {b} 個"
+        },
+        "osdsOutside": {
+          "label": "OSD 僅位於兩個站點",
+          "none": "其他位置沒有",
+          "outside": "{count, plural, other {{names} 有 OSD，但不在任一站點}}"
+        },
+        "flash": {
+          "label": "僅使用 SSD 或 NVMe",
+          "all": "{count, plural, other {# 個 OSD}}",
+          "hdd": "{count, plural, other {{names} 是傳統硬碟}}",
+          "unclassed": "未檢查：{names} 的磁碟類型未知"
+        },
+        "managers": {
+          "label": "管理器",
+          "both": "每個站點至少一個",
+          "missing": "{site}沒有",
+          "neither": "兩個站點都沒有"
+        },
+        "room": {
+          "label": "可容納 4 個副本",
+          "after": "每個站點將占用 {ratio}"
+        },
+        "crushSites": {
+          "label": "CRUSH 對應中的站點",
+          "todo": "待完成",
+          "extra": "有 {count} 個{type}類型的 bucket：Ceph 只接受 2 個"
+        },
+        "rule": {
+          "label": "每個站點 2 個副本的規則",
+          "todo": "待完成"
+        },
+        "monLocations": {
+          "label": "每個監視器的位置",
+          "count": "已完成 {done}/{total}"
+        },
+        "election": {
+          "label": "選舉策略「connectivity」",
+          "todo": "待完成"
+        },
+        "pgs": {
+          "label": "PG",
+          "all": "{count, plural, =0 {尚無} other {全部 active+clean（{count}）}}",
+          "unclean": "{count, plural, other {# 個不是 active+clean：請等待復原完成}}"
+        },
+        "health": {
+          "label": "叢集健康狀態",
+          "ok": "{status}",
+          "issues": "{count, plural, =0 {{status}} other {{status}: {names}}}"
+        },
+        "hosts": {
+          "label": "每個站點的 OSD 節點",
+          "counts": "站點 A {a} 個，站點 B {b} 個",
+          "few": "站點 A {a} 個，站點 B {b} 個：一個站點的兩份副本需要 2 個節點",
+          "tight": "站點 A {a} 個，站點 B {b} 個：有 3 個時，遺失的節點可在本站點內重建"
+        },
+        "tieLatency": {
+          "label": "到仲裁節點的延遲",
+          "no-address": "未檢查：仲裁節點離線，或其他節點的位址未知"
+        },
+        "links": {
+          "label": "多條 Corosync 鏈路",
+          "count": "{count, plural, =1 {只有 1 條鏈路} other {每個節點有 # 條鏈路}}"
+        },
+        "ruleClass": {
+          "label": "規則中沒有裝置類別",
+          "none": "無",
+          "classed": "{count, plural, other {{names} 綁定了裝置類別，延伸模式不支援}}"
+        },
+        "tieGuests": {
+          "label": "仲裁節點上沒有客體",
+          "none": "無法在其上執行",
+          "running": "{count, plural, other {{names} 在其上}}",
+          "resources": "HA 可能在其上啟動 {names}：沒有嚴格的節點親和性規則阻止",
+          "storages": "{count, plural, other {儲存 {names} 可在其上存放客體}}",
+          "moved": "未檢查：站點已變更，請重新檢查"
+        },
+        "rebuild": {
+          "label": "重建遺失節點的空間",
+          "after": "站點內其他節點將使用 {ratio}"
+        }
       }
     }
   },

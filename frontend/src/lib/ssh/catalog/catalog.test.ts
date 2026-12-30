@@ -16,6 +16,7 @@ import { judgeNodeCommand } from '@/lib/ssh/barrier'
 import { guestUnlockCommand, haMaintenanceCommand, HOSTNAME_COMMAND, HWMON_COMMAND, REBOOT_COMMAND, screenshotCommand, SSHFS_CHECK_COMMAND, upgradeStartCommand, upgradeStatusCommand } from '@/lib/ssh/nodeCommands'
 import { asRoot, buildSudoCheckCommand, FRONTEND_SUDO_RULES, resolveSudo } from '@/lib/ssh/sudo'
 import { buildPingCommand } from '@/lib/vdc/tenantNetworkReachability'
+import { siteLatencyCommand } from '@/lib/ceph/siteLatency'
 
 import { EXACT_OPS, type SshOp } from './ops'
 import { buildCatalog } from './specs'
@@ -89,6 +90,8 @@ const ACCEPTED: [SshOp, string][] = [
   ['ceph.group-flag', asRoot(groupFlagCommand('noup', 'pve-3.lab', false))],
   ['ceph.ok-to-stop', okToStopCommand([0])],
   ['ceph.ok-to-stop', okToStopCommand([3, 14, 159])],
+  ['ceph.site-latency', siteLatencyCommand(['10.0.0.1'])],
+  ['ceph.site-latency', siteLatencyCommand(['10.0.0.1', 'fd00::1', '10.0.0.3'])],
   ['ceph.provision', sudoCheckCommand(installArgv('tentacle', 'no-subscription'))],
   ['ceph.provision', sudoCheckCommand(osdCreateArgv({ dev: '/dev/sdb' }))],
   ['ceph.provision', detachedRunCommand(installArgv('squid', 'enterprise'), 'ceph-install', { answerYes: true })],
@@ -124,6 +127,10 @@ const REFUSED: [SshOp, string][] = [
   ['ceph.group-flag', asRoot('ceph osd set-group noout pve1; rm -rf /')],
   ['ceph.group-flag', asRoot('ceph osd pool delete rbd')],
   ['ceph.ok-to-stop', okToStopCommand([1]).replace('1 -f', '1;id -f')],
+  ['ceph.site-latency', siteLatencyCommand(["10.0.0.1'; id; '"])],
+  ['ceph.site-latency', siteLatencyCommand(['10.0.0.1']).replace('-c 10', '-c 100000')],
+  ['ceph.site-latency', siteLatencyCommand(['-f'])],
+  ['ceph.site-latency', siteLatencyCommand(['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4'])],
   ['guest.screenshot', screenshotCommand("1' ; id ; '")],
   ['ceph.provision', sudoCheckCommand(['/usr/bin/pveceph', 'purge'])],
   ['ceph.provision', detachedRunCommand(['/usr/bin/pveceph', 'osd', 'create', '/dev/../etc/passwd'], 'x', {})],
@@ -162,6 +169,7 @@ const READ_ONLY: [SshOp, string, boolean][] = [
   ['guest.screenshot', screenshotCommand('101'), true],
   ['guest.macs', GUEST_MACS_COMMAND, true],
   ['ceph.ok-to-stop', okToStopCommand([1, 2]), true],
+  ['ceph.site-latency', siteLatencyCommand(['10.0.0.1']), true],
   ['ceph.provision', sudoCheckCommand(installArgv('tentacle', 'no-subscription')), true],
   ['ceph.provision', INSTALL_RUNNING_COMMAND, true],
   ['ceph.provision', detachedLogCommand('osd-create-1'), true],

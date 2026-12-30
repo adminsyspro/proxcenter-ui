@@ -4,7 +4,7 @@ export type HealthTarget = {
   tab: CockpitTab
   filter?: OsdFilter
   item?: CockpitItem
-  focus?: 'flags'
+  focus?: 'flags' | 'recovery'
 }
 
 const messages = (issue: CephHealthIssue): string[] => (issue.detail ?? []).map(d => d.message ?? '')

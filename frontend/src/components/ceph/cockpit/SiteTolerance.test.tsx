@@ -136,6 +136,7 @@ describe('SiteToleranceStrip', () => {
 
     expect(el).toHaveAttribute('data-level', 'ok')
     expect(el).toHaveTextContent('Can lose a site')
+    expect(el).toHaveTextContent('Losing only the link between sites is not covered.')
     expect(fact('pools')).toHaveTextContent('1 of 1 protected')
     expect(fact('mons')).toHaveTextContent('3/3')
     expect(fact('corosync')).toHaveTextContent('3/3 votes')
@@ -149,6 +150,16 @@ describe('SiteToleranceStrip', () => {
     expect(el).toHaveTextContent('Cannot lose another site')
     expect(el).toHaveTextContent('az-c is down')
     expect(fact('pools')).toHaveTextContent('0 of 1 protected')
+  })
+
+  it('says with a site down whether Corosync still has a vote to spare', () => {
+    const votes = (total: number) => ({ nodes: Array.from({ length: total }, (_, i) => ({ name: `n${i + 1}`, votes: 1, online: i !== 2 })), qdevice: false })
+
+    expect(strip({ downHosts: ['n3'], corosync: votes(3) })).toHaveTextContent('Corosync has no vote to spare')
+    cleanup()
+    expect(strip({ downHosts: ['n3'], corosync: votes(5) })).not.toHaveTextContent('Corosync has no vote')
+    cleanup()
+    expect(strip({ downHosts: ['n3'], corosync: null })).not.toHaveTextContent('Corosync has no vote')
   })
 
   it('names the pool that would stop', () => {

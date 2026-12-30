@@ -21,6 +21,8 @@ import {
 } from '@/lib/ssh/nodeCommands'
 import { asRoot, buildSudoCheckCommand } from '@/lib/ssh/sudo'
 import { buildPingCommand } from '@/lib/vdc/tenantNetworkReachability'
+import { siteLatencyCommand } from '@/lib/ceph/siteLatency'
+import { MAX_NODES_PER_SITE } from '@/lib/ceph/stretchReadiness'
 
 import type { ExactOp } from './ops'
 import { fromSample, literal, SLOTS } from './pattern'
@@ -149,6 +151,7 @@ export function exactSpecs(): Record<ExactOp, Shape[]> {
     'ceph.group-flag': CEPH_GROUP_FLAGS.flatMap(f => [true, false].map(e =>
       shape(`${e ? 'set' : 'unset'}-${f}`, fromSample(asRoot(groupFlagCommand(f, NODE, e)), { [NODE]: 'node' })))),
     'ceph.ok-to-stop': [read('ok-to-stop', fromSample(okToStopCommand([Number(OSD)]), { [OSD]: 'osds' }))],
+    'ceph.site-latency': [read('ping', fromSample(siteLatencyCommand(['pxcpeerslot']), { "'pxcpeerslot'": { raw: `'${SLOTS.addr}'(?: '${SLOTS.addr}'){0,${MAX_NODES_PER_SITE - 1}}` } }))],
     'ceph.provision': cephProvision(),
     'sflow.probe': [
       read('list-bridges', fromSample(OVS_LIST_BRIDGES)),

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { parseCrushMap, type CrushRule, type CrushStep } from './crushRules'
-import { copiesInSite, degradedCount, isMultiSiteCandidate, parseCrushLocation, siteLayout, siteTolerance } from './siteTolerance'
+import { copiesInSite, corosyncMargin, degradedCount, isMultiSiteCandidate, parseCrushLocation, siteLayout, siteTolerance } from './siteTolerance'
 import type { CephCrushNode, CephInventory } from './types'
 
 const TYPES = ['osd', 'host', 'chassis', 'rack', 'row', 'pdu', 'pod', 'room', 'datacenter', 'zone', 'region', 'root']
@@ -379,5 +379,17 @@ describe('degradedCount', () => {
     expect(degradedCount(pgs(['down', 9]), live(0, ['active+clean', 33]))).toBe(0)
     expect(degradedCount(pgs(), live(12, ['active+clean', 33]))).toBe(12)
     expect(degradedCount(pgs(), live(0, ['down', 2]))).toBe(2)
+  })
+})
+
+describe('corosyncMargin', () => {
+  const votes = (online: number, total: number, qdevice = false) => ({ corosync: { nodes: Array.from({ length: total }, (_, i) => ({ name: `n${i}`, votes: 1, online: i < online })), qdevice } })
+
+  it('counts the votes above the majority of all of them', () => {
+    expect([[5, 5], [4, 5], [3, 5], [2, 5], [3, 4]].map(([o, t]) => corosyncMargin(votes(o, t)))).toEqual([2, 1, 0, -1, 0])
+  })
+
+  it('says nothing when a vote is not known', () => {
+    expect([corosyncMargin({ corosync: null }), corosyncMargin({}), corosyncMargin(votes(0, 0)), corosyncMargin(votes(3, 3, true))]).toEqual([null, null, null, null])
   })
 })

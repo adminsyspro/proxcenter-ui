@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, type ReactNode } from 'react'
+import { useCallback, useMemo, type ReactNode } from 'react'
 
 import { Box, Link, Skeleton, Typography } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
@@ -13,6 +13,7 @@ import {
 import type { CephLive, CephRange } from '@/lib/ceph/types'
 
 import type { CockpitTabProps } from './CephCockpit'
+import Focusable, { useFocusedBlock } from './Focusable'
 import HostMap from './HostMap'
 import { useCephHistory } from './hooks/useCephHistory'
 import { useHostMapView } from './hooks/useHostMapView'
@@ -29,8 +30,6 @@ import { fillColumnLg, SparkLines, TrendSlot, StatTile, TABULAR, ThresholdBar, t
 type Translate = ReturnType<typeof useTranslations<'cephCockpit'>>
 
 const EMPTY_SERIES: TileSeries = { readOps: [], writeOps: [], readBytes: [], writeBytes: [], rawRatio: [], latencyAvg: [] }
-const FOCUS_IDS = { flags: 'ceph-overview-hosts' } as const
-const HIGHLIGHT_MS = 1600
 
 /** A short legend item: coloured dot and its figure. */
 function SeriesValue({ tone, children }: { tone: IoTone; children: ReactNode }) {
@@ -97,25 +96,6 @@ function RecoveryBanner({ live, onShowPerf, t }: { live: CephLive; onShowPerf: (
   )
 }
 
-/** Wraps the block a health link can scroll to, lights it up briefly when it does, and lets it grow into the free height. */
-function Focusable({ id, children }: { id: string; children: ReactNode }) {
-  return (
-    <Box
-      id={id}
-      sx={[
-        {
-          scrollMarginTop: 120, borderRadius: 1.5,
-          outline: '2px solid', outlineOffset: 2, outlineColor: 'transparent', transition: 'outline-color 400ms',
-          '&[data-focused="true"]': { outlineColor: 'info.main' },
-        },
-        fillColumnLg,
-      ]}
-    >
-      {children}
-    </Box>
-  )
-}
-
 export default function OverviewTab({ conn, live, inventory, url, enterprise, ratios, focus, osdFlags, onNavigate }: CockpitTabProps) {
   const t = useTranslations('cephCockpit')
   const format = useFormatter()
@@ -132,26 +112,7 @@ export default function OverviewTab({ conn, live, inventory, url, enterprise, ra
     return history ? tileSeriesFromHistory(history) : EMPTY_SERIES
   }, [range, live.buffer, history])
 
-  // A health link that points at the host map scrolls to it once per click (nonce).
-  const nonce = focus?.nonce
-  const kind = focus?.kind
-
-  useEffect(() => {
-    if (!kind || nonce === undefined) return
-
-    const el = document.getElementById(FOCUS_IDS[kind])
-
-    if (!el) return
-    el.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-    // The block lights up briefly: a DOM attribute, the highlight is not React state.
-    el.dataset.focused = 'true'
-    const timer = setTimeout(() => { el.dataset.focused = 'false' }, HIGHLIGHT_MS)
-
-    return () => {
-      clearTimeout(timer)
-      el.dataset.focused = 'false'
-    }
-  }, [kind, nonce])
+  useFocusedBlock(focus)
 
   const num = (v: number, digits = 0) => format.number(v, { maximumFractionDigits: digits, minimumFractionDigits: digits })
 
@@ -171,7 +132,7 @@ export default function OverviewTab({ conn, live, inventory, url, enterprise, ra
   const rateUnit = io ? byteRateUnit(io.readBytes + io.writeBytes) : null
   const rate = (v: number) => (rateUnit ? num(v / rateUnit.divisor, v / rateUnit.divisor < 10 && v > 0 ? 1 : 0) : '')
 
-  const showPerf = () => onNavigate({ tab: 'perf' })
+  const showPerf = () => onNavigate({ tab: 'perf', focus: 'recovery' })
   // Stable across Live ticks (onNavigate is), so the memoised squares of the dense map do not render again.
   const openOsd = useCallback((id: number) => onNavigate({ tab: 'osd', item: { kind: 'osd', id } }), [onNavigate])
 
@@ -256,7 +217,7 @@ export default function OverviewTab({ conn, live, inventory, url, enterprise, ra
 
       {inv && <SiteToleranceStrip inventory={inv} state={sites} />}
 
-      <Focusable id={FOCUS_IDS.flags}>
+      <Focusable kind='flags'>
         {inv ? (
           <HostMap
             inventory={inv}

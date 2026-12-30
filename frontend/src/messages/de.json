@@ -14519,9 +14519,10 @@
           "unknown": "Unklar, ob ein Standort ausfallen darf"
         },
         "detail": {
-          "ok": "Fällt ein beliebiger Standort aus, behält jeder Pool genügend Kopien und die Stimmen behalten ihre Mehrheit.",
+          "ok": "Fällt ein beliebiger Standort aus, behält jeder Pool genügend Kopien und die Stimmen behalten ihre Mehrheit. Ein Ausfall nur der Verbindung zwischen den Standorten ist nicht abgedeckt.",
           "rebuilding": "Alle Standorte sind aktiv, aber einigen Daten fehlt bis zum Ende der Wiederherstellung eine Kopie.",
-          "lost": "{count, plural, one {{sites} ist ausgefallen} other {{sites} sind ausgefallen}}: Gäste nutzen die verbleibenden Kopien."
+          "lost": "{count, plural, one {{sites} ist ausgefallen} other {{sites} sind ausgefallen}}: Gäste nutzen die verbleibenden Kopien.",
+          "noSpareVote": "Corosync hat keine Stimme in Reserve: Fällt noch ein Knoten aus, verliert der Cluster sein Quorum."
         },
         "reason": {
           "crushUnread": "Die CRUSH-Map konnte nicht gelesen werden.",
@@ -14808,16 +14809,14 @@
       },
       "rules": {
         "title": "Regeln und Ausfalltoleranz",
-        "source": "Quelle: dekompilierte CRUSH-Map",
         "empty": "Keine Regel in der CRUSH-Map",
         "type": {
-          "replicated": "repliziert",
           "erasure": "Erasure Coding"
         },
         "class": "Klasse {class}",
-        "pools": "Pools:",
-        "noPool": "keiner",
-        "openPool": "Pool {name} öffnen"
+        "openPool": "Pool {name} öffnen",
+        "unused": "Von keinem Pool verwendet",
+        "placement": "Verteilung: {path}"
       },
       "domain": {
         "osd": "{count, plural, one {OSD} other {OSDs}}",
@@ -15186,6 +15185,180 @@
         "level": "Stufe",
         "daemon": "Daemon",
         "message": "Meldung"
+      }
+    },
+    "stretch": {
+      "open": "Stretch-Voraussetzungen",
+      "title": {
+        "dialog": "Voraussetzungen für den Stretch-Cluster",
+        "ready": "Bereit für den Stretch-Modus",
+        "warnings": "Bereit, mit Warnungen",
+        "unknown": "Nicht alles konnte geprüft werden",
+        "notReady": "Nicht bereit"
+      },
+      "detail": {
+        "ready": "{steps, plural, =0 {Alle Voraussetzungen sind erfüllt, der Stretch-Modus kann aktiviert werden.} one {Alle Voraussetzungen sind erfüllt, # Schritt ist noch von Hand zu erledigen.} other {Alle Voraussetzungen sind erfüllt, # Schritte sind noch von Hand zu erledigen.}}",
+        "warnings": "{count, plural, one {Nichts blockiert den Stretch-Modus, aber # Punkt verdient Aufmerksamkeit.} other {Nichts blockiert den Stretch-Modus, aber # Punkte verdienen Aufmerksamkeit.}}",
+        "unknown": "{count, plural, one {# Punkt konnte nicht geprüft werden. Nichts Gelesenes blockiert den Stretch-Modus.} other {# Punkte konnten nicht geprüft werden. Nichts Gelesenes blockiert den Stretch-Modus.}}",
+        "notReady": "{count, plural, one {# Punkt ist vor dem Aktivieren des Stretch-Modus zu beheben.} other {# Punkte sind vor dem Aktivieren des Stretch-Modus zu beheben.}}"
+      },
+      "sites": "Standorte",
+      "sitesHint": "Nur für diese Prüfung. Am Cluster wird nichts geändert.",
+      "node": "Knoten",
+      "osds": "OSDs",
+      "site": "Standort",
+      "siteOf": "Standort von {node}",
+      "place": {
+        "a": "Standort A",
+        "b": "Standort B",
+        "tie": "Tie-Breaker",
+        "none": "Nicht gewählt"
+      },
+      "hintChoose": "Wählen Sie den Standort jedes Knotens, mit mindestens einem Knoten je Standort.",
+      "hintRun": "Starten Sie die Prüfung, um den Cluster zu lesen und die Latenz zwischen den Standorten zu messen.",
+      "checking": "Prüfung läuft",
+      "check": "Prüfen",
+      "again": "Erneut prüfen",
+      "checkedAt": "Geprüft um {time}",
+      "error": "Die Prüfung ist fehlgeschlagen: Der Cluster konnte nicht gelesen werden. Versuchen Sie es erneut.",
+      "unread": "Nicht geprüft: konnte nicht gelesen werden",
+      "state": {
+        "ok": "Erfüllt",
+        "warn": "Erfüllt, mit Warnung",
+        "fail": "Nicht erfüllt",
+        "unknown": "Nicht geprüft"
+      },
+      "group": {
+        "required": "Von Ceph verlangt",
+        "before": "Vor jeder Änderung",
+        "recommended": "Empfohlen",
+        "steps": "Noch von Hand zu erledigen"
+      },
+      "item": {
+        "mons": {
+          "label": "Monitore",
+          "counts": "{a} an Standort A, {b} an Standort B, {tie} auf dem Tie-Breaker",
+          "unplaced": "{a} an Standort A, {b} an Standort B, {tie} auf dem Tie-Breaker, {none} ohne Standort"
+        },
+        "weight": {
+          "label": "Gewicht der beiden Standorte",
+          "same": "{weight} je Standort",
+          "close": "{a} an Standort A, {b} an Standort B: innerhalb der {ratio}, die Ceph akzeptiert",
+          "far": "{a} an Standort A, {b} an Standort B: Ceph akzeptiert höchstens {ratio} Unterschied",
+          "version": "{a} an Standort A, {b} an Standort B: ab Ceph 20.2.2 akzeptiert, aber die Version konnte nicht gelesen werden",
+          "differs": "{a} an Standort A, {b} an Standort B: Diese Ceph-Version verlangt das gleiche Gewicht",
+          "empty": "Kein OSD an {site}"
+        },
+        "replicated": {
+          "label": "Nur replizierte Pools",
+          "all": "{count, plural, =0 {Kein Pool} one {# Pool} other {# Pools}}",
+          "erasure": "{count, plural, one {{names} nutzt Erasure Coding} other {{names} nutzen Erasure Coding}}"
+        },
+        "poolSize": {
+          "label": "Pool-Größe",
+          "all": "Alle Pools haben die Standardgröße {size}/{minSize}",
+          "other": "{count, plural, one {{names} hat nicht die Standardgröße {size}/{minSize}} other {{names} haben nicht die Standardgröße {size}/{minSize}}}"
+        },
+        "latency": {
+          "label": "Latenz zwischen den Standorten",
+          "figures": "{avg} ms im Mittel, höchstens {max} ms (Grenze: {limit} ms)",
+          "partial": "{avg} ms im Mittel, aber kein Messwert für {names}",
+          "loss": "{loss} % der Pakete verloren, {avg} ms im Mittel",
+          "moved": "Nicht geprüft: Die Standorte haben sich geändert, prüfen Sie erneut",
+          "silent": "Nicht geprüft: keine Ping-Antwort von {names}",
+          "ssh-disabled": "Nicht geprüft: SSH ist für diese Verbindung nicht aktiviert",
+          "ssh-host-key": "Nicht geprüft: Ein SSH-Hostschlüssel wartet in den Einstellungen auf Bestätigung",
+          "ssh-failed": "Nicht geprüft: Der SSH-Befehl ist fehlgeschlagen",
+          "no-address": "Nicht geprüft: kein Knoten online mit Ceph-Adresse an beiden Standorten"
+        },
+        "nodes": {
+          "label": "Gleiche Anzahl Knoten",
+          "counts": "{a} an Standort A, {b} an Standort B",
+          "unplaced": "{count, plural, one {{names} hat keinen Standort} other {{names} haben keinen Standort}}"
+        },
+        "monsPerSite": {
+          "label": "2 oder 3 Monitore je Standort",
+          "counts": "{a} an Standort A, {b} an Standort B"
+        },
+        "osdsOutside": {
+          "label": "OSDs nur an den beiden Standorten",
+          "none": "Keine außerhalb",
+          "outside": "{count, plural, one {{names} hat OSDs, liegt aber an keinem der Standorte} other {{names} haben OSDs, liegen aber an keinem der Standorte}}"
+        },
+        "flash": {
+          "label": "Nur SSD oder NVMe",
+          "all": "{count, plural, one {# OSD} other {# OSDs}}",
+          "hdd": "{count, plural, one {{names} ist eine Festplatte} other {{names} sind Festplatten}}",
+          "unclassed": "Nicht geprüft: Der Datenträgertyp von {names} ist nicht bekannt"
+        },
+        "managers": {
+          "label": "Manager",
+          "both": "Mindestens einer je Standort",
+          "missing": "Keiner an {site}",
+          "neither": "An keinem der Standorte"
+        },
+        "room": {
+          "label": "Platz für 4 Kopien",
+          "after": "Jeder Standort wäre zu {ratio} gefüllt"
+        },
+        "crushSites": {
+          "label": "Standorte in der CRUSH-Map",
+          "todo": "Zu erledigen",
+          "extra": "{count} Buckets vom Typ {type}: Ceph akzeptiert genau 2"
+        },
+        "rule": {
+          "label": "Regel mit 2 Kopien je Standort",
+          "todo": "Zu erledigen"
+        },
+        "monLocations": {
+          "label": "Standort jedes Monitors",
+          "count": "{done} von {total} erledigt"
+        },
+        "election": {
+          "label": "Wahlstrategie „connectivity“",
+          "todo": "Zu erledigen"
+        },
+        "pgs": {
+          "label": "Placement Groups (PG)",
+          "all": "{count, plural, =0 {Noch keine} other {Alle active+clean ({count})}}",
+          "unclean": "{count, plural, one {# ist nicht active+clean: das Ende der Wiederherstellung abwarten} other {# sind nicht active+clean: das Ende der Wiederherstellung abwarten}}"
+        },
+        "health": {
+          "label": "Zustand des Clusters",
+          "ok": "{status}",
+          "issues": "{count, plural, =0 {{status}} other {{status}: {names}}}"
+        },
+        "hosts": {
+          "label": "Knoten mit OSDs je Standort",
+          "counts": "{a} an Standort A, {b} an Standort B",
+          "few": "{a} an Standort A, {b} an Standort B: Die zwei Kopien eines Standorts brauchen 2 Knoten",
+          "tight": "{a} an Standort A, {b} an Standort B: Mit 3 ließe sich ein verlorener Knoten am selben Standort wiederherstellen"
+        },
+        "tieLatency": {
+          "label": "Latenz zum Tie-Breaker",
+          "no-address": "Nicht geprüft: Der Tie-Breaker ist offline oder die Adresse der anderen Knoten ist nicht bekannt"
+        },
+        "links": {
+          "label": "Mehr als eine Corosync-Verbindung",
+          "count": "{count, plural, one {Nur # Verbindung} other {# Verbindungen auf jedem Knoten}}"
+        },
+        "ruleClass": {
+          "label": "Keine Geräteklasse in den Regeln",
+          "none": "Keine",
+          "classed": "{count, plural, one {{names} ist an eine Geräteklasse gebunden, was der Stretch-Modus nicht unterstützt} other {{names} sind an eine Geräteklasse gebunden, was der Stretch-Modus nicht unterstützt}}"
+        },
+        "tieGuests": {
+          "label": "Keine Gäste auf dem Tie-Breaker",
+          "none": "Dort kann keiner laufen",
+          "running": "{count, plural, one {{names} befindet sich dort} other {{names} befinden sich dort}}",
+          "resources": "HA kann {names} dort starten: Keine strikte Node-Affinitätsregel verhindert es",
+          "storages": "{count, plural, one {Der Speicher {names} kann dort Gäste aufnehmen} other {Die Speicher {names} können dort Gäste aufnehmen}}",
+          "moved": "Nicht geprüft: Die Standorte haben sich geändert, prüfen Sie erneut"
+        },
+        "rebuild": {
+          "label": "Platz für die Wiederherstellung eines Knotens",
+          "after": "Die übrigen Knoten des Standorts wären zu {ratio} voll"
+        }
       }
     }
   },

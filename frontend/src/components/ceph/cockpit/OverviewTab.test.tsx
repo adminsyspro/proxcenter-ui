@@ -250,11 +250,11 @@ describe('OverviewTab', () => {
     expect(props.onNavigate).toHaveBeenCalledWith({ tab: 'crush' })
   })
 
-  it('opens the Performance tab from the recovery banner', () => {
+  it('opens the recovery chart of the Performance tab from the recovery banner', () => {
     const { props } = renderTab(propsOf({ live: liveOf({ recovery: { bytesPerSec: 1024, objectsPerSec: 0, degraded: 0, misplaced: 0 } }) }))
 
     fireEvent.click(screen.getByRole('button', { name: en.cephCockpit.overview.recovery.showPerf }))
-    expect(props.onNavigate).toHaveBeenCalledWith({ tab: 'perf' })
+    expect(props.onNavigate).toHaveBeenCalledWith({ tab: 'perf', focus: 'recovery' })
   })
 
   describe('over a stored period', () => {

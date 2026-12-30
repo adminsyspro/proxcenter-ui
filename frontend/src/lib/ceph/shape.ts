@@ -1,6 +1,7 @@
 import type { CephHistory } from '@/lib/orchestrator/client'
 
 import type { parseCrushMap } from './crushRules'
+import type { StretchReading } from './stretchReadiness'
 import type { CephInventory, CephLive } from './types'
 
 /*
@@ -75,4 +76,12 @@ export function isCrushMap(v: unknown): v is ReturnType<typeof parseCrushMap> {
 
 export function isCephHistory(v: unknown): v is CephHistory {
   return hasArray(v, 'points') && hasArray(v, 'slowest_osds')
+}
+
+export function isStretchReading(v: unknown): v is StretchReading {
+  if (!isRec(v) || !hasArray(v.latency, 'pairs') || !(v.links === null || isNum(v.links))) return false
+  if (v.tieLatency !== null && !hasArray(v.tieLatency, 'pairs')) return false
+  if (v.tie !== null && !(isRec(v.tie) && typeof v.tie.node === 'string')) return false
+
+  return v.defaults === null || (isRec(v.defaults) && isNum(v.defaults.size) && isNum(v.defaults.minSize))
 }

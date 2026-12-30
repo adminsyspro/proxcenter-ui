@@ -50,9 +50,9 @@ export interface CockpitConnection {
   name: string
 }
 
-/** A health link that points at the host map of the overview (flags): `nonce` tells two clicks apart. */
+/** A link that points at a block of a tab, the host map (flags) or the recovery chart: `nonce` tells two clicks apart. */
 export interface CockpitFocus {
-  kind: 'flags'
+  kind: NonNullable<HealthTarget['focus']>
   nonce: number
 }
 

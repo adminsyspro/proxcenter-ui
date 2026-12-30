@@ -241,6 +241,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       tiebreaker: strOrNull(monmap.tiebreaker_mon),
       degraded: "DEGRADED_STRETCH_MODE" in healthChecks,
       recovering: "RECOVERING_STRETCH_MODE" in healthChecks,
+      electionStrategy: typeof monmap.election_strategy === "number" ? monmap.election_strategy : null,
     }
 
     // Managers (mgr) placement, derived from the mgrmap. mgr daemon names are

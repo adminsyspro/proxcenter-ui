@@ -22,6 +22,7 @@ export const EXACT_OPS = [
   'guest.macs',
   'ceph.group-flag',
   'ceph.ok-to-stop',
+  'ceph.site-latency',
   'ceph.provision',
   'sflow.probe',
   'sflow.configure',

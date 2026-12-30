@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { Box, Card, Skeleton, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
-import type { Check, SiteVerdict } from '@/lib/ceph/siteTolerance'
+import { corosyncMargin, type Check, type SiteVerdict } from '@/lib/ceph/siteTolerance'
 import type { CephInventory } from '@/lib/ceph/types'
 
 import type { SiteToleranceState } from './hooks/useSiteTolerance'
@@ -121,7 +121,11 @@ export default function SiteToleranceStrip({ inventory, state }: Readonly<{ inve
 
   const detail = (): string => {
     if (level === 'ok' || level === 'rebuilding') return k(`detail.${level}`)
-    if (level === 'lost') return k('detail.lost', { sites: list(verdict?.lostSites ?? []), count: verdict?.lostSites.length ?? 0 })
+    if (level === 'lost') {
+      const lost = k('detail.lost', { sites: list(verdict?.lostSites ?? []), count: verdict?.lostSites.length ?? 0 })
+
+      return corosyncMargin(inventory) === 0 ? `${lost} ${k('detail.noSpareVote')}` : lost
+    }
 
     if (!verdict) return k('reason.crushUnread')
     const reasons = level === 'notGuaranteed' ? failReasons(verdict, k, list) : unknownReasons(verdict, inventory, k, list)

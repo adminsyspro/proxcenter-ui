@@ -89,7 +89,7 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
 
   /** What its update to another version is at. */
   const updateNotes = ({ update: u, type }: VdiPoolRow) => {
-    if (!u || u.state === 'scheduled') return []
+    if (!u || u.state === 'scheduled' || (u.state === 'running' && u.total === 0)) return []
     const { done, total, error } = u
     return [u.state === 'stopped'
       ? { text: t('pools.updateStopped', { done, total }), help: error && vdiErrorText(t as any, error, machineOf({ type })) }

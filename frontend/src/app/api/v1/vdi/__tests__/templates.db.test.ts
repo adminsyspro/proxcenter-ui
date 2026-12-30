@@ -74,7 +74,7 @@ describe('GET /api/v1/vdi/templates', () => {
       cpu: 4, memory: 8 * GIB, presence: 'there',
       source: { vmid: 100, name: 'win-office', node: 'pve3', power: 'running' },
       versions: [expect.objectContaining({ id: 'b1', version: 1, note: 'First one', finishedAt: NOW.toISOString(), presence: 'there', desktops: 2 })],
-      pools: [{ id: 'p1', name: 'sales', type: 'persistent', enabled: true, total: 2, maxSize: 3, version: 1, older: 0, free: 1, held: 1, sessions: 0, update: null }],
+      pools: [{ id: 'p1', name: 'sales', type: 'persistent', enabled: true, total: 2, maxSize: 3, version: 1, older: 0, free: [expect.any(Number)], held: 1, sessions: 0, update: null }],
     }])
   })
 

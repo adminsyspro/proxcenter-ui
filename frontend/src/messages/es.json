@@ -17827,7 +17827,9 @@
       "pool_not_rdp": "Este pool es anterior a RDP: cree uno nuevo",
       "server_updating": "La actualización del pool está sustituyendo este servidor: cancele antes la actualización",
       "update_sessions_open": "Windows no cerró las sesiones de un servidor",
-      "update_app_missing": "A la nueva versión le falta el programa de una aplicación publicada"
+      "update_app_missing": "A la nueva versión le falta el programa de una aplicación publicada",
+      "update_not_open": "Un servidor no recibió las aplicaciones del pool",
+      "template_delete_forbidden": "No tiene permiso para eliminar esta VM"
     },
     "portals": {
       "title": "Portales",

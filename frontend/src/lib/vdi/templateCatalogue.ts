@@ -71,7 +71,8 @@ export async function templateCatalogue(tenantId: string) {
         id: p.id, name: p.name, type: p.type, enabled: p.enabled, total: p.desktops.length, maxSize: p.maxSize, version,
         /** Of another version than the pool, and to be replaced: an update stopped halfway left them. */
         older: version === null ? 0 : progress(p).left,
-        free: p.desktops.filter(d => d.state === "ready" && Object.keys(FREE).every(k => k === "state" || d[k as keyof typeof d] === null)).length,
+        /** The template each of the free ones comes from. */
+        free: p.desktops.filter(d => d.state === "ready" && Object.keys(FREE).every(k => k === "state" || d[k as keyof typeof d] === null)).map(d => d.templateVmid),
         held: p.desktops.filter(d => d.assignedVdiUserId !== null).length,
         sessions: servers.reduce((sum, d) => sum + (storedInfo(d)?.sessions.length ?? 0), 0),
         update: updateView(p, p.updates[0]),

@@ -11,13 +11,16 @@ import { prisma } from "@/lib/db/prisma"
 import type { AgentTarget } from "@/lib/guestFileRestore/writers/agent"
 import { runWithBackgroundTenant } from "@/lib/tenant/background"
 
+import { withPlaces } from "./appPlaces"
 import { publishTo } from "./appPublish"
 import { peopleSeenLately, storedInfo } from "./appsPool"
+import { databaseNow } from "./databaseClock"
 import { inAgentTurn, ownVm } from "./desktopVm"
 import { unlessAborted } from "./infrastructure"
 import { logVdiFailure } from "./log"
 import { offersRdp, prepBlock } from "./rdpSteps"
 import { guestOnPve } from "./reconcilerRuntime"
+import { lockRow } from "./rowLock"
 import { AGENT_SILENT, closeServerSession, publishApps, serverOccupied, warnServerSessions, type Pending, type ServerSession } from "./windowsGuest"
 
 /**
@@ -84,8 +87,11 @@ export async function wouldBeReplaced(poolId: string): Promise<boolean> {
  * people who were seen, now or a moment ago; `forced` says that it was needed.
  * "changed": the row is no longer what was read (its maintenance ended, so people come
  * back, or its state is another one), and nothing was done.
+ *
+ * `updateId`: the update of the pool that replaces it. It must still run at the write, and
+ * whoever has just been given a place there, whom Windows does not show yet, counts.
  */
-export async function takeServerAway(pool: OfPool, server: VdiDesktop, force: boolean): Promise<{ ok: true; forced: boolean } | { ok: false; code: string } | "changed"> {
+export async function takeServerAway(pool: OfPool, server: VdiDesktop, force: boolean, updateId?: string): Promise<{ ok: true; forced: boolean } | { ok: false; code: string } | "changed"> {
   const ready = server.state === "ready"
   if (ready && !server.maintenanceAt) return { ok: false, code: "server_not_in_maintenance" }
   let on = await whoIsOn(pool, server)
@@ -98,9 +104,20 @@ export async function takeServerAway(pool: OfPool, server: VdiDesktop, force: bo
   const forced = on === "silent"
   if (forced && !force) return { ok: false, code: "server_silent" }
   const asRead = ready ? { state: "ready", maintenanceAt: { not: null } } : { state: "error", error: "vm_missing" }
+  if (updateId !== undefined) return replaceServer(server, updateId)
   const { count } = await prisma.vdiDesktop.updateMany({ where: { id: server.id, ...asRead }, data: { state: "deleting" } })
   return count === 1 ? { ok: true, forced } : "changed"
 }
+
+const replaceServer = ({ id, poolId }: VdiDesktop, updateId: string) => withPlaces(poolId, async tx => {
+  const coming = await tx.vdiServerAccount.count({ where: { desktopId: id, OR: [{ heldUntil: { gt: await databaseNow(tx) } }, { sessions: { some: { endedAt: null } } }] } })
+  if (coming > 0) return { ok: false as const, code: "server_has_sessions" }
+  // An administrator who cancels has their server back, or does it after this.
+  await lockRow(tx, "vdi_pool_updates", updateId, "SHARE")
+  if ((await tx.vdiPoolUpdate.count({ where: { id: updateId, state: "running" } })) === 0) return "changed" as const
+  const { count } = await tx.vdiDesktop.updateMany({ where: { id, state: "ready", maintenanceAt: { not: null } }, data: { state: "deleting", updateId } })
+  return count === 1 ? { ok: true as const, forced: false } : "changed" as const
+})
 
 /** Signs one person out. "gone": that session is over, or its number is somebody else's by now. */
 export async function signOutOfServer(pool: OfPool, server: VdiDesktop, session: SessionKey): Promise<"closed" | "gone" | "silent" | "failed"> {

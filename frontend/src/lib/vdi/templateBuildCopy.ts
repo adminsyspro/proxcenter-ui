@@ -47,9 +47,13 @@ export const hasBuildMark = (config: VmConfig, buildId: string) => linesOf(notes
 export const isBuildCopy = (config: VmConfig, build: Pick<VdiTemplateBuild, "id" | "name">) =>
   config.name === build.name && hasBuildMark(config, build.id)
 
-/** Is it that of this build still? A finished one may have been renamed by hand since: the mark is enough. */
+/**
+ * Is it that of this build still? A finished one may have been renamed by hand since: its
+ * mark is enough, on a template. A clone made by hand has the notes of its template, and
+ * may have its number by now.
+ */
 export const belongsTo = (config: VmConfig, build: Pick<VdiTemplateBuild, "id" | "name" | "finishedAt">) =>
-  build.finishedAt === null ? isBuildCopy(config, build) : hasBuildMark(config, build.id)
+  build.finishedAt === null ? isBuildCopy(config, build) : Number(config.template) === 1 && hasBuildMark(config, build.id)
 
 const optionOf = (card: string, name: string) => card.split(",").find(o => o.startsWith(`${name}=`))?.slice(name.length + 1)
 

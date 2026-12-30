@@ -2156,9 +2156,9 @@ describe('another version of a template', () => {
       expect([await prismaTest.vdiTemplateBuild.count(), await prismaTest.vdiTemplate.count()]).toEqual([0, 0])
     })
 
-    it('leaves the VM that has its number by now', async () => {
+    it.each([['another VM', { description: 'by hand' }], ['a clone of it made by hand, with its notes', { template: 0, protection: 1 }]])('leaves the VM that has its number by now: %s', async (_what, config) => {
       await first()
-      inPve({ description: 'by hand' })
+      inPve(config)
       await remove()
       for (let i = 0; i < 4; i++) await pass()
       expect(pve.vms.has(V1)).toBe(true)

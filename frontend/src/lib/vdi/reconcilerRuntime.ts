@@ -357,7 +357,7 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
     renewMachinePassword: (pool, desktop, input) => askGuest(pool, desktop, (target, signal) => renewMachinePassword(target, input, signal)),
     // Read when they are needed: that module reads this one.
     updates: {
-      takeAway: async (pool, server) => (await import("./serverActions")).takeServerAway(pool, server, false),
+      takeAway: async (pool, server, updateId) => (await import("./serverActions")).takeServerAway(pool, server, false, updateId),
       warn: async (...input) => (await import("./serverActions")).warnServer(...input),
       signOut: async (...input) => (await import("./serverActions")).signOutOfServer(...input),
     },

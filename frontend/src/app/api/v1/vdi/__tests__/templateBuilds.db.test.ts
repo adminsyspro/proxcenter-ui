@@ -515,6 +515,8 @@ describe('POST /api/v1/vdi/template-builds', () => {
 })
 
 describe('DELETE', () => {
+  beforeEach(() => grant(['vm.delete']))
+
   it('touches the builds of the caller tenant only', async () => {
     await row('theirs', { tenantId: 'msp' })
     expect((await del('theirs')).status).toBe(404)
@@ -562,6 +564,16 @@ describe('DELETE', () => {
       expect((await del('b1')).status).toBe(202)
       expect(await step()).toBe('deleting')
     })
+  })
+
+  it('asks for the right to delete that VM once it is ready, and not before', async () => {
+    await row('b1', { step: 'done' })
+    await row('b2', { step: 'boot' })
+    await noRights()
+    const res = await del('b1')
+    expect([res.status, await res.json()]).toEqual([403, { error: 'template_delete_forbidden' }])
+    expect((await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'b1' } }))?.step).toBe('done')
+    expect((await del('b2')).status).toBe(202)
   })
 
   it('leaves a finished version that anything uses, but not an older one of the same number', async () => {

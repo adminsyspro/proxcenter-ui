@@ -17841,7 +17841,9 @@
       "pool_not_rdp": "Ce pool date d'avant RDP : créez-en un nouveau",
       "server_updating": "La mise à jour du pool remplace ce serveur : annulez d'abord la mise à jour",
       "update_sessions_open": "Windows n'a pas fermé les sessions d'un serveur",
-      "update_app_missing": "Il manque à la nouvelle version le programme d'une application publiée"
+      "update_app_missing": "Il manque à la nouvelle version le programme d'une application publiée",
+      "update_not_open": "Un serveur n'a pas reçu les applications du pool",
+      "template_delete_forbidden": "Vous n'avez pas le droit de supprimer cette machine"
     },
     "portals": {
       "title": "Portails",

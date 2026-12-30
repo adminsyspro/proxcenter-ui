@@ -191,7 +191,8 @@ export interface VdiTemplatePool {
   version: number | null
   /** How many are left of another version, and may be replaced. */
   older: number
-  free: number
+  /** The number of the template each of its free desktops comes from. */
+  free: Array<number | null>
   held: number
   sessions: number
   update: VdiPoolUpdate | null

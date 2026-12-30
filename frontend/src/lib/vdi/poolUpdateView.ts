@@ -6,12 +6,13 @@ import type { Prisma, VdiDesktop, VdiPool, VdiPoolUpdate } from "@prisma/client"
 
 import { isApps, storedInfo } from "./appsPool"
 import { hadAccount, HELD_STATES } from "./assign"
+import { WAITS_FOR_DIRECTORY } from "./stuck"
 
 type Pool = Pick<VdiPool, "type" | "templateVmid" | "minSize" | "maxSize" | "spareCount">
 /** What is read of a desktop to say it. */
 export const REPLACED = {
   state: true, error: true, assignedVdiUserId: true, templateVmid: true, windowsPasswordEnc: true, windowsAccount: true, windowsAccountSid: true,
-  lastSessionEndAt: true, maintenanceAt: true, serverInfo: true, serverSeenAt: true,
+  lastSessionEndAt: true, maintenanceAt: true, updateId: true, serverInfo: true, serverSeenAt: true,
 } satisfies Prisma.VdiDesktopSelect
 export type Replaced = Pick<VdiDesktop, keyof typeof REPLACED>
 
@@ -41,12 +42,16 @@ export const isReplaceable = (pool: Pick<VdiPool, "templateVmid">, d: Replaced) 
 export const isBroken = (pool: Pick<VdiPool, "templateVmid">, d: Replaced) =>
   isOld(pool, d) && d.state === "error" && d.error !== "vm_missing" && nobodyHadIt(d) && d.lastSessionEndAt === null
 
+/** Destroyed by the update, not by somebody else, and still there: it takes the place, the quota and the name of the next one. Not one whose VM is gone, and that only waits for its directory. */
+export const isBeingReplaced = (d: Pick<VdiDesktop, "state" | "error" | "updateId">) =>
+  d.state === "deleting" && d.updateId !== null && !WAITS_FOR_DIRECTORY.includes(d.error ?? "")
+
 /** What is still to be replaced, and what is being: given back to Proxmox, not cloned again yet, or not ready yet. */
 export function progress(pool: Pool & { desktops: Replaced[] }) {
   const { desktops } = pool
   const left = desktops.filter(d => isReplaceable(pool, d) || isBroken(pool, d) || (isOld(pool, d) && d.state === "provisioning")).length
   const underway = Math.max(0, missingDesktops(pool)) + desktops.filter(d => !isOld(pool, d) && d.state === "provisioning").length
-  return { left, underway, destroying: desktops.filter(d => isOld(pool, d) && d.state === "deleting").length }
+  return { left, underway, destroying: desktops.filter(isBeingReplaced).length }
 }
 
 /** `waitsFor`: people signed in to the servers that are to go next. */

@@ -26,13 +26,12 @@ import { enabledApps, publishDue } from "./appPublish"
 import { holds, lacksProgram } from "./apps"
 import { isApps, seenLately, storedInfo } from "./appsPool"
 import { FREE } from "./assign"
-import { ACTIVE, isBroken, isReplaceable, missingDesktops, progress } from "./poolUpdateView"
+import { ACTIVE, isBeingReplaced, isBroken, isReplaceable, missingDesktops, progress } from "./poolUpdateView"
 import { offersRdp } from "./rdpSteps"
 import { holdsLease, message, safeAudit, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
 import { lockRow } from "./rowLock"
 import type { signOutOfServer, takeServerAway, warnServer } from "./serverActions"
 import { askOnce, stepMemory, sweepSteps, type StepMemory } from "./stepLooks"
-import { WAITS_FOR_DIRECTORY } from "./stuck"
 import { belongsTo } from "./templateBuildCopy"
 import type { ServerSession } from "./windowsGuest"
 
@@ -40,7 +39,7 @@ export { missingDesktops }
 
 /** Each asks the server itself, in its turn, and never throws. */
 export interface UpdateDeps {
-  takeAway: (pool: VdiPool, server: VdiDesktop) => ReturnType<typeof takeServerAway>
+  takeAway: (pool: VdiPool, server: VdiDesktop, updateId: string) => ReturnType<typeof takeServerAway>
   warn: (...input: Parameters<typeof warnServer>) => ReturnType<typeof warnServer>
   signOut: (...input: Parameters<typeof signOutOfServer>) => ReturnType<typeof signOutOfServer>
 }
@@ -48,21 +47,27 @@ export interface UpdateDeps {
 export interface UpdateMemory extends StepMemory {
   /** Questions in a row that came to nothing. */
   failures?: number
+  /** Passes in a row in which its VM could not be destroyed. */
+  undestroyed?: number
+  /** Passes in a row in which it was in service, and people could not open anything on it for sure. */
+  notOpen?: number
 }
 
 /** From the message to the end of the sessions. */
 export const SIGN_OUT_AFTER_MS = 5 * 60_000
 /** Some 5 min of passes, for a server that restarts. */
 const MAX_FAILURES = 10
+/** Some 15 min of passes, for a server to answer and to get its applications. */
+const MAX_NOT_OPEN = 30
 /** Ends by itself: Proxmox did not answer. */
 const PASSING_ERRORS = ["vmid_scan_failed", "template_missing"]
 
 type Update = VdiPoolUpdate & { build: VdiTemplateBuild | null }
 type End = "done" | "stopped" | "cancelled"
 
-/** Those being destroyed take the place, the quota and the name of the next ones. Not one that only waits for its directory. */
+/** Those being destroyed go before their replacements are cloned. */
 export const waitsForDestroys = (pass: Pick<Pass, "updating">, pool: PoolRow) =>
-  pass.updating.has(pool.id) && pool.desktops.some(d => d.state === "deleting" && !WAITS_FOR_DIRECTORY.includes(d.error ?? ""))
+  pass.updating.has(pool.id) && pool.desktops.some(isBeingReplaced)
 
 /** Ends an update, unless it has ended already: the servers it had put in maintenance and that are still there are open again. */
 export const endUpdate = (u: Pick<VdiPoolUpdate, "id" | "poolId">, state: End, error: string | null, now: Date): Promise<boolean> => prisma.$transaction(async tx => {
@@ -111,10 +116,15 @@ async function start(pass: Pass, pool: PoolRow, u: Update): Promise<boolean> {
   const startedAt = pass.deps.now()
   const started = await prisma.$transaction(async tx => {
     const { count } = await tx.vdiPoolUpdate.updateMany({ where: { id: u.id, state: "scheduled" }, data: { state: "running", startedAt, total: left } })
-    if (count === 1) await tx.vdiPool.update({ where: { id: pool.id }, data: next })
+    if (count === 1) {
+      // Made by a ProxCenter that did not write it yet.
+      await tx.vdiDesktop.updateMany({ where: { poolId: pool.id, templateVmid: null }, data: { templateVmid: pool.templateVmid } })
+      await tx.vdiPool.update({ where: { id: pool.id }, data: next })
+    }
     return count === 1
   })
   if (!started) return false
+  for (const d of pool.desktops) d.templateVmid ??= pool.templateVmid
   Object.assign(pool, next)
   Object.assign(u, { state: "running", startedAt, total: left })
   await safeAudit(pass, auditOfUpdate(pool, u, "started"))
@@ -127,11 +137,19 @@ const isOpen = (d: VdiDesktop, apps: Awaited<ReturnType<typeof enabledApps>>) =>
   // By its own time: that it is due again does not matter here.
   && d.appsWrittenAt !== null && !publishDue(d, apps, d.appsWrittenAt)
 
+/** In service, as far as anybody knew at its last look: people may be opening something on it at this very moment, open or not. */
+const mayServe = (d: VdiDesktop) => d.state === "ready" && d.maintenanceAt === null && storedInfo(d)?.roleInService === true
+
 /** The first thing that went wrong since it started, null when nothing did. */
 async function firstError(pass: Pass, pool: PoolRow, u: Update): Promise<string | null> {
   const failed = pool.desktops.find(d => d.templateVmid === pool.templateVmid && d.state === "error" && d.createdAt >= u.startedAt!)
   if (failed) return failed.error ?? "provision_interrupted"
-  if (pool.desktops.some(d => d.templateVmid !== pool.templateVmid && d.state === "deleting" && d.error === "destroy_failed")) return "destroy_failed"
+  for (const d of pool.desktops.filter(isBeingReplaced)) {
+    const mem = stepMemory(pass.memory.updates, d.id, u.id, pass.now.getTime())
+    // The reconciler tries again at each pass.
+    mem.undestroyed = d.error === "destroy_failed" ? (mem.undestroyed ?? 0) + 1 : 0
+    if (mem.undestroyed >= MAX_FAILURES) return "destroy_failed"
+  }
   if (pool.lastError && !PASSING_ERRORS.includes(pool.lastError)) return pool.lastError
   if (pool.lastError === "template_missing" && (await nodeOfVersion(pass, u)) === null) return "template_missing"
   if (!isApps(pool)) return null
@@ -143,37 +161,45 @@ async function firstError(pass: Pass, pool: PoolRow, u: Update): Promise<string 
 /** One that failed before anybody had it takes a place, and holds back the pool. */
 async function removeBroken(u: Update, pool: PoolRow) {
   for (const d of pool.desktops.filter(x => isBroken(pool, x))) {
-    const { count } = await whileRunning(u, tx => tx.vdiDesktop.updateMany({ where: { id: d.id, state: "error", error: d.error, assignedVdiUserId: null }, data: { state: "deleting", error: null } })) ?? { count: 0 }
-    if (count === 1) Object.assign(d, { state: "deleting", error: null })
+    const { count } = await whileRunning(u, tx => tx.vdiDesktop.updateMany({ where: { id: d.id, state: "error", error: d.error, assignedVdiUserId: null }, data: { state: "deleting", error: null, updateId: u.id } })) ?? { count: 0 }
+    if (count === 1) Object.assign(d, { state: "deleting", error: null, updateId: u.id })
   }
 }
 
 async function replaceDesktops(u: Update, pool: PoolRow) {
-  const { underway, destroying } = progress(pool)
-  const more = Math.ceil((u.total ?? 0) / 2) - Math.max(underway, destroying)
+  const { left, underway, destroying } = progress(pool)
+  // One may have come back since the start.
+  const more = Math.ceil(Math.max(u.total ?? 0, left) / 2) - Math.max(underway, destroying)
   const free = pool.desktops.filter(d => isReplaceable(pool, d)).sort((a, b) => a.vmid - b.vmid)
   let taken = 0
   for (const d of free) {
     if (taken >= Math.max(more, 0)) return
     // A user may be taking it at this very moment: the claim wins, and the next one goes.
-    const { count } = await whileRunning(u, tx => tx.vdiDesktop.updateMany({ where: { id: d.id, ...FREE, templateVmid: d.templateVmid }, data: { state: "deleting" } })) ?? { count: 0 }
+    const { count } = await whileRunning(u, tx => tx.vdiDesktop.updateMany({ where: { id: d.id, ...FREE, templateVmid: d.templateVmid }, data: { state: "deleting", updateId: u.id } })) ?? { count: 0 }
     if (count === 0) continue
     taken++
-    d.state = "deleting"
+    Object.assign(d, { state: "deleting", updateId: u.id })
   }
 }
 
 const peopleOn = (d: VdiDesktop) => storedInfo(d)?.sessions ?? []
 
-/** Puts in maintenance the servers that may go, those that take the fewest people first. */
+/**
+ * Puts in maintenance the servers that may go: those nobody can use first, then those
+ * nobody is sure of, then those that take the fewest people. One that may serve people
+ * only goes while `keepOpen` others are open for sure: its applications may be being
+ * written at this very moment, or its last look be old.
+ */
 async function sendAway(pass: Pass, u: Update, pool: PoolRow, open: Set<string>) {
   const keep = Math.min(u.keepOpen, Math.max(0, pool.maxSize - 1))
+  const rank = (d: VdiDesktop) => (open.has(d.id) ? 2 : mayServe(d) ? 1 : 0)
   const next = pool.desktops.filter(d => isReplaceable(pool, d) && d.maintenanceAt === null)
-    .sort((a, b) => Number(open.has(a.id)) - Number(open.has(b.id)) || peopleOn(a).length - peopleOn(b).length || a.vmid - b.vmid)
+    .sort((a, b) => rank(a) - rank(b) || peopleOn(a).length - peopleOn(b).length || a.vmid - b.vmid)
   for (const d of next) {
-    if (open.has(d.id)) {
-      if (open.size <= keep) return
-      if (open.size === 1 && u.sessions === "wait" && (!seenLately(d) || peopleOn(d).length > 0)) return
+    if (rank(d) > 0) {
+      const others = open.size - Number(open.has(d.id))
+      if (others < keep) return
+      if (others === 0 && u.sessions === "wait" && (!seenLately(d) || peopleOn(d).length > 0)) return
     }
     const data = { maintenanceAt: pass.deps.now(), updateId: u.id, signOutAt: null }
     const { count } = await whileRunning(u, tx => tx.vdiDesktop.updateMany({ where: { id: d.id, state: "ready", maintenanceAt: null }, data })) ?? { count: 0 }
@@ -198,7 +224,7 @@ type Step = "waiting" | "warned" | "signed_out" | "failed" | Awaited<ReturnType<
 /** One question to a server in maintenance: is it empty, or who is on it is told, then signed out. Null when there is nothing to ask. */
 function nextStep(pass: Pass, u: Update, pool: PoolRow, d: VdiDesktop): (() => Promise<Step>) | null {
   const people = seenLately(d) ? peopleOn(d) : []
-  if (people.length === 0) return () => pass.deps.updates.takeAway(pool, d)
+  if (people.length === 0) return () => pass.deps.updates.takeAway(pool, d, u.id)
   if (u.sessions !== "close") return null
   const now = pass.deps.now()
   if (d.signOutAt === null) {
@@ -231,7 +257,7 @@ async function drain(pass: Pass, u: Update, pool: PoolRow, d: VdiDesktop, open: 
   if (step === "warned") {
     const signOutAt = new Date(pass.deps.now().getTime() + SIGN_OUT_AFTER_MS)
     await whileRunning(u, tx => tx.vdiDesktop.updateMany({ where: { id: d.id, state: "ready", signOutAt: null, maintenanceAt: { not: null } }, data: { signOutAt } }))
-  } else if (typeof step === "object" && step.ok === true) d.state = "deleting"
+  } else if (typeof step === "object" && step.ok === true) Object.assign(d, { state: "deleting", updateId: u.id })
   // Somebody came right before it closed, and has no other server to go to.
   else if (typeof step === "object" && open.size === 0 && u.sessions === "wait") {
     await whileRunning(u, tx => tx.vdiDesktop.updateMany({ where: { id: d.id, state: "ready", updateId: u.id }, data: { maintenanceAt: null, updateId: null } }))
@@ -239,9 +265,21 @@ async function drain(pass: Pass, u: Update, pool: PoolRow, d: VdiDesktop, open: 
   return null
 }
 
+/** A server that stays neither open nor in error would hold the update for ever: why, once that has lasted. */
+function whyNotOpen(pass: Pass, u: Update, pool: PoolRow, open: Set<string>): string | null {
+  for (const d of pool.desktops.filter(x => x.state === "ready" && x.maintenanceAt === null)) {
+    const mem = stepMemory(pass.memory.updates, d.id, u.id, pass.now.getTime())
+    mem.notOpen = open.has(d.id) ? 0 : (mem.notOpen ?? 0) + 1
+    if (mem.notOpen >= MAX_NOT_OPEN) return seenLately(d) ? "update_not_open" : "server_silent"
+  }
+  return null
+}
+
 async function replaceServers(pass: Pass, u: Update, pool: PoolRow) {
   const apps = await enabledApps(pool.id)
   const open = new Set(pool.desktops.filter(d => isOpen(d, apps)).map(d => d.id))
+  const stuck = whyNotOpen(pass, u, pool, open)
+  if (stuck) return finish(pass, pool, u, "stopped", stuck)
   await sendAway(pass, u, pool, open)
   const errors = await Promise.all(pool.desktops.filter(d => isReplaceable(pool, d) && d.maintenanceAt !== null).map(d => drain(pass, u, pool, d, open)))
   const error = errors.find(e => e !== null)

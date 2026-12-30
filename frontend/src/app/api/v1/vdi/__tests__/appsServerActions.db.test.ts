@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { prismaTest } from '@/__tests__/setup/prisma-test'
+import { prismaTest, testSchema } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
 
 import { access, desktop, guests, NOW, pool, resetVdi } from './vdiFixtures'
@@ -21,7 +21,7 @@ const m = vi.hoisted(() => ({
   inventory: vi.fn<(...a: any[]) => Promise<any>>(),
   logoffLoaded: false,
 }))
-vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
+vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/audit', () => ({ audit: m.audit }))
 vi.mock('@/lib/vdi/guard', async (io) => ({
   ...(await io<typeof import('@/lib/vdi/guard')>()),
@@ -38,6 +38,9 @@ const { _agentTurns, inAgentTurn } = await import('@/lib/vdi/agentTurns')
 const desktops = await import('../pools/[poolId]/desktops/route')
 const sessions = await import('../pools/[poolId]/desktops/[desktopId]/sessions/route')
 const onePool = await import('../pools/[poolId]/route')
+const { takeServerAway } = await import('@/lib/vdi/serverActions')
+const { endUpdate } = await import('@/lib/vdi/poolUpdate')
+const { makeBuild } = await import('@/__tests__/setup/vdi-build')
 
 const ANNA = { id: 3, sid: 'S-1-5-21-1-2-3-1104', account: 'CORP\\anna', connected: true }
 const BEN = { id: 4, sid: 'S-1-5-21-1-2-3-1105', account: 'CORP\\ben', connected: false }
@@ -91,7 +94,7 @@ describe('maintenance of a server', () => {
   it('goes on and off, each written once however often it is asked', async () => {
     for (const _ of [1, 2]) {
       const [status, { data }] = await act({ action: 'maintenance', on: true })
-      expect([status, data.server]).toEqual([200, { maintenance: true, seenAt: NOW.toISOString(), changedAt: (await row()).updatedAt.toISOString(), info: info() }])
+      expect([status, data.server]).toEqual([200, { maintenance: true, updating: false, seenAt: NOW.toISOString(), changedAt: (await row()).updatedAt.toISOString(), info: info() }])
     }
     expect((await row()).maintenanceAt).toBeInstanceOf(Date)
     for (const _ of [1, 2]) expect((await act({ action: 'maintenance', on: false }))[1].data.server.maintenance).toBe(false)
@@ -467,7 +470,7 @@ describe('a desktop', () => {
     await change({ serverInfo: info(ANNA), maintenanceAt: NOW })
     expect(await listed()).toBeNull()
     await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { type: 'apps' } })
-    expect(await listed()).toEqual({ maintenance: true, seenAt: NOW.toISOString(), changedAt: (await row()).updatedAt.toISOString(), info: info(ANNA) })
+    expect(await listed()).toEqual({ maintenance: true, updating: false, seenAt: NOW.toISOString(), changedAt: (await row()).updatedAt.toISOString(), info: info(ANNA) })
   })
 })
 
@@ -738,5 +741,48 @@ describe('DELETE of a pool of applications', () => {
     expect((await remove())[0]).toBe(202)
     expect(journal()[0].details).toEqual({ desktops: 1 })
     expect(m.inventory).not.toHaveBeenCalled()
+  })
+})
+
+describe('a server that the update of its pool replaces', () => {
+  const UPDATE = { id: 'u1', poolId: 'p1' }
+  const go = async () => takeServerAway(await prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } }), await row(), false, 'u1')
+  const place = (data: Record<string, unknown>) => prismaTest.vdiServerAccount.create({ data: { id: 'a1', desktopId: 'd1', poolId: 'p1', sid: ANNA.sid, accountName: 'anna', ours: true, placeAt: NOW, ...data } })
+  beforeEach(async () => {
+    await prismaTest.vdiPoolUpdate.deleteMany({})
+    await prismaTest.vdiTemplateBuild.deleteMany({})
+    await prismaTest.vdiTemplate.deleteMany({})
+    await makeBuild({ id: 'b1', step: 'done', vmid: 501 })
+    await prismaTest.vdiPoolUpdate.create({ data: { ...UPDATE, buildId: 'b1', version: 2, fromVmid: 28600, startAt: NOW, state: 'running', createdBy: 'admin' } })
+    // Closed by its administrator, before the update: nothing on it says which one goes on.
+    await change({ maintenanceAt: NOW, updateId: null })
+  })
+
+  it('goes once nobody is on it, and is known as one of the update', async () => {
+    await place({ heldUntil: ago(1) })
+    expect(await go()).toEqual({ ok: true, forced: false })
+    expect(await row()).toMatchObject({ state: 'deleting', updateId: 'u1' })
+  })
+
+  it('stays while somebody is being let in, whom Windows does not show yet', async () => {
+    await place({ heldUntil: new Date(Date.now() + 60_000) })
+    expect(await go()).toEqual({ ok: false, code: 'server_has_sessions' })
+    expect((await row()).state).toBe('ready')
+  })
+
+  it('stays while a portal has a session open on it', async () => {
+    await place({ usedAt: NOW })
+    await prismaTest.vdiRealm.upsert({ where: { id: 'ru' }, update: {}, create: { id: 'ru', kind: 'ldap', name: 'ru' } })
+    await prismaTest.vdiUser.upsert({ where: { id: 'anna' }, update: {}, create: { id: 'anna', realmId: 'ru', tenantId: 'default', subject: 'anna', email: 'anna@x.test' } })
+    await prismaTest.vdiSession.create({ data: { id: 's1', desktopId: 'd1', vdiUserId: 'anna', protocol: 'rdp', serverAccountId: 'a1' } })
+    expect(await go()).toEqual({ ok: false, code: 'server_has_sessions' })
+    await prismaTest.vdiSession.update({ where: { id: 's1' }, data: { endedAt: NOW } })
+    expect(await go()).toEqual({ ok: true, forced: false })
+  })
+
+  it('stays when the update was cancelled while Windows was answering', async () => {
+    m.occupied.mockImplementation(async () => { await endUpdate(UPDATE, 'cancelled', null, NOW); return somebody(false) })
+    expect(await go()).toBe('changed')
+    expect(await row()).toMatchObject({ state: 'ready', maintenanceAt: NOW })
   })
 })

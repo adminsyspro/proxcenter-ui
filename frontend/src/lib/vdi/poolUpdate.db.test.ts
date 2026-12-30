@@ -58,10 +58,10 @@ function newDeps(): Deps {
     changeServerMembers: vi.fn(async () => ({ ok: true as const, members: {}, removed: [], refused: {} })),
     builds: { provisioning: () => false, copyOnPve: vi.fn(async (_o, vmid: number) => onPve.get(vmid) ?? null) } as unknown as Deps['builds'],
     updates: {
-      takeAway: vi.fn(async (_p, d) => {
+      takeAway: vi.fn(async (_p, d, updateId) => {
         if (silent.has(d.vmid)) return { ok: false as const, code: 'server_silent' }
         if ((people.get(d.vmid) ?? 0) > 0) return { ok: false as const, code: 'server_has_sessions' }
-        const { count } = await prismaTest.vdiDesktop.updateMany({ where: { id: d.id, state: 'ready', maintenanceAt: { not: null } }, data: { state: 'deleting' } })
+        const { count } = await prismaTest.vdiDesktop.updateMany({ where: { id: d.id, state: 'ready', maintenanceAt: { not: null } }, data: { state: 'deleting', updateId } })
         return count === 1 ? { ok: true as const, forced: false } : 'changed' as const
       }),
       warn: vi.fn(async () => 'warned' as const),
@@ -331,6 +331,62 @@ describe('a pool of desktops', () => {
     })
   })
 
+  describe('with a VM that cannot be destroyed', () => {
+    const refuses = (vmid: number) => vi.mocked(deps.destroyDesktop).mockImplementation(async (_p, d) => {
+      if (d.vmid === vmid) throw new Error('PVE 500: VM is locked')
+      guests.delete(d.vmid)
+    })
+
+    it('goes on beside one that somebody else gave back', async () => {
+      await pool({ maxSize: 8 })
+      for (const n of [1, 2]) await desktop(n)
+      await desktop(9, { state: 'deleting', error: 'destroy_failed' })
+      refuses(609)
+      await update()
+      await toEnd()
+      expect((await theUpdate()).state).toBe('done')
+      expect((await row('d9'))?.state).toBe('deleting')
+    })
+
+    it('tries again before it stops for one of its own', async () => {
+      await pool()
+      for (const n of [1, 2, 3, 4]) await desktop(n)
+      refuses(601)
+      await update()
+      expect(await toEnd()).toBeGreaterThan(8)
+      expect(await theUpdate()).toMatchObject({ state: 'stopped', error: 'destroy_failed' })
+    })
+
+    it('is not held back by one whose VM is gone, and that waits for its directory', async () => {
+      const { progress } = await import('./poolUpdateView')
+      const p = await pool()
+      await desktop(1, { state: 'deleting', updateId: 'u1' })
+      const [d] = await rows()
+      expect([null, 'destroy_failed', 'ad_unreachable'].map(error => progress({ ...p, desktops: [{ ...d, error }] }).destroying)).toEqual([1, 1, 0])
+    })
+  })
+
+  it('replaces one that came back after an update that began with nothing to replace', async () => {
+    await pool()
+    await desktop(1, { state: 'error', error: 'vm_missing', assignedVdiUserId: null })
+    guests.delete(601)
+    await update()
+    await pass('left')
+    expect((await theUpdate()).total).toBe(0)
+    await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { state: 'ready', error: null } })
+    guests.set(601, { node: 'pve1', status: 'running', template: false, name: 'vdi-1' })
+    await toEnd()
+    expect(await row('d1')).toBeNull()
+  })
+
+  it('knows the version of the desktops made by a ProxCenter that did not write it', async () => {
+    await pool({ minSize: 1, maxSize: 2 })
+    await desktop(1, { templateVmid: null, state: 'assigned', assignedVdiUserId: 'alice' })
+    await update()
+    await toEnd()
+    expect(await row('d1')).toMatchObject({ templateVmid: V1, state: 'assigned' })
+  })
+
   it('follows a pool whose size changes on the way', async () => {
     await pool()
     for (const n of [1, 2, 3, 4]) await desktop(n)
@@ -419,6 +475,55 @@ describe('a pool of applications', () => {
     await toEnd()
     expect(await theUpdate()).toMatchObject({ state: 'stopped', error: 'server_silent' })
     expect(await row('d1')).toMatchObject({ state: 'ready', maintenanceAt: null, updateId: null })
+  })
+
+  describe('with servers that nobody is sure of', () => {
+    const closed = async () => (await rows()).filter(d => d.maintenanceAt !== null).length
+    const writeApp = () => prismaTest.vdiApp.create({ data: { id: 'a1', poolId: 'p1', alias: 'pxc-1', name: 'ERP', path: 'C:\\erp.exe', args: '', enabled: true } as any })
+
+    it('closes none while an application just published is not on them all', async () => {
+      await pool(APPS)
+      for (const n of [1, 2, 3]) await server(n)
+      await writeApp()
+      vi.mocked(deps.publishApps).mockResolvedValue({ ok: false, detail: 'agent_silent' })
+      await update({ keepOpen: 2 })
+      await passes(4)
+      expect(await closed()).toBe(0)
+      expect(deps.destroyDesktop).not.toHaveBeenCalled()
+    })
+
+    it('closes none when their last look is old, as after a stop of ProxCenter', async () => {
+      await pool(APPS)
+      for (const n of [1, 2, 3]) await server(n, 1, { serverSeenAt: new Date(Date.now() - 10 * MIN) })
+      vi.mocked(deps.readServer).mockResolvedValue({ status: 'pending', detail: 'agent_silent' })
+      await update({ keepOpen: 2, sessions: 'close' })
+      await passes(3)
+      expect(await closed()).toBe(0)
+      expect(deps.updates.warn).not.toHaveBeenCalled()
+    })
+
+    it('replaces first the one whose role is out of service', async () => {
+      await pool(APPS)
+      for (const n of [1, 2]) await server(n)
+      await server(3, 0, { serverInfo: { ...info(), roleInService: false } })
+      vi.mocked(deps.readServer).mockImplementation(async (_p, d) => ({ status: 'ok' as const, info: { ...info(), roleInService: d.vmid !== 603 } }))
+      await update({ keepOpen: 2 })
+      await pass()
+      // Empty: it is gone at once.
+      expect(await row('d3')).toBeNull()
+      expect((await rows()).filter(isOpen)).toHaveLength(2)
+    })
+
+    it('stops when a new server never gets the applications, and says so', async () => {
+      await pool(APPS)
+      for (const n of [1, 2, 3]) await server(n)
+      vi.mocked(deps.publishApps).mockResolvedValue({ ok: false, detail: 'agent_silent' })
+      await update({ keepOpen: 2 })
+      const n = await toEnd(80)
+      expect(await theUpdate()).toMatchObject({ state: 'stopped', error: 'update_not_open' })
+      expect(n).toBeGreaterThan(30)
+      expect((await rows()).filter(d => d.templateVmid === V1 && isOpen(d))).toHaveLength(2)
+    })
   })
 
   it('does not go on while the new server is not open yet', async () => {

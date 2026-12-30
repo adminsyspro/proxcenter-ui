@@ -17827,7 +17827,9 @@
       "pool_not_rdp": "该池创建于 RDP 之前：请新建一个",
       "server_updating": "池更新正在替换此服务器：请先取消更新",
       "update_sessions_open": "Windows 未关闭某台服务器的会话",
-      "update_app_missing": "新版本缺少某个已发布应用的程序"
+      "update_app_missing": "新版本缺少某个已发布应用的程序",
+      "update_not_open": "有服务器未获得该池的应用",
+      "template_delete_forbidden": "您无权删除此虚拟机"
     },
     "portals": {
       "title": "门户",

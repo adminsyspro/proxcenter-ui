@@ -5,7 +5,7 @@ import { Box, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tool
 
 import { hasFailed } from './BuildFailure'
 import { OneLine, ROWS_SX } from './OneLine'
-import { sizeKey, STATE_ICONS, useStepText } from './templateParts'
+import { isUpdating, sizeKey, STATE_ICONS, useStepText } from './templateParts'
 import type { VdiTemplateRow, VdiTemplateVersion } from './types'
 
 /** The versions of a template, the newest first, that being prepared too. */
@@ -19,8 +19,8 @@ export default function TemplateVersions({ template, onDelete }: { template: Vdi
 
   const usedBy = (v: VdiTemplateVersion) => {
     if (v.desktops > 0) return t(machines, { count: v.desktops })
-    // A pool that has no desktop yet.
-    return pools.filter(p => p.version === v.version).map(p => p.name).join(', ') || '-'
+    // A pool that has no desktop yet, or that is about to have this version.
+    return pools.filter(p => p.version === v.version || (isUpdating(p) && p.update?.version === v.version)).map(p => p.name).join(', ') || '-'
   }
   const kept = (v: VdiTemplateVersion) => {
     if (v.step !== 'done') return null

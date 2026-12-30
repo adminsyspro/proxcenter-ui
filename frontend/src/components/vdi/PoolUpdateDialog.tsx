@@ -68,6 +68,9 @@ export default function PoolUpdateDialog({ open, template, pool, onClose, onSubm
   const wrongKeep = apps && most > 0 && !(Number.isInteger(keepOpen) && keepOpen >= 0 && keepOpen <= most)
   const at = form.later ? new Date(form.date) : null
   const wrongDate = at !== null && !(at.getTime() > Date.now())
+  // Those that have that version already stay.
+  const target = first?.versions.find(v => v.id === form.buildId)
+  const replaced = about?.free.filter(vmid => vmid !== target?.vmid).length ?? 0
   const versionText = (v: VdiTemplateVersion) => [t('templates.version', { version: v.version }), v.finishedAt && new Date(v.finishedAt).toLocaleDateString(locale), v.note].filter(Boolean).join(' · ')
 
   const submit = async () => {
@@ -126,7 +129,7 @@ export default function PoolUpdateDialog({ open, template, pool, onClose, onSubm
             </>
           ) : (
             <Typography variant='body2' sx={{ color: 'text.secondary' }}>
-              {about && [about.held > 0 && t('templates.updates.held', { count: about.held }), about.free > 0 && t('templates.updates.free', { count: about.free }), t('templates.updates.next')].filter(Boolean).join(' ')}
+              {about && [about.held > 0 && t('templates.updates.held', { count: about.held }), replaced > 0 && t('templates.updates.free', { count: replaced }), t('templates.updates.next')].filter(Boolean).join(' ')}
             </Typography>
           )}
         </Stack>

@@ -8,8 +8,10 @@ import type { VdiTemplateBuild } from "@prisma/client"
 
 import { audit } from "@/lib/audit"
 import { prisma } from "@/lib/db/prisma"
+import { PERMISSIONS } from "@/lib/rbac"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 
+import { holdsOnVm, type VdiUser } from "./guard"
 import { isUsedTemplate } from "./templateBuild"
 import { templateBuildPve } from "./templateBuildPve"
 import { refuse, type Refusal } from "./templateBuildStart"
@@ -25,13 +27,17 @@ async function isUsed(build: VdiTemplateBuild): Promise<boolean> {
   return copy !== null && isUsedTemplate(build, copy.config)
 }
 
-/** All of them or none: `where` is a version, or a template. */
-export async function deleteVersions(where: { id: string; tenantId: string } | { templateId: string; tenantId: string }): Promise<Refusal | { ok: true }> {
+/** All of them or none: `what` is a version, or a template. */
+export async function deleteVersions(user: VdiUser, what: { id: string } | { templateId: string }): Promise<Refusal | { ok: true }> {
+  const where = { ...what, tenantId: user.tenantId }
   // Again when the reconciler moved one to another step between the read and the write.
   for (;;) {
     const builds = await prisma.vdiTemplateBuild.findMany({ where, orderBy: { version: "asc" } })
     if (builds.length === 0) return refuse("not_found", 404)
     const left = builds.filter(b => b.step !== "deleting")
+    // The right of the deletion of a VM, on that very one. A copy that never served goes with its preparation.
+    const mayDelete = await Promise.all(left.map(b => b.step !== "done" || b.vmid === null || holdsOnVm(user, { connectionId: b.connectionId, node: b.node, vmid: b.vmid }, PERMISSIONS.VM_DELETE)))
+    if (mayDelete.includes(false)) return refuse("template_delete_forbidden", 403)
     if ((await Promise.all(left.map(isUsed))).includes(true)) return refuse("template_in_use", 409)
     const done = await prisma.$transaction(async tx => {
       for (const { id, step } of left) {

@@ -34,7 +34,8 @@ export default function TemplateDetail({ template, actions, onNewVersion, onDele
   const ready = template.version !== null
   // Its versions say what the next one is at.
   const state = useTemplateState()(ready ? { build: null, presence } : template)
-  const failures = versions.filter(v => v.error)
+  // Once nothing uses it any more, there is nothing left to say of a deletion that this refused.
+  const failures = versions.filter(v => v.error && !(v.step === 'done' && v.error === 'template_in_use' && v.desktops === 0 && !template.pools.some(p => p.version === v.version)))
   const dotBorder = theme.palette.background.paper
 
   return (

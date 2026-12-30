@@ -43,8 +43,8 @@ const GIB = 1024 ** 3
 const BUILD = { id: 'b1', version: 1, finishedAt: null as string | null, connectionId: 'c1', vdcId: null, sourceVmid: 125, sourceNode: 'pve1', vmid: 900, node: 'pve1', name: 'win11-rdp', note: null, system: 'windows', step: 'sysprep', stepAt: '', error: null, errorDetail: null, createdAt: '' }
 /** One that is ready, as the server lists it. */
 const READY = { ...BUILD, step: 'done', finishedAt: '2026-11-03T10:00:00Z', presence: 'there', desktops: 3 }
-const pool = (over: Record<string, unknown> = {}) => ({ id: 'p1', name: 'sales', type: 'persistent', total: 2, maxSize: 5, enabled: true, version: 1, older: 0, free: 1, held: 1, sessions: 0, update: null as unknown, ...over })
-const OFFICE = pool({ id: 'p2', name: 'office', type: 'apps', total: 1, maxSize: 1, enabled: false, free: 0, held: 0 })
+const pool = (over: Record<string, unknown> = {}) => ({ id: 'p1', name: 'sales', type: 'persistent', total: 2, maxSize: 5, enabled: true, version: 1, older: 0, free: [900] as Array<number | null>, held: 1, sessions: 0, update: null as unknown, ...over })
+const OFFICE = pool({ id: 'p2', name: 'office', type: 'apps', total: 1, maxSize: 1, enabled: false, free: [], held: 0 })
 const template = (over: Record<string, unknown> = {}) => ({
   key: 'b1', templateId: 't1', version: 1 as number | null, build: READY as Record<string, unknown> | null, versions: [READY] as Array<Record<string, unknown>>, systemName: null as string | null, connectionId: 'c1', vdcId: null, location: 'PVE-PROD', vmid: 900, node: 'pve1', name: 'win11-rdp', note: null as string | null, system: 'windows',
   cpu: 4, memory: 8 * GIB, presence: 'there', source: { vmid: 125, name: 'win11-src', node: 'pve1', power: 'stopped' },
@@ -303,7 +303,7 @@ describe('the VDI tab', () => {
 
   describe('versions', () => {
     const V1 = { ...READY, id: 'b1', note: 'First', desktops: 2 }
-    const V2 = { ...READY, id: 'b2', version: 2, note: 'Office 2024', finishedAt: '2026-12-15T10:00:00Z', desktops: 1 }
+    const V2 = { ...READY, id: 'b2', vmid: 901, version: 2, note: 'Office 2024', finishedAt: '2026-12-15T10:00:00Z', desktops: 1 }
     /** Two versions, `sales` left on the first. */
     const twoVersions = (over: Record<string, unknown> = {}) => template({ version: 2, build: V2, versions: [V2, V1], systemName: 'Windows 11', pools: [pool(), pool({ id: 'p2', name: 'board', version: 2 })], ...over })
     const updating = (update: Record<string, unknown>) => twoVersions({
@@ -333,10 +333,12 @@ describe('the VDI tab', () => {
     })
 
     it('count a pool that an update given up left halfway, and offer the end of it', async () => {
-      show(twoVersions({ pools: [pool({ version: 2, older: 1 })] }))
+      show(twoVersions({ pools: [pool({ version: 2, older: 1, free: [900, 901] })] }))
       fireEvent.click(button('Update pool sales'))
       const d = within(await screen.findByRole('dialog', { name: 'Update pool sales' }))
       expect(d.getByRole('combobox', { name: 'Version' }).textContent).toContain('Version 2')
+      // The one that has it already stays.
+      expect(d.getByText(/1 free desktop: recreated/)).toBeTruthy()
     })
 
     it.each([
@@ -359,7 +361,8 @@ describe('the VDI tab', () => {
 
     it('prepare the next one from the source of the last, with what the template has', async () => {
       answers['/api/v1/vms?connId=c1'] = { data: { vms: [{ connId: 'c1', vmid: '125', node: 'pve1', name: 'win11-src', type: 'qemu', status: 'stopped', template: false, ostype: 'win11' }] } }
-      show(twoVersions())
+      // Shown as 1.95 GB, and sent as it is.
+      show(twoVersions({ memory: 2000 * 1024 ** 2 }))
       fireEvent.click(button('New version'))
       const d = within(await screen.findByRole('dialog', { name: 'New version of win11-rdp' }))
       expect((d.getByRole('combobox', { name: 'Source VM' }) as HTMLInputElement).value).toContain('win11-src')
@@ -367,7 +370,7 @@ describe('the VDI tab', () => {
       fireEvent.change(d.getByLabelText('CPU (vCPU)'), { target: { value: '' } })
       fireEvent.click(d.getByRole('button', { name: 'Prepare version 3' }))
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-      expect(sent()).toEqual([['POST', '/api/v1/vdi/templates/t1/versions', { sourceVmid: 125, sourceNode: 'pve1', note: 'Sage', memoryMb: 8192 }]])
+      expect(sent()).toEqual([['POST', '/api/v1/vdi/templates/t1/versions', { sourceVmid: 125, sourceNode: 'pve1', note: 'Sage', memoryMb: 2000 }]])
     })
 
     it.each([['running', 'stopped', '0'], ['stopped', 'running', '4'], ['missing', 'absent', '4']])('is not prepared from a source that is %s, nor with a wrong size', async (_what, status, cores) => {
@@ -417,6 +420,20 @@ describe('the VDI tab', () => {
       expect(sheet().getByTitle(/the only version/)).toBeTruthy()
     })
 
+    it('keep the one that the update of a pool leads to', () => {
+      show(updating({ state: 'scheduled', startAt: '2099-01-04T22:00:00Z' }))
+      expect(remove(2).disabled).toBe(true)
+    })
+
+    it('say no more of a deletion once what refused it is gone', () => {
+      const refused = { ...V1, error: 'template_in_use' }
+      const { unmount } = show(twoVersions({ versions: [V2, refused] }))
+      expect(screen.getByTestId('vdi-build-failure-b1')).toBeTruthy()
+      unmount()
+      show(twoVersions({ versions: [V2, { ...refused, desktops: 0 }], pools: [] }))
+      expect(screen.queryByTestId('vdi-build-failure-b1')).toBeNull()
+    })
+
     it('say which one Proxmox refused to destroy', () => {
       show(twoVersions({ versions: [V2, { ...V1, error: 'template_delete_refused' }] }))
       expect(screen.getByTestId('vdi-build-failure-b1').textContent).toMatch(/refused to destroy this version/)
@@ -424,7 +441,7 @@ describe('the VDI tab', () => {
     })
 
     describe('given to a pool', () => {
-      const APPS = pool({ id: 'p1', name: 'office', type: 'apps', total: 3, maxSize: 3, free: 0, held: 0, sessions: 14 })
+      const APPS = pool({ id: 'p1', name: 'office', type: 'apps', total: 3, maxSize: 3, free: [], held: 0, sessions: 14 })
       const open = async (about: Record<string, unknown>, name: string) => {
         show(twoVersions({ pools: [about] }))
         fireEvent.click(button(name))
@@ -433,7 +450,7 @@ describe('the VDI tab', () => {
       const go = (d: ReturnType<typeof within>, name = 'Update') => d.getByRole('button', { name }) as HTMLButtonElement
 
       it('of desktops, saying what stays and what is made again', async () => {
-        const d = await open(pool({ held: 4, free: 1 }), 'Update pool sales')
+        const d = await open(pool({ held: 4, free: [900] }), 'Update pool sales')
         expect(d.getByText(/4 assigned desktops: unchanged, with the files of their users\. 1 free desktop: recreated\. The next desktops use this version\./)).toBeTruthy()
         expect(d.queryByText(/Open sessions/)).toBeNull()
         fireEvent.click(go(d))

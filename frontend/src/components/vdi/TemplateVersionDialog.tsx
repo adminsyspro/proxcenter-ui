@@ -50,7 +50,9 @@ export default function TemplateVersionDialog({ open, template, onClose, onSubmi
   const source = chosen === undefined ? last ?? null : chosen
   const off = source?.status === 'stopped'
   const cores = numberOf(form.cores)
-  const memoryMb = Math.round(numberOf(form.memory) * 1024)
+  // As it is shown, it is rounded: untouched, it is that of the template to the megabyte.
+  const untouched = first?.memory != null && form.memory === inGb(first.memory)
+  const memoryMb = untouched ? Math.round(first.memory! / 1024 ** 2) : Math.round(numberOf(form.memory) * 1024)
   // Left empty: as its source.
   const wrong = { cores: form.cores.trim() !== '' && !isCores(cores), memory: form.memory.trim() !== '' && !isMemory(memoryMb) }
 

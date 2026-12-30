@@ -17840,7 +17840,9 @@
       "pool_not_rdp": "This pool was made before RDP: create a new one",
       "server_updating": "The update of the pool is replacing this server: cancel the update first",
       "update_sessions_open": "Windows did not close the sessions of a server",
-      "update_app_missing": "The new version lacks the program of a published application"
+      "update_app_missing": "The new version lacks the program of a published application",
+      "update_not_open": "A server did not get the applications of the pool",
+      "template_delete_forbidden": "You are not allowed to delete this VM"
     },
     "portals": {
       "title": "Portals",

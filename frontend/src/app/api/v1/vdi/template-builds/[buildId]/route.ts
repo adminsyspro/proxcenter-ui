@@ -15,7 +15,7 @@ async function handleDelete(_req: Request, ctx: Ctx) {
   const access = await requireVdiManage()
   if (access.denied) return access.denied
   const { buildId } = await ctx.params
-  const deleted = await deleteVersions({ id: buildId, tenantId: (access.user as VdiUser).tenantId })
+  const deleted = await deleteVersions(access.user as VdiUser, { id: buildId })
   if (deleted.ok === false) return vdiCode(deleted.code, deleted.status)
   return NextResponse.json({ data: { id: buildId, deleting: true } }, { status: 202 })
 }

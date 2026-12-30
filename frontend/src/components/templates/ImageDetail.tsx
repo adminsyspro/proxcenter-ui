@@ -47,7 +47,7 @@ export default function ImageDetail({ group, onDeploy, onEdit, onDelete }: Props
         { label: specs.label, value: specs.of(image.recommendedCores, image.recommendedMemory) },
         { label: t('templates.catalog.diskLabel'), value: specs.disk(image.defaultDiskSize) },
         { label: t('templates.catalog.ostypeLabel'), value: image.ostype },
-        !!visibility && { label: t('templates.catalog.visibilityLabel'), value: <span data-testid='catalog-visibility-badge'>{visibility}</span> },
+        !!visibility && { label: t('templates.catalog.visibilityLabel'), value: <span data-testid='catalog-visibility-badge'>{visibility.label}</span> },
         { label: t('templates.catalog.sourceLabel'), value: <ImageSource image={image} /> },
       ]} />
       {!isCustom && (

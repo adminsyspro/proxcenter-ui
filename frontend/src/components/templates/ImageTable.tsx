@@ -47,8 +47,8 @@ export default function ImageTable({ groups, onOpen, onDeploy }: { groups: Image
                   <Box sx={{ width: 18, flexShrink: 0, display: 'grid', placeItems: 'center' }}><VendorLogo vendor={image.vendor} size={18} /></Box>
                   <Link component='button' variant='body2' color='inherit' underline='hover' noWrap title={group.title} sx={{ fontWeight: 600 }}>{group.title}</Link>
                   {group.visibility && (
-                    <Tooltip title={group.visibility}>
-                      <Box component='i' className='ri-eye-line' role='img' aria-label={group.visibility} data-testid='catalog-visibility-badge' sx={{ fontSize: 16, color: 'text.secondary', flexShrink: 0 }} />
+                    <Tooltip title={group.visibility.label}>
+                      <Box component='i' className='ri-eye-line' role='img' aria-label={group.visibility.label} data-testid='catalog-visibility-badge' sx={{ fontSize: 16, color: 'text.secondary', flexShrink: 0 }} />
                     </Tooltip>
                   )}
                 </Box>

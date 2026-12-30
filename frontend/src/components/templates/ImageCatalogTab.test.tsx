@@ -70,9 +70,10 @@ function stubFetch(handlers: { catalog: () => unknown; refresh?: () => unknown }
   return fetchMock
 }
 
-/** The catalogue has been read, in either view. */
+/** The catalogue has been read, in any view. */
 const shown = (name = 'Ubuntu') => screen.findAllByText(name)
-const inTable = () => window.localStorage.setItem('templates-view', 'table')
+const inView = (view: string) => window.localStorage.setItem('templates-view-images', view)
+const inTable = () => inView('table')
 
 beforeEach(() => {
   window.localStorage.clear()
@@ -186,7 +187,118 @@ describe('ImageCatalogTab check for updates', () => {
   })
 })
 
+describe('ImageCatalogTab cards, the build of an image', () => {
+  it('shows the point release and the build date resolved from the mirror', async () => {
+    stubFetch({ catalog: () => catalogBody(meta, { release: '9.8', buildDate: '2026-05-25' }) })
+    renderWithProviders(<ImageCatalogTab onDeploy={() => {}} />)
+    await screen.findByRole('heading', { name: 'Ubuntu' })
+    expect(screen.getByText(/qcow2 . 9\.8/)).toBeTruthy()
+    // The date sits in the spec row next to cores and RAM; the wording that
+    // says what it is lives in its tooltip.
+    await userEvent.hover(screen.getByText(/2026/))
+    expect(await screen.findByText(/Image from/)).toBeTruthy()
+  })
+
+  it('leaves the card as it was when the probe resolved nothing', async () => {
+    stubFetch({ catalog: () => catalogBody(meta) })
+    renderWithProviders(<ImageCatalogTab onDeploy={() => {}} />)
+    await screen.findByRole('heading', { name: 'Ubuntu' })
+    expect(screen.queryByText(/Image from/)).toBeNull()
+    expect(screen.getByText(/amd64 . qcow2/)).toBeTruthy()
+  })
+})
+
+describe('ImageCatalogTab cards', () => {
+  it('collapses the versions of one distribution into a single card, newest preselected', async () => {
+    stubFetch({ catalog: () => multiVersionBody(meta, [
+      { slug: 'ubuntu-2204', name: 'Ubuntu 22.04 LTS', version: '22.04', buildDate: '2024-01-02' },
+      { slug: 'ubuntu-2404', name: 'Ubuntu 24.04 LTS', version: '24.04', buildDate: '2026-08-26' },
+    ]) })
+    renderWithProviders(<ImageCatalogTab onDeploy={() => {}} />)
+
+    // The card is titled with the distribution, not with an image name.
+    expect(await screen.findByRole('heading', { name: 'Ubuntu' })).toBeTruthy()
+    expect(screen.queryByText('Ubuntu 22.04 LTS')).toBeNull()
+    // Newest wins even though the payload lists it second.
+    expect(screen.getByRole('button', { name: 'Version' }).textContent).toBe('24.04')
+  })
+
+  it('orders versions numerically rather than as text', async () => {
+    stubFetch({ catalog: () => multiVersionBody(meta, [
+      { slug: 'rocky-9', name: 'Rocky Linux 9', vendor: 'rocky', version: '9' },
+      { slug: 'rocky-10', name: 'Rocky Linux 10', vendor: 'rocky', version: '10' },
+    ]) })
+    renderWithProviders(<ImageCatalogTab onDeploy={() => {}} />)
+    await screen.findByRole('heading', { name: 'Rocky' })
+
+    expect(screen.getByRole('button', { name: 'Version' }).textContent).toBe('10')
+  })
+
+  it('switches the card to the picked version and deploys that one', async () => {
+    const onDeploy = vi.fn()
+    stubFetch({ catalog: () => multiVersionBody(meta, [
+      { slug: 'ubuntu-2404', name: 'Ubuntu 24.04 LTS', version: '24.04', buildDate: '2026-08-26', defaultDiskSize: '20G' },
+      { slug: 'ubuntu-2204', name: 'Ubuntu 22.04 LTS', version: '22.04', buildDate: '2024-01-02', defaultDiskSize: '15G' },
+    ]) })
+    renderWithProviders(<ImageCatalogTab onDeploy={onDeploy} />)
+    await screen.findByRole('heading', { name: 'Ubuntu' })
+    expect(screen.getByText('20 GB')).toBeTruthy()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Version' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Ubuntu 22.04 LTS' }))
+
+    // The whole card follows the selection, not just the label.
+    expect(screen.getByRole('button', { name: 'Version' }).textContent).toBe('22.04')
+    expect(screen.getByText('15 GB')).toBeTruthy()
+
+    await userEvent.click(screen.getByRole('button', { name: /deploy/i }))
+    expect(onDeploy).toHaveBeenCalledTimes(1)
+    expect(onDeploy.mock.calls[0][0].slug).toBe('ubuntu-2204')
+  })
+
+  it('shows no picker when the distribution has a single version', async () => {
+    stubFetch({ catalog: () => catalogBody(meta) })
+    renderWithProviders(<ImageCatalogTab onDeploy={() => {}} />)
+    await screen.findByRole('heading', { name: 'Ubuntu' })
+
+    expect(screen.queryByRole('button', { name: 'Version' })).toBeNull()
+  })
+
+  it('leaves a single version selected when the search narrows the group', async () => {
+    stubFetch({ catalog: () => multiVersionBody(meta, [
+      { slug: 'ubuntu-2404', name: 'Ubuntu 24.04 LTS', version: '24.04' },
+      { slug: 'ubuntu-2204', name: 'Ubuntu 22.04 LTS', version: '22.04' },
+    ]) })
+    renderWithProviders(<ImageCatalogTab onDeploy={() => {}} />)
+    await screen.findByRole('heading', { name: 'Ubuntu' })
+
+    await userEvent.type(screen.getByPlaceholderText(/search/i), '22.04')
+
+    expect(await screen.findByText('22.04')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Version' })).toBeNull()
+  })
+
+  it('is what the catalogue opens on, and keeps one distribution at the choice of the reader', async () => {
+    stubFetch({ catalog: () => multiVersionBody(meta, [{}, { slug: 'arch', name: 'Arch Linux', vendor: 'arch', version: 'rolling' }]) })
+    renderWithProviders(<ImageCatalogTab onDeploy={() => {}} />)
+    await screen.findByRole('heading', { name: 'Ubuntu' })
+    expect(screen.getByRole('button', { name: 'Cards' }).getAttribute('aria-pressed')).toBe('true')
+    const titles = () => screen.getAllByRole('heading').map(h => h.textContent)
+    await userEvent.click(screen.getByRole('button', { name: 'Arch' }))
+    expect(titles()).toEqual(['Arch'])
+    // The table has no such choice: it leaves nothing out unsaid.
+    await userEvent.click(screen.getByRole('button', { name: 'Table' }))
+    expect(screen.getAllByTestId(/^image-row-/)).toHaveLength(2)
+    await userEvent.click(screen.getByRole('button', { name: 'Cards' }))
+    expect(titles()).toEqual(['Arch'])
+    await userEvent.click(within(screen.getByRole('group', { name: 'Vendor' })).getByRole('button', { name: 'All' }))
+    expect(titles()).toEqual(['Ubuntu', 'Arch'])
+  })
+})
+
 describe('ImageCatalogTab image build identity', () => {
+  beforeEach(() => inView('list'))
+
   it('shows the point release and the build date resolved from the mirror', async () => {
     stubFetch({ catalog: () => catalogBody(meta, { release: '9.8', buildDate: '2026-05-25' }) })
     renderWithProviders(<ImageCatalogTab onDeploy={() => {}} />)
@@ -207,6 +319,8 @@ describe('ImageCatalogTab image build identity', () => {
 })
 
 describe('ImageCatalogTab versions', () => {
+  beforeEach(() => inView('list'))
+
   const UBUNTU = [
     { slug: 'ubuntu-2204', name: 'Ubuntu 22.04 LTS', version: '22.04', buildDate: '2024-01-02', defaultDiskSize: '15G' },
     { slug: 'ubuntu-2404', name: 'Ubuntu 24.04 LTS', version: '24.04', buildDate: '2026-08-26' },
@@ -259,20 +373,22 @@ describe('ImageCatalogTab versions', () => {
     expect(versions()).toEqual(['24.04', '22.04'])
   })
 
-  it.each(['list', 'table'])('finds a version, a name or a tag, and leaves the others out: %s', async view => {
-    if (view === 'table') inTable()
+  it.each(['cards', 'list', 'table'])('finds a version, a name or a tag, and leaves the others out: %s', async view => {
+    inView(view)
     stubFetch({ catalog: () => multiVersionBody(meta, [...UBUNTU, { slug: 'arch', name: 'Arch Linux', vendor: 'arch', version: 'rolling', tags: ['bleeding'] }]) })
     renderWithProviders(<ImageCatalogTab onDeploy={() => {}} />)
     await shown()
+    // The choice of a distribution names them all, whatever is found.
+    const found = (name: string) => screen.queryAllByText(name).filter(e => !e.closest('[aria-label="Vendor"]'))
     const search = screen.getByRole('textbox', { name: /search/i })
     await userEvent.type(search, '22.04')
     expect(screen.queryAllByText(/24\.04/)).toEqual([])
     expect(screen.queryAllByText(/22\.04/).length).toBeGreaterThan(0)
-    expect(screen.queryAllByText('Arch')).toEqual([])
+    expect(found('Arch')).toEqual([])
     await userEvent.clear(search)
     await userEvent.type(search, 'bleeding')
-    expect(screen.queryAllByText('Arch').length).toBeGreaterThan(0)
-    expect(screen.queryAllByText('Ubuntu')).toEqual([])
+    expect(found('Arch').length).toBeGreaterThan(0)
+    expect(found('Ubuntu')).toEqual([])
     await userEvent.type(search, 'x')
     expect(screen.getByText('No images found')).toBeTruthy()
   })
@@ -316,7 +432,8 @@ describe('ImageCatalogTab added images', () => {
     return () => fetchMock.mock.calls.filter(([, i]) => i?.method === 'DELETE').map(([u]) => String(u))
   }
 
-  it('asks before it deletes one', async () => {
+  it.each(['cards', 'list'])('asks before it deletes one: %s', async view => {
+    inView(view)
     const deletions = await show()
     expect(screen.getByText('local:import/golden.qcow2')).toBeTruthy()
     expect(screen.queryByTestId(/^image-version-/)).toBeNull()
@@ -346,11 +463,14 @@ describe('ImageCatalogTab added images', () => {
     ['a shared one', 'acme', { ownedByCaller: false, isShared: true }, 'From the provider', false],
   ])('says who sees %s and lets it be changed, or not, for %s', async (_what, tenant, over, badge, mutable) => {
     tenantState.id = tenant
-    await show(over)
-    expect(screen.queryByTestId('catalog-visibility-badge')?.textContent ?? null).toBe(badge)
-    expect(!!screen.queryByRole('button', { name: 'Edit' })).toBe(mutable)
-    expect(!!screen.queryByRole('button', { name: 'Delete' })).toBe(mutable)
-    cleanup()
+    for (const view of ['cards', 'list']) {
+      inView(view)
+      await show(over)
+      expect(screen.queryByTestId('catalog-visibility-badge')?.textContent ?? null).toBe(badge)
+      expect(!!screen.queryByRole('button', { name: 'Edit' })).toBe(mutable)
+      expect(!!screen.queryByRole('button', { name: 'Delete' })).toBe(mutable)
+      cleanup()
+    }
     inTable()
     await show(over)
     expect(screen.queryByTestId('catalog-visibility-badge')?.getAttribute('aria-label') ?? null).toBe(badge)

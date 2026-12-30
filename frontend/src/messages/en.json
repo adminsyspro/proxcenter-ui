@@ -8236,6 +8236,7 @@
     },
     "view": {
       "label": "View",
+      "cards": "Cards",
       "list": "List and details",
       "table": "Table"
     },

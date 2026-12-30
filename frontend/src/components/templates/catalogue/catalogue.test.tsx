@@ -10,7 +10,7 @@ import Catalogue from './Catalogue'
 import { Facts, SheetHead } from './Sheet'
 import TabActions, { TabActionsSlot } from './TabActions'
 import { useSpecs } from './useSpecs'
-import { VIEW_STORAGE_KEY } from './useCatalogueView'
+import { useCatalogueView, viewStorageKey } from './useCatalogueView'
 import ViewSwitch from './ViewSwitch'
 
 interface Item { id: string; name: string }
@@ -21,10 +21,13 @@ const screenIs = (width: number) => vi.stubGlobal('matchMedia', (query: string) 
 }))
 
 function Page({ items }: { items: Item[] }) {
+  const { view } = useCatalogueView('vdi')
+
   return (
     <>
-      <ViewSwitch />
+      <ViewSwitch catalogue='vdi' />
       <Catalogue
+        view={view === 'table' ? 'table' : 'list'}
         label='Things' items={items} keyOf={i => i.id}
         entryOf={i => ({ logo: null, title: i.name, subtitle: `about ${i.name}` })}
         sheet={i => <SheetHead logo={null} title={i.name} subtitle='sheet' />}
@@ -47,17 +50,25 @@ describe('the view', () => {
     expect(screen.getByRole('button', { name: 'List and details' }).getAttribute('aria-pressed')).toBe('true')
     table()
     expect(screen.queryByRole('list', { name: 'Things' })).toBeNull()
-    expect(window.localStorage.getItem(VIEW_STORAGE_KEY)).toBe('table')
+    expect(window.localStorage.getItem(viewStorageKey('vdi'))).toBe('table')
     unmount()
     renderWithProviders(<Page items={[A, B]} />)
     expect(screen.getByRole('table')).toBeTruthy()
   })
 
   it('stays as it is when its button is pressed again, and starts with the list for a word it does not know', () => {
-    window.localStorage.setItem(VIEW_STORAGE_KEY, 'cards')
+    window.localStorage.setItem(viewStorageKey('vdi'), 'cards')
     renderWithProviders(<Page items={[A]} />)
     fireEvent.click(screen.getByRole('button', { name: 'List and details' }))
     expect(screen.getByRole('list', { name: 'Things' })).toBeTruthy()
+  })
+
+  it('is of each catalogue apart, and only the images have cards, which come first', () => {
+    const pressed = () => screen.getAllByRole('button').map(b => [b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])
+    renderWithProviders(<><ViewSwitch catalogue='images' /><ViewSwitch catalogue='vdi' /></>)
+    expect(pressed()).toEqual([['Cards', 'true'], ['List and details', 'false'], ['Table', 'false'], ['List and details', 'true'], ['Table', 'false']])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Table' })[0])
+    expect(pressed()).toEqual([['Cards', 'false'], ['List and details', 'false'], ['Table', 'true'], ['List and details', 'true'], ['Table', 'false']])
   })
 
   it('changes, from one tab to the next too, where the browser keeps nothing', () => {
@@ -120,7 +131,7 @@ describe('the list with its sheet', () => {
 
 describe('the sheet over the page', () => {
   const open = async (items: Item[]) => {
-    window.localStorage.setItem(VIEW_STORAGE_KEY, 'table')
+    window.localStorage.setItem(viewStorageKey('vdi'), 'table')
     const page = renderWithProviders(<Page items={items} />)
     fireEvent.click(screen.getByRole('button', { name: 'row Beta' }))
     expect(await screen.findByRole('dialog', { name: 'Beta' })).toBeTruthy()

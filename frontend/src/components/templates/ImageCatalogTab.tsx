@@ -4,7 +4,7 @@ import { useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import {
-  Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery,
+  Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, Skeleton, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery,
 } from '@mui/material'
 
 import EmptyState from '@/components/EmptyState'
@@ -13,8 +13,10 @@ import type { CloudImage } from '@/lib/templates/cloudImages'
 
 import Catalogue from './catalogue/Catalogue'
 import TabActions from './catalogue/TabActions'
+import { useCatalogueView } from './catalogue/useCatalogueView'
 import ViewSwitch from './catalogue/ViewSwitch'
 import CustomImageDialog from './CustomImageDialog'
+import ImageCard from './ImageCard'
 import ImageDetail from './ImageDetail'
 import ImageTable from './ImageTable'
 import { useImageCatalog, type CatalogImage, type FormatFilter } from './useImageCatalog'
@@ -22,13 +24,19 @@ import VendorLogo from './VendorLogo'
 
 /** Below, the row of the tabs has no room for the words of every button. */
 const TIGHT = '(max-width:1199.95px)'
+const CARDS_SX = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 3, p: 4 }
 
 /** The images a VM is deployed from: those of the catalogue, and those that were added. */
 export default function ImageCatalogTab({ onDeploy }: { onDeploy?: (image: CloudImage) => void }) {
   const t = useTranslations()
   const tight = useMediaQuery(TIGHT)
   const catalog = useImageCatalog()
-  const { meta, groups, statusText, canRefresh, refreshing } = catalog
+  const { meta, vendors, statusText, canRefresh, refreshing } = catalog
+  const { view } = useCatalogueView('images')
+  const [vendorFilter, setVendorFilter] = useState('all')
+  // Only the cards offer to keep one distribution, so only they are filtered by it.
+  const vendor = view === 'cards' && vendors.some(v => v.id === vendorFilter) ? vendorFilter : 'all'
+  const groups = vendor === 'all' ? catalog.groups : catalog.groups.filter(g => g.versions[0].vendor === vendor)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editImage, setEditImage] = useState<any>(null)
   const [toDelete, setToDelete] = useState<{ image: CatalogImage; open: boolean } | null>(null)
@@ -65,7 +73,7 @@ export default function ImageCatalogTab({ onDeploy }: { onDeploy?: (image: Cloud
           <Box component='i' className='ri-alert-line' role='img' aria-label={warning} sx={{ fontSize: 18, color: 'warning.main', display: 'inline-flex' }} />
         </Tooltip>
       )}
-      <ViewSwitch />
+      <ViewSwitch catalogue='images' />
       {canRefresh && (
         // describeChild keeps the button's accessible name on its label;
         // the span lets the tooltip open while the button is disabled.
@@ -83,7 +91,16 @@ export default function ImageCatalogTab({ onDeploy }: { onDeploy?: (image: Cloud
     </TabActions>
   )
 
-  if (catalog.loading) return <>{actions}<Box sx={{ p: 4 }}><TableSkeleton rows={6} columns={4} /></Box></>
+  if (catalog.loading) {
+    return (
+      <>
+        {actions}
+        {view === 'cards'
+          ? <Box sx={CARDS_SX}>{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} variant='rounded' height={220} />)}</Box>
+          : <Box sx={{ p: 4 }}><TableSkeleton rows={6} columns={4} /></Box>}
+      </>
+    )
+  }
 
   return (
     <>
@@ -100,6 +117,14 @@ export default function ImageCatalogTab({ onDeploy }: { onDeploy?: (image: Cloud
           }}
           sx={{ width: 260 }}
         />
+        {view === 'cards' && (
+          <ToggleButtonGroup size='small' value={vendor} exclusive aria-label={t('templates.catalog.vendorLabel')} onChange={(_, v: string | null) => { if (v) setVendorFilter(v) }} sx={{ flexWrap: 'wrap' }}>
+            <ToggleButton value='all'><Typography variant='caption'>{t('common.all')}</Typography></ToggleButton>
+            {vendors.map(v => (
+              <ToggleButton key={v.id} value={v.id} sx={{ gap: 2 }}><VendorLogo vendor={v.id} size={18} /><Typography variant='caption'>{v.name}</Typography></ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        )}
         <ToggleButtonGroup size='small' value={catalog.formatFilter} exclusive aria-label={t('templates.catalog.typeLabel')} onChange={(_, v: FormatFilter | null) => { if (v) catalog.setFormatFilter(v) }}>
           <ToggleButton value='all'><Typography variant='caption'>{t('common.all')}</Typography></ToggleButton>
           <ToggleButton value='cloud'><Typography variant='caption'>{t('templates.catalog.formatCloudChip')}</Typography></ToggleButton>
@@ -111,8 +136,18 @@ export default function ImageCatalogTab({ onDeploy }: { onDeploy?: (image: Cloud
 
       {groups.length === 0 ? (
         <EmptyState icon='ri-cloud-line' title={t('templates.catalog.noImages')} description={t('templates.catalog.noImagesDesc')} size='medium' />
+      ) : view === 'cards' ? (
+        <Box sx={{ ...CARDS_SX, overflowY: 'auto' }}>
+          {groups.map(g => (
+            <ImageCard
+              key={g.key} versions={g.versions} title={g.title} isCustom={g.isCustom} badge={g.visibility ?? undefined} onDeploy={onDeploy}
+              onEdit={g.canMutate ? handleEdit : undefined} onDelete={g.canMutate ? image => setToDelete({ image, open: true }) : undefined}
+            />
+          ))}
+        </Box>
       ) : (
         <Catalogue
+          view={view}
           label={t('templates.tabs.catalog')}
           items={groups}
           keyOf={g => g.key}

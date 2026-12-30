@@ -33,7 +33,7 @@ export interface ImageGroup {
   /** An image its reader may edit and delete. */
   canMutate: boolean
   /** Who sees it (#903), of a custom image. */
-  visibility: string | null
+  visibility: { label: string; color: 'default' | 'success' | 'info' } | null
 }
 
 /**
@@ -120,7 +120,7 @@ export function useImageCatalog() {
         out.push({
           key: `custom:${image.slug}`, title: image.name, versions: [image], isCustom: true,
           canMutate: isProviderTenant || (own && !image.isShared),
-          visibility: isProviderTenant ? visibilityBadge(t, image).label : own ? null : t('templates.catalog.visibilityFromProvider'),
+          visibility: isProviderTenant ? visibilityBadge(t, image) : own ? null : { label: t('templates.catalog.visibilityFromProvider'), color: 'info' },
         })
         continue
       }
@@ -206,7 +206,7 @@ export function useImageCatalog() {
     : ''
 
   return {
-    loading, groups, meta, statusText, canRefresh, refreshing, refresh, remove, customImage, reload: fetchCatalog,
+    loading, groups, vendors, meta, statusText, canRefresh, refreshing, refresh, remove, customImage, reload: fetchCatalog,
     search, setSearch, formatFilter, setFormatFilter,
   }
 }

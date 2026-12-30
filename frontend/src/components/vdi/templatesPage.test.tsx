@@ -137,7 +137,7 @@ describe('the VDI tab', () => {
     answers[TEMPLATES] = { data: rows }
     return renderWithProviders(<TemplatesPage />)
   }
-  const inTable = () => window.localStorage.setItem('templates-view', 'table')
+  const inTable = () => window.localStorage.setItem('templates-view-vdi', 'table')
   const building = (over: Record<string, unknown>) => template({ presence: 'unknown', build: { ...BUILD, ...over } })
   const button = (name: string, key?: string) => sheet(key).getByRole('button', { name }) as HTMLButtonElement
   const buttons = (key?: string) => sheet(key).queryAllByRole('button').map(b => b.textContent)

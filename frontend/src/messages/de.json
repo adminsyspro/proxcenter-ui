@@ -8217,6 +8217,7 @@
     },
     "view": {
       "label": "Ansicht",
+      "cards": "Karten",
       "list": "Liste und Details",
       "table": "Tabelle"
     },

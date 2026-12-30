@@ -7,6 +7,7 @@ import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, 
 
 import Catalogue from '@/components/templates/catalogue/Catalogue'
 import TabActions from '@/components/templates/catalogue/TabActions'
+import { useCatalogueView } from '@/components/templates/catalogue/useCatalogueView'
 import ViewSwitch from '@/components/templates/catalogue/ViewSwitch'
 import GuestOsLogo from '@/components/ui/GuestOsLogo'
 import { useSWRFetch } from '@/hooks/useSWRFetch'
@@ -47,6 +48,7 @@ export function useTemplates(enabled: boolean) {
 export default function TemplatesTab() {
   const t = useTranslations('vdi')
   const systemText = useSystemText()
+  const { view } = useCatalogueView('vdi')
   const templates = useTemplates(true)
   const options = useSWRFetch<{ data: VdiOptions }>('/api/v1/vdi/options')
   const [error, setError] = useState<string | null>(null)
@@ -100,7 +102,7 @@ export default function TemplatesTab() {
   return (
     <Box data-testid='vdi-templates' sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <TabActions>
-        <ViewSwitch />
+        <ViewSwitch catalogue='vdi' />
         <Button size='small' variant='contained' startIcon={<i className='ri-instance-line' />} onClick={() => setPreparing(true)}>{t('templates.prepare')}</Button>
       </TabActions>
 
@@ -115,6 +117,7 @@ export default function TemplatesTab() {
         <Typography variant='body2' sx={{ py: 12, textAlign: 'center', color: 'text.secondary' }}>{t('templates.empty')}</Typography>
       ) : (
         <Catalogue
+          view={view === 'table' ? 'table' : 'list'}
           label={t('templates.name')}
           items={list}
           keyOf={x => x.key}

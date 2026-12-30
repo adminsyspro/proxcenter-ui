@@ -6,7 +6,6 @@ import { Box, ButtonBase, Typography, useMediaQuery } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 
 import SideSheet from './SideSheet'
-import { useCatalogueView } from './useCatalogueView'
 
 /** Below, the sheet has no room beside the list: it opens over it. */
 const NARROW = '(max-width:899.95px)'
@@ -14,6 +13,7 @@ const NARROW = '(max-width:899.95px)'
 export interface ListEntry { logo: ReactNode; title: string; subtitle: string; /** What calls for attention, on the right. */ mark?: ReactNode }
 
 interface Props<T> {
+  view: 'list' | 'table'
   /** Names the list. */
   label: string
   items: T[]
@@ -25,8 +25,7 @@ interface Props<T> {
 }
 
 /** Entries as a list with the sheet of one of them beside it, or as a table whose rows open that sheet. */
-export default function Catalogue<T>({ label, items, keyOf, entryOf, sheet, table }: Props<T>) {
-  const { view } = useCatalogueView()
+export default function Catalogue<T>({ view, label, items, keyOf, entryOf, sheet, table }: Props<T>) {
   const narrow = useMediaQuery(NARROW)
   const [key, setKey] = useState<string | null>(null)
   /** What the list shows without a choice. */

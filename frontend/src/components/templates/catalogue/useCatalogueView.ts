@@ -2,29 +2,37 @@
 
 import { useSyncExternalStore } from 'react'
 
-export type CatalogueView = 'list' | 'table'
+/** The views of each catalogue, the one it opens on first. */
+const VIEWS = { images: ['cards', 'list', 'table'], vdi: ['list', 'table'] } as const
 
-export const VIEW_STORAGE_KEY = 'templates-view'
+export type CatalogueName = keyof typeof VIEWS
+export type CatalogueView = (typeof VIEWS)[CatalogueName][number]
 
-/** The last choice, where the browser refuses to keep it (private window, storage blocked). */
-let unkept: CatalogueView | null = null
+export const viewStorageKey = (name: CatalogueName) => `templates-view-${name}`
+
+/** The last choices, where the browser refuses to keep them (private window, storage blocked). */
+const unkept = new Map<CatalogueName, CatalogueView>()
 const listeners = new Set<() => void>()
 
-function read(): CatalogueView {
-  if (unkept) return unkept
+function read(name: CatalogueName): CatalogueView {
+  const views: readonly CatalogueView[] = VIEWS[name]
+  const last = unkept.get(name)
+  if (last) return last
   try {
-    return window.localStorage.getItem(VIEW_STORAGE_KEY) === 'table' ? 'table' : 'list'
+    const kept = window.localStorage.getItem(viewStorageKey(name))
+
+    return views.find(v => v === kept) ?? views[0]
   } catch {
-    return 'list'
+    return views[0]
   }
 }
 
-function choose(view: CatalogueView) {
+function choose(name: CatalogueName, view: CatalogueView) {
   try {
-    window.localStorage.setItem(VIEW_STORAGE_KEY, view)
-    unkept = null
+    window.localStorage.setItem(viewStorageKey(name), view)
+    unkept.delete(name)
   } catch {
-    unkept = view
+    unkept.set(name, view)
   }
   for (const changed of listeners) changed()
 }
@@ -35,7 +43,9 @@ function subscribe(changed: () => void) {
   return () => { listeners.delete(changed) }
 }
 
-/** How the catalogues of the templates are shown, the same for all of them and kept by this browser. */
-export function useCatalogueView() {
-  return { view: useSyncExternalStore(subscribe, read, (): CatalogueView => 'list'), choose }
+/** How a catalogue of the templates is shown, kept by this browser. */
+export function useCatalogueView(name: CatalogueName) {
+  const views: readonly CatalogueView[] = VIEWS[name]
+
+  return { view: useSyncExternalStore(subscribe, () => read(name), () => views[0]), views, choose: (view: CatalogueView) => choose(name, view) }
 }

@@ -8223,6 +8223,7 @@
     },
     "view": {
       "label": "Vista",
+      "cards": "Tarjetas",
       "list": "Lista y ficha",
       "table": "Tabla"
     },

@@ -8236,6 +8236,7 @@
     },
     "view": {
       "label": "Affichage",
+      "cards": "Cartes",
       "list": "Liste et fiche",
       "table": "Tableau"
     },

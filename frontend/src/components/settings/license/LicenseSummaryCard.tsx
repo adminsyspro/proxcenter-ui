@@ -156,12 +156,14 @@ interface LicenseSummaryCardProps {
   onHaveKey: () => unknown
   onNoInternet: () => unknown
   onRenewWithFile: () => unknown
+  /** The detail of the nodes counted. */
+  onOpenUsage?: () => void
 }
 
 // A portal source whose partner is known: named in the card title.
 const hasPartner = (source: SummarySource | null): source is PortalSource & { partner: Partner } => source?.kind === 'portal' && !!source.partner
 
-export default function LicenseSummaryCard({ summary, alerts, t, locale, busy, canConnect, actions, syncAlert, onConnect, onHaveKey, onNoInternet, onRenewWithFile }: LicenseSummaryCardProps) {
+export default function LicenseSummaryCard({ summary, alerts, t, locale, busy, canConnect, actions, syncAlert, onConnect, onHaveKey, onNoInternet, onRenewWithFile, onOpenUsage }: LicenseSummaryCardProps) {
   const community = summary.state === 'community'
   const awaiting = summary.state === 'awaiting'
   const factColor: Partial<Record<FactKey, AlertSeverity>> = {}
@@ -231,7 +233,11 @@ export default function LicenseSummaryCard({ summary, alerts, t, locale, busy, c
           </>
         ) : (
           <>
-            <Box sx={{ mt: 2.5, pt: 2.5, borderTop: 1, borderColor: 'divider' }}>
+            <Box
+              data-testid='license-nodes' onClick={onOpenUsage}
+              {...(onOpenUsage && { role: 'button', tabIndex: 0, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenUsage() } } })}
+              sx={{ mt: 2.5, pt: 2.5, borderTop: 1, borderColor: 'divider', ...(onOpenUsage && { cursor: 'pointer' }) }}
+            >
               <Fact label={t(nodes?.fleet ? 'settings.licenseTab.summary.nodesFleet' : 'settings.licenseTab.summary.nodes')} color={factColor.nodes}>
                 {nodes?.unlimited
                   ? <Value main={t('settings.licenseTab.summary.unlimited')} />

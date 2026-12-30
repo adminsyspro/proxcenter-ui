@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server"
 
 import { requireVdiManage, type VdiUser } from "@/lib/vdi/guard"
+import { readVdiLicence } from "@/lib/vdi/licence"
 import { buildVdiOverview } from "@/lib/vdi/overview"
 import { isProvider } from "@/lib/vdi/portalApi"
 import { readGuests, readNodeCapacities } from "@/lib/vdi/reconcilerRuntime"
@@ -14,5 +15,5 @@ export async function GET() {
   if (access.denied) return access.denied
   const user = access.user as VdiUser
 
-  return NextResponse.json({ data: await buildVdiOverview({ tenantId: user.tenantId, provider: isProvider(user) }, readGuests, readNodeCapacities) })
+  return NextResponse.json({ data: await buildVdiOverview({ tenantId: user.tenantId, provider: isProvider(user) }, readGuests, readNodeCapacities, readVdiLicence) })
 }

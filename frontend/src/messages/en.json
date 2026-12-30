@@ -4564,7 +4564,6 @@
         "title": "Licenses",
         "import": "Import a license",
         "colLicense": "License",
-        "colNodes": "Nodes",
         "colClusters": "Clusters",
         "colValidUntil": "Valid until",
         "colState": "Status",
@@ -4584,7 +4583,6 @@
           "exceeded": "Exceeded",
           "unknown": "Unknown"
         },
-        "k8sNodes": "{licensed, plural, one {# node licensed} other {# nodes licensed}}, {used} in use",
         "k8sNodesLicensed": "{licensed, plural, one {# node licensed} other {# nodes licensed}}"
       },
       "excluded": {
@@ -4621,6 +4619,40 @@
         "step": "Step 2 of 2: confirm on proxcenter.io, or give the code to your reseller partner",
         "hint": "Open proxcenter.io, sign in and enter this code, or give this code to your reseller partner. Your licenses will arrive here by themselves.",
         "pill": "Waiting"
+      },
+      "usage": {
+        "column": "Usage",
+        "used": "In use",
+        "connectedNow": "Connected now",
+        "allowed": "Allowed",
+        "unlimited": "Unlimited",
+        "noQuantity": "Quantity missing",
+        "noQuantityInline": "quantity missing",
+        "highest": "Highest level",
+        "reachedOn": "on {date}",
+        "reset": "Reset",
+        "resetLabel": "Reset the highest level",
+        "resetTitle": "Reset the highest level?",
+        "resetBody": "It starts again from {count}. The history by day is kept.",
+        "resetFailed": "The highest level could not be reset",
+        "byDay": "Highest level by day",
+        "range": {
+          "30": "30 d",
+          "90": "90 d",
+          "365": "1 year"
+        },
+        "part": {
+          "proxmox": "Cluster",
+          "kubernetes": "Kubernetes cluster",
+          "vdi": "Tenant"
+        },
+        "users": "{count, plural, one {# user} other {# users}}",
+        "nodes": "{count, plural, one {# node} other {# nodes}}",
+        "usersOf": "{used} / {licensed, plural, one {# user} other {# users}}",
+        "nodesOf": "{used} / {licensed, plural, one {# node} other {# nodes}}",
+        "nodesUnlimited": "{count, plural, one {# node} other {# nodes}}, unlimited",
+        "validUntil": "valid until {date}",
+        "unavailable": "The usage cannot be read"
       }
     },
     "inventoryTagStyle": {
@@ -18725,7 +18757,9 @@
       "update_app_missing": "The new version lacks the program of a published application",
       "update_not_open": "A server did not get the applications of the pool",
       "template_delete_forbidden": "You are not allowed to delete this VM",
-      "update_too_few_open": "Too few servers of the pool are open to replace another one"
+      "update_too_few_open": "Too few servers of the pool are open to replace another one",
+      "licence_over": "The VDI license has been exceeded for too long: creating or growing a pool is blocked",
+      "licence_ended": "The VDI license has ended: creating or growing a pool is blocked"
     },
     "portals": {
       "title": "Portals",
@@ -18824,7 +18858,6 @@
     "overview": {
       "desktops": "Desktops",
       "openSessions": "Open sessions",
-      "users": "Users",
       "resourcesUnavailable": "Resources unavailable",
       "alerts": "Alerts",
       "noAlert": "No alert",
@@ -18851,7 +18884,9 @@
         "domain_refused": "Domain {name} refuses its service account",
         "domain_locked": "Domain {name}: its service account is locked",
         "server_trial_ending": "Server {name}: {count, plural, one {# trial day left} other {# trial days left}}",
-        "server_error": "Server {name} is in error"
+        "server_error": "Server {name} is in error",
+        "licence_over": "VDI license exceeded",
+        "licence_ended": "VDI license ended"
       },
       "stateRing": "Desktops by state",
       "loadTitle": "Load of the VDI over time",
@@ -18880,7 +18915,10 @@
       "nodeShare": "{percent}% of the node",
       "servers": "Servers",
       "serverSessions": "{count, plural, one {# session} other {# sessions}}",
-      "serversReady": "{count} ready"
+      "serversReady": "{count} ready",
+      "connected": "Users connected",
+      "highest": "highest level: {count}",
+      "usersKnown": "{count, plural, one {out of # known user} other {out of # known users}}"
     },
     "certificate": {
       "title": "Certificate of {name}",
@@ -19264,6 +19302,15 @@
       "details": {
         "replacedAccountSid": "Account no longer let in"
       }
+    },
+    "licence": {
+      "near": "{now} VDI users connected out of {licensed}.",
+      "over": "VDI license exceeded: {now} users connected out of {licensed}. Nobody is refused.",
+      "held": "VDI license exceeded on {days} of the last {window} days: creating or growing a pool is blocked. Nobody is refused.",
+      "grace": "The VDI license ended on {date}. Creating or growing a pool will be blocked from {stop}.",
+      "ended": "The VDI license ended on {date}: creating or growing a pool is blocked. Nobody is refused.",
+      "overTenant": "The VDI license is exceeded.",
+      "link": "License"
     }
   },
   "kubernetes": {

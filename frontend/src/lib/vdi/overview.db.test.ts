@@ -11,6 +11,8 @@ import { desktop, pool, resetVdi } from '@/app/api/v1/vdi/__tests__/vdiFixtures'
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSchema }))
 vi.mock('@/lib/audit', () => ({ audit: async () => 'a' }))
 
+import type { VdiLicenceNow } from './licence'
+
 const { buildVdiOverview } = await import('./overview')
 const { noteTried } = await import('./domainState')
 const { DirectoryError } = await import('./directory')
@@ -39,6 +41,19 @@ beforeEach(async () => {
   await prismaTest.vdiPortal.create({ data: { id: 'pt1', name: 'never', publicKey: 'k' } })
   await prismaTest.vdiPortal.create({ data: { id: 'pt2', name: 'live', publicKey: 'k2', lastSeenAt: new Date() } })
   await prismaTest.vdiPortal.create({ data: { id: 'pt3', name: 'stale', publicKey: 'k3', lastSeenAt: new Date(Date.now() - 600_000) } })
+})
+
+describe('the licence', () => {
+  it('shows the figures of the licence to the provider alone, and warns everyone that it is exceeded', async () => {
+    const licence: VdiLicenceNow = { licensed: 1, now: 2, level: 'over', overDays: 0, until: null, term: 'ended', growthRefused: 'licence_ended', highest: { peak: 2, at: '2026-12-30T10:00:00.000Z' } }
+    const of = (user: { tenantId: string; provider: boolean }) => buildVdiOverview(user, guestsOf(new Map()), undefined, async () => licence)
+    const provider = await of(DEFAULT)
+    expect(provider.licence).toEqual({ provider: true, ...licence })
+    expect(provider.alerts.map(a => a.kind).filter(k => k.startsWith('licence'))).toEqual(['licence_ended', 'licence_over'])
+    const tenant = await of({ tenantId: 'msp', provider: false })
+    expect(tenant.licence).toEqual({ provider: false, over: true })
+    expect(tenant.alerts.map(a => a.kind).filter(k => k.startsWith('licence'))).toEqual(['licence_over'])
+  })
 })
 
 describe('a domain that cannot be used', () => {
@@ -161,9 +176,9 @@ describe('buildVdiOverview', () => {
       }
     })
 
-    it('splits the users by realm kind of the tenant', async () => {
-      expect((await buildVdiOverview(DEFAULT, guestsOf(new Map()))).usersByKind).toEqual({ ldap: 2, oidc: 0 })
-      expect((await buildVdiOverview({ tenantId: 'msp', provider: false }, guestsOf(new Map()))).usersByKind).toEqual({ ldap: 0, oidc: 1 })
+    it('counts the people of the tenant with an open session', async () => {
+      expect((await buildVdiOverview(DEFAULT, guestsOf(new Map()))).connected).toBe(1)
+      expect((await buildVdiOverview({ tenantId: 'msp', provider: false }, guestsOf(new Map()))).connected).toBe(1)
     })
 
     it('gives each node its VDI running count and the node capacity, null when unknown', async () => {

@@ -4564,7 +4564,6 @@
         "title": "授權",
         "import": "匯入授權",
         "colLicense": "授權",
-        "colNodes": "節點",
         "colClusters": "叢集",
         "colValidUntil": "有效期限至",
         "colState": "狀態",
@@ -4584,7 +4583,6 @@
           "exceeded": "已超出",
           "unknown": "未知"
         },
-        "k8sNodes": "{licensed, plural, one {# 個節點已授權} other {# 個節點已授權}}，使用中 {used} 個",
         "k8sNodesLicensed": "{licensed, plural, one {# 個節點已授權} other {# 個節點已授權}}"
       },
       "excluded": {
@@ -4621,6 +4619,40 @@
         "step": "步驟 2 / 2：在 proxcenter.io 上確認，或將代碼交給您的經銷合作夥伴",
         "hint": "開啟 proxcenter.io，登入並輸入此代碼，或將此代碼交給您的經銷合作夥伴。您的授權會自動送達此處。",
         "pill": "等待中"
+      },
+      "usage": {
+        "column": "使用情況",
+        "used": "使用中",
+        "connectedNow": "目前已連線",
+        "allowed": "允許數量",
+        "unlimited": "無限制",
+        "noQuantity": "缺少數量",
+        "noQuantityInline": "缺少數量",
+        "highest": "最高值",
+        "reachedOn": "{date}",
+        "reset": "重設",
+        "resetLabel": "重設最高值",
+        "resetTitle": "重設最高值？",
+        "resetBody": "將從 {count} 重新開始。每日歷史記錄會保留。",
+        "resetFailed": "無法重設最高值",
+        "byDay": "每日最高值",
+        "range": {
+          "30": "30 天",
+          "90": "90 天",
+          "365": "1 年"
+        },
+        "part": {
+          "proxmox": "叢集",
+          "kubernetes": "Kubernetes 叢集",
+          "vdi": "租戶"
+        },
+        "users": "{count} 位使用者",
+        "nodes": "{count} 個節點",
+        "usersOf": "{used} / {licensed} 位使用者",
+        "nodesOf": "{used} / {licensed} 個節點",
+        "nodesUnlimited": "{count} 個節點，無限制",
+        "validUntil": "有效期至 {date}",
+        "unavailable": "無法讀取使用情況"
       }
     },
     "inventoryTagStyle": {
@@ -18725,7 +18757,9 @@
       "update_app_missing": "新版本缺少某個已發布應用程式的程式",
       "update_not_open": "有伺服器未取得集區的應用程式",
       "template_delete_forbidden": "您沒有權限刪除此 VM",
-      "update_too_few_open": "集區中開放的伺服器太少，無法取代另一部"
+      "update_too_few_open": "集區中開放的伺服器太少，無法取代另一部",
+      "licence_over": "VDI 授權超額時間過長：無法建立或擴大集區",
+      "licence_ended": "VDI 授權已到期：無法建立或擴大集區"
     },
     "portals": {
       "title": "入口網站",
@@ -18824,7 +18858,6 @@
     "overview": {
       "desktops": "桌面",
       "openSessions": "開啟中的工作階段",
-      "users": "使用者",
       "resourcesUnavailable": "無法取得資源資訊",
       "alerts": "警示",
       "noAlert": "沒有警示",
@@ -18851,7 +18884,9 @@
         "domain_refused": "網域 {name} 拒絕其服務帳戶",
         "domain_locked": "網域 {name}：其服務帳戶已鎖定",
         "server_trial_ending": "伺服器 {name}：{count, plural, one {試用期剩 # 天} other {試用期剩 # 天}}",
-        "server_error": "伺服器 {name} 發生錯誤"
+        "server_error": "伺服器 {name} 發生錯誤",
+        "licence_over": "VDI 授權已超額",
+        "licence_ended": "VDI 授權已到期"
       },
       "stateRing": "依狀態的桌面",
       "loadTitle": "VDI 負載趨勢",
@@ -18880,7 +18915,10 @@
       "nodeShare": "占節點的 {percent}%",
       "servers": "伺服器",
       "serverSessions": "{count, plural, one {# 個工作階段} other {# 個工作階段}}",
-      "serversReady": "{count} 部就緒"
+      "serversReady": "{count} 部就緒",
+      "connected": "已連線使用者",
+      "highest": "最高值：{count}",
+      "usersKnown": "共 {count} 位已知使用者"
     },
     "certificate": {
       "title": "{name} 的憑證",
@@ -19264,6 +19302,15 @@
       "details": {
         "replacedAccountSid": "不再允許進入的帳戶"
       }
+    },
+    "licence": {
+      "near": "已連線 {now} 位 VDI 使用者，共允許 {licensed} 位。",
+      "over": "VDI 授權已超額：已連線 {now} 位使用者，共允許 {licensed} 位。不會拒絕任何人。",
+      "held": "最近 {window} 天中有 {days} 天超出 VDI 授權：無法建立或擴大集區。不會拒絕任何人。",
+      "grace": "VDI 授權已於 {date} 到期。自 {stop} 起將無法建立或擴大集區。",
+      "ended": "VDI 授權已於 {date} 到期：無法建立或擴大集區。不會拒絕任何人。",
+      "overTenant": "VDI 授權已超額。",
+      "link": "授權"
     }
   },
   "kubernetes": {

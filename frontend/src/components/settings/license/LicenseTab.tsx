@@ -13,6 +13,9 @@ import { useLicense } from '@/contexts/LicenseContext'
 import { useLicenseManagement } from '@/hooks/useLicenseManagement'
 import { isMultiLicenseEnabled } from '@/lib/features'
 import { Features, effectiveHasFeature, optionDisplayName } from '@/lib/license/features'
+import VdiLicenceAlert from '@/components/license/VdiLicenceAlert'
+import { useSWRFetch } from '@/hooks/useSWRFetch'
+import type { LicenceUsage } from '@/lib/license/usage/read'
 import { useK8sNodeQuota } from '@/components/k8s/license/useK8sNodeQuota'
 import { buildLicenseAlerts, buildLicenseSummary } from '@/lib/license/summary'
 import type { LicenseStatus } from '@/lib/license/summary'
@@ -23,7 +26,8 @@ import ExcludedClustersSection from './ExcludedClustersSection'
 import LicenseActions, { FingerprintRow } from './LicenseActions'
 import LicenseAlerts from './LicenseAlerts'
 import LicenseSummaryCard from './LicenseSummaryCard'
-import LicensesSection from './LicensesSection'
+import LicensesSection, { countingRows, licenseName, usageTarget } from './LicensesSection'
+import LicenseUsageDialog, { type UsageTarget } from './LicenseUsageDialog'
 import type { LicenseSectionRow } from './LicensesSection'
 import type { LicenseAlertHandlers } from './LicenseAlerts'
 import PairingPanel from './PairingPanel'
@@ -92,7 +96,22 @@ export default function LicenseTab() {
   } = useLicenseManagement()
   const licenseStatus: LicenseStatus | null = rawLicenseStatus
   // The K8S add-on row says how many of its nodes are in use (all tenants).
-  const { figures: k8sFigures } = useK8sNodeQuota(effectiveHasFeature(licenseStatus, Features.KUBERNETES))
+  const { figures: k8sFigures, reload: rereadK8s } = useK8sNodeQuota(effectiveHasFeature(licenseStatus, Features.KUBERNETES))
+
+  const hasVdi = effectiveHasFeature(licenseStatus, Features.VDI)
+  const { data: vdiUsage, mutate: rereadVdi } = useSWRFetch<{ data: LicenceUsage }>(hasVdi ? '/api/v1/license/usage/vdi' : null, { refreshInterval: 30_000 })
+  const vdi = hasVdi ? vdiUsage?.data ?? null : null
+  const [usageOf, setUsageOf] = useState<UsageTarget | null>(null)
+  const [openVdi, setOpenVdi] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('usage') === 'vdi')
+  // Another key may allow another number: what is shown is read again with it.
+  const terms = JSON.stringify(licenseStatus?.option_terms ?? null)
+  const termsShown = useRef(terms)
+  useEffect(() => {
+    if (termsShown.current === terms) return
+    termsShown.current = terms
+    rereadK8s()
+    void rereadVdi()
+  }, [terms, rereadK8s, rereadVdi])
 
   const [licenseKey, setLicenseKey] = useState('')
   const [keyDialogOpen, setKeyDialogOpen] = useState(false)
@@ -466,6 +485,13 @@ export default function LicenseTab() {
   // Several licenses, or any import: an import is always listed with its
   // state, even alone (standing in for the primary, or granting nothing).
   const showTable = tableRows.length > 1 || tableRows.some(r => r.role !== 'primary')
+  // From the VDI page, whose banner leads to the detail of its licence.
+  const vdiRow = openVdi ? tableRows.find(r => countingRows(tableRows, Features.VDI).has(r.rowId)) : undefined
+  if (vdiRow) {
+    setOpenVdi(false)
+    setUsageOf(usageTarget(vdiRow, 'vdi', licenseName(vdiRow, heldById.get(vdiRow.licenseId), t), t, locale))
+  }
+  const onlyRow = showTable ? undefined : tableRows[0]
   const primaryInTable = showTable && tableRows.some(r => r.role === 'primary')
   // An import stands in for the primary: the alert explains what the primary
   // needs, the header keeps its deactivate action since it has no row.
@@ -510,6 +536,7 @@ export default function LicenseTab() {
         </Card>
       ) : (
         <>
+          {vdi?.vdi && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mb: 2, '&:empty': { display: 'none' } }}><VdiLicenceAlert licence={{ provider: true, ...vdi.vdi, now: vdi.now, highest: vdi.highest }} /></Box>}
           {pairing && <PairingPanel connection={connection} t={t} busy={busy} onCancel={handleCancelPairing} />}
           {/* summary is set whenever licenseStatus is. */}
           {summary && !(pairing && !licensed && !awaiting) && (
@@ -526,6 +553,8 @@ export default function LicenseTab() {
                   onImport={() => { setImportBlob(''); setImportConnId(''); setImportOpen(true) }} onDeactivate={() => setDeactivateDialogOpen(true)}
                 />
               )}
+              // Alone, the license has no row to open its detail from.
+              onOpenUsage={onlyRow ? () => setUsageOf(usageTarget(onlyRow, 'proxmox', licenseName(onlyRow, undefined, t), t, locale)) : undefined}
               onConnect={handleConnect} onHaveKey={() => setKeyDialogOpen(true)} onNoInternet={() => setOfflineOpen(true)} onRenewWithFile={handleGenerateRequest}
             />
           )}
@@ -541,7 +570,7 @@ export default function LicenseTab() {
               onEditMapping={openEditMapping}
               onRemove={row => setRemoveTarget({ rowId: row.rowId, licenseId: row.licenseId })}
               onDeactivate={() => setDeactivateDialogOpen(true)}
-              k8sNodesInUse={k8sFigures?.used ?? null}
+              k8sUsage={k8sFigures} vdiUsage={vdi && { used: vdi.now, licensed: vdi.licensed }} onOpen={setUsageOf}
             />
           )}
           {mlEnabled && licensed && (
@@ -552,6 +581,8 @@ export default function LicenseTab() {
           )}
         </>
       )}
+
+      <LicenseUsageDialog target={usageOf} onClose={() => setUsageOf(null)} onChanged={() => void rereadVdi()} />
 
       {/* Activate a license key */}
       <Dialog open={keyDialogOpen} onClose={() => setKeyDialogOpen(false)} maxWidth='sm' fullWidth>

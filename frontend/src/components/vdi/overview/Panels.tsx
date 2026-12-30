@@ -22,6 +22,8 @@ const ALERT_ICONS = {
   computers_stuck: 'ri-link-unlink-m',
   portal_never_seen: 'ri-door-open-line',
   server_trial_ending: 'ri-hourglass-line',
+  licence_over: 'ri-key-2-line',
+  licence_ended: 'ri-key-2-line',
   domain_unreachable: 'ri-organization-chart',
   domain_certificate: 'ri-organization-chart',
   domain_refused: 'ri-organization-chart',

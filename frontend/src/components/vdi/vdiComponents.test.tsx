@@ -1381,8 +1381,7 @@ const BY0 = { provisioning: 0, ready: 0, assigned: 0, in_use: 0, deleting: 0, er
 const HOURS = Array.from({ length: 24 }, (_, i) => ({ hour: new Date(Date.UTC(2026, 11, 5, 11 + i)).toISOString(), concurrent: i % 5 }))
 const OVERVIEW: VdiOverviewData = {
   desktops: { provisioning: 0, ready: 3, assigned: 2, in_use: 1, deleting: 0, error: 0 },
-  sessions24h: HOURS, peakSessions24h: 4, usersByKind: { ldap: 8, oidc: 4 },
-  nodes: [{ connectionId: 'c1', node: 'pve1', cpuUsed: 2, cpuTotal: 8, memUsed: 2147483648, memTotal: 8589934592, desktops: 4, running: 2, nodeCpuTotal: 16, nodeMemTotal: 34359738368 }],
+  sessions24h: HOURS, peakSessions24h: 4,  nodes: [{ connectionId: 'c1', node: 'pve1', cpuUsed: 2, cpuTotal: 8, memUsed: 2147483648, memTotal: 8589934592, desktops: 4, running: 2, nodeCpuTotal: 16, nodeMemTotal: 34359738368 }],
   openSessions: 4, vdiUsers: 12, portals: { total: 2, online: 1 },
   resources: { cpuUsed: 1.5, cpuTotal: 8, memUsed: 2147483648, memTotal: 8589934592, running: 2 },
   pools: [{ id: 'p1', name: 'sales', templateName: 'tpl-win', connectionName: 'PVE-LAB', byState: { ...BY0, ready: 3, assigned: 2, in_use: 1 }, enabled: true, maxSize: 10, ready: 3, held: 3, total: 6, lastError: null }],
@@ -1395,17 +1394,22 @@ const OVERVIEW: VdiOverviewData = {
 
 describe('VdiOverview', () => {
   it('shows the tiles with their values and details', () => {
-    renderWithProviders(<VdiOverview overview={OVERVIEW} />)
+    renderWithProviders(<VdiOverview overview={{ ...OVERVIEW, connected: 3, licence: { provider: false, over: true } }} />)
     const desktops = screen.getByTestId('vdi-tile-desktops').textContent!
     expect(desktops).toContain('6')
     expect(desktops).toContain('3 free')
     expect(screen.getByTestId('vdi-tile-sessions').textContent).toContain('4')
     expect(screen.getByTestId('vdi-tile-sessions').textContent).toContain('peak 4 in 24 h')
-    expect(screen.getByTestId('vdi-tile-users').textContent).toContain('12')
-    expect(screen.getByTestId('vdi-tile-users').textContent).toContain('8 LDAP')
-    expect(screen.getByTestId('vdi-tile-users').textContent).toContain('4 OIDC')
+    expect(screen.getByTestId('vdi-tile-users').textContent).toContain('Users connected3out of 12 known users')
     expect(screen.getByTestId('vdi-tile-alerts').textContent).toContain('0')
     expect(screen.getByText('No alert')).toBeTruthy()
+  })
+
+  it('shows the provider the users connected out of those licensed, and that the licence is exceeded', () => {
+    const licence = { provider: true, licensed: 50, now: 54, level: 'over', overDays: 1, until: null, term: 'running', growthRefused: null, highest: { peak: 56, at: '2026-12-30T10:00:00Z' } } as const
+    renderWithProviders(<VdiOverview overview={{ ...OVERVIEW, connected: 3, licence, alerts: [{ kind: 'licence_over', name: '' }] }} />)
+    expect(screen.getByTestId('vdi-tile-users').textContent).toContain('54 / 50highest level: 56')
+    expect(screen.getByTestId('vdi-alert-licence_over').textContent).toBe('VDI license exceeded')
   })
 
   it('navigates from the tiles and from a pool row', () => {
@@ -1416,7 +1420,7 @@ describe('VdiOverview', () => {
     fireEvent.click(screen.getByTestId('vdi-tile-sessions'))
     expect(onNavigate).toHaveBeenLastCalledWith('sessions')
     fireEvent.click(screen.getByTestId('vdi-tile-users'))
-    expect(onNavigate).toHaveBeenLastCalledWith('realms')
+    expect(onNavigate).toHaveBeenLastCalledWith('sessions')
     fireEvent.click(screen.getByTestId('vdi-overview-pool-p1'))
     expect(onNavigate).toHaveBeenLastCalledWith('desktops', 'p1')
   })

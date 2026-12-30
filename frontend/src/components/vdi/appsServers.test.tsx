@@ -796,7 +796,7 @@ describe('VdiOverview with application servers', () => {
   const BY0 = { provisioning: 0, ready: 0, assigned: 0, in_use: 0, deleting: 0, error: 0 }
   const poolOf = (over: Partial<VdiOverviewData['pools'][number]>) => ({ id: 'p1', name: 'sales', type: 'persistent' as const, templateName: null, connectionName: 'PVE', byState: BY0, enabled: true, maxSize: 3, ready: 0, held: 0, total: 0, lastError: null, ...over })
   const DATA: VdiOverviewData = {
-    desktops: BY0, sessions24h: [], peakSessions24h: 0, usersByKind: { ldap: 0, oidc: 0 }, nodes: [], openSessions: 0, vdiUsers: 0, portals: null, resources: null,
+    desktops: BY0, sessions24h: [], peakSessions24h: 0, nodes: [], openSessions: 0, vdiUsers: 0, portals: null, resources: null,
     pools: [poolOf({}), poolOf({ id: 'pa', name: 'office', type: 'apps', byState: { ...BY0, ready: 2, provisioning: 1 }, ready: 2, total: 3 })],
     alerts: [{ kind: 'server_trial_ending', poolId: 'pa', desktopId: 's1', name: 'srv-1', count: 9 }], recentSessions: [],
     servers: { total: 3, ready: 2, maintenance: 1, sessions: 12 },

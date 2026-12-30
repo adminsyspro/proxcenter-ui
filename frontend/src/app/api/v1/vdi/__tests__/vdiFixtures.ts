@@ -2,6 +2,9 @@
 // schema, the caller injected through the guard, PVE and the inventory faked.
 import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
 
+// Set before the routes are loaded: no orchestrator of the machine answers for the licence.
+process.env.ORCHESTRATOR_URL = 'http://127.0.0.1:4'
+
 export const NOW = new Date('2026-12-01T10:00:00Z')
 
 export const access = {

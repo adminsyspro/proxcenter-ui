@@ -63,6 +63,52 @@ const rerender = (view: ReturnType<typeof render>) => act(async () => view.reren
 const button = (name: string) => screen.getByRole('button', { name })
 const sync = () => button('settings.licenseTab.connection.sync')
 
+const vdiUsage = {
+  kind: 'vdi', now: 54, licensed: 50, highest: { peak: 56, at: at(-1) }, days: [], parts: [],
+  vdi: { licensed: 50, level: 'over', overDays: 1, until: at(300), term: 'running', growthRefused: null },
+}
+
+describe('LicenseTab, what the licences count', () => {
+  beforeEach(() => {
+    management.licenseStatus.node_status.per_license = [{ license_id: 'P1', max_nodes: 8, used_nodes: 6, is_primary: true }]
+    vi.mocked(fetch).mockImplementation(async url => Response.json(String(url).includes('/usage/') ? { data: vdiUsage } : { imports: importsPayload, data: [] }))
+  })
+  afterEach(() => window.history.replaceState(null, '', '/'))
+  const withVdi = () => {
+    management.licenseStatus = {
+      ...management.licenseStatus, options: ['vdi'], option_terms: { vdi: { quantity: 50, until: at(300) } },
+    }
+    importsPayload = [{ id: 'v', type: 'option', license_id: 'V1', edition: '', capabilities: ['vdi'], quantities: { vdi: 50 }, expires_at: at(300), state: 'active', connection_ids: [] }]
+  }
+
+  it('opens the detail of the only license from its nodes', async () => {
+    await mountTab()
+    await act(async () => fireEvent.click(screen.getByTestId('license-nodes')))
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toContain('/api/v1/license/usage/proxmox?scope=primary')
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+  it('shows the users connected and the banner, and opens the VDI detail from the link of the VDI page once', async () => {
+    withVdi()
+    window.history.replaceState(null, '', '/settings?tab=license&usage=vdi')
+    const { container } = await mountTab()
+    expect(container.textContent).toContain('settings.licenseTab.usage.usersOf {"used":54,"licensed":50}')
+    expect(container.textContent).toContain('over {"now":54,"licensed":50}')
+    await act(async () => fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button')[0]))
+    await act(async () => { vi.advanceTimersByTime(1000) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+  it('reads the usage again when another key allows another number', async () => {
+    withVdi()
+    const view = await mountTab()
+    const reads = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/usage/vdi')).length
+    const before = reads()
+    management.licenseStatus = { ...management.licenseStatus, option_terms: { vdi: { quantity: 80, until: at(300) } } }
+    await act(async () => { vi.advanceTimersByTime(3000) })
+    await rerender(view)
+    expect(reads()).toBeGreaterThan(before)
+  })
+})
+
 describe('LicenseTab situations', () => {
   it('names the partner and its logo in the title, without the Received from line', async () => {
     management.licenseStatus = { ...management.licenseStatus, connection: { ...connected, partner: { name: 'Partner SAS', has_logo: true, logo_sha256: 'a'.repeat(64) } } }
@@ -227,7 +273,7 @@ describe('LicenseTab situations', () => {
     expect(rows).toHaveLength(2)
     expect(rows[1].textContent).toContain('settings.licenseTab.licenses.providesEdition')
     expect(rows[1].textContent).toContain('settings.licenseTab.licenses.state.active')
-    expect(rows[1].textContent).toContain('6 / 12')
+    expect(rows[1].textContent).toContain('settings.licenseTab.usage.nodesOf {"used":6,"licensed":12}')
     // The invalid primary has no row: the header keeps its deactivate action.
     expect(screen.getByRole('button', { name: 'settings.deactivateLicense' })).toBeTruthy()
 
@@ -342,7 +388,7 @@ describe('LicenseTab situations', () => {
     // Header + primary + import + option.
     expect(rows).toHaveLength(4)
     expect(rows[2].textContent).toContain('Client Durand')
-    expect(rows[2].textContent).toContain('10 / 12')
+    expect(rows[2].textContent).toContain('settings.licenseTab.usage.nodesOf {"used":10,"licensed":12}')
   })
 
   it('keeps a held license the table does not list on its own line', async () => {
@@ -682,7 +728,7 @@ describe('LicenseTab clusters outside the license (roadmap#58)', () => {
     await mountTab()
     const row = screen.getAllByRole('row')[2]
 
-    expect(row.textContent).toContain('16 / 10')
+    expect(row.textContent).toContain('settings.licenseTab.usage.nodesOf {"used":16,"licensed":10}')
     expect(row.textContent).toContain('settings.licenseTab.licenses.state.exceeded')
     expect(within(row).getByLabelText('settings.licenseTab.licenses.exceededCovered')).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()

@@ -56,6 +56,8 @@ export interface LicenseStatus {
   license_id?: string
   customer?: { name?: string; company?: string }
   options?: string[]
+  /** The quantity and the end of each option held. */
+  option_terms?: Record<string, unknown> | null
   limits?: { max_nodes?: number }
   node_status?: { current_nodes?: number; max_nodes?: number; exceeded?: boolean; per_license?: PerLicenseUsage[]; excluded?: ExcludedConnection[] }
   expires_at?: string

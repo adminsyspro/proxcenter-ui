@@ -4564,7 +4564,6 @@
         "title": "Lizenzen",
         "import": "Lizenz importieren",
         "colLicense": "Lizenz",
-        "colNodes": "Nodes",
         "colClusters": "Cluster",
         "colValidUntil": "Gültig bis",
         "colState": "Status",
@@ -4584,7 +4583,6 @@
           "exceeded": "Überschritten",
           "unknown": "Unbekannt"
         },
-        "k8sNodes": "{licensed, plural, one {# Knoten lizenziert} other {# Knoten lizenziert}}, {used} belegt",
         "k8sNodesLicensed": "{licensed, plural, one {# Knoten lizenziert} other {# Knoten lizenziert}}"
       },
       "excluded": {
@@ -4621,6 +4619,40 @@
         "step": "Schritt 2 von 2: auf proxcenter.io bestätigen oder den Code an Ihren Vertriebspartner weitergeben",
         "hint": "Öffnen Sie proxcenter.io, melden Sie sich an und geben Sie diesen Code ein, oder geben Sie diesen Code an Ihren Vertriebspartner weiter. Ihre Lizenzen kommen dann automatisch hier an.",
         "pill": "Ausstehend"
+      },
+      "usage": {
+        "column": "Nutzung",
+        "used": "In Nutzung",
+        "connectedNow": "Jetzt verbunden",
+        "allowed": "Erlaubt",
+        "unlimited": "Unbegrenzt",
+        "noQuantity": "Menge fehlt",
+        "noQuantityInline": "Menge fehlt",
+        "highest": "Höchststand",
+        "reachedOn": "am {date}",
+        "reset": "Zurücksetzen",
+        "resetLabel": "Höchststand zurücksetzen",
+        "resetTitle": "Höchststand zurücksetzen?",
+        "resetBody": "Er beginnt wieder bei {count}. Der Tagesverlauf bleibt erhalten.",
+        "resetFailed": "Der Höchststand konnte nicht zurückgesetzt werden",
+        "byDay": "Höchststand pro Tag",
+        "range": {
+          "30": "30 T",
+          "90": "90 T",
+          "365": "1 Jahr"
+        },
+        "part": {
+          "proxmox": "Cluster",
+          "kubernetes": "Kubernetes-Cluster",
+          "vdi": "Mandant"
+        },
+        "users": "{count, plural, one {# Benutzer} other {# Benutzer}}",
+        "nodes": "{count, plural, one {# Knoten} other {# Knoten}}",
+        "usersOf": "{used} / {licensed} Benutzer",
+        "nodesOf": "{used} / {licensed} Knoten",
+        "nodesUnlimited": "{count} Knoten, unbegrenzt",
+        "validUntil": "gültig bis {date}",
+        "unavailable": "Die Nutzung kann nicht gelesen werden"
       }
     },
     "inventoryTagStyle": {
@@ -18725,7 +18757,9 @@
       "update_app_missing": "Der neuen Version fehlt das Programm einer veröffentlichten Anwendung",
       "update_not_open": "Ein Server hat die Anwendungen des Pools nicht erhalten",
       "template_delete_forbidden": "Sie dürfen diese VM nicht löschen",
-      "update_too_few_open": "Es sind zu wenige Server des Pools offen, um einen weiteren zu ersetzen"
+      "update_too_few_open": "Es sind zu wenige Server des Pools offen, um einen weiteren zu ersetzen",
+      "licence_over": "Die VDI-Lizenz ist zu lange überschritten: Pools können weder erstellt noch vergrößert werden",
+      "licence_ended": "Die VDI-Lizenz ist abgelaufen: Pools können weder erstellt noch vergrößert werden"
     },
     "portals": {
       "title": "Portale",
@@ -18824,7 +18858,6 @@
     "overview": {
       "desktops": "Desktops",
       "openSessions": "Offene Sitzungen",
-      "users": "Benutzer",
       "resourcesUnavailable": "Ressourcen nicht verfügbar",
       "alerts": "Warnungen",
       "noAlert": "Keine Warnung",
@@ -18851,7 +18884,9 @@
         "domain_refused": "Die Domäne {name} lehnt ihr Dienstkonto ab",
         "domain_locked": "Domäne {name}: Ihr Dienstkonto ist gesperrt",
         "server_trial_ending": "Server {name}: {count, plural, one {noch # Testtag} other {noch # Testtage}}",
-        "server_error": "Server {name} ist fehlerhaft"
+        "server_error": "Server {name} ist fehlerhaft",
+        "licence_over": "VDI-Lizenz überschritten",
+        "licence_ended": "VDI-Lizenz abgelaufen"
       },
       "stateRing": "Desktops nach Status",
       "loadTitle": "VDI-Last im Zeitverlauf",
@@ -18880,7 +18915,10 @@
       "nodeShare": "{percent} % des Knotens",
       "servers": "Server",
       "serverSessions": "{count, plural, one {# Sitzung} other {# Sitzungen}}",
-      "serversReady": "{count} bereit"
+      "serversReady": "{count} bereit",
+      "connected": "Verbundene Benutzer",
+      "highest": "Höchststand: {count}",
+      "usersKnown": "{count, plural, one {von # bekannten Benutzer} other {von # bekannten Benutzern}}"
     },
     "certificate": {
       "title": "Zertifikat von {name}",
@@ -19264,6 +19302,15 @@
       "details": {
         "replacedAccountSid": "Konto nicht mehr zugelassen"
       }
+    },
+    "licence": {
+      "near": "{now} von {licensed} VDI-Benutzern verbunden.",
+      "over": "VDI-Lizenz überschritten: {now} von {licensed} Benutzern verbunden. Niemand wird abgewiesen.",
+      "held": "VDI-Lizenz an {days} der letzten {window} Tage überschritten: Pools können weder erstellt noch vergrößert werden. Niemand wird abgewiesen.",
+      "grace": "Die VDI-Lizenz ist am {date} abgelaufen. Ab dem {stop} können Pools weder erstellt noch vergrößert werden.",
+      "ended": "Die VDI-Lizenz ist am {date} abgelaufen: Pools können weder erstellt noch vergrößert werden. Niemand wird abgewiesen.",
+      "overTenant": "Die VDI-Lizenz ist überschritten.",
+      "link": "Lizenz"
     }
   },
   "kubernetes": {

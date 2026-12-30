@@ -4564,7 +4564,6 @@
         "title": "라이선스",
         "import": "라이선스 가져오기",
         "colLicense": "라이선스",
-        "colNodes": "노드",
         "colClusters": "클러스터",
         "colValidUntil": "유효 기간",
         "colState": "상태",
@@ -4584,7 +4583,6 @@
           "exceeded": "초과됨",
           "unknown": "알 수 없음"
         },
-        "k8sNodes": "라이선스 노드 {licensed}개, 사용 중 {used}개",
         "k8sNodesLicensed": "라이선스 노드 {licensed}개"
       },
       "excluded": {
@@ -4621,6 +4619,40 @@
         "step": "2/2단계: proxcenter.io에서 확인하거나 코드를 리셀러 파트너에게 전달하세요",
         "hint": "proxcenter.io를 열고 로그인한 뒤 이 코드를 입력하거나, 이 코드를 리셀러 파트너에게 전달하세요. 라이선스가 자동으로 이곳에 전달됩니다.",
         "pill": "대기 중"
+      },
+      "usage": {
+        "column": "사용량",
+        "used": "사용 중",
+        "connectedNow": "현재 연결됨",
+        "allowed": "허용됨",
+        "unlimited": "무제한",
+        "noQuantity": "수량 없음",
+        "noQuantityInline": "수량 없음",
+        "highest": "최고치",
+        "reachedOn": "{date}",
+        "reset": "초기화",
+        "resetLabel": "최고치 초기화",
+        "resetTitle": "최고치를 초기화할까요?",
+        "resetBody": "{count}부터 다시 시작합니다. 일별 기록은 유지됩니다.",
+        "resetFailed": "최고치를 초기화할 수 없습니다",
+        "byDay": "일별 최고치",
+        "range": {
+          "30": "30일",
+          "90": "90일",
+          "365": "1년"
+        },
+        "part": {
+          "proxmox": "클러스터",
+          "kubernetes": "Kubernetes 클러스터",
+          "vdi": "테넌트"
+        },
+        "users": "사용자 {count}명",
+        "nodes": "노드 {count}개",
+        "usersOf": "사용자 {used} / {licensed}명",
+        "nodesOf": "노드 {used} / {licensed}개",
+        "nodesUnlimited": "노드 {count}개, 무제한",
+        "validUntil": "{date}까지 유효",
+        "unavailable": "사용량을 읽을 수 없습니다"
       }
     },
     "inventoryTagStyle": {
@@ -18725,7 +18757,9 @@
       "update_app_missing": "새 버전에 게시된 애플리케이션의 프로그램이 없습니다",
       "update_not_open": "서버가 풀의 애플리케이션을 받지 못했습니다",
       "template_delete_forbidden": "이 VM을 삭제할 권한이 없습니다",
-      "update_too_few_open": "다른 서버를 교체하기에는 풀에서 열려 있는 서버가 너무 적습니다"
+      "update_too_few_open": "다른 서버를 교체하기에는 풀에서 열려 있는 서버가 너무 적습니다",
+      "licence_over": "VDI 라이선스를 너무 오래 초과하여 풀을 만들거나 늘릴 수 없습니다",
+      "licence_ended": "VDI 라이선스가 만료되어 풀을 만들거나 늘릴 수 없습니다"
     },
     "portals": {
       "title": "포털",
@@ -18824,7 +18858,6 @@
     "overview": {
       "desktops": "데스크톱",
       "openSessions": "열린 세션",
-      "users": "사용자",
       "resourcesUnavailable": "리소스를 사용할 수 없음",
       "alerts": "경고",
       "noAlert": "경고 없음",
@@ -18851,7 +18884,9 @@
         "domain_refused": "도메인 {name}이(가) 서비스 계정을 거부합니다",
         "domain_locked": "도메인 {name}: 서비스 계정이 잠겨 있습니다",
         "server_trial_ending": "서버 {name}: 평가 기간 {count}일 남음",
-        "server_error": "서버 {name}에 오류가 있음"
+        "server_error": "서버 {name}에 오류가 있음",
+        "licence_over": "VDI 라이선스 초과",
+        "licence_ended": "VDI 라이선스 만료"
       },
       "stateRing": "상태별 데스크톱",
       "loadTitle": "시간별 VDI 부하",
@@ -18880,7 +18915,10 @@
       "nodeShare": "노드의 {percent}%",
       "servers": "서버",
       "serverSessions": "세션 {count}개",
-      "serversReady": "{count}대 준비됨"
+      "serversReady": "{count}대 준비됨",
+      "connected": "연결된 사용자",
+      "highest": "최고치: {count}",
+      "usersKnown": "등록된 사용자 {count}명 중"
     },
     "certificate": {
       "title": "{name}의 인증서",
@@ -19264,6 +19302,15 @@
       "details": {
         "replacedAccountSid": "더 이상 허용되지 않는 계정"
       }
+    },
+    "licence": {
+      "near": "VDI 사용자 {licensed}명 중 {now}명이 연결되어 있습니다.",
+      "over": "VDI 라이선스 초과: 사용자 {licensed}명 허용에 {now}명이 연결되어 있습니다. 아무도 거부되지 않습니다.",
+      "held": "최근 {window}일 중 {days}일 동안 VDI 라이선스를 초과했습니다. 풀을 만들거나 늘릴 수 없습니다. 아무도 거부되지 않습니다.",
+      "grace": "VDI 라이선스가 {date}에 만료되었습니다. {stop}부터 풀을 만들거나 늘릴 수 없습니다.",
+      "ended": "VDI 라이선스가 {date}에 만료되어 풀을 만들거나 늘릴 수 없습니다. 아무도 거부되지 않습니다.",
+      "overTenant": "VDI 라이선스를 초과했습니다.",
+      "link": "라이선스"
     }
   },
   "kubernetes": {

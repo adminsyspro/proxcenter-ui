@@ -4564,7 +4564,6 @@
         "title": "Licences",
         "import": "Importer une licence",
         "colLicense": "Licence",
-        "colNodes": "Nœuds",
         "colClusters": "Clusters",
         "colValidUntil": "Valable jusqu'au",
         "colState": "État",
@@ -4584,7 +4583,6 @@
           "exceeded": "Dépassée",
           "unknown": "Inconnu"
         },
-        "k8sNodes": "{licensed, plural, one {# nœud sous licence} other {# nœuds sous licence}}, {used, plural, one {# utilisé} other {# utilisés}}",
         "k8sNodesLicensed": "{licensed, plural, one {# nœud sous licence} other {# nœuds sous licence}}"
       },
       "excluded": {
@@ -4621,6 +4619,40 @@
         "step": "Étape 2 sur 2 : validez sur proxcenter.io, ou donnez le code à votre partenaire revendeur",
         "hint": "Ouvrez proxcenter.io, connectez-vous et saisissez ce code, ou transmettez ce code à votre partenaire revendeur. Vos licences arriveront ici automatiquement.",
         "pill": "En attente"
+      },
+      "usage": {
+        "column": "Utilisation",
+        "used": "Utilisés",
+        "connectedNow": "Connectés maintenant",
+        "allowed": "Autorisés",
+        "unlimited": "Illimité",
+        "noQuantity": "Quantité manquante",
+        "noQuantityInline": "quantité manquante",
+        "highest": "Plus haut niveau",
+        "reachedOn": "le {date}",
+        "reset": "Réinitialiser",
+        "resetLabel": "Réinitialiser le plus haut niveau",
+        "resetTitle": "Réinitialiser le plus haut niveau ?",
+        "resetBody": "Il repartira de {count}. L'historique par jour est conservé.",
+        "resetFailed": "Le plus haut niveau n'a pas pu être réinitialisé",
+        "byDay": "Plus haut niveau par jour",
+        "range": {
+          "30": "30 j",
+          "90": "90 j",
+          "365": "1 an"
+        },
+        "part": {
+          "proxmox": "Cluster",
+          "kubernetes": "Cluster Kubernetes",
+          "vdi": "Tenant"
+        },
+        "users": "{count, plural, one {# utilisateur} other {# utilisateurs}}",
+        "nodes": "{count, plural, one {# nœud} other {# nœuds}}",
+        "usersOf": "{used} / {licensed, plural, one {# utilisateur} other {# utilisateurs}}",
+        "nodesOf": "{used} / {licensed, plural, one {# nœud} other {# nœuds}}",
+        "nodesUnlimited": "{count, plural, one {# nœud} other {# nœuds}}, illimité",
+        "validUntil": "valable jusqu'au {date}",
+        "unavailable": "L'utilisation ne peut pas être lue"
       }
     },
     "inventoryTagStyle": {
@@ -18725,7 +18757,9 @@
       "update_app_missing": "Il manque à la nouvelle version le programme d'une application publiée",
       "update_not_open": "Un serveur n'a pas reçu les applications du pool",
       "template_delete_forbidden": "Vous n'avez pas le droit de supprimer cette machine",
-      "update_too_few_open": "Trop peu de serveurs du pool sont ouverts pour en remplacer un autre"
+      "update_too_few_open": "Trop peu de serveurs du pool sont ouverts pour en remplacer un autre",
+      "licence_over": "La licence VDI est dépassée depuis trop longtemps : créer ou agrandir un pool est bloqué",
+      "licence_ended": "La licence VDI a expiré : créer ou agrandir un pool est bloqué"
     },
     "portals": {
       "title": "Portails",
@@ -18824,7 +18858,6 @@
     "overview": {
       "desktops": "Postes",
       "openSessions": "Sessions ouvertes",
-      "users": "Utilisateurs",
       "resourcesUnavailable": "Ressources indisponibles",
       "alerts": "Alertes",
       "noAlert": "Aucune alerte",
@@ -18851,7 +18884,9 @@
         "domain_refused": "Le domaine {name} refuse son compte de service",
         "domain_locked": "Domaine {name} : son compte de service est verrouillé",
         "server_trial_ending": "Serveur {name} : {count, plural, one {# jour d'essai restant} other {# jours d'essai restants}}",
-        "server_error": "Le serveur {name} est en erreur"
+        "server_error": "Le serveur {name} est en erreur",
+        "licence_over": "Licence VDI dépassée",
+        "licence_ended": "Licence VDI expirée"
       },
       "stateRing": "Postes par état",
       "loadTitle": "Charge du VDI dans le temps",
@@ -18880,7 +18915,10 @@
       "nodeShare": "{percent} % du nœud",
       "servers": "Serveurs",
       "serverSessions": "{count, plural, one {# session} other {# sessions}}",
-      "serversReady": "{count, plural, one {# prêt} other {# prêts}}"
+      "serversReady": "{count, plural, one {# prêt} other {# prêts}}",
+      "connected": "Utilisateurs connectés",
+      "highest": "plus haut niveau : {count}",
+      "usersKnown": "{count, plural, one {sur # utilisateur connu} other {sur # utilisateurs connus}}"
     },
     "certificate": {
       "title": "Certificat de {name}",
@@ -19264,6 +19302,15 @@
       "details": {
         "replacedAccountSid": "Compte qui n'est plus autorisé"
       }
+    },
+    "licence": {
+      "near": "{now} utilisateurs VDI connectés sur {licensed}.",
+      "over": "Licence VDI dépassée : {now} utilisateurs connectés sur {licensed}. Personne n'est refusé.",
+      "held": "Licence VDI dépassée {days} jours sur les {window} derniers : créer ou agrandir un pool est bloqué. Personne n'est refusé.",
+      "grace": "La licence VDI a expiré le {date}. Créer ou agrandir un pool sera bloqué à partir du {stop}.",
+      "ended": "La licence VDI a expiré le {date} : créer ou agrandir un pool est bloqué. Personne n'est refusé.",
+      "overTenant": "La licence VDI est dépassée.",
+      "link": "Licence"
     }
   },
   "kubernetes": {

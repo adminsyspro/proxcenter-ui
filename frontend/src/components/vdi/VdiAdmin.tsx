@@ -5,9 +5,11 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { Alert, Box, Button, Card, CardContent, FormControlLabel, MenuItem, Switch, Tab, Tabs, TextField, Typography } from '@mui/material'
 
+import VdiLicenceAlert from '@/components/license/VdiLicenceAlert'
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useSWRFetch } from '@/hooks/useSWRFetch'
+import type { VdiLicenceView } from '@/lib/vdi/licence'
 
 import { SERVER_LIMIT_MS, vdiSend } from './api'
 import AppsTab from './AppsTab'
@@ -75,6 +77,7 @@ export default function VdiAdmin() {
 
   const pools = useSWRFetch<{ data: VdiPoolRow[] }>('/api/v1/vdi/pools', { refreshInterval: 15_000 })
   const options = useSWRFetch<{ data: VdiOptions }>('/api/v1/vdi/options')
+  const licence = useSWRFetch<{ data: VdiLicenceView | null }>('/api/v1/vdi/licence', { refreshInterval: 30_000 })
   const poolList = pools.data?.data ?? []
   /** Those the tab is about. */
   const poolChoices = tab === 'apps' ? poolList.filter(p => p.type === 'apps') : poolList
@@ -291,6 +294,7 @@ export default function VdiAdmin() {
         </Box>
       </Box>
 
+      <VdiLicenceAlert licence={licence.data?.data} link={licence.data?.data?.provider} />
       {error && <Alert severity='error' onClose={() => setError(null)}><RefusalText {...error} /></Alert>}
       <PoolWarnings warnings={warnings} onChange={setWarnings} />
 

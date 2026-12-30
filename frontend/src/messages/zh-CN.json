@@ -4564,7 +4564,6 @@
         "title": "许可证",
         "import": "导入许可证",
         "colLicense": "许可证",
-        "colNodes": "节点",
         "colClusters": "集群",
         "colValidUntil": "有效期至",
         "colState": "状态",
@@ -4584,7 +4583,6 @@
           "exceeded": "已超出",
           "unknown": "未知"
         },
-        "k8sNodes": "已授权 {licensed} 个节点，已使用 {used} 个",
         "k8sNodesLicensed": "已授权 {licensed} 个节点"
       },
       "excluded": {
@@ -4621,6 +4619,40 @@
         "step": "第 2 步，共 2 步：在 proxcenter.io 确认，或将代码交给您的经销合作伙伴",
         "hint": "打开 proxcenter.io，登录并输入此代码，或将此代码交给您的经销合作伙伴。您的许可证将自动送达此处。",
         "pill": "等待中"
+      },
+      "usage": {
+        "column": "使用情况",
+        "used": "已使用",
+        "connectedNow": "当前已连接",
+        "allowed": "允许数量",
+        "unlimited": "无限制",
+        "noQuantity": "缺少数量",
+        "noQuantityInline": "缺少数量",
+        "highest": "最高值",
+        "reachedOn": "{date}",
+        "reset": "重置",
+        "resetLabel": "重置最高值",
+        "resetTitle": "重置最高值？",
+        "resetBody": "将从 {count} 重新开始。每日历史记录会保留。",
+        "resetFailed": "无法重置最高值",
+        "byDay": "每日最高值",
+        "range": {
+          "30": "30 天",
+          "90": "90 天",
+          "365": "1 年"
+        },
+        "part": {
+          "proxmox": "集群",
+          "kubernetes": "Kubernetes 集群",
+          "vdi": "租户"
+        },
+        "users": "{count} 个用户",
+        "nodes": "{count} 个节点",
+        "usersOf": "{used} / {licensed} 个用户",
+        "nodesOf": "{used} / {licensed} 个节点",
+        "nodesUnlimited": "{count} 个节点，无限制",
+        "validUntil": "有效期至 {date}",
+        "unavailable": "无法读取使用情况"
       }
     },
     "inventoryTagStyle": {
@@ -18725,7 +18757,9 @@
       "update_app_missing": "新版本缺少某个已发布应用的程序",
       "update_not_open": "有服务器未获得该池的应用",
       "template_delete_forbidden": "您无权删除此虚拟机",
-      "update_too_few_open": "池中开放的服务器太少，无法替换其他服务器"
+      "update_too_few_open": "池中开放的服务器太少，无法替换其他服务器",
+      "licence_over": "VDI 许可证超额时间过长：无法创建或扩大池",
+      "licence_ended": "VDI 许可证已到期：无法创建或扩大池"
     },
     "portals": {
       "title": "门户",
@@ -18824,7 +18858,6 @@
     "overview": {
       "desktops": "桌面",
       "openSessions": "打开的会话",
-      "users": "用户",
       "resourcesUnavailable": "资源不可用",
       "alerts": "警报",
       "noAlert": "无警报",
@@ -18851,7 +18884,9 @@
         "domain_refused": "域 {name} 拒绝其服务账户",
         "domain_locked": "域 {name}：其服务账户已锁定",
         "server_trial_ending": "服务器 {name}：试用期剩余 {count} 天",
-        "server_error": "服务器 {name} 出错"
+        "server_error": "服务器 {name} 出错",
+        "licence_over": "VDI 许可证已超额",
+        "licence_ended": "VDI 许可证已到期"
       },
       "stateRing": "按状态统计的桌面",
       "loadTitle": "VDI 负载随时间变化",
@@ -18880,7 +18915,10 @@
       "nodeShare": "占节点的 {percent}%",
       "servers": "服务器",
       "serverSessions": "{count} 个会话",
-      "serversReady": "{count} 台就绪"
+      "serversReady": "{count} 台就绪",
+      "connected": "已连接用户",
+      "highest": "最高值：{count}",
+      "usersKnown": "共 {count} 个已知用户"
     },
     "certificate": {
       "title": "{name} 的证书",
@@ -19264,6 +19302,15 @@
       "details": {
         "replacedAccountSid": "不再允许的账户"
       }
+    },
+    "licence": {
+      "near": "已连接 {now} 个 VDI 用户，共允许 {licensed} 个。",
+      "over": "VDI 许可证已超额：已连接 {now} 个用户，共允许 {licensed} 个。不会拒绝任何人。",
+      "held": "最近 {window} 天中有 {days} 天超出 VDI 许可证：无法创建或扩大池。不会拒绝任何人。",
+      "grace": "VDI 许可证已于 {date} 到期。自 {stop} 起将无法创建或扩大池。",
+      "ended": "VDI 许可证已于 {date} 到期：无法创建或扩大池。不会拒绝任何人。",
+      "overTenant": "VDI 许可证已超额。",
+      "link": "许可证"
     }
   },
   "kubernetes": {

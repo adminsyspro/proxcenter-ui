@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/prisma"
 
 import { APPS_LIMITS, isApps, seenSessions, storedInfo } from "./appsPool"
 import { domainState, type DomainTroubleCode } from "./domainState"
+import { licenceViewFor, type VdiLicenceNow } from "./licence"
 import { offersRdp } from "./rdpSteps"
 import type { ReconcilerGuest } from "./reconciler"
 import { SESSION_ROW_INCLUDE, toSessionRows } from "./sessionRows"
@@ -20,7 +21,7 @@ const STATES = ["provisioning", "ready", "assigned", "in_use", "deleting", "erro
 const SLOT_STATES: string[] = ["provisioning", "ready", "assigned", "in_use", "error"]
 
 export type VdiOverviewAlert = {
-  kind: "pool_full" | "desktop_error" | "pool_error" | "computers_stuck" | "portal_never_seen" | "domain_unreachable" | "domain_certificate" | "domain_refused" | "domain_locked" | "server_trial_ending"
+  kind: "pool_full" | "desktop_error" | "pool_error" | "computers_stuck" | "portal_never_seen" | "domain_unreachable" | "domain_certificate" | "domain_refused" | "domain_locked" | "server_trial_ending" | "licence_over" | "licence_ended"
   poolId?: string
   desktopId?: string
   portalId?: string
@@ -56,16 +57,16 @@ export async function buildVdiOverview(
   user: { tenantId: string; provider: boolean },
   guestsOf: (connectionId: string) => Promise<Map<number, ReconcilerGuest> | null>,
   capacitiesOf: (connectionId: string) => Promise<Map<string, { cpu: number | null; mem: number | null }> | null> = async () => null,
+  licenceOf: () => Promise<VdiLicenceNow | null> = async () => null,
 ) {
   const nowMs = Date.now()
   const curveStart = Math.floor(nowMs / HOUR_MS) * HOUR_MS - 23 * HOUR_MS
-  const [pools, vdiUsers, openSessions, sessionRows, portals, realms, windowSessions, domains, prepared] = await Promise.all([
+  const [pools, vdiUsers, openSessions, sessionRows, portals, windowSessions, domains, prepared, connected, held] = await Promise.all([
     prisma.vdiPool.findMany({ where: { tenantId: user.tenantId }, include: { desktops: { select: { id: true, vmid: true, name: true, state: true, error: true, maintenanceAt: true, serverInfo: true } }, vdc: { select: { name: true } } }, orderBy: { name: "asc" } }),
     prisma.vdiUser.count({ where: { tenantId: user.tenantId } }),
     prisma.vdiSession.count({ where: { endedAt: null, desktop: { pool: { tenantId: user.tenantId } } } }),
     prisma.vdiSession.findMany({ where: { desktop: { pool: { tenantId: user.tenantId } } }, include: SESSION_ROW_INCLUDE, orderBy: { startedAt: "desc" }, take: RECENT_SESSIONS }),
     user.provider ? prisma.vdiPortal.findMany({ select: { id: true, name: true, lastSeenAt: true }, orderBy: { name: "asc" } }) : Promise.resolve(null),
-    prisma.vdiRealm.findMany({ where: { tenantId: user.tenantId }, select: { kind: true, _count: { select: { users: true } } } }),
     // Bounded: sessions still open or ended inside the curve window.
     prisma.vdiSession.findMany({
       where: { desktop: { pool: { tenantId: user.tenantId } }, startedAt: { lt: new Date(curveStart + 24 * HOUR_MS) }, OR: [{ endedAt: null }, { endedAt: { gte: new Date(curveStart) } }] },
@@ -76,6 +77,8 @@ export async function buildVdiOverview(
       where: user.provider ? {} : { pools: { some: { tenantId: user.tenantId } } }, select: { id: true, name: true, controllers: true, updatedAt: true }, orderBy: { name: "asc" },
     }),
     preparedNames(user.tenantId),
+    prisma.vdiUser.count({ where: { tenantId: user.tenantId, sessions: { some: { endedAt: null } } } }),
+    licenceOf(),
   ])
 
   const desktops = Object.fromEntries(STATES.map(s => [s, 0])) as Record<(typeof STATES)[number], number>
@@ -159,13 +162,14 @@ export async function buildVdiOverview(
     return { hour: new Date(from).toISOString(), concurrent: peakConcurrent(windowSessions, from, from + HOUR_MS, nowMs) }
   })
 
-  const usersByKind = { ldap: 0, oidc: 0 }
-  for (const r of realms) if (r.kind === "ldap" || r.kind === "oidc") usersByKind[r.kind] += r._count.users
+  const licence = held && licenceViewFor(user.provider, held)
+  const licenceAlerts: VdiOverviewAlert[] = []
+  if (licence?.provider && licence.term === "ended") licenceAlerts.push({ kind: "licence_ended", name: "" })
+  if (licence && (licence.provider === false ? licence.over : licence.level === "over" || licence.growthRefused === "licence_over")) licenceAlerts.push({ kind: "licence_over", name: "" })
 
   return {
     sessions24h,
     peakSessions24h: Math.max(0, ...sessions24h.map(p => p.concurrent)),
-    usersByKind,
     nodes: [...nodeAgg.values()],
     desktops,
     /** Null without a pool of applications. `sessions`: people signed in at the last looks, nobody on a server that is off. */
@@ -173,6 +177,9 @@ export async function buildVdiOverview(
       ? { total: servers.length, ready: servers.filter(d => d.state === "ready").length, maintenance: servers.filter(d => d.maintenanceAt !== null).length, sessions: pools.filter(isApps).reduce((sum, p) => sum + seenSessions(p.desktops, guestMaps.get(p.connectionId) ?? null), 0) }
       : null,
     openSessions,
+    /** The people of this tenant with an open session; those of all, which the licence counts, are in `licence`, for the provider. */
+    connected,
+    licence,
     vdiUsers,
     portals: portals ? { total: portals.length, online: portals.filter(p => p.lastSeenAt && now - p.lastSeenAt.getTime() < PORTAL_ONLINE_MS).length } : null,
     resources,
@@ -182,7 +189,7 @@ export async function buildVdiOverview(
       const templateName = prepared.get(vmKey(p.connectionId, p.templateVmid))?.name ?? (guestMaps.get(p.connectionId)?.get(p.templateVmid)?.name || null)
       return { id: p.id, name: p.name, type: isApps(p) ? "apps" as const : "persistent" as const, templateName, connectionName: p.vdc?.name ?? connectionNames.get(p.connectionId) ?? p.connectionId, byState, enabled: p.enabled, maxSize: p.maxSize, ready: count("ready"), held: count("assigned", "in_use"), total: p.desktops.length, lastError: p.lastError }
     }),
-    alerts: [...domainAlerts, ...alerts, ...portalAlerts],
+    alerts: [...licenceAlerts, ...domainAlerts, ...alerts, ...portalAlerts],
     recentSessions: (await toSessionRows(sessionRows, { tenantId: user.tenantId })).map(s => ({ ...s, durationSeconds: Math.max(0, Math.floor(((s.endedAt?.getTime() ?? nowMs) - s.startedAt.getTime()) / 1000)) })),
   }
 }

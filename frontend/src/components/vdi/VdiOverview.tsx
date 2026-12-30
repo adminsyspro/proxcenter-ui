@@ -17,6 +17,8 @@ import { alertKey, Panel, STATE_ORDER, WARNING_ALERTS } from './overview/shared'
 export type VdiOverviewTarget = 'desktops' | 'sessions' | 'realms'
 export type VdiOverviewNavigate = (target: VdiOverviewTarget, poolId?: string) => void
 
+const USERS_COLOR = { ok: 'success', near: 'warning', over: 'error' } as const
+
 /** A KPI tile that can be clicked (and reached with the keyboard) when it leads somewhere. */
 function Clickable({ id, title, onClick, children }: { id: string; title?: string; onClick?: () => void; children: React.ReactNode }) {
   return (
@@ -49,6 +51,8 @@ export default function VdiOverview({ overview, onNavigate, onOpenSession }: { o
   const alertCount = overview.alerts.length
   const hasError = overview.alerts.some(a => !WARNING_ALERTS.includes(a.kind))
   const { servers } = overview
+  // Its figures are the provider's.
+  const licence = overview.licence?.provider ? overview.licence : null
   const appsPool = overview.pools.find(p => p.type === 'apps')
   const firstAlert = overview.alerts[0]
   const alertText = firstAlert ? t(alertKey(firstAlert, overview.pools), { name: firstAlert.name, count: firstAlert.count ?? 0 }) : t('overview.allClear')
@@ -73,11 +77,15 @@ export default function VdiOverview({ overview, onNavigate, onOpenSession }: { o
             />
           </Clickable>
         )}
+        <Clickable id='users' onClick={go('sessions')}>
+          <KPICard
+            icon='ri-user-line' label={t('overview.connected')} color={USERS_COLOR[licence?.level ?? 'ok']}
+            value={licence?.licensed ? `${licence.now} / ${licence.licensed}` : licence?.now ?? overview.connected ?? 0}
+            subtitle={licence ? t('overview.highest', { count: licence.highest.peak }) : t('overview.usersKnown', { count: overview.vdiUsers })}
+          />
+        </Clickable>
         <Clickable id='sessions' onClick={go('sessions')}>
           <KPICard icon='ri-history-line' label={t('overview.openSessions')} value={`${overview.openSessions} / ${totalDesktops}`} subtitle={t('overview.peak', { count: overview.peakSessions24h })} color='success' />
-        </Clickable>
-        <Clickable id='users' onClick={go('realms')}>
-          <KPICard icon='ri-user-line' label={t('overview.users')} value={overview.vdiUsers} subtitle={`${overview.usersByKind.ldap} LDAP · ${overview.usersByKind.oidc} OIDC`} />
         </Clickable>
         <Clickable id='alerts' title={alertText} onClick={() => alertsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}>
           <KPICard

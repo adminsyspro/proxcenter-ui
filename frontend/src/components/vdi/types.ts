@@ -1,5 +1,6 @@
 // Shapes of the VDI API (roadmap#285) as the screens read them.
 import { LOOK_OLD_MS } from '@/lib/vdi/appsPool'
+import type { VdiLicenceView } from '@/lib/vdi/licence'
 import type { ServerInfo } from '@/lib/vdi/windowsGuest'
 
 export type VdiPoolType = 'persistent' | 'apps'
@@ -495,15 +496,17 @@ export interface VdiOverviewData {
   desktops: Record<'provisioning' | 'ready' | 'assigned' | 'in_use' | 'deleting' | 'error', number>
   sessions24h: Array<{ hour: string; concurrent: number }>
   peakSessions24h: number
-  usersByKind: { ldap: number; oidc: number }
   nodes: Array<{ connectionId: string; node: string; cpuUsed: number; cpuTotal: number; memUsed: number; memTotal: number; desktops: number; running: number; nodeCpuTotal: number | null; nodeMemTotal: number | null }>
   openSessions: number
+  /** People of the tenant with an open session. */
+  connected?: number
+  licence?: VdiLicenceView | null
   vdiUsers: number
   portals: { total: number; online: number } | null
   resources: { cpuUsed: number; cpuTotal: number; memUsed: number; memTotal: number; running: number } | null
   /** The application servers, which are not among the desktops; null without a pool of applications. */
   servers?: { total: number; ready: number; maintenance: number; sessions: number } | null
   pools: Array<{ id: string; name: string; type?: VdiPoolType; templateName: string | null; connectionName: string; byState: Record<'provisioning' | 'ready' | 'assigned' | 'in_use' | 'deleting' | 'error', number>; enabled: boolean; maxSize: number; ready: number; held: number; total: number; lastError: string | null }>
-  alerts: Array<{ kind: 'pool_full' | 'desktop_error' | 'pool_error' | 'computers_stuck' | 'portal_never_seen' | 'domain_unreachable' | 'domain_certificate' | 'domain_refused' | 'domain_locked' | 'server_trial_ending'; poolId?: string; desktopId?: string; portalId?: string; domainId?: string; name: string; code?: string; count?: number }>
+  alerts: Array<{ kind: 'pool_full' | 'desktop_error' | 'pool_error' | 'computers_stuck' | 'portal_never_seen' | 'domain_unreachable' | 'domain_certificate' | 'domain_refused' | 'domain_locked' | 'server_trial_ending' | 'licence_over' | 'licence_ended'; poolId?: string; desktopId?: string; portalId?: string; domainId?: string; name: string; code?: string; count?: number }>
   recentSessions: Array<VdiSessionRow & { durationSeconds: number }>
 }

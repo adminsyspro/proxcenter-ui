@@ -6,7 +6,7 @@ import { Box, CircularProgress, Typography } from '@mui/material'
 import GuestOsLogo from '@/components/ui/GuestOsLogo'
 
 import { hasFailed } from './BuildFailure'
-import type { VdiTemplateBuildRow, VdiTemplatePool, VdiTemplateRow, VdiTemplateVersion } from './types'
+import type { VdiPoolUpdate, VdiTemplateBuildRow, VdiTemplatePool, VdiTemplateRow, VdiTemplateVersion } from './types'
 
 const SYSTEMS = ['windows', 'windows_server', 'linux'] as const
 
@@ -27,6 +27,13 @@ export function useStepText() {
 
 /** Its update is planned or under way: there is nothing else to ask for. */
 export const isUpdating = ({ update }: VdiTemplatePool) => update?.state === 'scheduled' || update?.state === 'running'
+
+/** Its date has come. */
+export const hasStarted = (u: VdiPoolUpdate) => u.state !== 'scheduled' || new Date(u.startAt).getTime() <= Date.now()
+
+/** Something of it is being prepared, replaced or deleted now. */
+export const isMoving = (template: VdiTemplateRow) =>
+  [template.build, ...template.versions].some(b => !!b && b.step !== 'done' && !hasFailed(b as VdiTemplateBuildRow)) || template.pools.some(p => !!p.update && isUpdating(p) && hasStarted(p.update))
 
 /** On another version than the last one, or with machines that an update left behind. */
 export const isBehind = (template: VdiTemplateRow, pool: VdiTemplatePool) =>

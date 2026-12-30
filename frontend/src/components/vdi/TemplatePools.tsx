@@ -5,7 +5,7 @@ import { Alert, Box, Button, LinearProgress, Table, TableBody, TableCell, TableH
 
 import { OneLine, ROWS_SX } from './OneLine'
 import { RefusalText } from './PortalFields'
-import { isBehind, isUpdating, sizeKey, versionsFor } from './templateParts'
+import { hasStarted, isBehind, isUpdating, sizeKey, StateIcon, versionsFor } from './templateParts'
 import { machineOf, type VdiPoolUpdate, type VdiTemplatePool, type VdiTemplateRow } from './types'
 
 /** What the update of a pool is at. */
@@ -14,17 +14,17 @@ function UpdateState({ update: u }: { update: VdiPoolUpdate }) {
   const locale = useLocale()
   const { done, total, waitsFor, startAt } = u
   if (u.state === 'stopped') return <Typography variant='body2' noWrap sx={{ color: 'error.main' }}>{t('templates.updates.stopped', { done, total })}</Typography>
-  // eslint-disable-next-line react-hooks/purity -- the list is read again every 30 seconds
-  if (u.state === 'scheduled' && new Date(startAt).getTime() > Date.now()) {
+  if (!hasStarted(u)) {
     const text = t('templates.updates.planned', { date: new Date(startAt).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' }) })
     return <Typography variant='body2' noWrap title={text} sx={{ color: 'warning.main' }}>{text}</Typography>
   }
-  if (u.state === 'scheduled' || total === 0) return <Typography variant='body2' noWrap>{t('templates.updates.starting')}</Typography>
-  const text = [t('templates.updates.progress', { done, total }), waitsFor > 0 && t('templates.updates.waits', { count: waitsFor })].filter(Boolean).join(', ')
+  const counted = u.state === 'running' && total > 0
+  const text = !counted ? t('templates.updates.starting') : [t('templates.updates.progress', { done, total }), waitsFor > 0 && t('templates.updates.waits', { count: waitsFor })].filter(Boolean).join(', ')
 
   return (
     <OneLine>
-      <LinearProgress variant='determinate' value={100 * done / total} aria-hidden sx={{ width: 64, flexShrink: 0, borderRadius: 1, mr: 1 }} />
+      <StateIcon tone='progress' />
+      {counted && <LinearProgress variant='determinate' value={100 * done / total} aria-hidden sx={{ width: 64, flexShrink: 0, borderRadius: 1, mx: 1 }} />}
       <Typography variant='body2' noWrap title={text}>{text}</Typography>
     </OneLine>
   )

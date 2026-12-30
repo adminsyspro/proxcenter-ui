@@ -13,10 +13,12 @@ import { fireEvent, renderWithProviders, screen, waitFor, within } from '@/__tes
 const answers: Record<string, unknown> = {}
 const failing = new Set<string>()
 const urls = new Set<string>()
+const intervals: Record<string, unknown> = {}
 const mutate = vi.fn(async () => undefined)
 vi.mock('@/hooks/useSWRFetch', () => ({
-  useSWRFetch: (url: string | null) => {
+  useSWRFetch: (url: string | null, options?: { refreshInterval?: unknown }) => {
     if (url) urls.add(url)
+    if (url) intervals[url] = options?.refreshInterval
     return { data: url ? answers[url] : undefined, error: url && failing.has(url) ? new Error('boom') : undefined, mutate }
   },
 }))
@@ -349,7 +351,20 @@ describe('the VDI tab', () => {
       show(updating(update))
       expect(state()).toMatch(text)
       expect(buttons()).toContain('Cancel')
+      // Something turns, and the page follows closely, from the moment it goes on.
+      const begun = !_what.startsWith('planned')
+      expect(!!screen.getByTestId('vdi-template-pool-p1').querySelector('.MuiCircularProgress-indeterminate')).toBe(begun)
+      expect(intervals['/api/v1/vdi/templates']).toBe(begun ? 5_000 : 30_000)
       expect(screen.queryByRole('img', { name: /to update/ })).toBeNull()
+    })
+
+    it('follow closely a version being prepared, no longer one that is ready or failed', () => {
+      const every = (build: Record<string, unknown>) => {
+        const { unmount } = show(building(build))
+        unmount()
+        return intervals['/api/v1/vdi/templates']
+      }
+      expect([every({ step: 'copy' }), every({ step: 'done' }), every({ step: 'error', error: 'build_sysprep_failed' })]).toEqual([5_000, 30_000, 30_000])
     })
 
     it('say why an update stopped, and offer it again', () => {

@@ -22,7 +22,7 @@ import PoolWarnings, { sendPool } from './savePool'
 import TemplateBuildDialog, { type TemplateBuildBody } from './TemplateBuildDialog'
 import TemplateDetail from './TemplateDetail'
 import TemplateEditDialog, { type TemplatePatch } from './TemplateEditDialog'
-import { BehindBadge, TemplateState, useSystemText, useTemplateActions, type TemplateAction } from './templateParts'
+import { BehindBadge, isMoving, TemplateState, useSystemText, useTemplateActions, type TemplateAction } from './templateParts'
 import TemplatesTable from './TemplatesTable'
 import TemplateVersionDialog, { type TemplateVersionBody } from './TemplateVersionDialog'
 import type { VdiOptions, VdiTemplateBuildRow, VdiTemplatePool, VdiTemplateRow, VdiTemplateVersion } from './types'
@@ -63,7 +63,11 @@ interface About { template: VdiTemplateRow | null; version?: VdiTemplateVersion;
 
 /** The templates of the VDI. Nothing is asked for somebody who does not administer it. */
 export function useTemplates(enabled: boolean) {
-  const templates = useSWRFetch<{ data: VdiTemplateRow[] }>(enabled ? TEMPLATES : null, { refreshInterval: 30_000 })
+  const [every, setEvery] = useState(30_000)
+  const templates = useSWRFetch<{ data: VdiTemplateRow[] }>(enabled ? TEMPLATES : null, { refreshInterval: every })
+  // Followed closely while something of it goes on.
+  const next = templates.data?.data.some(isMoving) ? 5_000 : 30_000
+  if (next !== every) setEvery(next)
   return { ...templates, failed: !!templates.data?.data.some(x => x.build && hasFailed(x.build)) }
 }
 

@@ -112,11 +112,11 @@ export interface VdiTemplateBuildRow {
   vdcId: string | null
   sourceVmid: number
   sourceNode: string
-  /** The source as the inventory has it now; no name and an unknown power once it is gone. */
-  source?: { name: string | null; node: string; power: string }
   vmid: number | null
   node: string
   name: string
+  /** What the administrator says of it. */
+  note: string | null
   /** `windows`, `windows_server` or `linux`; null until it is known, and for the older ones. */
   system: string | null
   step: string
@@ -125,6 +125,31 @@ export interface VdiTemplateBuildRow {
   /** The log of Sysprep, always shown as text, or words of ProxCenter: `buildDetailText`. */
   errorDetail: string | null
   createdAt: string
+}
+
+/** A template of the VDI: prepared by ProxCenter, or made by hand and used by a pool. */
+export interface VdiTemplateRow {
+  key: string
+  /** Null: made by hand. */
+  build: VdiTemplateBuildRow | null
+  connectionId: string
+  vdcId: string | null
+  /** The cluster, or the vDC. */
+  location: string
+  vmid: number | null
+  node: string
+  name: string
+  note: string | null
+  /** As that of a preparation. */
+  system: string | null
+  cpu: number | null
+  /** Bytes. */
+  memory: number | null
+  /** `unknown`: its cluster does not answer, or it is not a template yet. */
+  presence: 'there' | 'gone' | 'unknown'
+  /** The VM it was made from, as the inventory has it now; no name and an unknown power once it is gone. */
+  source: { vmid: number; name: string | null; node: string; power: string } | null
+  pools: Array<{ id: string; name: string; type: VdiPoolType; total: number; enabled: boolean }>
 }
 
 export interface VdiTenantNetworksRow { tenantId: string; name: string; networks: string[]; updatedAt: string | null }

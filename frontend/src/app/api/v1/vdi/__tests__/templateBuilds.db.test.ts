@@ -10,7 +10,7 @@ import { callRoute } from '@/__tests__/setup/route-test'
 import { access, desktop, grant, NOW, noRights, pool, resetVdi } from './vdiFixtures'
 
 const auditMock = vi.hoisted(() => vi.fn(async (_: any) => 'a'))
-const m = vi.hoisted(() => ({ guests: null as null | Map<number, any>, pve: null as any, core: null as null | ((input: any) => any) }))
+const m = vi.hoisted(() => ({ pve: null as any, core: null as null | ((input: any) => any) }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, h: unknown) => h }))
@@ -19,7 +19,6 @@ vi.mock('@/lib/vdi/guard', async (io) => ({
   ...(await io<typeof import('@/lib/vdi/guard')>()),
   requireVdiManage: async () => (access.denied ? { denied: access.denied } : { denied: null, user: access.user }),
 }))
-vi.mock('@/lib/vdi/reconcilerRuntime', async (io) => ({ ...(await io<typeof import('@/lib/vdi/reconcilerRuntime')>()), readGuests: async () => m.guests }))
 vi.mock('@/lib/proxmox/client', async (io) => ({ ...(await io<typeof import('@/lib/proxmox/client')>()), pveFetch: (...a: [unknown, string, any]) => m.pve.fetch(...a) }))
 vi.mock('@/lib/connections/getConnection', async (io) => ({ ...(await io<typeof import('@/lib/connections/getConnection')>()), getConnectionById: async (id: string) => ({ id }) }))
 vi.mock('@/lib/cache/guestSetRefresh', () => ({ refreshCachedGuests: async () => {} }))
@@ -38,7 +37,6 @@ const row = (id: string, over: Record<string, unknown> = {}) =>
   prismaTest.vdiTemplateBuild.create({ data: { id, tenantId: 'default', connectionId: 'c1', sourceVmid: 100, sourceNode: 'pve1', vmid: 501, node: 'pve1', name: id, step: 'boot', stepAt: NOW, createdBy: 'admin', ...over } as any })
 const post = (b: unknown) => callRoute(builds.POST as any, { body: b as any })
 const del = (buildId: string) => callRoute(oneBuild.DELETE as any, { method: 'DELETE', params: { buildId } })
-const list = async () => (await (await callRoute(builds.GET as any)).json()).data
 
 beforeEach(async () => {
   await resetVdi()
@@ -47,7 +45,6 @@ beforeEach(async () => {
   await grant(['vdi.manage', 'vm.clone'])
   auditMock.mockClear()
   m.core = null
-  m.guests = null
   m.pve = new FakePve()
   const config = { ostype: 'win11', agent: '1', scsi0: 'local-lvm:vm-100-disk-0,size=60G' }
   m.pve.add({ vmid: 100, config: { ...config, name: 'win-office' } })
@@ -62,19 +59,24 @@ describe('POST /api/v1/vdi/template-builds', () => {
     expect(res.status).toBe(201)
     const { data } = await res.json()
     expect(data).toEqual({
-      id: expect.any(String), connectionId: 'c1', vdcId: null, sourceVmid: 100, sourceNode: 'pve1', vmid: 500, node: 'pve1', name: 'win-tpl',
+      id: expect.any(String), connectionId: 'c1', vdcId: null, sourceVmid: 100, sourceNode: 'pve1', vmid: 500, node: 'pve1', name: 'win-tpl', note: null,
       system: null, step: 'copy', stepAt: expect.any(String), error: null, errorDetail: null, createdAt: expect.any(String),
     })
     expect(auditMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       action: 'vdi.template.build', category: 'vdi', resourceType: 'vdi_template_build', resourceId: data.id, resourceName: 'win-tpl',
       details: { phase: 'started', connectionId: 'c1', vdcId: null, sourceVmid: 100, vmid: 500, system: 'windows' },
     }))
-    expect(await list()).toEqual([{ ...data, source: { name: null, node: 'pve1', power: 'unknown' } }])
+    expect(await prismaTest.vdiTemplateBuild.count()).toBe(1)
+  })
+
+  it.each([[' Office 2024 ', 'Office 2024'], ['  ', null]])('keeps the note %j as %j', async (note, kept) => {
+    expect((await (await post({ ...body, note })).json()).data.note).toBe(kept)
+    expect((await prismaTest.vdiTemplateBuild.findFirst())?.note).toBe(kept)
   })
 
   it.each([
     [{ ...body, name: 'a name' }], [{ ...body, name: '-x' }], [{ ...body, name: 'x'.repeat(64) }], [{ ...body, sourceVmid: 99 }], [{ ...body, sourceVmid: '100' }],
-    [{ ...body, sourceNode: '' }], [{ ...body, storage: 'a b' }], [{ ...body, extra: 1 }], [{ ...body, system: 'linux' }], [null],
+    [{ ...body, sourceNode: '' }], [{ ...body, storage: 'a b' }], [{ ...body, note: 'x'.repeat(201) }], [{ ...body, extra: 1 }], [{ ...body, system: 'linux' }], [null],
   ])('refuses %j', async b => {
     expect((await post(b)).status).toBe(400)
     expect(m.pve.calls).toEqual([])
@@ -506,33 +508,9 @@ describe('POST /api/v1/vdi/template-builds', () => {
   })
 })
 
-describe('GET and DELETE', () => {
-  it('shows the source as the inventory has it now, or as it was once it is gone or its cluster is silent', async () => {
-    await row('mine')
-    const source = async () => (await list())[0].source
-    expect(await source()).toEqual({ name: null, node: 'pve1', power: 'unknown' })
-    m.guests = new Map([[100, { node: 'pve2', status: 'running', template: false, type: 'qemu', pool: null, name: 'win-office' }]])
-    expect(await source()).toEqual({ name: 'win-office', node: 'pve2', power: 'running' })
-    m.guests = new Map()
-    expect(await source()).toEqual({ name: null, node: 'pve1', power: 'unknown' })
-  })
-
-  it('says nothing to a vDC of a VM that is not, or no longer, in its pool', async () => {
-    access.user = { id: 'mspadmin', tenantId: 'msp' }
-    await row('theirs', { tenantId: 'msp', vdcId: 'vdc-msp', sourceVmid: 200 })
-    const guest = { node: 'pve2', status: 'stopped', template: false, type: 'qemu', name: 'msp-win' }
-    for (const pool of [null, 'another-pool']) {
-      m.guests = new Map([[200, { ...guest, pool }]])
-      expect((await list())[0].source, String(pool)).toEqual({ name: null, node: 'pve1', power: 'unknown' })
-    }
-    m.guests = new Map([[200, { ...guest, pool: 'vdc-msp-pool' }]])
-    expect((await list())[0].source).toEqual({ name: 'msp-win', node: 'pve2', power: 'stopped' })
-  })
-
-  it('show and touch the builds of the caller tenant only', async () => {
-    await row('mine')
+describe('DELETE', () => {
+  it('touches the builds of the caller tenant only', async () => {
     await row('theirs', { tenantId: 'msp' })
-    expect((await list()).map((b: any) => b.id)).toEqual(['mine'])
     expect((await del('theirs')).status).toBe(404)
     expect((await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'theirs' } }))?.step).toBe('boot')
   })
@@ -592,7 +570,7 @@ describe('GET and DELETE', () => {
   it('ask for the right', async () => {
     access.denied = Response.json({ error: 'forbidden' }, { status: 403 })
     await row('b1')
-    expect([(await callRoute(builds.GET as any)).status, (await post(body)).status, (await del('b1')).status]).toEqual([403, 403, 403])
+    expect([(await post(body)).status, (await del('b1')).status]).toEqual([403, 403])
     expect((await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'b1' } }))?.step).toBe('boot')
   })
 })

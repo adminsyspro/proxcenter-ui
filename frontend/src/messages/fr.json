@@ -8026,7 +8026,18 @@
       "visibilityTenantsCount": "{count, plural, one {# tenant} other {# tenants}}",
       "visibilityVdcsCount": "{count, plural, one {# vDC} other {# vDC}}",
       "visibilityFromProvider": "Du fournisseur",
-      "extraLocationHelp": "Sélectionnez la même image stockée sur un autre cluster pour pouvoir la déployer aussi là-bas. Chaque cluster a besoin de sa propre copie, accessible depuis ses nœuds."
+      "extraLocationHelp": "Sélectionnez la même image stockée sur un autre cluster pour pouvoir la déployer aussi là-bas. Chaque cluster a besoin de sa propre copie, accessible depuis ses nœuds.",
+      "imageLabel": "Image",
+      "typeLabel": "Type",
+      "diskLabel": "Disque",
+      "sourceLabel": "Source",
+      "versionsTitle": "Versions",
+      "versionCount": "{count, plural, one {# version} other {# versions}}",
+      "otherVersions": "{count, plural, one {et # autre} other {et # autres}}",
+      "addedImage": "Image ajoutée",
+      "deployNamed": "Déployer {name}",
+      "deleteTitle": "Supprimer {name}",
+      "deleteFailed": "L'image n'a pas pu être supprimée"
     },
     "blueprints": {
       "image": "Image",
@@ -8222,6 +8233,17 @@
       "invalid": "Format attendu : stockage:snippets/fichier, par exemple local:snippets/base.yaml",
       "missingOnNode": "Ce fichier n’est pas sur le nœud cible : le déploiement sera refusé.",
       "noneOnNode": "Aucun fichier snippet sur ce nœud."
+    },
+    "view": {
+      "label": "Affichage",
+      "list": "Liste et fiche",
+      "table": "Tableau"
+    },
+    "specs": {
+      "label": "Processeur et mémoire",
+      "cores": "{count} vCPU",
+      "gb": "{value, number} Go",
+      "mb": "{value, number} Mo"
     }
   },
   "console": {
@@ -17795,7 +17817,12 @@
       "vm_and_computer_left": "La VM reste dans Proxmox et son ordinateur reste activé dans le domaine : quelqu'un doit les supprimer à la main",
       "vm_left_computer_unsure": "La VM reste dans Proxmox, et son ordinateur est peut-être dans le domaine : quelqu'un doit le chercher par son nom, et supprimer les deux à la main",
       "computer_not_stuck": "Rien n'a été oublié : ProxCenter est en train de retirer l'ordinateur, ou sa VM est revenue. Regardez de nouveau la liste.",
-      "no_answer": "ProxCenter n'a pas répondu à temps : regardez la liste avant de réessayer"
+      "no_answer": "ProxCenter n'a pas répondu à temps : regardez la liste avant de réessayer",
+      "template_not_ready": "Ce modèle n'est pas encore prêt",
+      "template_changed": "Ce modèle n'est plus dans Proxmox, ou une autre machine a pris son numéro. Rien n'a été modifié.",
+      "template_edit_forbidden": "Vous n'avez pas le droit de configurer cette machine",
+      "template_edit_conflict": "Ce modèle a été modifié entre-temps dans Proxmox. Rien n'a été modifié ici, enregistrez de nouveau.",
+      "template_edit_refused": "Proxmox a refusé la modification (raison dans le journal de ProxCenter)"
     },
     "portals": {
       "title": "Portails",
@@ -17964,7 +17991,7 @@
       "reread": "Relire"
     },
     "templates": {
-      "empty": "Aucune préparation",
+      "empty": "Aucun modèle",
       "prepare": "Préparer un modèle",
       "intro": "La machine doit être éteinte. Elle n'est jamais modifiée. ProxCenter en fait une copie complète et la transforme en modèle. La copie reste hors réseau pendant ce temps.",
       "vmHelp": "Éteinte, avec l'agent invité QEMU installé et activé.",
@@ -17979,14 +18006,12 @@
       "sameStorage": "Celui de la source",
       "start": "Lancer",
       "name": "Modèle",
-      "type": "Type",
       "types": {
         "windows": "Windows",
         "windows_server": "Windows Server",
         "linux": "Linux"
       },
       "source": "Machine source",
-      "step": "Étape",
       "inProgress": "En cours",
       "steps": {
         "copy": "Copie, ou attente d'une autre copie",
@@ -17995,7 +18020,6 @@
         "wait_off": "Généralisation en cours",
         "stop": "Extinction de la copie",
         "convert": "Conversion en modèle",
-        "done": "Dans la liste des modèles",
         "error": "Échec",
         "deleting": "Suppression de la copie"
       },
@@ -18055,7 +18079,24 @@
       "fixes": {
         "start": "Démarrez la machine source sans réseau, comme l'était sa copie. Corrigez ce qui bloque ou ralentit son démarrage, puis éteignez-la.",
         "agent": "Dans la machine source, mettez l'agent QEMU à jour et autorisez-le à exécuter des commandes."
-      }
+      },
+      "system": "Système",
+      "note": "Note",
+      "pools": "Pools",
+      "state": "État",
+      "gone": "Absent de Proxmox",
+      "size": "Taille",
+      "sizes": {
+        "persistent": "{count, plural, one {# poste} other {# postes}}",
+        "apps": "{count, plural, one {# serveur} other {# serveurs}}"
+      },
+      "edit": "Modifier",
+      "createPool": "Créer un pool",
+      "actions": "Actions de {name}",
+      "editTitle": "Modifier {name}",
+      "editHelp": "Les postes déjà créés gardent leur processeur et leur mémoire.",
+      "cores": "Processeur (vCPU)",
+      "memory": "Mémoire (Go)"
     },
     "tenantNetworks": {
       "title": "Réseaux autorisés par locataire",
@@ -18272,7 +18313,8 @@
         "realm_delete": "Realm supprimé",
         "user_disable": "Utilisateur de poste désactivé",
         "user_enable": "Utilisateur de poste activé",
-        "user_update": "Utilisateur de poste modifié"
+        "user_update": "Utilisateur de poste modifié",
+        "template_edit": "Modèle modifié"
       },
       "details": {
         "replacedAccountSid": "Compte qui n'est plus autorisé"

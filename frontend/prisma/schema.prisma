@@ -2526,6 +2526,8 @@ model VdiTemplateBuild {
   vmid         Int?
   node         String
   name         String
+  // What the administrator says of it.
+  note         String?
   // linux, from the start; windows | windows_server, once the copy said it: null before, and for the older ones.
   system       String?
   // copy | boot | sysprep | wait_off | stop | convert | done | error | deleting

@@ -34,6 +34,8 @@ describe('vdiAuditText', () => {
     ['vdi.portal.create', 'name_taken', /^A portal already/],
     ['vdi.template.build', 'name_taken', /^A VM or a preparation already/],
     ['vdi.template.build', 'clone_refused', /refused the copy/],
+    ['vdi.template.edit', 'name_taken', /^A VM or a preparation already/],
+    ['vdi.template.edit', 'template_changed', /another VM has its number/],
     ['vdi.template.build', 'source_running', /Shut the VM down/],
     ['vdi.pool.create', 'name_taken', /^A pool already/],
     ['vdi.app.create', 'name_taken', /^An application of this pool already/],

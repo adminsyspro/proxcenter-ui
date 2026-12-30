@@ -15,27 +15,11 @@ import { requireVdiManage, type VdiUser } from "@/lib/vdi/guard"
 import { networkContains, tenantNetworks, vdcNetworks } from "@/lib/vdi/networks"
 import { domainChoices } from "@/lib/vdi/poolDomain"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
-import { templateOs, type DesktopOs } from "@/lib/vdi/templateOs"
+import { osWithin, UNKNOWN_OS, type DesktopOs } from "@/lib/vdi/templateOs"
 
 export const runtime = "nodejs"
 
 type TemplateOption = { connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; os: DesktopOs }
-
-const UNKNOWN_OS: DesktopOs = { type: "other", name: null }
-
-/** A hung PVE never holds the answer longer than this. */
-const OS_TIMEOUT_MS = 4_000
-
-/** templateOs, or unknown when it is too slow. */
-async function osWithin(pool: Parameters<typeof templateOs>[0]): Promise<DesktopOs> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<DesktopOs>(resolve => { timer = setTimeout(() => resolve(UNKNOWN_OS), OS_TIMEOUT_MS) })
-  try {
-    return await Promise.race([templateOs(pool), timeout])
-  } finally {
-    clearTimeout(timer)
-  }
-}
 
 /** What a new pool of a vDC is offered: the API wants each network both inside a subnet of the vDC and inside what the provider allows. */
 function insideBoth(subnets: string[], allowed: string[]): string[] {

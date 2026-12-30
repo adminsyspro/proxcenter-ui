@@ -665,7 +665,7 @@ describe('VdiAdmin', () => {
     it('leaves the templates to their own page, and reads the choices again for a new pool', () => {
       renderWithProviders(<VdiAdmin />)
       fireEvent.click(screen.getByRole('tab', { name: 'Pools' }))
-      expect(urls.has('/api/v1/vdi/template-builds')).toBe(false)
+      expect(urls.has('/api/v1/vdi/templates')).toBe(false)
       expect(screen.queryByRole('button', { name: 'Prepare a template' })).toBeNull()
       mutate.mockClear()
       fireEvent.click(screen.getByRole('button', { name: 'New pool' }))

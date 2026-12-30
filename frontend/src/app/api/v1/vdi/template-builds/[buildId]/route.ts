@@ -1,8 +1,8 @@
-// One Windows template build (roadmap#285): delete it. A finished one is only
-// forgotten, its template stays. Any other is handed to the reconciler, which
-// stops the copy under way, destroys the VM once Proxmox says that it is the
-// one of this build, then removes the row. Not one that became the template of a
-// pool after all.
+// One template build (roadmap#285): change its template once it is finished
+// (lib/vdi/templateEdit.ts), or delete it. A finished one is only forgotten, its
+// template stays. Any other is handed to the reconciler, which stops the copy
+// under way, destroys the VM once Proxmox says that it is the one of this build,
+// then removes the row. Not one that became the template of a pool after all.
 import type { VdiTemplateBuild } from "@prisma/client"
 import { NextResponse } from "next/server"
 
@@ -13,6 +13,8 @@ import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { isPoolTemplate } from "@/lib/vdi/templateBuild"
 import { templateBuildPve } from "@/lib/vdi/templateBuildPve"
+import { buildView } from "@/lib/vdi/templateBuildStart"
+import { buildPatchSchema, editTemplate } from "@/lib/vdi/templateEdit"
 
 export const runtime = "nodejs"
 
@@ -23,6 +25,22 @@ async function isTemplateInUse(build: VdiTemplateBuild): Promise<boolean> {
   if (build.vmid === null || (await prisma.vdiPool.count({ where: { connectionId: build.connectionId, templateVmid: build.vmid } })) === 0) return false
   const copy = await templateBuildPve.copyOnPve({ connectionId: build.connectionId, tenantId: DEFAULT_TENANT_ID }, build.vmid).catch(() => null)
   return copy !== null && isPoolTemplate(build, copy.config)
+}
+
+async function handlePatch(req: Request, ctx: Ctx) {
+  const access = await requireVdiManage()
+  if (access.denied) return access.denied
+  const parsed = buildPatchSchema.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) return NextResponse.json({ error: "invalid_input", details: parsed.error.flatten() }, { status: 400 })
+
+  const edited = await editTemplate(access.user as VdiUser, (await ctx.params).buildId, parsed.data)
+  if (edited.ok === false) return NextResponse.json({ error: edited.code, ...(edited.violations && { violations: edited.violations }) }, { status: edited.status })
+  const { build, before, after } = edited
+  await audit({
+    action: "vdi.template.edit", category: "vdi", resourceType: "vdi_template_build", resourceId: build.id, resourceName: build.name,
+    details: { vmid: build.vmid, before, after },
+  })
+  return NextResponse.json({ data: buildView(build) })
 }
 
 async function handleDelete(_req: Request, ctx: Ctx) {
@@ -52,4 +70,5 @@ async function handleDelete(_req: Request, ctx: Ctx) {
   }
 }
 
+export const PATCH = withAudit({ category: "vdi", resourceType: "vdi_template_build", resourceParam: "buildId", action: "vdi.template.edit" }, handlePatch)
 export const DELETE = withAudit({ category: "vdi", resourceType: "vdi_template_build", resourceParam: "buildId", action: "vdi.template.build_delete" }, handleDelete)

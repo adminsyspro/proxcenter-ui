@@ -8026,7 +8026,18 @@
       "visibilityTenantsCount": "{count, plural, one {# tenant} other {# tenants}}",
       "visibilityVdcsCount": "{count, plural, one {# vDC} other {# vDCs}}",
       "visibilityFromProvider": "From the provider",
-      "extraLocationHelp": "Pick the same image as stored on another cluster to make it deployable there too. Each cluster needs its own copy, reachable from its nodes."
+      "extraLocationHelp": "Pick the same image as stored on another cluster to make it deployable there too. Each cluster needs its own copy, reachable from its nodes.",
+      "imageLabel": "Image",
+      "typeLabel": "Type",
+      "diskLabel": "Disk",
+      "sourceLabel": "Source",
+      "versionsTitle": "Versions",
+      "versionCount": "{count, plural, one {# version} other {# versions}}",
+      "otherVersions": "{count, plural, one {and # other} other {and # others}}",
+      "addedImage": "Added image",
+      "deployNamed": "Deploy {name}",
+      "deleteTitle": "Delete {name}",
+      "deleteFailed": "The image could not be deleted"
     },
     "blueprints": {
       "image": "Image",
@@ -8222,6 +8233,17 @@
       "invalid": "Expected storage:snippets/file, e.g. local:snippets/base.yaml",
       "missingOnNode": "This file is not on the target node: the deployment will be refused.",
       "noneOnNode": "No snippet file on this node."
+    },
+    "view": {
+      "label": "View",
+      "list": "List and details",
+      "table": "Table"
+    },
+    "specs": {
+      "label": "CPU and memory",
+      "cores": "{count} vCPU",
+      "gb": "{value, number} GB",
+      "mb": "{value, number} MB"
     }
   },
   "console": {
@@ -17794,7 +17816,12 @@
       "vm_and_computer_left": "The VM stays in Proxmox and its computer stays enabled in the domain: somebody has to delete them by hand",
       "vm_left_computer_unsure": "The VM stays in Proxmox, and its computer may be in the domain: somebody has to look for it by its name, and delete both by hand",
       "computer_not_stuck": "Nothing was forgotten: ProxCenter is removing the computer right now, or its VM is back. Look at the list again.",
-      "no_answer": "ProxCenter has not answered in time: look at the list before you try again"
+      "no_answer": "ProxCenter has not answered in time: look at the list before you try again",
+      "template_not_ready": "This template is not ready yet",
+      "template_changed": "This template is no longer in Proxmox, or another VM has its number. Nothing was changed.",
+      "template_edit_forbidden": "You are not allowed to configure this VM",
+      "template_edit_conflict": "This template was changed in Proxmox meanwhile. Nothing was changed here, save again.",
+      "template_edit_refused": "Proxmox refused the change (reason in the ProxCenter log)"
     },
     "portals": {
       "title": "Portals",
@@ -17963,7 +17990,7 @@
       "reread": "Read again"
     },
     "templates": {
-      "empty": "No preparation yet",
+      "empty": "No template yet",
       "prepare": "Prepare a template",
       "intro": "The VM must be off. It is never modified. ProxCenter makes a full copy and turns it into a template. The copy stays off the network meanwhile.",
       "vmHelp": "Off, with the QEMU guest agent installed and enabled.",
@@ -17978,14 +18005,12 @@
       "sameStorage": "Same as the source",
       "start": "Start",
       "name": "Template",
-      "type": "Type",
       "types": {
         "windows": "Windows",
         "windows_server": "Windows Server",
         "linux": "Linux"
       },
       "source": "Source VM",
-      "step": "Step",
       "inProgress": "In progress",
       "steps": {
         "copy": "Copying, or waiting for another copy",
@@ -17994,7 +18019,6 @@
         "wait_off": "Generalisation in progress",
         "stop": "Shutting the copy down",
         "convert": "Converting to a template",
-        "done": "In the template list",
         "error": "Failed",
         "deleting": "Deleting the copy"
       },
@@ -18054,7 +18078,24 @@
       "fixes": {
         "start": "Start the source without a network, as its copy was. Fix what blocks or slows its start, then shut it down.",
         "agent": "In the source, update the QEMU agent and allow it to run commands."
-      }
+      },
+      "system": "System",
+      "note": "Note",
+      "pools": "Pools",
+      "state": "Status",
+      "gone": "Not in Proxmox",
+      "size": "Size",
+      "sizes": {
+        "persistent": "{count, plural, one {# desktop} other {# desktops}}",
+        "apps": "{count, plural, one {# server} other {# servers}}"
+      },
+      "edit": "Edit",
+      "createPool": "Create a pool",
+      "actions": "Actions for {name}",
+      "editTitle": "Edit {name}",
+      "editHelp": "Desktops that already exist keep their CPU and memory.",
+      "cores": "CPU (vCPU)",
+      "memory": "Memory (GB)"
     },
     "tenantNetworks": {
       "title": "Allowed networks per tenant",
@@ -18271,7 +18312,8 @@
         "realm_delete": "Realm deleted",
         "user_disable": "Desktop user disabled",
         "user_enable": "Desktop user enabled",
-        "user_update": "Desktop user changed"
+        "user_update": "Desktop user changed",
+        "template_edit": "Template changed"
       },
       "details": {
         "replacedAccountSid": "Account no longer let in"

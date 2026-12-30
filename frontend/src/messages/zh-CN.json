@@ -8013,7 +8013,18 @@
       "visibilityTenantsCount": "{count, plural, other {# 个租户}}",
       "visibilityVdcsCount": "{count, plural, other {# 个 vDC}}",
       "visibilityFromProvider": "来自服务提供方",
-      "extraLocationHelp": "选择存储在其他集群上的同一镜像，使其也可以在该集群部署。每个集群都需要自己的副本，且其节点可以访问。"
+      "extraLocationHelp": "选择存储在其他集群上的同一镜像，使其也可以在该集群部署。每个集群都需要自己的副本，且其节点可以访问。",
+      "imageLabel": "镜像",
+      "typeLabel": "类型",
+      "diskLabel": "磁盘",
+      "sourceLabel": "来源",
+      "versionsTitle": "版本",
+      "versionCount": "{count} 个版本",
+      "otherVersions": "及另外 {count} 个",
+      "addedImage": "已添加的镜像",
+      "deployNamed": "部署 {name}",
+      "deleteTitle": "删除 {name}",
+      "deleteFailed": "无法删除该镜像"
     },
     "blueprints": {
       "image": "镜像",
@@ -8209,6 +8220,17 @@
       "invalid": "格式应为 存储:snippets/文件，例如 local:snippets/base.yaml",
       "missingOnNode": "目标节点上没有此文件：部署将被拒绝。",
       "noneOnNode": "此节点上没有 snippet 文件。"
+    },
+    "view": {
+      "label": "视图",
+      "list": "列表和详情",
+      "table": "表格"
+    },
+    "specs": {
+      "label": "CPU 和内存",
+      "cores": "{count} vCPU",
+      "gb": "{value, number} GB",
+      "mb": "{value, number} MB"
     }
   },
   "console": {
@@ -17781,7 +17803,12 @@
       "vm_and_computer_left": "VM 仍留在 Proxmox 中，其计算机在域中仍处于启用状态：需要有人手动删除",
       "vm_left_computer_unsure": "VM 仍留在 Proxmox 中，其计算机可能在域中：需要有人按名称查找，并手动删除两者",
       "computer_not_stuck": "未忘记任何计算机：ProxCenter 正在移除该计算机，或其虚拟机已恢复。请重新查看列表。",
-      "no_answer": "ProxCenter 未及时响应：请先查看列表，然后再重试"
+      "no_answer": "ProxCenter 未及时响应：请先查看列表，然后再重试",
+      "template_not_ready": "此模板尚未就绪",
+      "template_changed": "此模板已不在 Proxmox 中，或其编号已被另一台虚拟机使用。未做任何更改。",
+      "template_edit_forbidden": "您无权配置此虚拟机",
+      "template_edit_conflict": "此模板在此期间已在 Proxmox 中被更改。此处未做任何更改，请重新保存。",
+      "template_edit_refused": "Proxmox 拒绝了更改（原因见 ProxCenter 日志）"
     },
     "portals": {
       "title": "门户",
@@ -17950,7 +17977,7 @@
       "reread": "重新读取"
     },
     "templates": {
-      "empty": "暂无准备任务",
+      "empty": "暂无模板",
       "prepare": "准备模板",
       "intro": "虚拟机必须处于关机状态。原虚拟机绝不会被修改。ProxCenter 会完整复制它并转换为模板。期间副本不接入网络。",
       "vmHelp": "已关机，并已安装和启用 QEMU 客户机代理。",
@@ -17965,14 +17992,12 @@
       "sameStorage": "与源相同",
       "start": "开始",
       "name": "模板",
-      "type": "类型",
       "types": {
         "windows": "Windows",
         "windows_server": "Windows Server",
         "linux": "Linux"
       },
       "source": "源虚拟机",
-      "step": "步骤",
       "inProgress": "进行中",
       "steps": {
         "copy": "正在复制，或等待另一个副本",
@@ -17981,7 +18006,6 @@
         "wait_off": "通用化进行中",
         "stop": "正在关闭副本",
         "convert": "正在转换为模板",
-        "done": "已在模板列表中",
         "error": "失败",
         "deleting": "正在删除副本"
       },
@@ -18041,7 +18065,24 @@
       "fixes": {
         "start": "请像副本那样在无网络的情况下启动源虚拟机。解决阻碍或拖慢其启动的问题，然后将其关机。",
         "agent": "请在源虚拟机中更新 QEMU 代理，并允许其执行命令。"
-      }
+      },
+      "system": "系统",
+      "note": "备注",
+      "pools": "池",
+      "state": "状态",
+      "gone": "Proxmox 中不存在",
+      "size": "规模",
+      "sizes": {
+        "persistent": "{count} 个桌面",
+        "apps": "{count} 台服务器"
+      },
+      "edit": "编辑",
+      "createPool": "创建池",
+      "actions": "{name} 的操作",
+      "editTitle": "编辑 {name}",
+      "editHelp": "已创建的桌面保留原有的 CPU 和内存。",
+      "cores": "CPU（vCPU）",
+      "memory": "内存（GB）"
     },
     "tenantNetworks": {
       "title": "各租户允许的网络",
@@ -18258,7 +18299,8 @@
         "realm_delete": "领域已删除",
         "user_disable": "桌面用户已禁用",
         "user_enable": "桌面用户已启用",
-        "user_update": "桌面用户已修改"
+        "user_update": "桌面用户已修改",
+        "template_edit": "模板已修改"
       },
       "details": {
         "replacedAccountSid": "不再允许的账户"

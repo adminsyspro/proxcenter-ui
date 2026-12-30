@@ -16,6 +16,7 @@ import type { DomainBody, DomainRefusal, DomainTestBody, DomainTestResult } from
 import EntitlementsList from './EntitlementsList'
 import ListState, { listOf } from './ListState'
 import PoolDialog, { type PoolBody } from './PoolDialog'
+import PoolWarnings, { sendPool } from './savePool'
 import type { PairResult, PortalBody } from './PortalDialog'
 import type { PortalSettingsBody } from './PortalSettingsDialog'
 import PortalsTab from './PortalsTab'
@@ -122,9 +123,7 @@ export default function VdiAdmin() {
   const report = (r: { ok: boolean; code?: string }, about?: VdiMachine) => setError(r.ok ? null : { code: (r as { code: string }).code, about })
 
   const savePool = async (body: PoolBody) => {
-    const r = dialog.pool
-      ? await vdiSend(`/api/v1/vdi/pools/${dialog.pool.id}`, 'PATCH', body)
-      : await vdiSend('/api/v1/vdi/pools', 'POST', body)
+    const r = await sendPool(dialog.pool, body)
     if (r.ok === false) {
       // The dialog keeps what was typed; opening it again starts from what is stored now.
       if (r.code === 'pool_changed' || r.code === 'pool_has_desktops') await pools.mutate()
@@ -132,8 +131,7 @@ export default function VdiAdmin() {
       if (r.code === 'domain_not_found') await options.mutate()
       return r.code
     }
-    const apps = (dialog.pool ?? body).type === 'apps'
-    setWarnings((r.data?.warnings ?? []).map((w: string) => `${apps ? 'servers.warnings' : 'pools'}.${w}`))
+    setWarnings(r.warnings)
     await pools.mutate()
     return null
   }
@@ -294,9 +292,7 @@ export default function VdiAdmin() {
       </Box>
 
       {error && <Alert severity='error' onClose={() => setError(null)}><RefusalText {...error} /></Alert>}
-      {warnings.map(w => (
-        <Alert key={w} severity='warning' onClose={() => setWarnings(cur => cur.filter(x => x !== w))}>{t(w as any)}</Alert>
-      ))}
+      <PoolWarnings warnings={warnings} onChange={setWarnings} />
 
       <Card variant='outlined'>
         <CardContent>

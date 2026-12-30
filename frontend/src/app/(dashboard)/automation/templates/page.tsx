@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { Box, Button, Card, Tab, Tabs } from '@mui/material'
+import { Box, Card, Tab, Tabs } from '@mui/material'
 
 import { Features, useLicense } from '@/contexts/LicenseContext'
 import { usePageTitle } from '@/contexts/PageTitleContext'
@@ -11,7 +11,8 @@ import { useRBAC } from '@/contexts/RBACContext'
 import type { CloudImage } from '@/lib/templates/cloudImages'
 import { ImageCatalogTab, BlueprintsTab, DeploymentsTab, DeployWizard } from '@/components/templates'
 import { TableSkeleton } from '@/components/skeletons'
-import TemplatesTab, { useTemplateBuilds } from '@/components/vdi/TemplatesTab'
+import { TabActionsSlot } from '@/components/templates/catalogue/TabActions'
+import TemplatesTab, { useTemplates } from '@/components/vdi/TemplatesTab'
 import { getImageBySlug } from '@/lib/templates/cloudImages'
 
 /**
@@ -54,10 +55,9 @@ export default function TemplatesPage() {
   const canVdi = knownAccess === 'both' || knownAccess === 'vdi'
   const onlyVdi = knownAccess === 'vdi'
   const tab = onlyVdi ? 'vdi' : chosenTab === 'vdi' && !canVdi ? 'catalog' : chosenTab
-  const { failed: buildFailed } = useTemplateBuilds(canVdi)
-  // The form of a VDI template: gone with its tab, never to come back by itself.
-  const [preparing, setPreparing] = useState(false)
-  if (preparing && tab !== 'vdi') setPreparing(false)
+  const { failed: buildFailed } = useTemplates(canVdi)
+  // Where the open tab puts its buttons.
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
 
   // Deploy wizard state
   const [wizardOpen, setWizardOpen] = useState(false)
@@ -198,18 +198,16 @@ export default function TemplatesPage() {
               sx={{ minHeight: 48 }}
             />}
           </Tabs>
-          {tab === 'vdi' && (
-            <Button size='small' variant='contained' startIcon={<i className='ri-instance-line' />} onClick={() => setPreparing(true)} sx={{ flexShrink: 0, ml: 2, mr: 5 }}>
-              {t('vdi.templates.prepare')}
-            </Button>
-          )}
+          <Box ref={setActionsSlot} sx={{ flexShrink: 0, ml: 2, mr: 2.5 }} />
         </Box>
 
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'auto' }}>
+          <TabActionsSlot.Provider value={actionsSlot}>
           {tab === 'catalog' && <ImageCatalogTab onDeploy={canCreate ? handleDeployImage : undefined} />}
           {tab === 'blueprints' && <BlueprintsTab onDeploy={canCreate ? handleDeployBlueprint : undefined} />}
           {tab === 'deployments' && <DeploymentsTab onRetry={handleRetryDeployment} />}
-          {tab === 'vdi' && <TemplatesTab preparing={preparing} onClose={() => setPreparing(false)} />}
+          {tab === 'vdi' && <TemplatesTab />}
+          </TabActionsSlot.Provider>
         </Box>
       </Card>
 

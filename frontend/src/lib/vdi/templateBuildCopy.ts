@@ -40,9 +40,12 @@ export function copyNotes(buildId: string, sourceNotes: unknown): string {
   return [notes, `${MARK}: ${buildId}`].filter(Boolean).join("\n\n")
 }
 
+/** Does it carry the mark of this build, whatever its name is by now? */
+export const hasBuildMark = (config: VmConfig, buildId: string) => linesOf(notesOf(config)).includes(`${MARK}: ${buildId}`)
+
 /** Is it the copy of this build, by its name and its mark? */
 export const isBuildCopy = (config: VmConfig, build: Pick<VdiTemplateBuild, "id" | "name">) =>
-  config.name === build.name && linesOf(notesOf(config)).includes(`${MARK}: ${build.id}`)
+  config.name === build.name && hasBuildMark(config, build.id)
 
 const optionOf = (card: string, name: string) => card.split(",").find(o => o.startsWith(`${name}=`))?.slice(name.length + 1)
 

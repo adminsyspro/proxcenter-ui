@@ -241,6 +241,7 @@ export type AuditAction =
   | "vdi.domain.unavailable"
   | "vdi.template.build"
   | "vdi.template.build_delete"
+  | "vdi.template.edit"
   | "vdi.entitlement.create"
   | "vdi.entitlement.delete"
   | "vdi.app.create"

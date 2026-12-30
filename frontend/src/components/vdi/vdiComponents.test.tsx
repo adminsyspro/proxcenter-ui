@@ -26,7 +26,7 @@ import PortalsTab from './PortalsTab'
 import PortalDialog from './PortalDialog'
 import RealmsList from './RealmsList'
 import VdiOverview from './VdiOverview'
-import TemplateBuildsList from './TemplateBuildsList'
+import BuildFailure from './BuildFailure'
 import TemplateBuildDialog from './TemplateBuildDialog'
 import TenantNetworksCard from './TenantNetworksCard'
 import DomainDialog from './DomainDialog'
@@ -1876,7 +1876,7 @@ describe('DesktopsTable RDP', () => {
   })
 })
 
-const BUILD = { id: 'b1', connectionId: 'c1', vdcId: null, sourceVmid: 125, sourceNode: 'pve1', vmid: 900, node: 'pve1', name: 'win11-rdp', system: null as string | null, step: 'sysprep', stepAt: '2026-12-25T10:00:00Z', error: null as string | null, errorDetail: null as string | null, createdAt: '2026-12-25T09:55:00Z' }
+const BUILD = { id: 'b1', connectionId: 'c1', vdcId: null, sourceVmid: 125, sourceNode: 'pve1', vmid: 900, node: 'pve1', name: 'win11-rdp', note: null as string | null, system: null as string | null, step: 'sysprep', stepAt: '2026-12-25T10:00:00Z', error: null as string | null, errorDetail: null as string | null, createdAt: '2026-12-25T09:55:00Z' }
 
 /** What only a Linux copy ends with. */
 const LINUX_BUILD_ERRORS = [
@@ -1885,54 +1885,10 @@ const LINUX_BUILD_ERRORS = [
 ]
 const LOCALES: Array<[string, any]> = Object.entries({ en, fr, de, es, ko, 'zh-CN': zhCN })
 
-describe('TemplateBuildsList', () => {
+describe('BuildFailure', () => {
   const show = (over: Partial<typeof BUILD>) => {
-    const onDelete = vi.fn()
-    renderWithProviders(<TemplateBuildsList builds={[{ ...BUILD, ...over }]} onDelete={onDelete} />)
-    return onDelete
+    renderWithProviders(<BuildFailure build={{ ...BUILD, ...over }} />)
   }
-  const row = () => within(screen.getByTestId('vdi-build-b1'))
-
-  it.each([
-    ['copy', 'Copying, or waiting for another copy'],
-    ['boot', 'Reading the system'],
-    ['sysprep', 'Generalising'],
-    ['wait_off', 'Generalisation in progress'],
-    ['stop', 'Shutting the copy down'],
-    ['some_future_step', 'In progress'],
-    ['convert', 'Converting to a template'],
-    ['done', 'In the template list'],
-    ['deleting', 'Deleting the copy'],
-    ['error', 'Failed'],
-  ])('says the step %s', (step, text) => {
-    show({ step })
-    expect(row().getByText(text)).toBeTruthy()
-  })
-
-  it.each([
-    ['windows', 'Windows'],
-    ['windows_server', 'Windows Server'],
-    ['linux', 'Linux'],
-    // Not said yet, or made before it was kept.
-    [null, '-'],
-  ])('says the type of a template: %s', (system, text) => {
-    show({ system })
-    expect(row().getAllByRole('cell')[1].textContent).toBe(text)
-  })
-
-  it('shows the system, the source with its power, and its node, each with its glyph', () => {
-    show({ system: 'linux', source: { name: 'debian-gnome', node: 'pve2', power: 'stopped' } } as any)
-    const cells = row().getAllByRole('cell')
-    expect(cells.slice(1, 4).map(c => c.textContent)).toEqual(['Linux', 'debian-gnome#125', 'pve2'])
-    expect(within(cells[1]).getByTestId('guest-os-logo').getAttribute('data-src')).toBe('/images/os/linux.svg')
-    expect(cells[2].querySelector('.ri-computer-line')).toBeTruthy()
-    expect(cells[3].querySelector('img')!.getAttribute('src')).toMatch(/proxmox-logo/)
-  })
-
-  it('still shows the number and the node of a source that is gone', () => {
-    show({ source: { name: null, node: 'pve1', power: 'unknown' } } as any)
-    expect(row().getAllByRole('cell').slice(1, 4).map(c => c.textContent)).toEqual(['-', '#125', 'pve1'])
-  })
 
   it('shows why a build failed, what to do, and what Windows said as text in a scrollable block', () => {
     show({ step: 'error', error: 'build_sysprep_failed', errorDetail: '<b>SYSPRP</b> Package was installed for a user' })
@@ -2073,7 +2029,7 @@ describe('TemplateBuildsList', () => {
 
   it.each(LOCALES)('leaves no code in %s', (locale, messages) => {
     const builds = LINUX_BUILD_ERRORS.map(error => ({ ...BUILD, id: error, system: 'linux', step: 'error', error, errorDetail: error === 'build_linux_incomplete' ? 'guest-exec' : error === 'build_seal_failed' ? 'user_secrets, dbus_id' : null }))
-    renderWithProviders(<TemplateBuildsList builds={builds} onDelete={vi.fn()} />, { locale, messages })
+    renderWithProviders(<>{builds.map(b => <BuildFailure key={b.id} build={b} />)}</>, { locale, messages })
     for (const { id } of builds) {
       const texts = [...screen.getByTestId(`vdi-build-failure-${id}`).querySelectorAll('p')].map(p => p.textContent!)
       expect(texts[0], id).toBe(messages.vdi.errors[id])
@@ -2087,18 +2043,6 @@ describe('TemplateBuildsList', () => {
     expect(screen.getByTestId('vdi-build-failure-b1').textContent).toContain('qm unlock 900')
   })
 
-  it.each([
-    ['build_connection_gone', /cannot destroy the copy/],
-    ['build_copy_missing', /only destroys a VM it still recognises/],
-    ['build_interrupted', /only destroys a VM it still recognises/],
-  ])('does not promise to destroy the copy after %s', async (error, text) => {
-    show({ step: 'error', error })
-    fireEvent.click(row().getByRole('button', { name: 'Delete' }))
-    const dialog = await screen.findByRole('dialog')
-    expect(dialog.textContent).toMatch(text)
-    expect(dialog.textContent).not.toContain('The copy is destroyed')
-  })
-
   it('shows a code it does not know beside a sentence, never alone', () => {
     show({ step: 'error', error: 'build_from_the_future' })
     const failure = screen.getByTestId('vdi-build-failure-b1')
@@ -2110,32 +2054,6 @@ describe('TemplateBuildsList', () => {
     show({ step: 'error', error: 'build_sysprep_failed', errorDetail: 'log' })
     const log = screen.getByRole('region', { name: 'Sysprep log of win11-rdp' })
     expect(log.getAttribute('tabindex')).toBe('0')
-  })
-
-  it('shows as failed a build whose copy could not be stopped yet', () => {
-    show({ step: 'sysprep', error: 'build_sysprep_failed' })
-    expect(row().getByText('Failed')).toBeTruthy()
-    expect(row().queryByText('Generalising')).toBeNull()
-    expect(screen.getByTestId('vdi-build-failure-b1').textContent).toContain('Sysprep failed')
-  })
-
-  it('says a refused destruction on a row being deleted, which cannot be deleted twice', () => {
-    show({ step: 'deleting', error: 'destroy_failed' })
-    expect(screen.getByTestId('vdi-build-failure-b1').textContent).toContain('could not be destroyed')
-    expect((row().getByRole('button', { name: 'Delete' }) as HTMLButtonElement).disabled).toBe(true)
-  })
-
-  it.each([
-    ['done', /The template stays/, 'Remove from the list'],
-    ['error', /The copy is destroyed/, 'Delete'],
-    ['sysprep', /The copy is destroyed/, 'Delete'],
-  ])('confirms the deletion of a %s build by saying what happens', async (step, text, confirm) => {
-    const onDelete = show({ step })
-    fireEvent.click(row().getByRole('button', { name: 'Delete' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    expect(dialog.getByText(text)).toBeTruthy()
-    fireEvent.click(dialog.getByRole('button', { name: confirm }))
-    expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 'b1' }))
   })
 })
 
@@ -2166,6 +2084,21 @@ describe('TemplateBuildDialog', () => {
     fireEvent.click(pick()[0])
     fireEvent.change(screen.getByLabelText('Template name'), { target: { value: 'win11-rdp' } })
   }
+
+  it('sends the note, and none when it is empty', async () => {
+    const { onSubmit } = open()
+    fill()
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: ' Office 2024 ' } })
+    fireEvent.click(start())
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ note: 'Office 2024' })))
+    cleanup()
+    const again = open()
+    fill()
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: '  ' } })
+    fireEvent.click(start())
+    await waitFor(() => expect(again.onSubmit).toHaveBeenCalled())
+    expect(again.onSubmit.mock.calls[0][0]).not.toHaveProperty('note')
+  })
 
   it('says the source must be off and is never modified, and the copy stays off the network', () => {
     open()

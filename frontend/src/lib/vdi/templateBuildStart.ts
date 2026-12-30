@@ -42,6 +42,7 @@ export const buildCreateSchema = z.object({
   /** A VM name Proxmox accepts. */
   name: z.string().trim().max(63).regex(/^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$/),
   storage: z.string().regex(/^[A-Za-z][A-Za-z0-9._-]*$/).max(100).optional(),
+  note: z.string().trim().max(200).optional(),
 }).strict()
 
 export type BuildCreate = z.infer<typeof buildCreateSchema>
@@ -56,6 +57,7 @@ export const buildView = (b: VdiTemplateBuild) => ({
   vmid: b.vmid,
   node: b.node,
   name: b.name,
+  note: b.note,
   system: b.system,
   step: b.step,
   stepAt: b.stepAt,
@@ -64,8 +66,8 @@ export const buildView = (b: VdiTemplateBuild) => ({
   createdAt: b.createdAt,
 })
 
-type Refusal = { ok: false; code: string; status: number; violations?: string[] }
-const refuse = (code: string, status: number): Refusal => ({ ok: false, code, status })
+export type Refusal = { ok: false; code: string; status: number; violations?: string[] }
+export const refuse = (code: string, status: number): Refusal => ({ ok: false, code, status })
 
 /** Storages that hold no template: Proxmox could copy to them, and fail at the very end. */
 const NO_TEMPLATE = new Set(["lvm", "iscsi", "iscsidirect"])
@@ -175,7 +177,7 @@ async function checkStorage(conn: Conn, user: VdiUser, input: BuildCreate, vdcId
 }
 
 /** Names already in use, among what the tenant may see: another tenant's are not told. */
-async function nameTaken(user: VdiUser, input: BuildCreate, vdcPool: string | null, vms: VmRow[]): Promise<boolean> {
+export async function nameTaken(user: VdiUser, input: Pick<BuildCreate, "connectionId" | "name">, vdcPool: string | null, vms: VmRow[]): Promise<boolean> {
   const name = input.name.toLowerCase()
   if (vms.some(v => (vdcPool === null || v.pool === vdcPool) && v.name.toLowerCase() === name)) return true
   const builds = await prisma.vdiTemplateBuild.findMany({
@@ -185,7 +187,7 @@ async function nameTaken(user: VdiUser, input: BuildCreate, vdcPool: string | nu
 }
 
 /** Did Proxmox itself refuse? A gateway in front of it, or the node it asked for us, may only have lost the answer. */
-function refusedByProxmox(e: unknown): boolean {
+export function refusedByProxmox(e: unknown): boolean {
   const status = answeredStatus(e)
   return status !== undefined && status >= 400 && status < 595 && ![502, 503, 504].includes(status)
 }
@@ -281,7 +283,7 @@ async function copySource(conn: Conn, user: VdiUser, owner: VmOwner, input: Buil
     }
     if (vmid === null) return forget(refuse("vmid_range_full", 409))
     const at = now()
-    const data = { tenantId: user.tenantId, vdcId, connectionId: input.connectionId, sourceVmid: input.sourceVmid, sourceNode: input.sourceNode, vmid, node: input.sourceNode, name: input.name, system: systemOf(source) === "linux" ? "linux" : null, step: "copy", stepAt: at, createdBy: user.id, createdAt: at }
+    const data = { tenantId: user.tenantId, vdcId, connectionId: input.connectionId, sourceVmid: input.sourceVmid, sourceNode: input.sourceNode, vmid, node: input.sourceNode, name: input.name, note: input.note || null, system: systemOf(source) === "linux" ? "linux" : null, step: "copy", stepAt: at, createdBy: user.id, createdAt: at }
     await prisma.vdiTemplateBuild.upsert({ where: { id }, create: { id, ...data }, update: { vmid } })
 
     // Apart from the clone: a check that fails asked for no copy, and leaves nothing to look for.

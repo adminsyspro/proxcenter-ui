@@ -21,6 +21,7 @@ export interface TemplateBuildBody {
   sourceNode: string
   name: string
   storage?: string
+  note?: string
 }
 
 export type TemplateBuildRefusal = { code: string; violations?: string[] }
@@ -37,7 +38,7 @@ interface Props {
 interface Vm { connId: string; vmid: string; node: string; name: string; type: string; status: string; template: boolean; ostype?: string | null }
 
 /** A VM name Proxmox accepts, as the API checks it. */
-const VM_NAME = /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$/
+export const VM_NAME = /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$/
 /** Storages that hold no template. */
 const NO_TEMPLATE = ['lvm', 'iscsi', 'iscsidirect']
 
@@ -59,6 +60,7 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
   const [source, setSource] = useState<Vm | null>(null)
   const [name, setName] = useState('')
   const [storage, setStorage] = useState('')
+  const [note, setNote] = useState('')
   const [refusal, setRefusal] = useState<TemplateBuildRefusal | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -78,6 +80,7 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
     setSource(null)
     setName('')
     setStorage('')
+    setNote('')
     setRefusal(null)
     setSaving(false)
 
@@ -106,6 +109,7 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
       sourceNode: source!.node,
       name,
       ...(storage && { storage }),
+      ...(note.trim() && { note: note.trim() }),
     })
     if (mine !== turn.current) return
     setSaving(false)
@@ -206,6 +210,8 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
             size='small' fullWidth label={t('templates.newName')} value={name} onChange={e => setName(e.target.value)}
             error={nameInvalid} helperText={t('templates.newNameHelp')} slotProps={{ htmlInput: { maxLength: 63, spellCheck: false } }}
           />
+
+          <TextField size='small' fullWidth label={t('templates.note')} value={note} onChange={e => setNote(e.target.value)} slotProps={{ htmlInput: { maxLength: 200 } }} />
 
           <TextField
             select size='small' fullWidth sx={SMALL_SELECT_SX} label={t('templates.storage')} value={storage} disabled={!source}

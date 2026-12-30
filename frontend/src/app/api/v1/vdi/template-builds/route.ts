@@ -1,47 +1,17 @@
-// Templates being built from a VM, for the caller's tenant
-// (roadmap#285): list, and start one. Option of the licence (vdi), vdi.manage, session
-// only (lib/vdi/guard). The request asks Proxmox for the copy; the reconciler
-// does the rest (lib/vdi/templateBuild.ts). The source is shown as the
-// inventory cache has it, never read per VM. Starting one is also a clone, and
-// asks for its right.
+// Starts the preparation of a template from a VM, for the caller's tenant
+// (roadmap#285). Option of the licence (vdi), vdi.manage, session only
+// (lib/vdi/guard). The request asks Proxmox for the copy; the reconciler does
+// the rest (lib/vdi/templateBuild.ts). It is also a clone, and asks for its
+// right. The list is that of the templates: /api/v1/vdi/templates.
 import { NextResponse } from "next/server"
 
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
-import { prisma } from "@/lib/db/prisma"
 import { PERMISSIONS } from "@/lib/rbac"
 import { holdsOnVm, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
-import { readGuests } from "@/lib/vdi/reconcilerRuntime"
 import { buildCreateSchema, buildView, startBuild } from "@/lib/vdi/templateBuildStart"
 
 export const runtime = "nodejs"
-
-type Build = Awaited<ReturnType<typeof prisma.vdiTemplateBuild.findMany>>[number]
-
-/** The source of each build. In a vDC only while its VM is in the pool of that vDC: the number may be somebody else's since. */
-async function sourcesOf(builds: Build[]) {
-  const connectionIds = [...new Set(builds.map(b => b.connectionId))]
-  const guests = new Map(await Promise.all(connectionIds.map(async id => [id, await readGuests(id).catch(() => null)] as const)))
-  const vdcIds = [...new Set(builds.flatMap(b => b.vdcId ?? []))]
-  const vdcs = vdcIds.length === 0 ? [] : await prisma.vdc.findMany({ where: { id: { in: vdcIds } }, select: { id: true, pvePoolName: true } })
-  const pools = new Map(vdcs.map(v => [v.id, v.pvePoolName]))
-
-  return (b: Build) => {
-    const guest = guests.get(b.connectionId)?.get(b.sourceVmid)
-    const seen = guest && (b.vdcId === null || (!!guest.pool && guest.pool === pools.get(b.vdcId))) ? guest : null
-    return { name: seen?.name ?? null, node: seen?.node ?? b.sourceNode, power: seen?.status ?? "unknown" }
-  }
-}
-
-export async function GET() {
-  const access = await requireVdiManage()
-  if (access.denied) return access.denied
-  const user = access.user as VdiUser
-
-  const builds = await prisma.vdiTemplateBuild.findMany({ where: { tenantId: user.tenantId }, orderBy: { createdAt: "desc" } })
-  const sourceOf = await sourcesOf(builds)
-  return NextResponse.json({ data: builds.map(b => ({ ...buildView(b), source: sourceOf(b) })) })
-}
 
 async function handlePost(req: Request) {
   const access = await requireVdiManage()

@@ -17,7 +17,7 @@ const TEMPLATE_OS_TTL_MS = 10 * 60_000
 export const TEMPLATE_OS_FAILURE_TTL_MS = 30_000
 /** `os` is null for a read that failed. */
 const cache = new Map<string, { os: DesktopOs | null; at: number }>()
-const UNREADABLE: DesktopOs = { type: "other", name: null }
+export const UNKNOWN_OS: DesktopOs = { type: "other", name: null }
 
 export function clearTemplateOsCache() {
   cache.clear()
@@ -37,7 +37,7 @@ export async function templateOs(
   const key = `${pool.connectionId}:${pool.templateVmid}`
   const hit = cache.get(key)
   if (hit?.os && Date.now() - hit.at < TEMPLATE_OS_TTL_MS) return hit.os
-  if (hit && !hit.os && !opts.retryFailed && Date.now() - hit.at < TEMPLATE_OS_FAILURE_TTL_MS) return UNREADABLE
+  if (hit && !hit.os && !opts.retryFailed && Date.now() - hit.at < TEMPLATE_OS_FAILURE_TTL_MS) return UNKNOWN_OS
   try {
     const os = await runWithBackgroundTenant(pool.tenantId, async () => {
       const conn = await getConnectionById(pool.connectionId)
@@ -50,6 +50,20 @@ export async function templateOs(
     // A read that failed late does not erase what another one found meanwhile.
     const now = cache.get(key)
     if (!now?.os || Date.now() - now.at >= TEMPLATE_OS_TTL_MS) cache.set(key, { os: null, at: Date.now() })
-    return UNREADABLE
+    return UNKNOWN_OS
+  }
+}
+
+/** A hung PVE never holds the answer longer than this. */
+const OS_TIMEOUT_MS = 4_000
+
+/** templateOs, or unknown when it is too slow. */
+export async function osWithin(pool: Parameters<typeof templateOs>[0]): Promise<DesktopOs> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<DesktopOs>(resolve => { timer = setTimeout(() => resolve(UNKNOWN_OS), OS_TIMEOUT_MS) })
+  try {
+    return await Promise.race([templateOs(pool), timeout])
+  } finally {
+    clearTimeout(timer)
   }
 }

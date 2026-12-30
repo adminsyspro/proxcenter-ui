@@ -8007,7 +8007,18 @@
       "visibilityTenantsCount": "{count, plural, one {# Mandant} other {# Mandanten}}",
       "visibilityVdcsCount": "{count, plural, one {# vDC} other {# vDCs}}",
       "visibilityFromProvider": "Vom Anbieter",
-      "extraLocationHelp": "Wählen Sie dasselbe Image auf einem anderen Cluster aus, um es auch dort bereitstellen zu können. Jeder Cluster benötigt eine eigene, von seinen Knoten erreichbare Kopie."
+      "extraLocationHelp": "Wählen Sie dasselbe Image auf einem anderen Cluster aus, um es auch dort bereitstellen zu können. Jeder Cluster benötigt eine eigene, von seinen Knoten erreichbare Kopie.",
+      "imageLabel": "Image",
+      "typeLabel": "Typ",
+      "diskLabel": "Festplatte",
+      "sourceLabel": "Quelle",
+      "versionsTitle": "Versionen",
+      "versionCount": "{count, plural, one {# Version} other {# Versionen}}",
+      "otherVersions": "{count, plural, one {und # weitere} other {und # weitere}}",
+      "addedImage": "Hinzugefügtes Image",
+      "deployNamed": "{name} bereitstellen",
+      "deleteTitle": "{name} löschen",
+      "deleteFailed": "Das Image konnte nicht gelöscht werden"
     },
     "blueprints": {
       "image": "Image",
@@ -8203,6 +8214,17 @@
       "invalid": "Erwartet: speicher:snippets/datei, z. B. local:snippets/base.yaml",
       "missingOnNode": "Diese Datei liegt nicht auf dem Zielknoten: die Bereitstellung wird abgelehnt.",
       "noneOnNode": "Keine Snippet-Datei auf diesem Knoten."
+    },
+    "view": {
+      "label": "Ansicht",
+      "list": "Liste und Details",
+      "table": "Tabelle"
+    },
+    "specs": {
+      "label": "CPU und Arbeitsspeicher",
+      "cores": "{count} vCPU",
+      "gb": "{value, number} GB",
+      "mb": "{value, number} MB"
     }
   },
   "console": {
@@ -17365,7 +17387,12 @@
       "vm_and_computer_left": "Die VM bleibt in Proxmox und ihr Computer bleibt in der Domäne aktiviert: Jemand muss beide von Hand löschen",
       "vm_left_computer_unsure": "Die VM bleibt in Proxmox, und ihr Computer ist möglicherweise in der Domäne: Jemand muss ihn anhand seines Namens suchen und beide von Hand löschen",
       "computer_not_stuck": "Nichts wurde vergessen: ProxCenter entfernt den Computer gerade, oder seine VM ist wieder da. Sehen Sie erneut in der Liste nach.",
-      "no_answer": "ProxCenter hat nicht rechtzeitig geantwortet: Sehen Sie in der Liste nach, bevor Sie es erneut versuchen"
+      "no_answer": "ProxCenter hat nicht rechtzeitig geantwortet: Sehen Sie in der Liste nach, bevor Sie es erneut versuchen",
+      "template_not_ready": "Diese Vorlage ist noch nicht bereit",
+      "template_changed": "Diese Vorlage ist nicht mehr in Proxmox, oder eine andere VM hat ihre Nummer. Es wurde nichts geändert.",
+      "template_edit_forbidden": "Sie dürfen diese VM nicht konfigurieren",
+      "template_edit_conflict": "Diese Vorlage wurde inzwischen in Proxmox geändert. Hier wurde nichts geändert, speichern Sie erneut.",
+      "template_edit_refused": "Proxmox hat die Änderung abgelehnt (Grund im ProxCenter-Protokoll)"
     },
     "portals": {
       "title": "Portale",
@@ -17534,7 +17561,7 @@
       "reread": "Erneut lesen"
     },
     "templates": {
-      "empty": "Noch keine Vorbereitung",
+      "empty": "Noch keine Vorlage",
       "prepare": "Vorlage vorbereiten",
       "intro": "Die VM muss ausgeschaltet sein. Sie wird nie verändert. ProxCenter erstellt eine vollständige Kopie und macht daraus eine Vorlage. Die Kopie bleibt währenddessen vom Netzwerk getrennt.",
       "vmHelp": "Ausgeschaltet, mit installiertem und aktiviertem QEMU-Gastagenten.",
@@ -17549,14 +17576,12 @@
       "sameStorage": "Wie bei der Quelle",
       "start": "Starten",
       "name": "Vorlage",
-      "type": "Typ",
       "types": {
         "windows": "Windows",
         "windows_server": "Windows Server",
         "linux": "Linux"
       },
       "source": "Quell-VM",
-      "step": "Schritt",
       "inProgress": "In Bearbeitung",
       "steps": {
         "copy": "Wird kopiert oder wartet auf eine andere Kopie",
@@ -17565,7 +17590,6 @@
         "wait_off": "Verallgemeinerung läuft",
         "stop": "Die Kopie wird heruntergefahren",
         "convert": "Wird in eine Vorlage umgewandelt",
-        "done": "In der Vorlagenliste",
         "error": "Fehlgeschlagen",
         "deleting": "Kopie wird gelöscht"
       },
@@ -17625,7 +17649,24 @@
       "fixes": {
         "start": "Starten Sie die Quelle ohne Netzwerk, wie es ihre Kopie war. Beheben Sie, was ihren Start blockiert oder verlangsamt, und fahren Sie sie dann herunter.",
         "agent": "Aktualisieren Sie in der Quelle den QEMU-Agenten und erlauben Sie ihm, Befehle auszuführen."
-      }
+      },
+      "system": "System",
+      "note": "Notiz",
+      "pools": "Pools",
+      "state": "Status",
+      "gone": "Nicht in Proxmox",
+      "size": "Größe",
+      "sizes": {
+        "persistent": "{count, plural, one {# Desktop} other {# Desktops}}",
+        "apps": "{count, plural, one {# Server} other {# Server}}"
+      },
+      "edit": "Bearbeiten",
+      "createPool": "Pool erstellen",
+      "actions": "Aktionen für {name}",
+      "editTitle": "{name} bearbeiten",
+      "editHelp": "Bereits erstellte Desktops behalten CPU und Arbeitsspeicher.",
+      "cores": "CPU (vCPU)",
+      "memory": "Arbeitsspeicher (GB)"
     },
     "tenantNetworks": {
       "title": "Erlaubte Netzwerke je Mandant",
@@ -17842,7 +17883,8 @@
         "realm_delete": "Realm gelöscht",
         "user_disable": "Desktop-Benutzer deaktiviert",
         "user_enable": "Desktop-Benutzer aktiviert",
-        "user_update": "Desktop-Benutzer geändert"
+        "user_update": "Desktop-Benutzer geändert",
+        "template_edit": "Vorlage geändert"
       },
       "details": {
         "replacedAccountSid": "Konto nicht mehr zugelassen"

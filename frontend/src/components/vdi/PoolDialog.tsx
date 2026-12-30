@@ -42,6 +42,8 @@ interface Props {
   open: boolean
   /** The pool to edit; absent to create one. */
   pool?: VdiPoolRow | null
+  /** The template a new pool starts with; the list of them may not have it yet. */
+  template?: { connectionId: string; vdcId: string | null; vmid: number; server: boolean } | null
   options: VdiOptions | null
   onClose: () => void
   /** Resolves to an error code of the API, or null once saved. */
@@ -60,7 +62,7 @@ const NO_TEMPLATE: Record<VdiPoolType, string> = { persistent: '', apps: '' }
  * the pool exists, the Windows account of the users once it has a desktop. A
  * pool made before RDP has nothing of RDP to set.
  */
-export default function PoolDialog({ open, pool, options, onClose, onSubmit }: Props) {
+export default function PoolDialog({ open, pool, template: given, options, onClose, onSubmit }: Props) {
   const t = useTranslations('vdi')
   const editing = !!pool
   // Made before RDP, and so for good: the server applies it no RDP rule.
@@ -91,6 +93,8 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const [enabled, setEnabled] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  /** The form has its first values: nothing is chosen for the administrator before. */
+  const [ready, setReady] = useState(false)
   const accountId = useId()
   const accountFixedId = useId()
   const domainHelpId = useId()
@@ -108,6 +112,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   // Only on opening, or for another pool: the options and the pool list are read
   // again while the form is being filled, and what is typed must stay.
   useEffect(() => {
+    setReady(open)
     if (!open) return
     setError(null)
     setSaving(false)
@@ -115,7 +120,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
     setTypedNetworks(null)
     setDomainId(pool?.domainId ?? null)
     setAppsDomainId(pool?.domainId ?? null)
-    setType('persistent')
+    setType(given?.server ? 'apps' : 'persistent')
     setAppsSettings(pool?.type === 'apps' ? { serverCount: pool.maxSize, sessionsPerServer: pool.sessionsPerServer ?? NEW_APPS.sessionsPerServer, licenseServer: pool.licenseServer ?? '' } : NEW_APPS)
     if (pool) {
       setName(pool.name)
@@ -129,8 +134,8 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
       setEnabled(pool.enabled)
     } else {
       setName('')
-      setLocation('')
-      setPicked(NO_TEMPLATE)
+      setLocation(given ? given.vdcId ?? given.connectionId : '')
+      setPicked(given ? { persistent: `${given.vmid}`, apps: `${given.vmid}` } : NO_TEMPLATE)
       setNamePattern('vdi-{n}')
       setProvisionAll(false)
       setMaxSize(5)
@@ -143,15 +148,19 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
 
   // A new pool starts on the first location that has a template to clone, and on its first template.
   useEffect(() => {
-    if (!open || editing || locations.some(l => l.id === location)) return
+    if (!open || !ready || editing || locations.some(l => l.id === location)) return
     const withTemplate = locations.find(l => (options?.templates ?? []).some(x => (vdcMode ? x.vdcId : x.connectionId) === l.id))
     const first = (withTemplate ?? locations[0])?.id
     if (first) setLocation(first)
-  }, [open, editing, locations, location, options, vdcMode])
+  }, [open, ready, editing, locations, location, options, vdcMode])
+
+  // Never another one in the place of the template that was asked for, while the list is read.
+  const awaited = !!given && template === `${given.vmid}` && location === (given.vdcId ?? given.connectionId)
+    && !options?.templates.some(x => x.connectionId === given.connectionId && x.vmid === given.vmid)
 
   useEffect(() => {
-    if (open && !editing && !templates.some(x => `${x.vmid}` === template)) setPicked(p => ({ ...p, [type]: templates[0] ? `${templates[0].vmid}` : '' }))
-  }, [open, editing, templates, template, type])
+    if (open && ready && !editing && !awaited && !templates.some(x => `${x.vmid}` === template)) setPicked(p => ({ ...p, [type]: templates[0] ? `${templates[0].vmid}` : '' }))
+  }, [open, ready, editing, awaited, templates, template, type])
 
   const chosen = templates.find(x => `${x.vmid}` === template)
   const vdc = options?.vdcs.find(v => v.id === location)
@@ -160,8 +169,8 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
   const fits = chosen?.os?.type === 'windows' || (linux && !apps)
   // An existing pool keeps its template, whatever can be read of it now.
   let templateHelp: string | undefined
-  if (!editing && !fits && apps && options) templateHelp = t('dialog.serverTemplate')
-  else if (!editing && !fits && template !== '') templateHelp = t('dialog.rdpNeedsSystem')
+  if (!editing && !fits && apps && options && !awaited) templateHelp = t('dialog.serverTemplate')
+  else if (!editing && !fits && template !== '' && !awaited) templateHelp = t('dialog.rdpNeedsSystem')
   // In a vDC only part of what the provider allows may be taken.
   const proposable = (vdcMode ? vdc?.proposedNetworks : options?.allowedNetworks) ?? []
   // Over the limit none is filled in: cutting the list would choose for the administrator.
@@ -265,7 +274,7 @@ export default function PoolDialog({ open, pool, options, onClose, onSubmit }: P
           <TextField
             select size='small' fullWidth disabled={editing} sx={SMALL_SELECT_SX}
             label={t('pools.template')}
-            value={template}
+            value={awaited ? '' : template}
             onChange={e => setPicked({ persistent: e.target.value, apps: e.target.value })}
             helperText={templateHelp}
             slotProps={{ input: { endAdornment: (

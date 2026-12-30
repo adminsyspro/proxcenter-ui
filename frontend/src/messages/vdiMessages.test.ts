@@ -153,6 +153,13 @@ const requiredKeys = [
   ...['invalid_input', 'name_taken', 'password_required', 'ou_outside_domain', 'tenant_not_found', 'not_found', 'domain_in_use'].map(c => `vdi.domains.errors.${c}`),
   'vdi.pools.deleteConfirmDomain', 'vdi.domains.errors.no_answer', 'vdi.audit.details.replacedAccountSid',
   ...['create', 'update', 'delete', 'test', 'unavailable'].map(e => `vdi.domains.events.${e}`),
+  // Every refusal of a change to a template.
+  ...['template_not_ready', 'template_changed', 'template_edit_forbidden', 'template_edit_conflict', 'template_edit_refused'].map(c => `vdi.errors.${c}`),
+  ...['system', 'note', 'pools', 'state', 'gone', 'size', 'sizes.persistent', 'sizes.apps', 'edit', 'createPool', 'actions', 'editTitle', 'editHelp', 'cores', 'memory'].map(k => `vdi.templates.${k}`),
+  'vdi.audit.actions.template_edit',
+  ...['label', 'list', 'table'].map(k => `templates.view.${k}`),
+  ...['label', 'cores', 'gb', 'mb'].map(k => `templates.specs.${k}`),
+  ...['imageLabel', 'typeLabel', 'diskLabel', 'sourceLabel', 'versionsTitle', 'versionCount', 'otherVersions', 'addedImage', 'deployNamed', 'deleteTitle', 'deleteFailed'].map(k => `templates.catalog.${k}`),
   ...['ad_bind_refused', 'ad_account_locked', 'ad_unreachable', 'ad_certificate'].map(c => `vdi.domains.trouble.${c}`),
 ]
 

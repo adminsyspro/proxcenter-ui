@@ -1,412 +1,142 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import { useLocale, useTranslations } from 'next-intl'
+import { useState } from 'react'
+
+import { useTranslations } from 'next-intl'
 import {
-  Box,
-  Button,
-  TextField,
-  InputAdornment,
-  ToggleButton,
-  ToggleButtonGroup,
-  Tooltip,
-  Typography,
+  Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery,
 } from '@mui/material'
 
-import type { CloudImage } from '@/lib/templates/cloudImages'
-import { VENDORS } from '@/lib/templates/cloudImages'
-import type { CatalogMeta } from '@/lib/templates/catalogSchema'
-import ImageCard from './ImageCard'
-import VendorLogo from './VendorLogo'
 import EmptyState from '@/components/EmptyState'
+import { TableSkeleton } from '@/components/skeletons'
+import type { CloudImage } from '@/lib/templates/cloudImages'
+
+import Catalogue from './catalogue/Catalogue'
+import TabActions from './catalogue/TabActions'
+import ViewSwitch from './catalogue/ViewSwitch'
 import CustomImageDialog from './CustomImageDialog'
-import { visibilityBadge } from './CatalogVisibilityField'
-import { useTenant } from '@/contexts/TenantContext'
-import { useRBAC } from '@/contexts/RBACContext'
-import { useToast } from '@/contexts/ToastContext'
+import ImageDetail from './ImageDetail'
+import ImageTable from './ImageTable'
+import { useImageCatalog, type CatalogImage, type FormatFilter } from './useImageCatalog'
+import VendorLogo from './VendorLogo'
 
-interface ImageCatalogTabProps {
-  onDeploy?: (image: CloudImage) => void
-}
+/** Below, the row of the tabs has no room for the words of every button. */
+const TIGHT = '(max-width:1199.95px)'
 
-interface ImageGroup {
-  key: string
-  /** Distribution name for a grouped card, image name for a custom one. */
-  title: string
-  versions: (CloudImage & { isCustom?: boolean })[]
-  isCustom: boolean
-}
-
-/**
- * Newest first. Numeric segments compare as numbers, so 10 beats 9 and 24.10
- * beats 24.04; a version with no digits at all (Arch's "rolling") sorts last.
- */
-function compareVersionsDesc(a: CloudImage, b: CloudImage): number {
-  const parse = (v: string) => (String(v).match(/\d+/g) ?? []).map(Number)
-  const av = parse(a.version)
-  const bv = parse(b.version)
-  if (!av.length || !bv.length) return av.length === bv.length ? 0 : av.length ? -1 : 1
-  for (let i = 0; i < Math.max(av.length, bv.length); i++) {
-    const diff = (bv[i] ?? 0) - (av[i] ?? 0)
-    if (diff !== 0) return diff
-  }
-
-  return 0
-}
-
-export default function ImageCatalogTab({ onDeploy }: ImageCatalogTabProps) {
+/** The images a VM is deployed from: those of the catalogue, and those that were added. */
+export default function ImageCatalogTab({ onDeploy }: { onDeploy?: (image: CloudImage) => void }) {
   const t = useTranslations()
-  const locale = useLocale()
-  const rbac = useRBAC()
-  const { showToast } = useToast()
-  // Anyone can add their own private custom image (kept tenant-scoped via
-  // the prisma extension on the API). Edit/Delete on a card is per-image:
-  // available on images that belong to the caller, hidden on shared
-  // catalogue entries published by the provider (which a tenant must not
-  // mutate).
-  const { currentTenant, loading: tenantLoading } = useTenant()
-  const isProviderTenant = !tenantLoading && currentTenant?.id === 'default'
-  const [images, setImages] = useState<(CloudImage & { isCustom?: boolean })[]>([])
-  const [vendors, setVendors] = useState(VENDORS as readonly { id: string; name: string; icon: string }[])
-  const [loading, setLoading] = useState(true)
-  const [vendorFilter, setVendorFilter] = useState<string>('all')
-  // Format facet — split the catalog into unattended cloud images and
-  // boot ISOs (manual installer). 'all' is the default; ISOs were rare
-  // enough until now that the facet stays compact (3 buttons).
-  const [formatFilter, setFormatFilter] = useState<'all' | 'cloud' | 'iso'>('all')
-  const [search, setSearch] = useState('')
+  const tight = useMediaQuery(TIGHT)
+  const catalog = useImageCatalog()
+  const { meta, groups, statusText, canRefresh, refreshing } = catalog
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editImage, setEditImage] = useState<any>(null)
-  // Where the built-in list comes from (remote JSON or the embedded copy)
-  // and when it was last checked. Null until the first catalog response.
-  const [meta, setMeta] = useState<CatalogMeta | null>(null)
-  const [refreshing, setRefreshing] = useState(false)
-
-  const fetchCatalog = () => {
-    fetch('/api/v1/templates/catalog')
-      .then(r => r.json())
-      .then(res => {
-        setImages(res.data?.images || [])
-        if (res.data?.vendors) setVendors(res.data.vendors)
-        setMeta(res.data?.meta ?? null)
-        setLoading(false)
-      })
-      .catch(() => setLoading(false))
-  }
-
-  useEffect(() => { fetchCatalog() }, [])
-
-  const filtered = useMemo(() => {
-    let result = images
-    if (vendorFilter !== 'all') {
-      result = result.filter(img => img.vendor === vendorFilter)
-    }
-    if (formatFilter !== 'all') {
-      result = result.filter(img => {
-        const isIso = String(img.format || '').toLowerCase() === 'iso'
-        return formatFilter === 'iso' ? isIso : !isIso
-      })
-    }
-    if (search.trim()) {
-      const q = search.toLowerCase()
-      result = result.filter(img =>
-        img.name.toLowerCase().includes(q) ||
-        img.vendor.toLowerCase().includes(q) ||
-        img.tags.some(tag => tag.toLowerCase().includes(q))
-      )
-    }
-    return result
-  }, [images, vendorFilter, formatFilter, search])
-
-  // One card per distribution rather than per image: the versions of a distro
-  // collapse into a single card whose picker defaults to the newest, so an old
-  // release no longer competes for attention with the one people should take.
-  // Groups are built from the FILTERED list, so searching "22.04" leaves the
-  // Ubuntu card with that version alone, already selected.
-  const groups = useMemo(() => {
-    const byVendor = new Map<string, ImageGroup>()
-    const out: ImageGroup[] = []
-    for (const image of filtered) {
-      if (image.isCustom) {
-        // Custom images stay one card each: they carry their own edit and
-        // delete actions and have no version lineage to collapse.
-        out.push({ key: `custom:${image.slug}`, title: image.name, versions: [image], isCustom: true })
-        continue
-      }
-      const existing = byVendor.get(image.vendor)
-      if (existing) {
-        existing.versions.push(image)
-        continue
-      }
-      const group: ImageGroup = { key: `builtin:${image.vendor}`, title: '', versions: [image], isCustom: false }
-      byVendor.set(image.vendor, group)
-      out.push(group)
-    }
-    for (const group of byVendor.values()) {
-      group.versions.sort(compareVersionsDesc)
-      const vendorId = group.versions[0].vendor
-      group.title = vendors.find(v => v.id === vendorId)?.name ?? vendorId
-    }
-
-    return out
-  }, [filtered, vendors])
+  const [toDelete, setToDelete] = useState<{ image: CatalogImage; open: boolean } | null>(null)
 
   const handleDialogClose = (saved?: boolean) => {
     setDialogOpen(false)
     setEditImage(null)
-    if (saved) fetchCatalog()
+    if (saved) catalog.reload()
   }
 
-  const handleEdit = (image: any) => {
-    // Fetch full custom image data from API
-    if (!image.isCustom) return
-    fetch(`/api/v1/templates/custom-images`)
-      .then(r => r.json())
-      .then(res => {
-        const match = (res.data || []).find((ci: any) => ci.slug === image.slug)
-        if (match) {
-          setEditImage(match)
-          setDialogOpen(true)
-        }
-      })
-      .catch(() => {})
+  // The form starts from the whole stored image, which the catalogue does not have.
+  const handleEdit = async (image: CatalogImage) => {
+    const stored = await catalog.customImage(image).catch(() => null)
+    if (!stored) return
+    setEditImage(stored)
+    setDialogOpen(true)
   }
 
-  const handleDelete = async (image: any) => {
-    if (!image.isCustom) return
-    // Find the custom image ID
-    const res = await fetch('/api/v1/templates/custom-images').then(r => r.json())
-    const match = (res.data || []).find((ci: any) => ci.slug === image.slug)
-    if (!match) return
-    await fetch(`/api/v1/templates/custom-images/${match.id}`, { method: 'DELETE' })
-    fetchCatalog()
-  }
+  // Keyed on lastResult, not on the source: once a valid remote catalog is
+  // stored it keeps being served after a failure, so source stays 'remote' and
+  // the only persistent sign of trouble would otherwise never appear. The
+  // wording follows: falling back to the embedded catalog and serving a stale
+  // remote one are two different situations. lastError is null for a tenant.
+  const warning = meta?.lastResult === 'error'
+    ? t(meta.source === 'embedded' ? 'templates.catalog.embeddedFallback' : 'templates.catalog.refreshStale', { error: meta.lastError ?? '' })
+    : null
+  const checkUpdates = t('templates.catalog.checkUpdates')
+  const refreshIcon = <i className='ri-refresh-line' />
 
-  // Provider admin only: the catalog is global, so a tenant never sees the
-  // button, and a provider user needs admin.settings (the same gate the
-  // route enforces server-side).
-  const canRefresh = isProviderTenant && rbac.hasPermission('admin.settings')
+  const actions = (
+    <TabActions>
+      {warning && (
+        <Tooltip title={warning}>
+          <Box component='i' className='ri-alert-line' role='img' aria-label={warning} sx={{ fontSize: 18, color: 'warning.main', display: 'inline-flex' }} />
+        </Tooltip>
+      )}
+      <ViewSwitch />
+      {canRefresh && (
+        // describeChild keeps the button's accessible name on its label;
+        // the span lets the tooltip open while the button is disabled.
+        <Tooltip title={statusText} describeChild>
+          <span>
+            {tight
+              ? <IconButton size='small' aria-label={checkUpdates} disabled={refreshing} onClick={catalog.refresh}>{refreshIcon}</IconButton>
+              : <Button variant='outlined' size='small' disabled={refreshing} startIcon={refreshIcon} onClick={catalog.refresh}>{checkUpdates}</Button>}
+          </span>
+        </Tooltip>
+      )}
+      <Button variant='contained' size='small' startIcon={<i className='ri-add-line' />} onClick={() => { setEditImage(null); setDialogOpen(true) }}>
+        {t('templates.catalog.addCustom')}
+      </Button>
+    </TabActions>
+  )
 
-  const handleRefresh = async () => {
-    setRefreshing(true)
-    try {
-      const res = await fetch('/api/v1/templates/catalog/refresh', { method: 'POST' })
-      const json = await res.json().catch(() => ({}))
-      const out = json?.data
-      if (!res.ok || !out) {
-        showToast(t('templates.catalog.refreshFailed', { error: json?.error || `HTTP ${res.status}` }), 'error')
-      } else if (out.result === 'error') {
-        showToast(t('templates.catalog.refreshFailed', { error: out.error || '' }), 'error')
-      } else if (out.result === 'updated') {
-        showToast(t('templates.catalog.refreshUpdated', {
-          added: out.added?.length ?? 0,
-          updated: out.updated?.length ?? 0,
-          removed: out.removed?.length ?? 0,
-        }), 'success')
-      } else {
-        showToast(t('templates.catalog.refreshUpToDate'), 'info')
-      }
-    } catch (e: any) {
-      showToast(t('templates.catalog.refreshFailed', { error: e?.message || String(e) }), 'error')
-    } finally {
-      setRefreshing(false)
-      fetchCatalog()
-    }
-  }
-
-  const formatCheckedAt = (iso: string) => {
-    const d = new Date(iso)
-    return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(locale)
-  }
-
-  // "Catalog from <date>, checked <date>": shown as the tooltip of the
-  // refresh button rather than inline, the toolbar row is crowded enough.
-  const statusText = meta
-    ? `${t('templates.catalog.catalogFrom', { date: meta.catalogUpdatedAt })}, ${meta.lastCheckedAt
-      ? t('templates.catalog.lastChecked', { date: formatCheckedAt(meta.lastCheckedAt) })
-      : t('templates.catalog.neverChecked')}`
-    : ''
-
-  if (loading) {
-    return (
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 2, p: 2 }}>
-        {Array.from({ length: 6 }).map((_, i) => (
-          <Box
-            key={i}
-            sx={{ height: 220, borderRadius: 2, bgcolor: 'action.hover', animation: 'pulse 1.5s infinite' }}
-          />
-        ))}
-      </Box>
-    )
-  }
+  if (catalog.loading) return <>{actions}<Box sx={{ p: 2 }}><TableSkeleton rows={6} columns={4} /></Box></>
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, p: 2 }}>
-      {/* Filters */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+    <>
+      {actions}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', px: 2, py: 1.5, borderBottom: 1, borderColor: 'divider' }}>
         <TextField
-          size="small"
+          size='small'
           placeholder={t('templates.catalog.search')}
-          value={search}
-          onChange={e => setSearch(e.target.value)}
+          value={catalog.search}
+          onChange={e => catalog.setSearch(e.target.value)}
           slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <i className="ri-search-line" style={{ fontSize: 18, opacity: 0.5 }} />
-                </InputAdornment>
-              ),
-            },
+            htmlInput: { 'aria-label': t('templates.catalog.search') },
+            input: { startAdornment: <InputAdornment position='start'><i className='ri-search-line' style={{ fontSize: 18, opacity: 0.5 }} /></InputAdornment> },
           }}
-          sx={{ minWidth: 240 }}
+          sx={{ width: 260 }}
         />
-        <ToggleButtonGroup
-          size="small"
-          value={vendorFilter}
-          exclusive
-          onChange={(_, v) => v && setVendorFilter(v)}
-        >
-          <ToggleButton value="all">
-            <Typography variant="caption">{t('common.all')}</Typography>
-          </ToggleButton>
-          {vendors.map(v => (
-            <ToggleButton key={v.id} value={v.id} sx={{ gap: 0.5 }}>
-              <VendorLogo vendor={v.id} size={18} />
-              <Typography variant="caption">{v.name}</Typography>
-            </ToggleButton>
-          ))}
+        <ToggleButtonGroup size='small' value={catalog.formatFilter} exclusive aria-label={t('templates.catalog.typeLabel')} onChange={(_, v: FormatFilter | null) => { if (v) catalog.setFormatFilter(v) }}>
+          <ToggleButton value='all'><Typography variant='caption'>{t('common.all')}</Typography></ToggleButton>
+          <ToggleButton value='cloud'><Typography variant='caption'>{t('templates.catalog.formatCloudChip')}</Typography></ToggleButton>
+          <ToggleButton value='iso'><Typography variant='caption'>{t('templates.catalog.formatIsoChip')}</Typography></ToggleButton>
         </ToggleButtonGroup>
-
-        <ToggleButtonGroup
-          size="small"
-          value={formatFilter}
-          exclusive
-          onChange={(_, v) => v && setFormatFilter(v)}
-        >
-          <ToggleButton value="all">
-            <Typography variant="caption">{t('common.all')}</Typography>
-          </ToggleButton>
-          <ToggleButton value="cloud" sx={{ gap: 0.5 }}>
-            <Box component="i" className="ri-cloud-line" sx={{ fontSize: 14 }} />
-            <Typography variant="caption">{t('templates.catalog.formatCloudChip')}</Typography>
-          </ToggleButton>
-          <ToggleButton value="iso" sx={{ gap: 0.5 }}>
-            <Box component="i" className="ri-disc-line" sx={{ fontSize: 14 }} />
-            <Typography variant="caption">{t('templates.catalog.formatIsoChip')}</Typography>
-          </ToggleButton>
-        </ToggleButtonGroup>
-        <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
-          {meta && meta.lastResult === 'error' && (() => {
-            // Keyed on lastResult, not on the source: once a valid remote
-            // catalog is stored it keeps being served after a failure, so
-            // source stays 'remote' and the only persistent sign of trouble
-            // would otherwise never appear. The wording follows: falling back
-            // to the embedded catalog and serving a stale remote one are two
-            // different situations. lastError is null for a tenant.
-            const warning = meta.source === 'embedded'
-              ? t('templates.catalog.embeddedFallback', { error: meta.lastError ?? '' })
-              : t('templates.catalog.refreshStale', { error: meta.lastError ?? '' })
-
-            return (
-              <Tooltip title={warning}>
-                <Box
-                  component="i"
-                  className="ri-alert-line"
-                  aria-label={warning}
-                  sx={{ fontSize: 18, color: 'warning.main', display: 'inline-flex' }}
-                />
-              </Tooltip>
-            )
-          })()}
-          {meta && !canRefresh && (
-            // Without the refresh button there is no tooltip to carry the
-            // status, so it stays inline for read-only users.
-            <Typography variant="caption" color="text.secondary" component="span">
-              {statusText}
-            </Typography>
-          )}
-          {canRefresh && (
-            // describeChild keeps the button's accessible name on its label;
-            // the span lets the tooltip open while the button is disabled.
-            <Tooltip title={statusText} describeChild>
-              <span>
-                <Button
-                  variant="outlined"
-                  size="small"
-                  disabled={refreshing}
-                  startIcon={<i className="ri-refresh-line" style={{ fontSize: 16 }} />}
-                  onClick={handleRefresh}
-                >
-                  {t('templates.catalog.checkUpdates')}
-                </Button>
-              </span>
-            </Tooltip>
-          )}
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<i className="ri-add-line" style={{ fontSize: 16 }} />}
-            onClick={() => { setEditImage(null); setDialogOpen(true) }}
-          >
-            {t('templates.catalog.addCustom')}
-          </Button>
-        </Box>
+        {/* Who has no refresh button has no tooltip to carry it. */}
+        {meta && !canRefresh && <Typography variant='caption' sx={{ color: 'text.secondary', ml: 'auto' }}>{statusText}</Typography>}
       </Box>
 
-      {/* Image grid */}
-      {filtered.length === 0 ? (
-        <EmptyState
-          icon="ri-cloud-line"
-          title={t('templates.catalog.noImages')}
-          description={t('templates.catalog.noImagesDesc')}
-          size="medium"
-        />
+      {groups.length === 0 ? (
+        <EmptyState icon='ri-cloud-line' title={t('templates.catalog.noImages')} description={t('templates.catalog.noImagesDesc')} size='medium' />
       ) : (
-        <Box
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-            gap: 2,
-          }}
-        >
-          {groups.map(group => {
-            // The image is mutable for the caller iff it's a custom image
-            // they own. The provider can mutate everything (including
-            // shared catalogue entries it published itself); a tenant
-            // can only mutate its own private images, never the shared
-            // or granted provider entries it sees through the catalogue.
-            const first = group.versions[0] as any
-            const isShared = !!first.isShared
-            const ownedByCaller = first.ownedByCaller !== false
-            const canMutate = group.isCustom && (isProviderTenant || (ownedByCaller && !isShared))
-            // Visibility badge (#903): the provider reads who sees the entry,
-            // a tenant sees which cards come from the provider catalogue.
-            const badge = !group.isCustom
-              ? undefined
-              : isProviderTenant
-                ? visibilityBadge(t, first)
-                : (ownedByCaller ? undefined : { label: t('templates.catalog.visibilityFromProvider'), color: 'info' as const })
-            return (
-              <ImageCard
-                key={group.key}
-                versions={group.versions}
-                title={group.title}
-                onDeploy={onDeploy}
-                isCustom={group.isCustom}
-                onEdit={canMutate ? handleEdit : undefined}
-                onDelete={canMutate ? handleDelete : undefined}
-                badge={badge}
-              />
-            )
+        <Catalogue
+          label={t('templates.tabs.catalog')}
+          items={groups}
+          keyOf={g => g.key}
+          entryOf={g => ({
+            logo: <VendorLogo vendor={g.versions[0].vendor} size={24} />,
+            title: g.title,
+            subtitle: g.isCustom ? t('templates.catalog.addedImage') : g.versions.map(v => v.version).join(', '),
           })}
-        </Box>
+          sheet={g => <ImageDetail group={g} onDeploy={onDeploy} onEdit={handleEdit} onDelete={image => setToDelete({ image, open: true })} />}
+          table={open => <ImageTable groups={groups} onOpen={open} onDeploy={onDeploy} />}
+        />
       )}
 
-      <CustomImageDialog
-        open={dialogOpen}
-        onClose={handleDialogClose}
-        editData={editImage}
-      />
-    </Box>
+      <CustomImageDialog open={dialogOpen} onClose={handleDialogClose} editData={editImage} />
+
+      {/* The image stays while the dialog fades out. */}
+      <Dialog open={!!toDelete?.open} onClose={() => setToDelete(d => d && { ...d, open: false })} maxWidth='xs' fullWidth>
+        <DialogTitle>{t('templates.catalog.deleteTitle', { name: toDelete?.image.name ?? '' })}</DialogTitle>
+        <DialogContent sx={{ pt: '20px !important' }}><Typography variant='body2'>{t('templates.catalog.deleteConfirm')}</Typography></DialogContent>
+        <DialogActions>
+          <Button onClick={() => setToDelete(d => d && { ...d, open: false })}>{t('common.cancel')}</Button>
+          <Button color='error' variant='contained' onClick={() => { if (toDelete) void catalog.remove(toDelete.image); setToDelete(d => d && { ...d, open: false }) }}>{t('common.delete')}</Button>
+        </DialogActions>
+      </Dialog>
+    </>
   )
 }

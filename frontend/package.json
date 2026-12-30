@@ -195,7 +195,7 @@
       "undici": "^7.30.4"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.10"
+      "minimatch": "^11.0.31"
     },
     "cross-spawn": "^7.1.0",
     "exceljs": {

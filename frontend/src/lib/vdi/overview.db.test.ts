@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prismaTest } from '@/__tests__/setup/prisma-test'
+import { makeBuild } from '@/__tests__/setup/vdi-build'
 import { desktop, pool, resetVdi } from '@/app/api/v1/vdi/__tests__/vdiFixtures'
 
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
@@ -203,9 +204,15 @@ describe('buildVdiOverview', () => {
         { connectionId: 'c1', node: 'pve2', cpuUsed: 1, cpuTotal: 6, memUsed: 2048, memTotal: 10240, desktops: 2 },
       ])
       const p1 = o.pools.find(p => p.id === 'p1')!
+      const p1Template = (await prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } })).templateVmid
       expect(p1).toMatchObject({ templateName: 'tpl-win', connectionName: 'PVE-PROD', byState: { provisioning: 0, ready: 0, assigned: 1, in_use: 1, deleting: 0, error: 1 } })
       expect((await buildVdiOverview(DEFAULT, guestsOf(null))).pools[0].templateName).toBeNull()
       expect((await buildVdiOverview(DEFAULT, guestsOf(null))).nodes).toEqual([])
+      // One that ProxCenter prepared: its own name, not that of the VM of a version.
+      await makeBuild({ id: 'named', step: 'done', vmid: p1Template, version: 2, templateName: 'Windows' })
+      expect((await buildVdiOverview(DEFAULT, guestsOf(null))).pools.find(p => p.id === 'p1')!.templateName).toBe('Windows')
+      await prismaTest.vdiTemplateBuild.deleteMany({})
+      await prismaTest.vdiTemplate.deleteMany({})
     })
 
     it('names the vDC, never the provider connection, for a pool of a vDC', async () => {

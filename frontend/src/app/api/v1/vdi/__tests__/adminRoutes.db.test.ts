@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 
 import { prismaTest, testSchema } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
+import { makeBuild } from '@/__tests__/setup/vdi-build'
 
 import { access, desktop, guests, NOW, pool, resetVdi } from './vdiFixtures'
 
@@ -973,12 +974,27 @@ describe('GET /api/v1/vdi/options', () => {
     await vdcSubnets()
     const { data } = await (await callRoute(options.GET as any)).json()
     expect(data.vdcs).toEqual([{ id: 'vdc-msp', name: 'MSP-vDC', connectionId: 'c1', networks: ['10.7.0.0/24', '10.8.0.0/24'], proposedNetworks: [] }])
-    expect(data.templates).toEqual([{ connectionId: 'c1', vdcId: 'vdc-msp', vmid: 28700, node: 'pve1', name: 'win11-tpl', os: { type: 'windows', name: null } }])
+    expect(data.templates).toEqual([{ connectionId: 'c1', vdcId: 'vdc-msp', vmid: 28700, node: 'pve1', name: 'win11-tpl', version: null, os: { type: 'windows', name: null } }])
     expect(data.allowedNetworks).toEqual([])
     expect(data.vdiUsers.map((u: any) => u.id)).toEqual(['mspuser'])
     expect(data.groupsByRealm).toEqual({ 'r-msp': ['vdi-users'] })
     expect(data.realms).toEqual([{ id: 'r-msp', name: 'msp-idp', kind: 'oidc' }])
     expect(JSON.stringify(data)).not.toMatch(/PVE-PROD|28600/)
+  })
+
+  it('names the versions of a template after it, the newest first, and leaves out the one being destroyed', async () => {
+    await prismaTest.vdiTemplateBuild.deleteMany({})
+    await prismaTest.vdiTemplate.deleteMany({})
+    guests.clear()
+    const there = (vmid: number, name: string) => guests.set(vmid, { node: 'pve1', status: 'stopped', template: true, type: 'qemu', name })
+    there(101, 'by-hand'); there(103, 'win'); there(110, 'other'); there(123, 'win-v2'); there(124, 'win-v3'); there(130, 'theirs-v4')
+    await makeBuild({ id: 'b1', step: 'done', vmid: 103, templateName: 'Windows' })
+    await makeBuild({ id: 'b2', step: 'done', vmid: 123, templateId: 'b1', version: 2 })
+    await makeBuild({ id: 'b3', step: 'deleting', finishedAt: NOW, vmid: 124, templateId: 'b1', version: 3 })
+    // Another tenant's names stay its own.
+    await makeBuild({ id: 't1', step: 'done', vmid: 130, tenantId: 'msp', templateName: 'secret', version: 4 })
+    const { data } = await (await callRoute(options.GET as any)).json()
+    expect(data.templates.map((x: any) => [x.vmid, x.name, x.version])).toEqual([[101, 'by-hand', null], [123, 'Windows', 2], [103, 'Windows', 1], [110, 'other', null], [130, 'theirs-v4', null]])
   })
 
   it('gives each template its system, and a tenant the networks it was allowed', async () => {

@@ -58,7 +58,7 @@ export interface VdiOptions {
   /** `online`: its Proxmox answers. */
   connections: Array<{ id: string; name: string; online?: boolean }>
   vdcs: Array<{ id: string; name: string; connectionId: string; networks: string[]; proposedNetworks: string[] }>
-  templates: Array<{ connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; os?: { type: 'windows' | 'linux' | 'other'; name: string | null } }>
+  templates: Array<{ connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; version?: number | null; os?: { type: 'windows' | 'linux' | 'other'; name: string | null } }>
   vdiUsers: Array<{ id: string; email: string; displayName: string | null; realmName: string; realmKind: 'ldap' | 'oidc' }>
   realms: Array<{ id: string; name: string; kind: 'ldap' | 'oidc' }>
   groupsByRealm: Record<string, string[]>
@@ -157,7 +157,7 @@ export interface VdiTemplateRow {
   /** Its last preparation. */
   build: VdiTemplateBuildRow | null
   /** The newest first, that being prepared too. `desktops`: how many come from it, servers included. */
-  versions: Array<VdiTemplateBuildRow & { presence: 'there' | 'gone' | 'unknown'; desktops: number }>
+  versions: Array<VdiTemplateBuildRow & { presence: 'there' | 'gone' | 'unknown'; /** With the servers. */ desktops: number; servers: number }>
   connectionId: string
   vdcId: string | null
   /** The cluster, or the vDC. */

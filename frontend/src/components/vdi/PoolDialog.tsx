@@ -286,7 +286,7 @@ export default function PoolDialog({ open, pool, template: given, options, readi
               </InputAdornment>
             ) } }}
           >
-            {templates.map(x => <MenuItem key={`${x.connectionId}:${x.vmid}`} value={`${x.vmid}`}>{`${x.name} · #${x.vmid} · ${x.node}`}</MenuItem>)}
+            {templates.map(x => <MenuItem key={`${x.connectionId}:${x.vmid}`} value={`${x.vmid}`}>{[x.name, x.version != null && t('templates.version', { version: x.version }), `#${x.vmid}`, x.node].filter(Boolean).join(' · ')}</MenuItem>)}
           </TextField>
           {/* In another tab, that what is typed here stays. */}
           {!editing && <Link component={NextLink} href='/automation/templates?tab=vdi' target='_blank' rel='noopener' variant='body2' sx={{ alignSelf: 'flex-start', mt: '4px !important' }}>{t('templates.prepare')}</Link>}

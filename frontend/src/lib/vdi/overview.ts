@@ -8,6 +8,7 @@ import { offersRdp } from "./rdpSteps"
 import type { ReconcilerGuest } from "./reconciler"
 import { SESSION_ROW_INCLUDE, toSessionRows } from "./sessionRows"
 import { isStuck } from "./stuck"
+import { preparedNames, vmKey } from "./templateNames"
 
 /** A portal that polled within this window is online (same rule as the broker's "listener active"). */
 export const PORTAL_ONLINE_MS = 90_000
@@ -58,7 +59,7 @@ export async function buildVdiOverview(
 ) {
   const nowMs = Date.now()
   const curveStart = Math.floor(nowMs / HOUR_MS) * HOUR_MS - 23 * HOUR_MS
-  const [pools, vdiUsers, openSessions, sessionRows, portals, realms, windowSessions, domains] = await Promise.all([
+  const [pools, vdiUsers, openSessions, sessionRows, portals, realms, windowSessions, domains, prepared] = await Promise.all([
     prisma.vdiPool.findMany({ where: { tenantId: user.tenantId }, include: { desktops: { select: { id: true, vmid: true, name: true, state: true, error: true, maintenanceAt: true, serverInfo: true } }, vdc: { select: { name: true } } }, orderBy: { name: "asc" } }),
     prisma.vdiUser.count({ where: { tenantId: user.tenantId } }),
     prisma.vdiSession.count({ where: { endedAt: null, desktop: { pool: { tenantId: user.tenantId } } } }),
@@ -74,6 +75,7 @@ export async function buildVdiOverview(
     prisma.vdiDomain.findMany({
       where: user.provider ? {} : { pools: { some: { tenantId: user.tenantId } } }, select: { id: true, name: true, controllers: true, updatedAt: true }, orderBy: { name: "asc" },
     }),
+    preparedNames(user.tenantId),
   ])
 
   const desktops = Object.fromEntries(STATES.map(s => [s, 0])) as Record<(typeof STATES)[number], number>
@@ -177,7 +179,7 @@ export async function buildVdiOverview(
     pools: pools.map(p => {
       const count = (...states: string[]) => p.desktops.filter(d => states.includes(d.state)).length
       const byState = Object.fromEntries(STATES.map(s => [s, count(s)])) as Record<(typeof STATES)[number], number>
-      const templateName = guestMaps.get(p.connectionId)?.get(p.templateVmid)?.name || null
+      const templateName = prepared.get(vmKey(p.connectionId, p.templateVmid))?.name ?? (guestMaps.get(p.connectionId)?.get(p.templateVmid)?.name || null)
       return { id: p.id, name: p.name, type: isApps(p) ? "apps" as const : "persistent" as const, templateName, connectionName: p.vdc?.name ?? connectionNames.get(p.connectionId) ?? p.connectionId, byState, enabled: p.enabled, maxSize: p.maxSize, ready: count("ready"), held: count("assigned", "in_use"), total: p.desktops.length, lastError: p.lastError }
     }),
     alerts: [...domainAlerts, ...alerts, ...portalAlerts],

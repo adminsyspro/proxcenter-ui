@@ -157,6 +157,11 @@ describe('PoolDialog, the type of a pool', () => {
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Template' }))
     expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['win2025-tpl · #28800 · pve1'])
     cleanup()
+    // The versions of a prepared one, as they come: the newest first, and chosen.
+    apps({ options: { ...OPTIONS, templates: [{ ...WIN, vmid: 123, name: 'Windows', version: 2 }, { ...WIN, vmid: 103, name: 'Windows', version: 1 }] } })
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Template' }))
+    expect(screen.getAllByRole('option').map(o => [o.textContent, o.getAttribute('aria-selected')])).toEqual([['Windows · Version 2 · #123 · pve1', 'true'], ['Windows · Version 1 · #103 · pve1', 'false']])
+    cleanup()
     apps({ options: { ...OPTIONS, templates: [LINUX] } })
     type('Name', 'office')
     expect(screen.getByText('A Windows Server 2019 template or later is needed.')).toBeTruthy()

@@ -62,7 +62,7 @@ export async function templateCatalogue(tenantId: string) {
   for (const b of builds) if (b.vmid !== null && !newestOf.has(numberOf(b.connectionId, b.vmid))) newestOf.set(numberOf(b.connectionId, b.vmid), b.id)
   const isNewest = (b: (typeof builds)[number]) => newestOf.get(numberOf(b.connectionId, b.vmid)) === b.id
   /** Desktops cloned from the template under a number, in every pool of the tenant. */
-  const clonedFrom = (connectionId: string, vmid: number) => pools.reduce((sum, p) => sum + (p.connectionId === connectionId ? p.desktops.filter(d => d.templateVmid === vmid).length : 0), 0)
+  const clonedFrom = (connectionId: string, vmid: number, among = pools) => among.reduce((sum, p) => sum + (p.connectionId === connectionId ? p.desktops.filter(d => d.templateVmid === vmid).length : 0), 0)
   const poolsOf = (connectionId: string, vmid: number | null, version: number | null) => pools
     .filter(p => p.connectionId === connectionId && p.templateVmid === vmid)
     .map(p => {
@@ -100,7 +100,9 @@ export async function templateCatalogue(tenantId: string) {
       ...figures(guest),
       presence,
       source: { vmid: latest.sourceVmid, name: source?.name ?? null, node: source?.node ?? latest.sourceNode, power: source?.status ?? "unknown" },
-      versions: versions.map(b => ({ ...buildView(b), presence: seenAs.get(b.id)!.presence, desktops: b.vmid !== null && isNewest(b) ? clonedFrom(b.connectionId, b.vmid) : 0 })),
+      versions: versions.map(b => ({ ...buildView(b), presence: seenAs.get(b.id)!.presence, desktops: b.vmid !== null && isNewest(b) ? clonedFrom(b.connectionId, b.vmid) : 0,
+        /** Those of them that publish applications. */
+        servers: b.vmid !== null && isNewest(b) ? clonedFrom(b.connectionId, b.vmid, pools.filter(isApps)) : 0 })),
       pools: versions.flatMap(b => (b.step === "done" && isNewest(b) ? poolsOf(b.connectionId, b.vmid, b.version) : [])).sort((a, b) => a.name.localeCompare(b.name)),
     }
   })

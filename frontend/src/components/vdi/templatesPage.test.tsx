@@ -42,7 +42,7 @@ const TEMPLATES = '/api/v1/vdi/templates', OPTIONS = '/api/v1/vdi/options'
 const GIB = 1024 ** 3
 const BUILD = { id: 'b1', version: 1, finishedAt: null as string | null, connectionId: 'c1', vdcId: null, sourceVmid: 125, sourceNode: 'pve1', vmid: 900, node: 'pve1', name: 'win11-rdp', note: null, system: 'windows', step: 'sysprep', stepAt: '', error: null, errorDetail: null, createdAt: '' }
 /** One that is ready, as the server lists it. */
-const READY = { ...BUILD, step: 'done', finishedAt: '2026-11-03T10:00:00Z', presence: 'there', desktops: 3 }
+const READY = { ...BUILD, step: 'done', finishedAt: '2026-11-03T10:00:00Z', presence: 'there', desktops: 3, servers: 1 }
 const pool = (over: Record<string, unknown> = {}) => ({ id: 'p1', name: 'sales', type: 'persistent', total: 2, maxSize: 5, enabled: true, version: 1, older: 0, free: [900] as Array<number | null>, held: 1, sessions: 0, update: null as unknown, ...over })
 const OFFICE = pool({ id: 'p2', name: 'office', type: 'apps', total: 1, maxSize: 1, enabled: false, free: [], held: 0 })
 const template = (over: Record<string, unknown> = {}) => ({
@@ -261,7 +261,7 @@ describe('the VDI tab', () => {
     it.each([
       ['a failed one', building({ step: 'error', error: 'build_sysprep_failed' }), 'Delete', /The copy is destroyed/, 'Delete'],
       ['one under way', building({}), 'Delete', /The copy is destroyed/, 'Delete'],
-      ['a finished one, with all its versions', template({ pools: [], versions: [{ ...READY, desktops: 0 }] }), 'Delete', /destroyed in Proxmox with all its versions/, 'Delete'],
+      ['a finished one, with all its versions', template({ pools: [], versions: [{ ...READY, desktops: 0, servers: 0 }] }), 'Delete', /destroyed in Proxmox with all its versions/, 'Delete'],
       ['one whose cluster is gone', building({ step: 'error', error: 'build_connection_gone' }), 'Delete', /cannot destroy the copy/, 'Delete'],
       ['one whose copy is gone', building({ step: 'error', error: 'build_copy_missing' }), 'Delete', /only destroys a VM it still recognises/, 'Delete'],
       ['one that was interrupted', building({ step: 'error', error: 'build_interrupted' }), 'Delete', /only destroys a VM it still recognises/, 'Delete'],
@@ -294,7 +294,7 @@ describe('the VDI tab', () => {
 
     it('says that a pool was made from it meanwhile', async () => {
       refuse('template_in_use')
-      show(template({ pools: [], versions: [{ ...READY, desktops: 0 }] }))
+      show(template({ pools: [], versions: [{ ...READY, desktops: 0, servers: 0 }] }))
       fireEvent.click(button('Delete'))
       fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
       expect(await screen.findByText(/A pool or a desktop uses this template/)).toBeTruthy()
@@ -302,8 +302,8 @@ describe('the VDI tab', () => {
   })
 
   describe('versions', () => {
-    const V1 = { ...READY, id: 'b1', note: 'First', desktops: 2 }
-    const V2 = { ...READY, id: 'b2', vmid: 901, version: 2, note: 'Office 2024', finishedAt: '2026-12-15T10:00:00Z', desktops: 1 }
+    const V1 = { ...READY, id: 'b1', note: 'First', desktops: 2, servers: 0 }
+    const V2 = { ...READY, id: 'b2', vmid: 901, version: 2, note: 'Office 2024', finishedAt: '2026-12-15T10:00:00Z', desktops: 1, servers: 0 }
     /** Two versions, `sales` left on the first. */
     const twoVersions = (over: Record<string, unknown> = {}) => template({ version: 2, build: V2, versions: [V2, V1], systemName: 'Windows 11', pools: [pool(), pool({ id: 'p2', name: 'board', version: 2 })], ...over })
     const updating = (update: Record<string, unknown>) => twoVersions({
@@ -415,9 +415,15 @@ describe('the VDI tab', () => {
       fireEvent.click(d.getByRole('button', { name: 'Delete' }))
       await waitFor(() => expect(sent()).toEqual([['DELETE', '/api/v1/vdi/template-builds/b1', undefined]]))
       unmount()
-      show(template({ pools: [], versions: [{ ...READY, desktops: 0 }] }))
+      show(template({ pools: [], versions: [{ ...READY, desktops: 0, servers: 0 }] }))
       expect(remove(1).disabled).toBe(true)
       expect(sheet().getByTitle(/the only version/)).toBeTruthy()
+    })
+
+    it('count servers and desktops apart', () => {
+      show(twoVersions({ versions: [{ ...V2, desktops: 2, servers: 2 }, { ...V1, desktops: 3, servers: 1 }], pools: [pool(), OFFICE] }))
+      const used = (id: string) => screen.getByTestId(`vdi-version-${id}`).children[3].textContent
+      expect([used('b2'), used('b1')]).toEqual(['2 servers', '1 server, 2 desktops'])
     })
 
     it('keep the one that the update of a pool leads to', () => {

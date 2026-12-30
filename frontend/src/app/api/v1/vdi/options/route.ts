@@ -16,11 +16,12 @@ import { networkContains, tenantNetworks, vdcNetworks } from "@/lib/vdi/networks
 import { osWithin } from "@/lib/vdi/osWithin"
 import { domainChoices } from "@/lib/vdi/poolDomain"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
+import { preparedNames, vmKey } from "@/lib/vdi/templateNames"
 import { UNKNOWN_OS, type DesktopOs } from "@/lib/vdi/templateOs"
 
 export const runtime = "nodejs"
 
-type TemplateOption = { connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; os: DesktopOs }
+type TemplateOption = { connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; /** Null for a template made by hand. */ version: number | null; os: DesktopOs }
 
 /** What a new pool of a vDC is offered: the API wants each network both inside a subnet of the vDC and inside what the provider allows. */
 function insideBoth(subnets: string[], allowed: string[]): string[] {
@@ -48,21 +49,28 @@ export async function GET() {
   const templates: TemplateOption[] = []
   const connectionIds = iaas ? [...new Set(vdcs.map(v => v.connectionId))] : connections.map(c => c.id)
   const online = new Set<string>()
+  const prepared = await preparedNames(user.tenantId)
   for (const connectionId of connectionIds) {
     const guests = await readGuests(connectionId).catch(() => null)
     if (guests) online.add(connectionId)
     for (const [vmid, g] of guests ?? []) {
       if (!g.template || (g.type && g.type !== "qemu")) continue
+      const known = prepared.get(vmKey(connectionId, vmid))
+      if (known?.going) continue
+      const option = { connectionId, vmid, node: g.node, name: known?.name ?? g.name ?? `VM ${vmid}`, version: known?.version ?? null, os: UNKNOWN_OS }
       if (iaas) {
         const vdc = vdcs.find(v => v.connectionId === connectionId && v.pvePoolName === g.pool)
         if (!vdc) continue
-        templates.push({ connectionId, vdcId: vdc.id, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, os: UNKNOWN_OS })
+        templates.push({ ...option, vdcId: vdc.id })
       } else {
-        templates.push({ connectionId, vdcId: null, vmid, node: g.node, name: g.name ?? `VM ${vmid}`, os: UNKNOWN_OS })
+        templates.push({ ...option, vdcId: null })
       }
     }
   }
-  templates.sort((a, b) => a.vmid - b.vmid)
+  // The versions of a template together, the newest first: a new pool starts with it.
+  const place = (t: TemplateOption) => (t.version === null ? t.vmid : Math.min(...templates.filter(x => x.version !== null && x.connectionId === t.connectionId && x.name === t.name).map(x => x.vmid)))
+  const placed = new Map(templates.map(t => [t, place(t)]))
+  templates.sort((a, b) => placed.get(a)! - placed.get(b)! || (b.version ?? 0) - (a.version ?? 0) || a.vmid - b.vmid)
   // The system of each template, for the pool dialog.
   await Promise.all(templates.map(async tpl => {
     tpl.os = await osWithin({ tenantId: user.tenantId, connectionId: tpl.connectionId, templateVmid: tpl.vmid, templateNode: tpl.node })

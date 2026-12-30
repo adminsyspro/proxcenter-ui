@@ -15,10 +15,11 @@ export default function TemplateVersions({ template, onDelete }: { template: Vdi
   const stepText = useStepText()
   const { versions, pools } = template
   const readyCount = versions.filter(v => v.step === 'done').length
-  const machines = sizeKey(pools.some(p => p.type === 'apps') || (pools.length === 0 && template.system === 'windows_server') ? 'apps' : 'persistent')
 
   const usedBy = (v: VdiTemplateVersion) => {
-    if (v.desktops > 0) return t(machines, { count: v.desktops })
+    const { servers } = v
+    const desktops = v.desktops - servers
+    if (v.desktops > 0) return [servers > 0 && t(sizeKey('apps'), { count: servers }), desktops > 0 && t(sizeKey('persistent'), { count: desktops })].filter(Boolean).join(', ')
     // A pool that has no desktop yet, or that is about to have this version.
     return pools.filter(p => p.version === v.version || (isUpdating(p) && p.update?.version === v.version)).map(p => p.name).join(', ') || '-'
   }

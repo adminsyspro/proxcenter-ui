@@ -62,6 +62,16 @@ afterEach(() => { vi.restoreAllMocks() })
 afterAll(none)
 
 describe('GET /api/v1/vdi/templates', () => {
+  it('counts the servers of a version apart from its desktops', async () => {
+    await row('b1')
+    await pool({ templateVmid: 501 })
+    await pool({ id: 'p2', name: 'office', type: 'apps', templateVmid: 501 })
+    await desktop('d1', 601, 'ready', { templateVmid: 501 })
+    await desktop('d2', 602, 'ready', { templateVmid: 501, poolId: 'p2' })
+    await desktop('d3', 603, 'ready', { templateVmid: 501, poolId: 'p2' })
+    expect((await list())[0].versions).toMatchObject([{ desktops: 3, servers: 2 }])
+  })
+
   it('shows a prepared template as it is now, with its source and its pools', async () => {
     await row('b1', { templateNote: 'Office 2024', note: 'First one' })
     await pool({ templateVmid: 501 })
@@ -73,7 +83,7 @@ describe('GET /api/v1/vdi/templates', () => {
       connectionId: 'c1', vdcId: null, location: 'PVE-PROD', vmid: 501, node: 'pve2', name: 'b1', note: 'Office 2024', system: 'windows', systemName: 'Windows 11',
       cpu: 4, memory: 8 * GIB, presence: 'there',
       source: { vmid: 100, name: 'win-office', node: 'pve3', power: 'running' },
-      versions: [expect.objectContaining({ id: 'b1', version: 1, note: 'First one', finishedAt: NOW.toISOString(), presence: 'there', desktops: 2 })],
+      versions: [expect.objectContaining({ id: 'b1', version: 1, note: 'First one', finishedAt: NOW.toISOString(), presence: 'there', desktops: 2, servers: 0 })],
       pools: [{ id: 'p1', name: 'sales', type: 'persistent', enabled: true, total: 2, maxSize: 3, version: 1, older: 0, free: [expect.any(Number)], held: 1, sessions: 0, update: null }],
     }])
   })

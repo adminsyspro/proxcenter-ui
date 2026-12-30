@@ -11,7 +11,7 @@ import GuestOsLogo from '@/components/ui/GuestOsLogo'
 
 import BuildFailure from './BuildFailure'
 import TemplatePools, { StoppedUpdates } from './TemplatePools'
-import { STATE_ICONS, useSystemText, useTemplateState, type TemplateAction } from './templateParts'
+import { StateIcon, useSystemText, useTemplateState, type TemplateAction } from './templateParts'
 import TemplateVersions from './TemplateVersions'
 import type { VdiTemplatePool, VdiTemplateRow, VdiTemplateVersion } from './types'
 
@@ -57,7 +57,7 @@ export default function TemplateDetail({ template, actions, onNewVersion, onDele
         ))}
       />
       <Facts facts={[
-        !!state && { label: t('templates.state'), icon: <Box component='i' className={STATE_ICONS[state.tone][0]} sx={{ color: STATE_ICONS[state.tone][1] }} />, value: state.text, wide: true },
+        !!state && { label: t('templates.state'), icon: <StateIcon tone={state.tone} />, value: state.text, wide: true },
         { label: specs.cpuLabel, icon: 'ri-cpu-line', value: template.cpu === null ? '-' : specs.cpu(template.cpu) },
         { label: specs.memoryLabel, icon: 'ri-ram-line', value: template.memory === null ? '-' : specs.megabytes(template.memory / 1024 ** 2) },
         !!source && {

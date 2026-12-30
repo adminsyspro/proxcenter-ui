@@ -1,7 +1,7 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { Box, Typography } from '@mui/material'
+import { Box, CircularProgress, Typography } from '@mui/material'
 
 import GuestOsLogo from '@/components/ui/GuestOsLogo'
 
@@ -65,17 +65,25 @@ export function useTemplateState() {
   }
 }
 
-export const STATE_ICONS = { error: ['ri-error-warning-line', 'error.main'], warning: ['ri-alert-line', 'warning.main'], progress: ['ri-loader-4-line', 'text.secondary'] } as const
+const STATE_ICONS = { error: ['ri-error-warning-line', 'error.main'], warning: ['ri-alert-line', 'warning.main'] } as const
+
+/** Turns while something is under way. `label`: when nothing beside it says the state. */
+export function StateIcon({ tone, label }: { tone: 'error' | 'warning' | 'progress'; label?: string }) {
+  const said = label ? { role: tone === 'progress' ? 'progressbar' : 'img', 'aria-label': label, title: label } : { 'aria-hidden': true }
+  if (tone === 'progress') return <CircularProgress size={16} {...said} sx={{ flexShrink: 0 }} />
+  const [icon, color] = STATE_ICONS[tone]
+
+  return <Box component='i' className={icon} {...said} sx={{ fontSize: 16, color, flexShrink: 0 }} />
+}
 
 /** `iconOnly`: beside a name, where the words have no room. */
 export function TemplateState({ template, iconOnly }: { template: VdiTemplateRow; iconOnly?: boolean }) {
   const state = useTemplateState()(template)
   if (!state) return null
-  const [icon, color] = STATE_ICONS[state.tone]
 
   return (
     <Box component='span' sx={{ display: 'inline-flex', alignItems: 'center', gap: 1.5, minWidth: 0, maxWidth: '100%', flexShrink: iconOnly ? 0 : 1 }}>
-      <Box component='i' className={icon} title={iconOnly ? state.text : undefined} {...(iconOnly ? { role: 'img', 'aria-label': state.text } : { 'aria-hidden': true })} sx={{ fontSize: 16, color, flexShrink: 0 }} />
+      <StateIcon tone={state.tone} label={iconOnly ? state.text : undefined} />
       {!iconOnly && <Typography component='span' variant='body2' noWrap title={state.text}>{state.text}</Typography>}
     </Box>
   )

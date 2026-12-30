@@ -1048,10 +1048,10 @@ describe('DesktopsTable', () => {
   })
 
   it('has an icon for each state', () => {
-    const states = { provisioning: 'ri-loader-4-line', ready: 'ri-checkbox-circle-line', assigned: 'ri-user-line', in_use: 'ri-play-circle-line', deleting: 'ri-delete-bin-line', error: 'ri-error-warning-line' }
+    const states = { provisioning: 'MuiCircularProgress-indeterminate', ready: 'ri-checkbox-circle-line', assigned: 'ri-user-line', in_use: 'ri-play-circle-line', deleting: 'ri-delete-bin-line', error: 'ri-error-warning-line' }
     renderWithProviders(<DesktopsTable desktops={Object.keys(states).map(s => ({ ...desktops[0], id: `s-${s}`, state: s }))} vdiUsers={OPTIONS.vdiUsers} onAction={vi.fn()} />)
     for (const [s, icon] of Object.entries(states)) {
-      expect(screen.getByTestId(`vdi-desktop-s-${s}-state`).querySelector(`i.${icon}`)).toBeTruthy()
+      expect(screen.getByTestId(`vdi-desktop-s-${s}-state`).querySelector(`.${icon}`)).toBeTruthy()
     }
   })
 

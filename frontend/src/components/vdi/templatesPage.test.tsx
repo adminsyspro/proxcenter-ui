@@ -179,7 +179,7 @@ describe('the VDI tab', () => {
   ])('says the step %s in the sheet, the list and the table', (step, text) => {
     const { unmount } = show(building({ step }))
     expect(sheet().getByText(text)).toBeTruthy()
-    expect(within(screen.getByRole('list')).getByRole('img', { name: text })).toBeTruthy()
+    expect(within(screen.getByRole('list')).getByRole('progressbar', { name: text })).toBeTruthy()
     expect(buttons()).toEqual(['Delete'])
     expect(button('Delete').disabled).toBe(step === 'deleting')
     unmount()

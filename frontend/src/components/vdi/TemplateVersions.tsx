@@ -1,11 +1,11 @@
 'use client'
 
 import { useLocale, useTranslations } from 'next-intl'
-import { Box, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material'
+import { IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography } from '@mui/material'
 
 import { hasFailed } from './BuildFailure'
 import { OneLine, ROWS_SX } from './OneLine'
-import { isUpdating, sizeKey, STATE_ICONS, useStepText } from './templateParts'
+import { isUpdating, sizeKey, StateIcon, useStepText } from './templateParts'
 import type { VdiTemplateRow, VdiTemplateVersion } from './types'
 
 /** The versions of a template, the newest first, that being prepared too. */
@@ -58,7 +58,7 @@ export default function TemplateVersions({ template, onDelete }: { template: Vdi
               <TableCell>
                 {state ? (
                   <OneLine>
-                    <Box component='i' aria-hidden className={STATE_ICONS[state.tone][0]} sx={{ fontSize: 16, flexShrink: 0, color: STATE_ICONS[state.tone][1] }} />
+                    <StateIcon tone={state.tone} />
                     <Typography variant='body2' noWrap title={state.text}>{state.text}</Typography>
                   </OneLine>
                 ) : <Typography variant='body2' noWrap title={v.note ?? undefined}>{v.note || '-'}</Typography>}

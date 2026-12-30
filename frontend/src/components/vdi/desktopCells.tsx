@@ -1,7 +1,7 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { Alert, Box, IconButton, TableCell, Tooltip, Typography } from '@mui/material'
+import { Alert, Box, CircularProgress, IconButton, TableCell, Tooltip, Typography } from '@mui/material'
 
 import { MetricBar, StatusChip } from '@/components/VmsTable'
 import { formatBytes } from '@/utils/format'
@@ -14,7 +14,6 @@ import { PREP_ERRORS, TEMPLATE_ERRORS, vdiErrorText, vdiRemedyText, type VdiDesk
 // What the table of the desktops and the one of the application servers have in common.
 
 const STATE_ICONS: Record<string, string> = {
-  provisioning: 'ri-loader-4-line',
   ready: 'ri-checkbox-circle-line',
   assigned: 'ri-user-line',
   in_use: 'ri-play-circle-line',
@@ -127,7 +126,9 @@ export function StateCell({ desktop: d, kind, warnings = [] }: { desktop: VdiDes
   return (
     <TableCell data-testid={`vdi-desktop-${d.id}-state`}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, color: d.state === 'error' ? 'error.main' : 'text.primary' }}>
-        <i className={maintenance ? MAINTENANCE_ICON : STATE_ICONS[d.state] ?? 'ri-question-line'} style={{ fontSize: 16, flexShrink: 0 }} />
+        {d.state === 'provisioning'
+          ? <CircularProgress size={16} aria-hidden sx={{ flexShrink: 0 }} />
+          : <i className={maintenance ? MAINTENANCE_ICON : STATE_ICONS[d.state] ?? 'ri-question-line'} style={{ fontSize: 16, flexShrink: 0 }} />}
         <Tooltip title={title}>
           {/* Only why it failed is long enough to be cut: read whole under the pointer, and under the table. */}
           <Typography variant='body2' noWrap sx={{ color: 'inherit', flexShrink: failed ? 1 : 0, maxWidth: '100%' }}>

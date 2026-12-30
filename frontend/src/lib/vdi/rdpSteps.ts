@@ -235,6 +235,8 @@ export function prepBlock(pass: Pick<Pass, "prepFailed">, pool: PoolRow): string
   if (!offersRdp(pool)) return null
   const failed: { code: string; at: number }[] = []
   for (const d of pool.desktops) {
+    // It says nothing of the template the pool has now.
+    if (d.templateVmid !== null && d.templateVmid !== pool.templateVmid) continue
     if (d.state === "error") {
       if (isPrepError(d.error)) failed.push({ code: d.error!, at: d.updatedAt.getTime() })
     } else if (pass.prepFailed.has(d.id)) failed.push({ code: pass.prepFailed.get(d.id)!, at: Number.MAX_SAFE_INTEGER })

@@ -12,7 +12,7 @@ import ForgetDialog from './ForgetDialog'
 import { type CellNote, ROWS_SX } from './OneLine'
 import ServerRemovalDialog from './ServerRemovalDialog'
 import ServerSessionsDialog from './ServerSessionsDialog'
-import { formatDuration, isOff, silentFor, vdiRemedyText, type VdiDesktopRow, type VdiPoolRow, type VdiServerSession } from './types'
+import { formatDuration, isOff, silentFor, vdiErrorText, vdiRemedyText, type VdiDesktopRow, type VdiPoolRow, type VdiServerSession } from './types'
 import { usePaged } from './usePaged'
 
 interface Props {
@@ -87,7 +87,7 @@ export default function ServersTable({ pool, servers, onMaintenance, onRemove, o
       <>
         {ready && <RowButton label={t('servers.people')} name={t('servers.peopleOf', { name })} icon='ri-group-line' onClick={open('people')} />}
         {ready && (maintenance
-          ? <RowButton label={t('servers.maintenanceOff')} name={t('servers.maintenanceOffOf', { name })} icon='ri-play-circle-line' busy={busy} onClick={() => void switchMaintenance(d, false)} />
+          ? <RowButton label={t('servers.maintenanceOff')} name={t('servers.maintenanceOffOf', { name })} icon='ri-play-circle-line' blocked={!!d.server?.updating && vdiErrorText(t as any, 'server_updating', 'server')} busy={busy} onClick={() => void switchMaintenance(d, false)} />
           : <RowButton label={t('servers.maintenanceOn')} name={t('servers.maintenanceOnOf', { name })} icon='ri-tools-line' busy={busy} onClick={() => void switchMaintenance(d, true)} />)}
         {(ready || d.state === 'error' || waitsForBoot(d)) && (
           <>

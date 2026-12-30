@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { prismaTest, testSchema, truncate } from '@/__tests__/setup/prisma-test'
+import { makeBuild } from '@/__tests__/setup/vdi-build'
 
 const now = new Date()
 
@@ -27,7 +28,7 @@ async function pool(id = 'p1') {
 }
 
 beforeEach(async () => {
-  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms', 'vdi_portals', 'vdi_broker_identity', 'vdi_tenant_networks', 'vdi_template_builds', 'vdi_domain_tenants', 'vdi_domains'])
+  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms', 'vdi_portals', 'vdi_broker_identity', 'vdi_tenant_networks', 'vdi_template_builds', 'vdi_templates', 'vdi_domain_tenants', 'vdi_domains'])
   await prismaTest.vdiRealm.create({ data: { id: 'r1', tenantId: 'default', kind: 'ldap', name: 'corp' } })
   await prismaTest.vdiUser.create({ data: { id: 'u1', realmId: 'r1', tenantId: 'default', subject: 'alice', email: 'alice@example.com' } })
 })
@@ -188,14 +189,45 @@ describe('migration vdi_rdp', () => {
     for (const id of ids) {
       await prismaTest.tenant.create({ data: { id, slug: id, name: id, operatingModel: 'msp', createdAt: now, updatedAt: now } })
       await prismaTest.vdiTenantNetworks.create({ data: { tenantId: id, networks: ['10.0.0.0/24'] } })
-      await prismaTest.vdiTemplateBuild.create({ data: { id, tenantId: id, connectionId: 'c1', sourceVmid: 100, sourceNode: 'pve1', node: 'pve1', name: 'win', step: 'copy', stepAt: now, createdBy: 'admin' } })
+      await makeBuild({ id, tenantId: id, step: 'copy' })
     }
 
     await prismaTest.tenant.delete({ where: { id: 'rdp-gone' } })
 
     expect((await prismaTest.vdiTenantNetworks.findMany()).map(n => n.tenantId)).toEqual(['rdp-kept'])
     expect((await prismaTest.vdiTemplateBuild.findMany()).map(b => b.tenantId)).toEqual(['rdp-kept'])
+    expect((await prismaTest.vdiTemplate.findMany()).map(t => t.tenantId)).toEqual(['rdp-kept'])
     await prismaTest.tenant.delete({ where: { id: 'rdp-kept' } })
+  })
+})
+
+describe('versions of a template', () => {
+  beforeEach(async () => {
+    await prismaTest.tenant.upsert({ where: { id: 'default' }, update: {}, create: { id: 'default', name: 'Default', slug: 'default', createdAt: now, updatedAt: now } as any })
+    await pool()
+  })
+
+  it('has each number once in a template, and keeps the template while a version is there', async () => {
+    await makeBuild({ id: 'b1', step: 'done' })
+    await makeBuild({ id: 'b2', templateId: 'b1', version: 2, step: 'done' })
+    await expect(makeBuild({ id: 'b3', templateId: 'b1', version: 2, step: 'copy' })).rejects.toMatchObject({ code: 'P2002' })
+    await expect(prismaTest.vdiTemplate.delete({ where: { id: 'b1' } })).rejects.toMatchObject({ code: 'P2003' })
+  })
+
+  it('has one update of a pool at a time, and keeps those that are over', async () => {
+    await makeBuild({ id: 'b1', step: 'done' })
+    const update = (id: string, state: string) => prismaTest.vdiPoolUpdate.create({ data: { id, poolId: 'p1', buildId: 'b1', version: 1, fromVmid: 28600, startAt: now, state, createdBy: 'admin' } })
+    await update('u1', 'done')
+    await update('u2', 'running')
+    await expect(update('u3', 'scheduled')).rejects.toMatchObject({ code: 'P2002' })
+    await prismaTest.vdiPoolUpdate.update({ where: { id: 'u2' }, data: { state: 'cancelled' } })
+    await update('u3', 'scheduled')
+    await expect(update('u4', 'odd')).rejects.toThrow(/vdi_pool_updates_state_check/)
+
+    await prismaTest.vdiTemplateBuild.delete({ where: { id: 'b1' } })
+    expect((await prismaTest.vdiPoolUpdate.findMany()).map(u => u.buildId)).toEqual([null, null, null])
+    await prismaTest.vdiPool.delete({ where: { id: 'p1' } })
+    expect(await prismaTest.vdiPoolUpdate.count()).toBe(0)
   })
 })
 

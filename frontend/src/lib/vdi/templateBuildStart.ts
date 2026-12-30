@@ -8,7 +8,7 @@
  */
 import { randomUUID } from "node:crypto"
 
-import type { Prisma, VdiTemplateBuild } from "@prisma/client"
+import { Prisma, type VdiTemplateBuild } from "@prisma/client"
 import { z } from "zod"
 
 import { isConnectionNotFoundError, type getConnectionById } from "@/lib/connections/getConnection"
@@ -20,6 +20,7 @@ import { evaluateTargetSpace, gib } from "@/lib/migration/warm/target-space"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { DATA_DISK_KEY_RE, parseDriveString } from "@/lib/vdc/drives"
+import { checkVdcQuota, type QuotaOperation } from "@/lib/vdc/quota"
 import { writableStoragesFor } from "@/lib/vdc/scope"
 
 import { checkConnectionScope } from "./api"
@@ -32,7 +33,9 @@ import { vmidAllocator } from "./reconcilerRuntime"
 import type { VmOwner } from "./templateBuild"
 import { agentEnabled, copyNotes, type VmConfig } from "./templateBuildCopy"
 import { answeredStatus, clusterVms, onConnection, vmConfig, vmStatus, type VmRow } from "./templateBuildPve"
+import { dropBuild } from "./templateDrop"
 import { osFromPveType } from "./templateOs"
+import { configChange, hasNumaLayout, settingsAfter, settingsOf } from "./templateSettings"
 
 export const buildCreateSchema = z.object({
   connectionId: z.string().min(1),
@@ -46,10 +49,14 @@ export const buildCreateSchema = z.object({
 }).strict()
 
 export type BuildCreate = z.infer<typeof buildCreateSchema>
+/** The version it makes of a template that exists. Without it, the build is the first one of a new template. */
+export type BuildInput = BuildCreate & { of?: { templateId: string; version: number; system: string | null }; cores?: number; memoryMb?: number }
 
 /** Never the row itself: a tenant has no use for its task, nor for who asked. */
 export const buildView = (b: VdiTemplateBuild) => ({
   id: b.id,
+  templateId: b.templateId,
+  version: b.version,
   connectionId: b.connectionId,
   vdcId: b.vdcId,
   sourceVmid: b.sourceVmid,
@@ -59,6 +66,8 @@ export const buildView = (b: VdiTemplateBuild) => ({
   name: b.name,
   note: b.note,
   system: b.system,
+  systemName: b.systemName,
+  finishedAt: b.finishedAt,
   step: b.step,
   stepAt: b.stepAt,
   error: b.error,
@@ -109,6 +118,30 @@ function checkSource(source: VmRow, config: VmConfig): Refusal | null {
   if (systemOf(config) === "other") return refuse("source_unsupported_system", 400)
   if (reachesHost(config)) return refuse("source_host_access", 400)
   return agentEnabled(config.agent) ? null : refuse("source_no_agent", 400)
+}
+
+/** Of the system of the other versions, and with a size its config lets us give it. Which Windows it is, the copy will tell. */
+function checkVersion({ of, cores, memoryMb }: BuildInput, config: VmConfig): Refusal | null {
+  if (of?.system && (of.system === "linux") !== (systemOf(config) === "linux")) return refuse("version_other_system", 400)
+  const { cores: c, memory } = configChange(config, { cores, memoryMb })
+  return (c || memory) && hasNumaLayout(config) ? refuse("template_numa_layout", 409) : null
+}
+
+/** The clone counts the size of its source: one that is given more is checked whole. */
+async function checkSize({ connectionId, cores, memoryMb }: BuildInput, vdcId: string | null, vdcPool: string | null, config: VmConfig): Promise<Refusal | null> {
+  const [before, after] = [settingsOf(config), settingsAfter(config, configChange(config, { cores, memoryMb }))]
+  if (after.cores <= before.cores && after.memoryMb <= before.memoryMb) return null
+  return checkQuota({ connectionId, vdcId }, vdcPool, { type: "create", addVcpus: after.cores, addRamMb: after.memoryMb, addVms: 1 })
+}
+
+/** Null too outside a vDC. */
+export async function checkQuota({ connectionId, vdcId }: Pick<VdiTemplateBuild, "connectionId" | "vdcId">, vdcPool: string | null, more: QuotaOperation): Promise<Refusal | null> {
+  if (!vdcId || vdcPool === null) return null
+  const quota = await prisma.vdcQuota.findUnique({
+    where: { vdcId }, select: { maxVcpus: true, maxRamMb: true, maxStorageMb: true, maxVms: true, maxSnapshots: true, maxBackups: true },
+  })
+  const check = await checkVdcQuota(connectionId, vdcPool, quota, more)
+  return check.allowed ? null : { ...refuse("quota_exceeded", 409), violations: check.violations }
 }
 
 /**
@@ -197,7 +230,7 @@ export function refusedByProxmox(e: unknown): boolean {
  * copy will have, so that a copy whose answer is lost, or that outlives this
  * process, is still found by the reconciler.
  */
-export async function startBuild(user: VdiUser, input: BuildCreate, now: () => Date = () => new Date()): Promise<Refusal | { ok: true; build: VdiTemplateBuild }> {
+export async function startBuild(user: VdiUser, input: BuildInput, now: () => Date = () => new Date()): Promise<Refusal | { ok: true; build: VdiTemplateBuild }> {
   const scope = await checkConnectionScope(user, input)
   if (scope.ok === false) return scope
   const { vdcId, vdcPool } = scope
@@ -218,11 +251,13 @@ export async function startBuild(user: VdiUser, input: BuildCreate, now: () => D
       // The copy is made on the node of its source, and stays there.
       if (!(await seesTasks(conn, source.node))) return refuse("connection_no_audit", 400)
       config = await vmConfig(conn, source.node, source.vmid)
-      const refusal = checkSource(source, config)
+      const refusal = checkSource(source, config) ?? checkVersion(input, config)
       if (refusal) return refusal
       if ((await vmStatus(conn, source.node, source.vmid)) !== "stopped") return refuse("source_running", 409)
       const storage = await checkStorage(conn, user, input, vdcId, config)
       if (storage) return storage
+      const quota = await checkSize(input, vdcId, vdcPool, config)
+      if (quota) return quota
     } catch (e) {
       logVdiFailure(`template build from VM ${input.sourceVmid}, checks`, e)
       return refuse("inventory_unavailable", 503)
@@ -260,7 +295,7 @@ async function checkAgain(conn: Conn, user: VdiUser, input: BuildCreate, vdcPool
   return checkDesktop(user, input)
 }
 
-async function copySource(conn: Conn, user: VdiUser, owner: VmOwner, input: BuildCreate, { vdcId, vdcPool }: { vdcId: string | null; vdcPool: string | null }, source: VmConfig, vms: VmRow[], now: () => Date): Promise<Refusal | { ok: true; build: VdiTemplateBuild }> {
+async function copySource(conn: Conn, user: VdiUser, owner: VmOwner, input: BuildInput, { vdcId, vdcPool }: { vdcId: string | null; vdcPool: string | null }, source: VmConfig, vms: VmRow[], now: () => Date): Promise<Refusal | { ok: true; build: VdiTemplateBuild }> {
   const taken = new Set([
     ...vms.map(v => v.vmid),
     ...(await prisma.vdiDesktop.findMany({ select: { vmid: true } })).map(d => d.vmid),
@@ -269,7 +304,7 @@ async function copySource(conn: Conn, user: VdiUser, owner: VmOwner, input: Buil
   const nextVmid = vmidAllocator()
   const id = randomUUID()
   const forget = async (refusal: Refusal) => {
-    await prisma.vdiTemplateBuild.deleteMany({ where: { id } })
+    await dropBuild({ id })
     return refusal
   }
 
@@ -283,8 +318,25 @@ async function copySource(conn: Conn, user: VdiUser, owner: VmOwner, input: Buil
     }
     if (vmid === null) return forget(refuse("vmid_range_full", 409))
     const at = now()
-    const data = { tenantId: user.tenantId, vdcId, connectionId: input.connectionId, sourceVmid: input.sourceVmid, sourceNode: input.sourceNode, vmid, node: input.sourceNode, name: input.name, note: input.note || null, system: systemOf(source) === "linux" ? "linux" : null, step: "copy", stepAt: at, createdBy: user.id, createdAt: at }
-    await prisma.vdiTemplateBuild.upsert({ where: { id }, create: { id, ...data }, update: { vmid } })
+    const place = { tenantId: user.tenantId, vdcId, connectionId: input.connectionId, createdAt: at }
+    // The note of a first version is that of its template.
+    const template = { id: input.of?.templateId ?? id, ...place, name: input.name, note: input.of ? null : input.note || null }
+    const data = { ...place, templateId: template.id, version: input.of?.version ?? 1, cores: input.cores ?? null, memoryMb: input.memoryMb ?? null, sourceVmid: input.sourceVmid, sourceNode: input.sourceNode, vmid, node: input.sourceNode, name: input.name, note: input.of ? input.note || null : null, system: systemOf(source) === "linux" ? "linux" : null, step: "copy", stepAt: at, createdBy: user.id }
+    if (attempt > 1) await prisma.vdiTemplateBuild.update({ where: { id }, data: { vmid } })
+    else {
+      try {
+        await prisma.$transaction(async tx => {
+          if (!input.of) await tx.vdiTemplate.create({ data: template })
+          await tx.vdiTemplateBuild.create({ data: { id, ...data } })
+        })
+      } catch (e) {
+        // Another request took this version first, or the template has just gone with its last one.
+        if (!input.of || !(e instanceof Prisma.PrismaClientKnownRequestError)) throw e
+        if (e.code === "P2002") return refuse("version_in_progress", 409)
+        if (e.code === "P2003") return refuse("not_found", 404)
+        throw e
+      }
+    }
 
     // Apart from the clone: a check that fails asked for no copy, and leaves nothing to look for.
     const refusal = await checkAgain(conn, user, input, vdcPool, source).catch(e => {
@@ -312,12 +364,13 @@ async function copySource(conn: Conn, user: VdiUser, owner: VmOwner, input: Buil
       if (refusedByProxmox(e)) return forget(refuse("clone_refused", 502))
       // It may be under way: the reconciler finds out.
     }
-    return { ok: true, build: await recorded({ id, ...data }, upid) }
+    return { ok: true, build: await recorded(template, { id, ...data }, upid) }
   }
 }
 
 /** Whatever its step is by now. A row deleted and forgotten meanwhile comes back, so that its VM is destroyed. */
-function recorded(data: Prisma.VdiTemplateBuildUncheckedCreateInput, upid: string): Promise<VdiTemplateBuild> {
+async function recorded(template: Prisma.VdiTemplateUncheckedCreateInput, data: Prisma.VdiTemplateBuildUncheckedCreateInput, upid: string): Promise<VdiTemplateBuild> {
+  await prisma.vdiTemplate.upsert({ where: { id: template.id }, update: {}, create: template })
   return prisma.vdiTemplateBuild.upsert({ where: { id: data.id }, update: upid ? { upid } : {}, create: { ...data, step: "deleting", upid: upid || null } })
 }
 

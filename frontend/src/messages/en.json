@@ -17366,7 +17366,9 @@
       "deleteConfirmServers": "{count, plural, =0 {This pool has no server.} one {Its server will be destroyed in Proxmox, with the files left on it. Its computer will be deleted from the domain.} other {Its # servers will be destroyed in Proxmox, with the files left on them. Their computers will be deleted from the domain.}} This cannot be undone.",
       "deleteOccupied": "People are signed in to its servers. They will lose their unsaved work.",
       "deleteSilent": "One of its servers does not answer. People may be signed in to it.",
-      "deleteAnyway": "Delete anyway"
+      "deleteAnyway": "Delete anyway",
+      "updating": "Update, {done} of {total}",
+      "updateStopped": "Update stopped, {done} of {total}"
     },
     "dialog": {
       "createTitle": "New VDI pool",
@@ -17544,7 +17546,8 @@
       "events": {
         "session_credentials": "Sign-in to the server passed to the portal",
         "desktop_address_refused": "Server address refused"
-      }
+      },
+      "updating": "Being updated"
     },
     "apps": {
       "noPool": "No pool of applications",
@@ -17742,7 +17745,7 @@
       "storage_not_allowed": "This storage cannot be used for the copy",
       "storage_no_template": "This storage cannot hold a template: choose another one",
       "quota_exceeded": "The quota of the tenant is exceeded",
-      "template_in_use": "A pool uses this template: delete that pool first",
+      "template_in_use": "A pool or a desktop uses this template",
       "tenant_networks_missing": "The provider has not allowed any network for your RDP desktops",
       "networks_required": "RDP needs at least one desktop network",
       "network_not_allowed": "A network is outside the networks the provider allows",
@@ -17825,7 +17828,19 @@
       "template_edit_forbidden": "You are not allowed to configure this VM",
       "template_edit_conflict": "This template was changed in Proxmox meanwhile. Nothing was changed here, save again.",
       "template_edit_refused": "Proxmox refused the change (reason in the ProxCenter log)",
-      "template_numa_layout": "The CPU and memory of this template are shared out between NUMA nodes by hand: change them in Proxmox. Nothing was changed."
+      "template_numa_layout": "The CPU and memory of this template are shared out between NUMA nodes by hand: change them in Proxmox. Nothing was changed.",
+      "template_delete_refused": "Proxmox refused to destroy this version (reason in the ProxCenter log)",
+      "version_in_progress": "A version of this template is being prepared, or its preparation failed: wait, or delete it",
+      "version_other_system": "This VM does not have the system of the template",
+      "build_other_system": "The system is not that of the other versions",
+      "version_other_template": "This version is not one of the template of the pool",
+      "version_current": "This pool already has this version",
+      "update_exists": "An update of this pool is already planned or in progress",
+      "no_update": "This update is already over",
+      "pool_not_rdp": "This pool was made before RDP: create a new one",
+      "server_updating": "The update of the pool is replacing this server: cancel the update first",
+      "update_sessions_open": "Windows did not close the sessions of a server",
+      "update_app_missing": "The new version lacks the program of a published application"
     },
     "portals": {
       "title": "Portals",
@@ -18027,9 +18042,7 @@
         "deleting": "Deleting the copy"
       },
       "delete": "Delete",
-      "forget": "Remove from the list",
       "deleteTitle": "Delete {name}",
-      "deleteDone": "The preparation is only removed from this list. The template stays in Proxmox.",
       "deleteCopy": "The copy is destroyed in Proxmox. The source VM is not touched.",
       "restart": "Fix the cause, delete this preparation and start another.",
       "refusals": {
@@ -18038,7 +18051,6 @@
         "not_found": "The VM is out of reach, has moved, or you are not allowed to clone it: check your rights, or close this window and open it again",
         "not_found_vdc": "The VM is not in the chosen vDC, has moved to another node, or you are not allowed to clone it: check the vDC and your rights, or close this window and open it again"
       },
-      "forgetTitle": "Remove {name}",
       "deleteUnreachable": "The connection no longer exists, so ProxCenter cannot destroy the copy. Only this preparation is removed: delete the copy by hand in Proxmox.",
       "deleteUnrecognised": "ProxCenter only destroys a VM it still recognises as its copy. The preparation is removed: check in Proxmox that nothing is left.",
       "noVm": "No VM to offer: only the QEMU VMs of this cluster that you may see are listed, templates excluded.",
@@ -18099,7 +18111,49 @@
       "editTitle": "Edit {name}",
       "editHelp": "Desktops that already exist keep their CPU and memory.",
       "cores": "CPU (vCPU)",
-      "memory": "Memory (GB)"
+      "memory": "Memory (GB)",
+      "versions": "Versions",
+      "version": "Version {version}",
+      "versionLabel": "Version",
+      "date": "Date",
+      "usedBy": "Used by",
+      "newVersion": "New version",
+      "newVersionOf": "New version of {name}",
+      "versionHelp": "Install your updates in this VM, then shut it down.",
+      "prepareVersion": "Prepare version {version}",
+      "deleteTemplate": "The template is destroyed in Proxmox with all its versions. The source VM is not touched.",
+      "deleteVersionTitle": "Delete version {version} of {name}",
+      "deleteVersion": "It is destroyed in Proxmox.",
+      "versionUsed": "Pools or desktops use this version",
+      "versionOnly": "This is the only version of the template",
+      "toUpdate": "{count, plural, one {# pool to update} other {# pools to update}}",
+      "updates": {
+        "action": "Update",
+        "actionOf": "Update pool {name}",
+        "change": "Change version",
+        "changeOf": "Change the version of pool {name}",
+        "when": "When",
+        "now": "Now",
+        "at": "On a date",
+        "date": "Date and time",
+        "sessions": "Open sessions ({count})",
+        "wait": "Wait for everyone to close their session",
+        "close": "Warn, then close the sessions 5 minutes later",
+        "keepOpen": "Servers to keep open",
+        "keepOpenHelp": "From 0 to {max}",
+        "oneServer": "This pool has only one server: its applications are unavailable while it is replaced.",
+        "held": "{count, plural, one {# assigned desktop: unchanged, with the files of its user.} other {# assigned desktops: unchanged, with the files of their users.}}",
+        "free": "{count, plural, one {# free desktop: recreated.} other {# free desktops: recreated.}}",
+        "next": "The next desktops use this version.",
+        "planned": "Planned for {date}",
+        "starting": "Starting",
+        "progress": "{done} of {total}",
+        "waits": "{count, plural, one {waiting for # session} other {waiting for # sessions}}",
+        "stopped": "Stopped, {done} of {total}",
+        "cancelOf": "Cancel the update of {name}",
+        "cancelText": "What is already replaced keeps the new version. The rest keeps the old one.",
+        "confirmCancel": "Cancel the update"
+      }
     },
     "tenantNetworks": {
       "title": "Allowed networks per tenant",
@@ -18168,7 +18222,8 @@
       "rdp_ad_refused": "The provider can press \"Test\" in the settings of the domain: the service account is refused, or may not create computers in the OU.",
       "rdp_ad_unreachable": "Check that a domain controller is on. The provider can press \"Test\" in the settings of the domain to see what blocks.",
       "ad_unreachable": "No domain controller answers. ProxCenter tries again by itself. If a controller was retired for good, the provider has to remove it from the domain's settings. If the domain itself is gone for good, use \"Forget this computer\".",
-      "ad_refused": "ProxCenter tries again by itself. The provider has to give the service account the right to delete computers in the OU, or check its password. If the domain itself is gone for good, use \"Forget this computer\"."
+      "ad_refused": "ProxCenter tries again by itself. The provider has to give the service account the right to delete computers in the OU, or check its password. If the domain itself is gone for good, use \"Forget this computer\".",
+      "build_other_system": "A server and a desktop each need a template of their own."
     },
     "domains": {
       "title": "Active Directory domains",
@@ -18289,7 +18344,7 @@
         "pool_update": "Pool changed",
         "pool_delete": "Pool deleted",
         "tenant_networks_update": "Tenant networks changed",
-        "template_build_delete": "Template preparation deleted",
+        "template_build_delete": "Template version deleted",
         "entitlement_create": "Access to a pool given",
         "entitlement_delete": "Access to a pool removed",
         "app_create": "Application published",
@@ -18317,7 +18372,8 @@
         "user_disable": "Desktop user disabled",
         "user_enable": "Desktop user enabled",
         "user_update": "Desktop user changed",
-        "template_edit": "Template changed"
+        "template_edit": "Template changed",
+        "pool_version": "Version of a pool changed"
       },
       "details": {
         "replacedAccountSid": "Account no longer let in"

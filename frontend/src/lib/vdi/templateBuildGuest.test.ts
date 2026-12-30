@@ -27,7 +27,7 @@ describe('buildGuest', () => {
   it.each([null, 'windows', 'windows_server'])('%s: Windows', async system => {
     const f = fakes()
     const guest = buildGuest(f.deps, { system })
-    expect(await guest.look(OWNER, VM, {})).toEqual({ status: 'ready', system: 'windows' })
+    expect(await guest.look(OWNER, VM, {})).toEqual({ status: 'ready', system: 'windows', systemName: 'Windows 11' })
     expect(await guest.startSeal(OWNER, VM, {})).toEqual({ ok: true })
     expect(await guest.sealState(OWNER, VM)).toEqual({ status: 'sealed' })
     for (const ask of f.windows) expect((ask.mock.calls[0] as unknown[]).slice(0, 2)).toEqual([OWNER, VM])
@@ -62,7 +62,7 @@ describe('windowsBuild', () => {
   const look = (state: unknown) => windowsBuild(fakes(state).deps).look(OWNER, VM, {})
 
   it('says which Windows the copy has, also of one it refuses', async () => {
-    expect(await look({ ...PRO, edition: 'ServerStandard' })).toEqual({ status: 'ready', system: 'windows_server' })
+    expect(await look({ ...PRO, edition: 'ServerStandard' })).toEqual({ status: 'ready', system: 'windows_server', systemName: 'Windows Server 2025' })
     expect(await look({ ...PRO, edition: 'ServerStandard', domainJoined: true })).toEqual({ status: 'refused', code: 'build_domain_joined', system: 'windows_server' })
     expect(await look({ ...PRO, bitlocker: true })).toEqual({ status: 'refused', code: 'build_bitlocker', system: 'windows' })
   })

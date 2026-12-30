@@ -76,11 +76,13 @@ export async function assignDesktop(p: VdiPrincipal, poolId: string): Promise<As
     const ready = await tx.vdiDesktop.findMany({
       where: { ...free, ...PREPARED },
       orderBy: [{ createdAt: "asc" }, { vmid: "asc" }],
-      select: { id: true },
+      select: { id: true, templateVmid: true },
     })
+    // Of the version the pool has now, when there is one.
+    const { templateVmid } = await tx.vdiPool.findUniqueOrThrow({ where: { id: poolId }, select: { templateVmid: true } })
     const start = Math.floor(Math.random() * ready.length)
-    for (let i = 0; i < ready.length; i++) {
-      const { id } = ready[(start + i) % ready.length]
+    const tried = [...ready.slice(start), ...ready.slice(0, start)].sort((a, b) => Number(b.templateVmid === templateVmid) - Number(a.templateVmid === templateVmid))
+    for (const { id } of tried) {
       const { count } = await tx.vdiDesktop.updateMany({
         where: { id, ...free, ...PREPARED },
         data: { state: "assigned", assignedVdiUserId: p.vdiUserId },

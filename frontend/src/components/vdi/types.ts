@@ -4,6 +4,22 @@ import type { ServerInfo } from '@/lib/vdi/windowsGuest'
 
 export type VdiPoolType = 'persistent' | 'apps'
 
+/** The update of a pool to another version of its template: planned, running or stopped by an error. */
+export interface VdiPoolUpdate {
+  id: string
+  state: 'scheduled' | 'running' | 'stopped'
+  version: number
+  fromVersion: number | null
+  startAt: string
+  sessions: 'wait' | 'close'
+  keepOpen: number
+  total: number
+  done: number
+  /** People signed in to the servers that go next. */
+  waitsFor: number
+  error: string | null
+}
+
 export interface VdiPoolRow {
   id: string
   name: string
@@ -31,6 +47,7 @@ export interface VdiPoolRow {
   /** Null for a pool of desktops. `extra`: those above the number asked for, which nobody deletes by itself. */
   servers?: { extra: number; maintenance: number } | null
   lastError: string | null
+  update?: VdiPoolUpdate | null
   deletingAt: string | null
   counts: { total: number; ready: number; assigned: number; inUse: number; provisioning: number; prepared: number; error: number; deleting: number }
   /** Desktops whose VM is gone and whose computer cannot leave the domain. */
@@ -78,7 +95,7 @@ export interface VdiDesktopRow {
   /** Prepared before its first user: only such a desktop opens over RDP. */
   rdpReady?: boolean
   /** Of an application server: how it stood at its last look, when that was, and when its row last changed. Null for a desktop. */
-  server?: { maintenance: boolean; seenAt: string | null; changedAt: string; info: ServerInfo | null } | null
+  server?: { maintenance: boolean; /** Its pool is being updated: it is about to be replaced. */ updating?: boolean; seenAt: string | null; changedAt: string; info: ServerInfo | null } | null
 }
 
 /** A published application of a pool, as its administrators see it. */
@@ -108,6 +125,9 @@ export type VdiServerSession = ServerInfo['sessions'][number]
 /** A template being prepared from a VM. */
 export interface VdiTemplateBuildRow {
   id: string
+  version: number
+  /** When it was ready. */
+  finishedAt: string | null
   connectionId: string
   vdcId: string | null
   sourceVmid: number
@@ -130,8 +150,14 @@ export interface VdiTemplateBuildRow {
 /** A template of the VDI: prepared by ProxCenter, or made by hand and used by a pool. */
 export interface VdiTemplateRow {
   key: string
-  /** Null: made by hand. */
+  /** Null: made by hand. It then has no version. */
+  templateId: string | null
+  /** The last one that is ready, which a new pool clones. */
+  version: number | null
+  /** Its last preparation. */
   build: VdiTemplateBuildRow | null
+  /** The newest first, that being prepared too. `desktops`: how many come from it, servers included. */
+  versions: Array<VdiTemplateBuildRow & { presence: 'there' | 'gone' | 'unknown'; desktops: number }>
   connectionId: string
   vdcId: string | null
   /** The cluster, or the vDC. */
@@ -142,6 +168,8 @@ export interface VdiTemplateRow {
   note: string | null
   /** As that of a preparation. */
   system: string | null
+  /** With its release: `Windows 11`, `Debian 13`. */
+  systemName: string | null
   cpu: number | null
   /** Bytes. */
   memory: number | null
@@ -149,8 +177,27 @@ export interface VdiTemplateRow {
   presence: 'there' | 'gone' | 'unknown'
   /** The VM it was made from, as the inventory has it now; no name and an unknown power once it is gone. */
   source: { vmid: number; name: string | null; node: string; power: string } | null
-  pools: Array<{ id: string; name: string; type: VdiPoolType; total: number; enabled: boolean }>
+  pools: VdiTemplatePool[]
 }
+
+export interface VdiTemplatePool {
+  id: string
+  name: string
+  type: VdiPoolType
+  enabled: boolean
+  total: number
+  maxSize: number
+  /** Null for a template made by hand. */
+  version: number | null
+  /** How many are left of another version, and may be replaced. */
+  older: number
+  free: number
+  held: number
+  sessions: number
+  update: VdiPoolUpdate | null
+}
+
+export type VdiTemplateVersion = VdiTemplateRow['versions'][number]
 
 export interface VdiTenantNetworksRow { tenantId: string; name: string; networks: string[]; updatedAt: string | null }
 

@@ -323,7 +323,7 @@ type DesktopRow = {
   id: string; poolId: string; vmid: number; node: string; name: string; state: string
   assignedVdiUserId: string | null; lastSessionEndAt: Date | null; error: string | null; createdAt: Date
   prepStep: string | null; rdpCertFingerprint: string | null; windowsAccount: string | null
-} & Pick<VdiDesktop, "maintenanceAt" | "serverSeenAt" | "serverInfo" | "updatedAt">
+} & Pick<VdiDesktop, "maintenanceAt" | "updateId" | "serverSeenAt" | "serverInfo" | "updatedAt">
 
 /** `pool`: the one of the desktop, for what an administrator sees. In one with a domain the account is shown; an automatic one never is. */
 export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> | null, vdiUsers?: Map<string, { email: string; displayName: string | null; realmName?: string; realmKind?: "ldap" | "oidc" }>, pool?: Pick<VdiPool, "type" | "domainId">) {
@@ -353,7 +353,7 @@ export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> 
     /** Prepared before its first user: only such a desktop can be opened over RDP, and not while it is in error. */
     rdpReady: d.state !== "error" && isPrepared(d),
     /** Server of applications: how it stood at its last look, when that was, and when its row last changed, for one never seen. Null for a desktop. */
-    server: pool && isApps(pool) ? { maintenance: d.maintenanceAt !== null, seenAt: d.serverSeenAt?.toISOString() ?? null, changedAt: d.updatedAt.toISOString(), info: storedInfo(d) } : null,
+    server: pool && isApps(pool) ? { maintenance: d.maintenanceAt !== null, updating: d.updateId !== null, seenAt: d.serverSeenAt?.toISOString() ?? null, changedAt: d.updatedAt.toISOString(), info: storedInfo(d) } : null,
     createdAt: d.createdAt,
   }
 }

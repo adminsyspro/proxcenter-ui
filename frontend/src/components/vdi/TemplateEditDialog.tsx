@@ -21,8 +21,12 @@ interface Props {
 }
 
 /** As it is typed: with a comma too. */
-const numberOf = (text: string) => (text.trim() === '' ? NaN : Number(text.replace(',', '.')))
-const inGb = (bytes: number | null) => (bytes === null ? '' : `${Math.round(bytes / 1024 ** 3 * 100) / 100}`)
+export const numberOf = (text: string) => (text.trim() === '' ? NaN : Number(text.replace(',', '.')))
+export const inGb = (bytes: number | null) => (bytes === null ? '' : `${Math.round(bytes / 1024 ** 3 * 100) / 100}`)
+
+/** Limits of the API. */
+export const isCores = (cores: number) => Number.isInteger(cores) && cores >= 1 && cores <= 128
+export const isMemory = (memoryMb: number) => memoryMb >= 512 && memoryMb <= 1_048_576
 
 /** The name and the note of a template, and the processor and memory of its next desktops. */
 export default function TemplateEditDialog({ open, template, onClose, onSubmit }: Props) {
@@ -63,8 +67,8 @@ export default function TemplateEditDialog({ open, template, onClose, onSubmit }
   }
   const wrong = {
     name: changed.name && (form.name.length > 63 || !VM_NAME.test(form.name)),
-    cores: changed.cores && !(Number.isInteger(cores) && cores >= 1 && cores <= 128),
-    memory: changed.memory && !(memoryMb >= 512 && memoryMb <= 1_048_576),
+    cores: changed.cores && !isCores(cores),
+    memory: changed.memory && !isMemory(memoryMb),
   }
   const valid = Object.values(changed).some(Boolean) && !Object.values(wrong).some(Boolean)
 

@@ -11,10 +11,13 @@ import { checkDesktopNetworks, checkPoolScope, checkRdpPool, poolCreateSchema, p
 import { DomainRefusal } from "@/lib/vdi/domains"
 import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { holdDomain } from "@/lib/vdi/poolDomain"
+import { REPLACED, updateView } from "@/lib/vdi/poolUpdateView"
 import { COUNTED, poolView } from "@/lib/vdi/poolView"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
 
 export const runtime = "nodejs"
+
+class TemplateLeaving extends Error {}
 
 export async function GET() {
   const access = await requireVdiManage()
@@ -23,10 +26,10 @@ export async function GET() {
 
   const pools = await prisma.vdiPool.findMany({
     where: { tenantId: user.tenantId },
-    include: { desktops: { select: COUNTED } },
+    include: { desktops: { select: { ...COUNTED, ...REPLACED } }, updates: { orderBy: { createdAt: "desc" }, take: 1 } },
     orderBy: { name: "asc" },
   })
-  return NextResponse.json({ data: pools.map(({ desktops, ...p }) => poolView(p, desktops)) })
+  return NextResponse.json({ data: pools.map(({ desktops, updates: [last], ...p }) => ({ ...poolView(p, desktops), update: updateView({ ...p, desktops }, last) })) })
 }
 
 async function handlePost(req: Request) {
@@ -59,6 +62,7 @@ async function handlePost(req: Request) {
   try {
     pool = await prisma.$transaction(async tx => {
       if (input.domainId) await holdDomain(tx, input.domainId, user.tenantId)
+      if (await tx.vdiTemplateBuild.count({ where: { connectionId: input.connectionId, vmid: input.templateVmid, step: "deleting" } })) throw new TemplateLeaving()
       return tx.vdiPool.create({
         data: {
           id: randomUUID(),
@@ -81,6 +85,7 @@ async function handlePost(req: Request) {
     })
   } catch (e: any) {
     if (e instanceof DomainRefusal) return vdiCode(e.code, e.status)
+    if (e instanceof TemplateLeaving) return vdiCode("template_not_found", 404)
     if (e?.code === "P2002") return vdiCode("name_taken", 409)
     throw e
   }

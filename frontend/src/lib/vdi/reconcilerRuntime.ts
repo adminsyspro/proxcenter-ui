@@ -355,6 +355,12 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
     readDomain: (pool, desktop, controller) => askGuest(pool, desktop, (target, signal) => readDomain(target, controller, signal)),
     joinDomain: (pool, desktop, input) => askGuest(pool, desktop, (target, signal) => joinDomain(target, input, signal)),
     renewMachinePassword: (pool, desktop, input) => askGuest(pool, desktop, (target, signal) => renewMachinePassword(target, input, signal)),
+    // Read when they are needed: that module reads this one.
+    updates: {
+      takeAway: async (pool, server) => (await import("./serverActions")).takeServerAway(pool, server, false),
+      warn: async (...input) => (await import("./serverActions")).warnServer(...input),
+      signOut: async (...input) => (await import("./serverActions")).signOutOfServer(...input),
+    },
     prepareAppsServer: (pool, desktop) => askGuest(pool, desktop, (target, signal) => prepareAppsServer(target, { licenseServer: pool.licenseServer }, signal)),
     readServer: (pool, desktop) => askGuest(pool, desktop, (target, signal) => readServer(target, { licenseServer: desktop.licenseServer }, signal)),
     publishApps: (pool, desktop, apps, revision) => askGuest(pool, desktop, (target, signal) => publishApps(target, { apps, revision }, signal)),

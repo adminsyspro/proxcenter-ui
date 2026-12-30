@@ -12,7 +12,7 @@ const NO_RESTART = ['build_connection_gone', 'build_vdc_gone', 'build_locked_cop
 /** Errors whose detail may be the log of Sysprep. */
 const WITH_LOG = ['build_sysprep_failed', 'build_sysprep_limit']
 
-export const hasFailed = (b: VdiTemplateBuildRow) => b.step === 'error' || (!!b.error && b.step !== 'deleting')
+export const hasFailed = (b: VdiTemplateBuildRow) => b.step === 'error' || (!!b.error && b.step !== 'deleting' && b.step !== 'done')
 
 /** Why the preparation of a template failed, and what to do about it. */
 export default function BuildFailure({ build: b }: { build: VdiTemplateBuildRow }) {

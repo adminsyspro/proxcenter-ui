@@ -40,12 +40,15 @@ vi.mock('@/components/templates', () => ({
 
 const TEMPLATES = '/api/v1/vdi/templates', OPTIONS = '/api/v1/vdi/options'
 const GIB = 1024 ** 3
-const BUILD = { id: 'b1', connectionId: 'c1', vdcId: null, sourceVmid: 125, sourceNode: 'pve1', vmid: 900, node: 'pve1', name: 'win11-rdp', note: null, system: 'windows', step: 'sysprep', stepAt: '', error: null, errorDetail: null, createdAt: '' }
+const BUILD = { id: 'b1', version: 1, finishedAt: null as string | null, connectionId: 'c1', vdcId: null, sourceVmid: 125, sourceNode: 'pve1', vmid: 900, node: 'pve1', name: 'win11-rdp', note: null, system: 'windows', step: 'sysprep', stepAt: '', error: null, errorDetail: null, createdAt: '' }
 /** One that is ready, as the server lists it. */
+const READY = { ...BUILD, step: 'done', finishedAt: '2026-11-03T10:00:00Z', presence: 'there', desktops: 3 }
+const pool = (over: Record<string, unknown> = {}) => ({ id: 'p1', name: 'sales', type: 'persistent', total: 2, maxSize: 5, enabled: true, version: 1, older: 0, free: 1, held: 1, sessions: 0, update: null as unknown, ...over })
+const OFFICE = pool({ id: 'p2', name: 'office', type: 'apps', total: 1, maxSize: 1, enabled: false, free: 0, held: 0 })
 const template = (over: Record<string, unknown> = {}) => ({
-  key: 'b1', build: { ...BUILD, step: 'done' }, connectionId: 'c1', vdcId: null, location: 'PVE-PROD', vmid: 900, node: 'pve1', name: 'win11-rdp', note: null as string | null, system: 'windows',
+  key: 'b1', templateId: 't1', version: 1 as number | null, build: READY as Record<string, unknown> | null, versions: [READY] as Array<Record<string, unknown>>, systemName: null as string | null, connectionId: 'c1', vdcId: null, location: 'PVE-PROD', vmid: 900, node: 'pve1', name: 'win11-rdp', note: null as string | null, system: 'windows',
   cpu: 4, memory: 8 * GIB, presence: 'there', source: { vmid: 125, name: 'win11-src', node: 'pve1', power: 'stopped' },
-  pools: [{ id: 'p1', name: 'sales', type: 'persistent', total: 2, enabled: true }, { id: 'p2', name: 'office', type: 'apps', total: 1, enabled: false }], ...over,
+  pools: [pool(), OFFICE], ...over,
 })
 const tabs = () => screen.getAllByRole('tab').map(tab => tab.textContent)
 
@@ -138,7 +141,13 @@ describe('the VDI tab', () => {
     return renderWithProviders(<TemplatesPage />)
   }
   const inTable = () => window.localStorage.setItem('templates-view-vdi', 'table')
-  const building = (over: Record<string, unknown>) => template({ presence: 'unknown', build: { ...BUILD, ...over } })
+  const building = (over: Record<string, unknown>) => {
+    const build = { ...BUILD, presence: 'unknown', desktops: 0, ...over }
+    return template({ presence: 'unknown', version: null, build, versions: [build], pools: [] })
+  }
+  /** Made by hand. */
+  const byHand = (over: Record<string, unknown> = {}) => template({ key: 'c1:28600', templateId: null, version: null, build: null, versions: [], source: null, pools: [], ...over })
+  const cells = (testId: string) => within(screen.getByTestId(testId)).getAllByRole('cell').map(c => c.textContent)
   const button = (name: string, key?: string) => sheet(key).getByRole('button', { name }) as HTMLButtonElement
   const buttons = (key?: string) => sheet(key).queryAllByRole('button').map(b => b.textContent)
   const sent = () => fetchSpy.mock.calls.map(([url, init]) => [init.method, url, init.body && JSON.parse(init.body)])
@@ -149,18 +158,18 @@ describe('the VDI tab', () => {
     expect(screen.getByRole('heading', { name: 'win11-rdp' })).toBeTruthy()
     expect(sheet().getByText('Office 2024')).toBeTruthy()
     expect(sheet().getAllByRole('definition').map(d => d.textContent)).toEqual(['4 vCPU', '8 GB', 'win11-src #125', 'pve1', 'PVE-PROD'])
-    expect(sheet().getAllByRole('row').slice(1).map(r => within(r).getAllByRole('cell').map(c => c.textContent))).toEqual([
-      ['sales', 'Desktops', '2 desktops', 'Active'], ['office', 'Applications', '1 server', 'Disabled'],
-    ])
-    expect(buttons()).toEqual(['Remove from the list', 'Edit', 'Create a pool'])
+    expect(cells('vdi-template-pool-p1')).toEqual(['sales', '2 desktops', 'Version 1', 'Active', 'Change version'])
+    expect(cells('vdi-template-pool-p2')).toEqual(['office', '1 server', 'Version 1', 'Disabled', 'Change version'])
+    expect(buttons().slice(0, 3)).toEqual(['Delete', 'Edit', 'Create a pool'])
   })
 
   it('shows one made by hand, which only makes pools', () => {
-    show(template({ key: 'c1:28600', build: null, source: null, pools: [] }))
+    show(byHand({ pools: [pool({ version: null })] }))
     // Without a note, its system is under its name.
     expect(sheet('c1:28600').getByRole('heading', { level: 2 }).nextSibling?.textContent).toBe('Windows')
     expect(sheet('c1:28600').queryByText('Source VM')).toBeNull()
-    expect(sheet('c1:28600').getByText('No pool yet')).toBeTruthy()
+    expect(cells('vdi-template-pool-p1')).toEqual(['sales', 'Desktops', '2 desktops', 'Active'])
+    expect(sheet('c1:28600').queryByText('Versions')).toBeNull()
     expect(buttons('c1:28600')).toEqual(['Create a pool'])
   })
 
@@ -212,11 +221,11 @@ describe('the VDI tab', () => {
 
   it('has its rows on one line, whose menu offers what the sheet does', async () => {
     inTable()
-    show(template({ system: 'windows_server' }), template({ key: 'c1:28600', name: 'debian', system: null, build: null, source: null, pools: [] }))
-    expect(row().getAllByRole('cell').slice(0, 6).map(c => c.textContent)).toEqual(['win11-rdp', 'Windows Server', '4 vCPU, 8 GB', 'sales, office', 'win11-src#125', ''])
-    expect(row('c1:28600').getAllByRole('cell').slice(1, 6).map(c => c.textContent)).toEqual(['-', '4 vCPU, 8 GB', '-', '-', ''])
+    show(template({ system: 'windows_server' }), byHand({ name: 'debian', system: null }))
+    expect(row().getAllByRole('cell').slice(0, 7).map(c => c.textContent)).toEqual(['win11-rdp', 'Windows Server', '1', '4 vCPU, 8 GB', 'sales, office', 'win11-src#125', ''])
+    expect(row('c1:28600').getAllByRole('cell').slice(1, 7).map(c => c.textContent)).toEqual(['-', '-', '4 vCPU, 8 GB', '-', '-', ''])
     fireEvent.click(row().getByRole('button', { name: 'Actions for win11-rdp' }))
-    expect((await screen.findAllByRole('menuitem')).map(i => i.textContent)).toEqual(['Create a pool', 'Edit', 'Remove from the list'])
+    expect((await screen.findAllByRole('menuitem')).map(i => i.textContent)).toEqual(['Create a pool', 'Edit', 'Delete'])
     fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }))
     expect(await screen.findByRole('dialog', { name: 'Edit win11-rdp' })).toBeTruthy()
     expect(screen.queryByTestId('vdi-template-b1')).toBeNull()
@@ -252,7 +261,7 @@ describe('the VDI tab', () => {
     it.each([
       ['a failed one', building({ step: 'error', error: 'build_sysprep_failed' }), 'Delete', /The copy is destroyed/, 'Delete'],
       ['one under way', building({}), 'Delete', /The copy is destroyed/, 'Delete'],
-      ['a finished one, whose template stays', template({ pools: [] }), 'Remove from the list', /The template stays/, 'Remove from the list'],
+      ['a finished one, with all its versions', template({ pools: [], versions: [{ ...READY, desktops: 0 }] }), 'Delete', /destroyed in Proxmox with all its versions/, 'Delete'],
       ['one whose cluster is gone', building({ step: 'error', error: 'build_connection_gone' }), 'Delete', /cannot destroy the copy/, 'Delete'],
       ['one whose copy is gone', building({ step: 'error', error: 'build_copy_missing' }), 'Delete', /only destroys a VM it still recognises/, 'Delete'],
       ['one that was interrupted', building({ step: 'error', error: 'build_interrupted' }), 'Delete', /only destroys a VM it still recognises/, 'Delete'],
@@ -263,28 +272,242 @@ describe('the VDI tab', () => {
       expect(dialog.getByText(text)).toBeTruthy()
       expect(sent()).toEqual([])
       fireEvent.click(dialog.getByRole('button', { name: confirm }))
-      await waitFor(() => expect(sent()).toEqual([['DELETE', '/api/v1/vdi/template-builds/b1', undefined]]))
+      await waitFor(() => expect(sent()).toEqual([['DELETE', '/api/v1/vdi/templates/t1', undefined]]))
       await waitFor(() => expect(mutate).toHaveBeenCalled())
     })
 
     it('does not offer it for a template that a pool uses, and says why', async () => {
       const { unmount } = show(template())
-      expect(button('Remove from the list').disabled).toBe(true)
-      expect(sheet().getByLabelText(/A pool uses this template/)).toBeTruthy()
+      expect(button('Delete').disabled).toBe(true)
+      expect(sheet().getByLabelText(/A pool or a desktop uses this template/)).toBeTruthy()
       unmount()
+      // No pool clones it now, and desktops still come from it.
+      const other = show(template({ pools: [] }))
+      expect(button('Delete').disabled).toBe(true)
+      other.unmount()
       inTable()
       show(template())
       fireEvent.click(row().getByRole('button', { name: 'Actions for win11-rdp' }))
-      expect((await screen.findByRole('menuitem', { name: 'Remove from the list' })).getAttribute('aria-disabled')).toBe('true')
-      expect(screen.getByLabelText(/A pool uses this template/)).toBeTruthy()
+      expect((await screen.findByRole('menuitem', { name: 'Delete' })).getAttribute('aria-disabled')).toBe('true')
+      expect(screen.getByLabelText(/A pool or a desktop uses this template/)).toBeTruthy()
     })
 
     it('says that a pool was made from it meanwhile', async () => {
       refuse('template_in_use')
-      show(template({ pools: [] }))
-      fireEvent.click(button('Remove from the list'))
-      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove from the list' }))
-      expect(await screen.findByText(/A pool uses this template/)).toBeTruthy()
+      show(template({ pools: [], versions: [{ ...READY, desktops: 0 }] }))
+      fireEvent.click(button('Delete'))
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
+      expect(await screen.findByText(/A pool or a desktop uses this template/)).toBeTruthy()
+    })
+  })
+
+  describe('versions', () => {
+    const V1 = { ...READY, id: 'b1', note: 'First', desktops: 2 }
+    const V2 = { ...READY, id: 'b2', version: 2, note: 'Office 2024', finishedAt: '2026-12-15T10:00:00Z', desktops: 1 }
+    /** Two versions, `sales` left on the first. */
+    const twoVersions = (over: Record<string, unknown> = {}) => template({ version: 2, build: V2, versions: [V2, V1], systemName: 'Windows 11', pools: [pool(), pool({ id: 'p2', name: 'board', version: 2 })], ...over })
+    const updating = (update: Record<string, unknown>) => twoVersions({
+      pools: [pool({ update: { id: 'u1', state: 'running', version: 2, fromVersion: 1, startAt: '2020-01-01T00:00:00Z', sessions: 'wait', keepOpen: 0, total: 4, done: 1, waitsFor: 0, error: null, ...update } })],
+    })
+    const state = () => cells('vdi-template-pool-p1')[3]
+    const remove = (n: number) => button(`Delete version ${n} of win11-rdp`)
+
+    it('are listed with their date, their note and what uses them, the newest first', () => {
+      show(twoVersions({ pools: [pool(), pool({ id: 'p2', name: 'board', version: 2 })], versions: [{ ...V2, desktops: 0 }, V1] }))
+      const day = (iso: string) => new Date(iso).toLocaleDateString('en')
+      expect(cells('vdi-version-b2')).toEqual(['Version 2', day(V2.finishedAt), 'Office 2024', 'board', ''])
+      expect(cells('vdi-version-b1')).toEqual(['Version 1', day(V1.finishedAt!), 'First', '2 desktops', ''])
+      expect(sheet().getByRole('heading', { level: 2 }).nextSibling?.textContent).toBe('Windows 11')
+      expect([remove(2).disabled, remove(1).disabled]).toEqual([true, true])
+    })
+
+    it('say which pools are behind, in the sheet, the list and the table', () => {
+      const { unmount } = show(twoVersions())
+      expect(cells('vdi-template-pool-p1').slice(2)).toEqual(['Version 1', 'Active', 'Update'])
+      expect(cells('vdi-template-pool-p2').slice(2)).toEqual(['Version 2', 'Active', 'Change version'])
+      expect(within(screen.getByRole('list')).getByRole('img', { name: '1 pool to update' })).toBeTruthy()
+      unmount()
+      inTable()
+      show(twoVersions())
+      expect(row().getByRole('img', { name: '1 pool to update' })).toBeTruthy()
+    })
+
+    it('count a pool that an update given up left halfway, and offer the end of it', async () => {
+      show(twoVersions({ pools: [pool({ version: 2, older: 1 })] }))
+      fireEvent.click(button('Update pool sales'))
+      const d = within(await screen.findByRole('dialog', { name: 'Update pool sales' }))
+      expect(d.getByRole('combobox', { name: 'Version' }).textContent).toContain('Version 2')
+    })
+
+    it.each([
+      ['planned', { state: 'scheduled', startAt: '2099-01-04T22:00:00Z' }, /^Planned for /],
+      ['asked for and not begun', { state: 'scheduled' }, 'Starting'], ['begun and not counted yet', { total: 0, done: 0 }, 'Starting'],
+      ['under way', {}, '1 of 4'], ['waiting for people', { waitsFor: 2 }, '1 of 4, waiting for 2 sessions'],
+    ])('say what the update of a pool is at: %s', (_what, update, text) => {
+      show(updating(update))
+      expect(state()).toMatch(text)
+      expect(buttons()).toContain('Cancel')
+      expect(screen.queryByRole('img', { name: /to update/ })).toBeNull()
+    })
+
+    it('say why an update stopped, and offer it again', () => {
+      show(updating({ state: 'stopped', error: 'rdp_boot_failed' }))
+      expect(state()).toBe('Stopped, 1 of 4')
+      expect(screen.getByTestId('vdi-update-stopped-p1').textContent).toMatch(/sales.*did not start.*free/)
+      expect(button('Update pool sales').disabled).toBe(false)
+    })
+
+    it('prepare the next one from the source of the last, with what the template has', async () => {
+      answers['/api/v1/vms?connId=c1'] = { data: { vms: [{ connId: 'c1', vmid: '125', node: 'pve1', name: 'win11-src', type: 'qemu', status: 'stopped', template: false, ostype: 'win11' }] } }
+      show(twoVersions())
+      fireEvent.click(button('New version'))
+      const d = within(await screen.findByRole('dialog', { name: 'New version of win11-rdp' }))
+      expect((d.getByRole('combobox', { name: 'Source VM' }) as HTMLInputElement).value).toContain('win11-src')
+      fireEvent.change(d.getByLabelText('Note'), { target: { value: ' Sage ' } })
+      fireEvent.change(d.getByLabelText('CPU (vCPU)'), { target: { value: '' } })
+      fireEvent.click(d.getByRole('button', { name: 'Prepare version 3' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(sent()).toEqual([['POST', '/api/v1/vdi/templates/t1/versions', { sourceVmid: 125, sourceNode: 'pve1', note: 'Sage', memoryMb: 8192 }]])
+    })
+
+    it.each([['running', 'stopped', '0'], ['stopped', 'running', '4'], ['missing', 'absent', '4']])('is not prepared from a source that is %s, nor with a wrong size', async (_what, status, cores) => {
+      answers['/api/v1/vms?connId=c1'] = { data: { vms: status === 'absent' ? [] : [{ connId: 'c1', vmid: '125', node: 'pve1', name: 'win11-src', type: 'qemu', status, template: false }] } }
+      show(twoVersions())
+      fireEvent.click(button('New version'))
+      const d = within(await screen.findByRole('dialog'))
+      fireEvent.change(d.getByLabelText('CPU (vCPU)'), { target: { value: cores } })
+      expect((d.getByRole('button', { name: 'Prepare version 3' }) as HTMLButtonElement).disabled).toBe(true)
+    })
+
+    it('say why the next one was refused', async () => {
+      answers['/api/v1/vms?connId=c1'] = { data: { vms: [{ connId: 'c1', vmid: '125', node: 'pve1', name: 'win11-src', type: 'qemu', status: 'stopped', template: false }] } }
+      refuse('version_other_system')
+      show(twoVersions())
+      fireEvent.click(button('New version'))
+      const d = within(await screen.findByRole('dialog'))
+      fireEvent.click(d.getByRole('button', { name: 'Prepare version 3' }))
+      expect((await d.findByRole('alert')).textContent).toMatch(/does not have the system of the template/)
+    })
+
+    it('show the one being prepared, which holds back the next and leaves the template as it is', async () => {
+      const V3 = { ...BUILD, id: 'b3', version: 3, presence: 'unknown', desktops: 0, step: 'sysprep' }
+      show(twoVersions({ build: V3, versions: [V3, V2, V1] }))
+      expect(cells('vdi-version-b3')).toEqual(['Version 3', '-', 'Generalising', '-', ''])
+      expect(sheet().getAllByRole('definition')).toHaveLength(5)
+      expect(button('New version').disabled).toBe(true)
+      expect([button('Edit').disabled, button('Create a pool').disabled]).toEqual([false, false])
+      fireEvent.click(remove(3))
+      const d = within(await screen.findByRole('dialog', { name: 'Delete version 3 of win11-rdp' }))
+      expect(d.getByText(/The copy is destroyed/)).toBeTruthy()
+      fireEvent.click(d.getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(sent()).toEqual([['DELETE', '/api/v1/vdi/template-builds/b3', undefined]]))
+    })
+
+    it('are deleted when nothing uses them, and not the only one', async () => {
+      const { unmount } = show(twoVersions({ versions: [V2, { ...V1, desktops: 0 }], pools: [pool({ version: 2 })] }))
+      expect(remove(2).disabled).toBe(true)
+      fireEvent.click(remove(1))
+      const d = within(await screen.findByRole('dialog'))
+      expect(d.getByText('It is destroyed in Proxmox.')).toBeTruthy()
+      fireEvent.click(d.getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(sent()).toEqual([['DELETE', '/api/v1/vdi/template-builds/b1', undefined]]))
+      unmount()
+      show(template({ pools: [], versions: [{ ...READY, desktops: 0 }] }))
+      expect(remove(1).disabled).toBe(true)
+      expect(sheet().getByTitle(/the only version/)).toBeTruthy()
+    })
+
+    it('say which one Proxmox refused to destroy', () => {
+      show(twoVersions({ versions: [V2, { ...V1, error: 'template_delete_refused' }] }))
+      expect(screen.getByTestId('vdi-build-failure-b1').textContent).toMatch(/refused to destroy this version/)
+      expect(within(screen.getByRole('list')).queryByRole('img', { name: 'Failed' })).toBeNull()
+    })
+
+    describe('given to a pool', () => {
+      const APPS = pool({ id: 'p1', name: 'office', type: 'apps', total: 3, maxSize: 3, free: 0, held: 0, sessions: 14 })
+      const open = async (about: Record<string, unknown>, name: string) => {
+        show(twoVersions({ pools: [about] }))
+        fireEvent.click(button(name))
+        return within(await screen.findByRole('dialog', { name }))
+      }
+      const go = (d: ReturnType<typeof within>, name = 'Update') => d.getByRole('button', { name }) as HTMLButtonElement
+
+      it('of desktops, saying what stays and what is made again', async () => {
+        const d = await open(pool({ held: 4, free: 1 }), 'Update pool sales')
+        expect(d.getByText(/4 assigned desktops: unchanged, with the files of their users\. 1 free desktop: recreated\. The next desktops use this version\./)).toBeTruthy()
+        expect(d.queryByText(/Open sessions/)).toBeNull()
+        fireEvent.click(go(d))
+        await waitFor(() => expect(sent()).toEqual([['POST', '/api/v1/vdi/pools/p1/update', { buildId: 'b2', startAt: null, locale: 'en' }]]))
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      })
+
+      it('of applications, with what becomes of the sessions and how many servers stay open', async () => {
+        const d = await open(APPS, 'Update pool office')
+        expect(d.getByText('Open sessions (14)')).toBeTruthy()
+        const keep = d.getByLabelText('Servers to keep open') as HTMLInputElement
+        expect(keep.value).toBe('2')
+        for (const wrong of ['3', '-1', '1.5', '', 'all']) {
+          fireEvent.change(keep, { target: { value: wrong } })
+          expect(go(d).disabled).toBe(true)
+        }
+        fireEvent.change(keep, { target: { value: '1' } })
+        fireEvent.click(d.getByRole('radio', { name: /Warn, then close/ }))
+        fireEvent.click(go(d))
+        await waitFor(() => expect(sent()).toEqual([['POST', '/api/v1/vdi/pools/p1/update', { buildId: 'b2', startAt: null, sessions: 'close', keepOpen: 1, locale: 'en' }]]))
+      })
+
+      it('of one server, whose applications are away meanwhile', async () => {
+        const d = await open({ ...APPS, maxSize: 1, total: 1 }, 'Update pool office')
+        expect(d.getByText(/only one server/)).toBeTruthy()
+        expect(d.queryByLabelText('Servers to keep open')).toBeNull()
+        fireEvent.click(go(d))
+        await waitFor(() => expect(sent()[0][2]).toEqual({ buildId: 'b2', startAt: null, sessions: 'wait', keepOpen: 0, locale: 'en' }))
+      })
+
+      it('on a date to come only', async () => {
+        const d = await open(pool(), 'Update pool sales')
+        fireEvent.click(d.getByRole('radio', { name: 'On a date' }))
+        const date = d.getByLabelText('Date and time') as HTMLInputElement
+        // The next evening.
+        expect(date.value).toMatch(/T22:00$/)
+        expect(new Date(date.value).getTime()).toBeGreaterThan(Date.now())
+        for (const wrong of ['2020-01-01T22:00', '']) {
+          fireEvent.change(date, { target: { value: wrong } })
+          expect(go(d).disabled).toBe(true)
+        }
+        fireEvent.change(date, { target: { value: '2098-01-04T22:00' } })
+        fireEvent.click(go(d))
+        await waitFor(() => expect(sent()[0][2].startAt).toBe(new Date('2098-01-04T22:00').toISOString()))
+      })
+
+      it('back to an older one', async () => {
+        const d = await open(pool({ version: 2 }), 'Change the version of pool sales')
+        expect(d.getByRole('combobox', { name: 'Version' }).textContent).toContain('Version 1')
+        fireEvent.click(go(d, 'Change version'))
+        await waitFor(() => expect(sent()[0][2].buildId).toBe('b1'))
+      })
+
+      it('says why it was refused, and stays open', async () => {
+        refuse('update_exists')
+        const d = await open(pool(), 'Update pool sales')
+        fireEvent.click(go(d))
+        expect((await d.findByRole('alert')).textContent).toMatch(/already planned or in progress/)
+      })
+
+      it('is given up at once before it begins, after a question once it has', async () => {
+        const { unmount } = show(updating({ state: 'scheduled', startAt: '2099-01-04T22:00:00Z' }))
+        fireEvent.click(button('Cancel the update of sales'))
+        await waitFor(() => expect(sent()).toEqual([['DELETE', '/api/v1/vdi/pools/p1/update', undefined]]))
+        unmount()
+        fetchSpy.mockClear()
+        show(updating({}))
+        fireEvent.click(button('Cancel the update of sales'))
+        const d = within(await screen.findByRole('dialog'))
+        expect(d.getByText(/The rest keeps the old one/)).toBeTruthy()
+        expect(sent()).toEqual([])
+        fireEvent.click(d.getByRole('button', { name: 'Cancel the update' }))
+        await waitFor(() => expect(sent()).toEqual([['DELETE', '/api/v1/vdi/pools/p1/update', undefined]]))
+      })
     })
   })
 
@@ -308,7 +531,7 @@ describe('the VDI tab', () => {
       type(d, 'Note', '')
       fireEvent.click(save(d))
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-      expect(sent()).toEqual([['PATCH', '/api/v1/vdi/template-builds/b1', { note: '', memoryMb: 1536 }]])
+      expect(sent()).toEqual([['PATCH', '/api/v1/vdi/templates/t1', { note: '', memoryMb: 1536 }]])
       expect(mutate).toHaveBeenCalled()
     })
 
@@ -324,7 +547,7 @@ describe('the VDI tab', () => {
       expect(['Template name', 'Note', 'CPU (vCPU)', 'Memory (GB)'].map(n => field(d, n).disabled)).toEqual([true, false, true, true])
       type(d, 'Note', 'Sage')
       fireEvent.click(save(d))
-      await waitFor(() => expect(sent()).toEqual([['PATCH', '/api/v1/vdi/template-builds/b1', { note: 'Sage' }]]))
+      await waitFor(() => expect(sent()).toEqual([['PATCH', '/api/v1/vdi/templates/t1', { note: 'Sage' }]]))
     })
 
     it('keeps what is typed while the list is read again', async () => {

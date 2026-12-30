@@ -23,8 +23,10 @@
  * In a pool of applications it is a server that people share: it gets a role instead of
  * being shut down, and stays on. It is then looked at every minute, and started when it
  * is found off (appsServers.ts). Nobody is ever assigned to it, and nothing destroys it
- * but a deletion: a pool made smaller keeps those it has.
- * The templates being built from a VM advance the same way (templateBuild.ts).
+ * but a deletion or an update: a pool made smaller keeps those it has.
+ * The templates being built from a VM advance the same way (templateBuild.ts), and so do
+ * the updates of a pool to another version of its template, which destroy the desktops
+ * nobody has and, one after the other, the servers of applications (poolUpdate.ts).
  *
  * Safety against the inventory cache: a failed /cluster/resources reads as a
  * cluster without guests, so nothing is judged on a map that lacks the pool's
@@ -45,7 +47,7 @@ import { prisma } from "@/lib/db/prisma"
 import { withPlaces } from "./appPlaces"
 import { lookAtServers, scheduleServerStarts, type ServerMemory } from "./appsServers"
 import { ofServer } from "./appsPool"
-import { hadAccount } from "./assign"
+import { missingDesktops, runPoolUpdates, waitsForDestroys, type UpdateDeps, type UpdateMemory } from "./poolUpdate"
 import type { AddressResult } from "./desktopAddress"
 import { inDirectory, leaveDomain, startLeaving, type DomainMemory, type GoneVm, type Leaving } from "./domainJoin"
 import type { LinuxState } from "./linuxGuest"
@@ -91,6 +93,8 @@ export interface ReconcilerMemory {
   /** The servers of applications that are ready. */
   servers: Map<string, ServerMemory>
   builds: Map<string, BuildMemory>
+  /** The servers that an update of their pool is to replace. */
+  updates: Map<string, UpdateMemory>
   domains: Map<string, DomainMemory>
   /** The desktops being deleted whose VM is gone, and whose computer is still to remove. */
   gone: Map<string, GoneVm>
@@ -99,7 +103,7 @@ export interface ReconcilerMemory {
 }
 
 export function newReconcilerMemory(): ReconcilerMemory {
-  return { missing: new Map(), backoff: new Map(), prep: new Map(), servers: new Map(), builds: new Map(), domains: new Map(), gone: new Map(), served: new Map() }
+  return { missing: new Map(), backoff: new Map(), prep: new Map(), servers: new Map(), builds: new Map(), updates: new Map(), domains: new Map(), gone: new Map(), served: new Map() }
 }
 
 const sharedMemory = newReconcilerMemory()
@@ -157,6 +161,8 @@ export interface VdiReconcilerDeps {
   changeServerMembers: (pool: VdiPool, desktop: DesktopVm, change: Parameters<typeof changeServerMembers>[1]) => ReturnType<typeof changeServerMembers>
   /** One look at the address of the desktop, inside the networks of the pool. */
   desktopAddress: (pool: VdiPool, desktop: DesktopVm) => Promise<AddressResult>
+  /** What only the update of a pool to another version of its template asks for. */
+  updates: UpdateDeps
   /** What only a template build asks for, but for `provisioning`. */
   builds: TemplateBuildDeps
   audit: (entry: AuditLogEntry) => Promise<unknown>
@@ -174,7 +180,6 @@ const START_BUDGET_MS = 60_000
 const LEAVING_WAIT_MS = 15_000
 /** Older than this, a turn is as good as none. */
 const SERVED_KEPT_MS = 60 * 60_000
-const LIVE_STATES = new Set(["provisioning", "ready", "assigned", "in_use"])
 const HELD_STATES = new Set(["assigned", "in_use"])
 /** Refusal texts shown as they are: the tenant's own quota figures, or our codes. */
 const SHOWN_REFUSAL = /^(Quota exceeded|vmid_range_full|vmid_scan_failed)/
@@ -342,13 +347,7 @@ function desktopNames(pass: Pass, pool: PoolRow): () => string | null {
 }
 
 function scheduleClones(pass: Pass, pool: PoolRow) {
-  const live = pool.desktops.filter(d => LIVE_STATES.has(d.state))
-  const errors = pool.desktops.filter(d => d.state === "error").length
-  const held = live.filter(d => HELD_STATES.has(d.state)).length
-  const target = Math.min(pool.maxSize, Math.max(pool.minSize, held + pool.spareCount))
-  // One that carried an account is never handed out (FREE): no use as a reserve, but its VM takes a place.
-  const spent = live.filter(d => d.state === "ready" && hadAccount(d)).length
-  const toCreate = Math.min(target - (live.length - spent), pool.maxSize - live.length - errors)
+  const toCreate = missingDesktops(pool)
   const nextName = desktopNames(pass, pool)
 
   for (let k = 0; k < toCreate; k++) {
@@ -376,7 +375,7 @@ function scheduleClones(pass: Pass, pool: PoolRow) {
         const current = await prisma.vdiPool.findUnique({ where: { id: pool.id }, select: { deletingAt: true } })
         if (!current || current.deletingAt) throw new VdiRefusal("skipped")
         rowId = crypto.randomUUID()
-        await prisma.vdiDesktop.create({ data: { id: rowId, poolId: pool.id, vmid, node: pool.targetNode || pool.templateNode, name, state: "provisioning" } })
+        await prisma.vdiDesktop.create({ data: { id: rowId, poolId: pool.id, vmid, node: pool.targetNode || pool.templateNode, name, state: "provisioning", templateVmid: pool.templateVmid, createdAt: pass.deps.now() } })
         try {
           await pass.deps.cloneDesktop(pool, vmid, name)
         } catch (e) {
@@ -485,7 +484,7 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
   const pass: Pass = {
     deps, memory: deps.memory ?? sharedMemory, now: deps.now(), report,
     taken: new Set((await prisma.vdiDesktop.findMany({ select: { vmid: true } })).map(d => d.vmid)),
-    names: new Map(), domainNames: new Map(), queued: new Map(), perNode: new Map(), poolError: new Map(), refused: new Set(), prepFailed: new Map(), silent: new Set(), jobs: [], leaseLost: false,
+    names: new Map(), domainNames: new Map(), queued: new Map(), perNode: new Map(), poolError: new Map(), refused: new Set(), prepFailed: new Map(), updating: new Set(), silent: new Set(), jobs: [], leaseLost: false,
   }
   report.closedLost = await closeLostSessions(pass)
 
@@ -519,6 +518,9 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     runBuildSteps(pass, builds).catch(e => console.error("[vdi-reconciler] template builds not looked at:", message(e))),
   ])
 
+  // After the looks at the servers, which say who is on them, and before anything is scheduled.
+  await runPoolUpdates(pass, withGuests).catch(e => console.error("[vdi-reconciler] updates of pools not looked at:", message(e)))
+
   for (const [id, at] of pass.memory.served) if (pass.now.getTime() - at > SERVED_KEPT_MS) pass.memory.served.delete(id)
   const deleting = new Set(pools.flatMap(p => p.desktops.filter(d => d.state === "deleting").map(d => d.id)))
   for (const id of pass.memory.gone.keys()) if (!deleting.has(id)) pass.memory.gone.delete(id)
@@ -543,7 +545,7 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
       continue
     }
     if (isPrepError(pool.lastError)) pass.poolError.set(pool.id, null)
-    if (provisionable(pass, pool, guests)) scheduleClones(pass, pool)
+    if (provisionable(pass, pool, guests) && !waitsForDestroys(pass, pool)) scheduleClones(pass, pool)
   }
 
   // Beside the jobs, which never wait for a directory.

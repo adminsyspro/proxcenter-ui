@@ -17353,7 +17353,9 @@
       "deleteConfirmServers": "{count, plural, =0 {Este pool no tiene servidores.} one {Su servidor se destruirá en Proxmox, con los archivos que queden en él. Su equipo se eliminará del dominio.} other {Sus # servidores se destruirán en Proxmox, con los archivos que queden en ellos. Sus equipos se eliminarán del dominio.}} Esta acción no se puede deshacer.",
       "deleteOccupied": "Hay personas conectadas a sus servidores. Perderán el trabajo que no hayan guardado.",
       "deleteSilent": "Uno de sus servidores no responde. Es posible que haya personas conectadas a él.",
-      "deleteAnyway": "Eliminar de todos modos"
+      "deleteAnyway": "Eliminar de todos modos",
+      "updating": "Actualización, {done} de {total}",
+      "updateStopped": "Actualización detenida, {done} de {total}"
     },
     "dialog": {
       "createTitle": "Nuevo pool VDI",
@@ -17531,7 +17533,8 @@
       "events": {
         "session_credentials": "Inicio de sesión en el servidor entregado al portal",
         "desktop_address_refused": "Dirección del servidor rechazada"
-      }
+      },
+      "updating": "En actualización"
     },
     "apps": {
       "noPool": "Ningún pool de aplicaciones",
@@ -17729,7 +17732,7 @@
       "storage_not_allowed": "Este almacenamiento no se puede usar para la copia",
       "storage_no_template": "Este almacenamiento no admite plantillas: elija otro",
       "quota_exceeded": "Se ha superado la cuota del inquilino",
-      "template_in_use": "Un pool usa esta plantilla: elimine primero ese pool",
+      "template_in_use": "Un pool o un escritorio usa esta plantilla",
       "tenant_networks_missing": "El proveedor no ha permitido ninguna red para sus escritorios RDP",
       "networks_required": "RDP requiere al menos una red de escritorios",
       "network_not_allowed": "Una red está fuera de las permitidas por el proveedor",
@@ -17812,7 +17815,19 @@
       "template_edit_forbidden": "No tiene permiso para configurar esta VM",
       "template_edit_conflict": "Esta plantilla se modificó entretanto en Proxmox. Aquí no se ha modificado nada, guarde de nuevo.",
       "template_edit_refused": "Proxmox rechazó la modificación (motivo en el registro de ProxCenter)",
-      "template_numa_layout": "La CPU y la memoria de esta plantilla están repartidas a mano entre nodos NUMA: modifíquelas en Proxmox. No se ha modificado nada."
+      "template_numa_layout": "La CPU y la memoria de esta plantilla están repartidas a mano entre nodos NUMA: modifíquelas en Proxmox. No se ha modificado nada.",
+      "template_delete_refused": "Proxmox rechazó destruir esta versión (motivo en el registro de ProxCenter)",
+      "version_in_progress": "Una versión de esta plantilla está en preparación, o su preparación falló: espere o elimínela",
+      "version_other_system": "Esta máquina no tiene el sistema de la plantilla",
+      "build_other_system": "El sistema no es el de las otras versiones",
+      "version_other_template": "Esta versión no es de la plantilla del pool",
+      "version_current": "Este pool ya tiene esta versión",
+      "update_exists": "Ya hay una actualización de este pool prevista o en curso",
+      "no_update": "Esta actualización ya ha terminado",
+      "pool_not_rdp": "Este pool es anterior a RDP: cree uno nuevo",
+      "server_updating": "La actualización del pool está sustituyendo este servidor: cancele antes la actualización",
+      "update_sessions_open": "Windows no cerró las sesiones de un servidor",
+      "update_app_missing": "A la nueva versión le falta el programa de una aplicación publicada"
     },
     "portals": {
       "title": "Portales",
@@ -18014,9 +18029,7 @@
         "deleting": "Eliminando la copia"
       },
       "delete": "Eliminar",
-      "forget": "Quitar de la lista",
       "deleteTitle": "Eliminar {name}",
-      "deleteDone": "La preparación solo se quita de esta lista. La plantilla permanece en Proxmox.",
       "deleteCopy": "La copia se destruye en Proxmox. La VM de origen no se toca.",
       "restart": "Corrija la causa, elimine esta preparación e inicie otra.",
       "refusals": {
@@ -18025,7 +18038,6 @@
         "not_found": "La VM no está accesible, se ha movido o usted no tiene permiso para clonarla: compruebe sus permisos, o cierre la ventana y vuelva a abrirla",
         "not_found_vdc": "La VM no está en el vDC elegido, se ha movido a otro nodo o usted no tiene permiso para clonarla: compruebe el vDC y sus permisos, o cierre esta ventana y ábrala de nuevo"
       },
-      "forgetTitle": "Quitar {name}",
       "deleteUnreachable": "La conexión ya no existe, así que ProxCenter no puede destruir la copia. Solo se quita esta preparación: elimine la copia a mano en Proxmox.",
       "deleteUnrecognised": "ProxCenter solo destruye una VM que todavía reconoce como su copia. La preparación se quita: compruebe en Proxmox que no quede nada.",
       "noVm": "No hay ninguna VM que proponer: solo se listan las VM QEMU de este clúster que usted puede ver, sin plantillas.",
@@ -18086,7 +18098,49 @@
       "editTitle": "Editar {name}",
       "editHelp": "Los escritorios ya creados conservan su CPU y su memoria.",
       "cores": "CPU (vCPU)",
-      "memory": "Memoria (GB)"
+      "memory": "Memoria (GB)",
+      "versions": "Versiones",
+      "version": "Versión {version}",
+      "versionLabel": "Versión",
+      "date": "Fecha",
+      "usedBy": "Usada por",
+      "newVersion": "Nueva versión",
+      "newVersionOf": "Nueva versión de {name}",
+      "versionHelp": "Instale sus actualizaciones en esta máquina y luego apáguela.",
+      "prepareVersion": "Preparar la versión {version}",
+      "deleteTemplate": "La plantilla se destruye en Proxmox con todas sus versiones. La máquina de origen no se toca.",
+      "deleteVersionTitle": "Eliminar la versión {version} de {name}",
+      "deleteVersion": "Se destruye en Proxmox.",
+      "versionUsed": "Hay pools o escritorios que usan esta versión",
+      "versionOnly": "Es la única versión de la plantilla",
+      "toUpdate": "{count, plural, one {# pool por actualizar} other {# pools por actualizar}}",
+      "updates": {
+        "action": "Actualizar",
+        "actionOf": "Actualizar el pool {name}",
+        "change": "Cambiar de versión",
+        "changeOf": "Cambiar la versión del pool {name}",
+        "when": "Cuándo",
+        "now": "Ahora",
+        "at": "En una fecha",
+        "date": "Fecha y hora",
+        "sessions": "Sesiones abiertas ({count})",
+        "wait": "Esperar a que cada uno cierre su sesión",
+        "close": "Avisar y cerrar las sesiones 5 minutos después",
+        "keepOpen": "Servidores que mantener abiertos",
+        "keepOpenHelp": "De 0 a {max}",
+        "oneServer": "Este pool tiene un solo servidor: sus aplicaciones no están disponibles durante la sustitución.",
+        "held": "{count, plural, one {# escritorio asignado: sin cambios, con los archivos de su usuario.} other {# escritorios asignados: sin cambios, con los archivos de sus usuarios.}}",
+        "free": "{count, plural, one {# escritorio libre: se vuelve a crear.} other {# escritorios libres: se vuelven a crear.}}",
+        "next": "Los próximos escritorios usan esta versión.",
+        "planned": "Prevista para el {date}",
+        "starting": "Iniciando",
+        "progress": "{done} de {total}",
+        "waits": "{count, plural, one {a la espera de # sesión} other {a la espera de # sesiones}}",
+        "stopped": "Detenida, {done} de {total}",
+        "cancelOf": "Cancelar la actualización de {name}",
+        "cancelText": "Lo ya sustituido conserva la nueva versión. El resto conserva la anterior.",
+        "confirmCancel": "Cancelar la actualización"
+      }
     },
     "tenantNetworks": {
       "title": "Redes permitidas por inquilino",
@@ -18155,7 +18209,8 @@
       "rdp_ad_refused": "El proveedor puede usar «Probar» en los ajustes del dominio: la cuenta de servicio es rechazada o no puede crear equipos en la OU.",
       "rdp_ad_unreachable": "Compruebe que un controlador de dominio está encendido. El proveedor puede usar «Probar» en los ajustes del dominio para ver qué falla.",
       "ad_unreachable": "Ningún controlador de dominio responde. ProxCenter vuelve a intentarlo solo. Si un controlador se retiró para siempre, el proveedor debe quitarlo de los ajustes del dominio. Si el dominio mismo ha desaparecido para siempre, use «Olvidar este equipo».",
-      "ad_refused": "ProxCenter vuelve a intentarlo solo. El proveedor debe dar a la cuenta de servicio el derecho de eliminar equipos en la OU, o comprobar su contraseña. Si el dominio mismo ha desaparecido para siempre, use «Olvidar este equipo»."
+      "ad_refused": "ProxCenter vuelve a intentarlo solo. El proveedor debe dar a la cuenta de servicio el derecho de eliminar equipos en la OU, o comprobar su contraseña. Si el dominio mismo ha desaparecido para siempre, use «Olvidar este equipo».",
+      "build_other_system": "Un servidor y un escritorio necesitan cada uno su plantilla."
     },
     "domains": {
       "title": "Dominios de Active Directory",
@@ -18276,7 +18331,7 @@
         "pool_update": "Pool modificado",
         "pool_delete": "Pool eliminado",
         "tenant_networks_update": "Redes del inquilino modificadas",
-        "template_build_delete": "Preparación de plantilla eliminada",
+        "template_build_delete": "Versión de plantilla eliminada",
         "entitlement_create": "Acceso a un pool concedido",
         "entitlement_delete": "Acceso a un pool retirado",
         "app_create": "Aplicación publicada",
@@ -18304,7 +18359,8 @@
         "user_disable": "Usuario de escritorio desactivado",
         "user_enable": "Usuario de escritorio activado",
         "user_update": "Usuario de escritorio modificado",
-        "template_edit": "Plantilla modificada"
+        "template_edit": "Plantilla modificada",
+        "pool_version": "Versión de un pool cambiada"
       },
       "details": {
         "replacedAccountSid": "Cuenta ya no autorizada"

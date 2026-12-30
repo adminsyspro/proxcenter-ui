@@ -47,6 +47,10 @@ export const hasBuildMark = (config: VmConfig, buildId: string) => linesOf(notes
 export const isBuildCopy = (config: VmConfig, build: Pick<VdiTemplateBuild, "id" | "name">) =>
   config.name === build.name && hasBuildMark(config, build.id)
 
+/** Is it that of this build still? A finished one may have been renamed by hand since: the mark is enough. */
+export const belongsTo = (config: VmConfig, build: Pick<VdiTemplateBuild, "id" | "name" | "finishedAt">) =>
+  build.finishedAt === null ? isBuildCopy(config, build) : hasBuildMark(config, build.id)
+
 const optionOf = (card: string, name: string) => card.split(",").find(o => o.startsWith(`${name}=`))?.slice(name.length + 1)
 
 /** The card with this `link_down`, or without any for null, all the rest as it is. */
@@ -150,6 +154,13 @@ const isServer = (edition: string) => /^server/i.test(edition)
 
 /** What the list of the preparations calls it: one word of ours, never what the guest answered. */
 export const windowsSystem = ({ edition }: { edition: string }) => (isServer(edition) ? "windows_server" : "windows")
+
+/** As people call it. */
+export function windowsName({ edition, build }: { edition: string; build: number }): string {
+  if (!isServer(edition)) return build >= 22_000 ? "Windows 11" : "Windows 10"
+  const year = ([[26_100, 2025], [20_348, 2022], [OLDEST_SERVER, 2019]] as const).find(([oldest]) => build >= oldest)?.[1]
+  return year ? `Windows Server ${year}` : "Windows Server"
+}
 
 /** Why no template is made of this Windows, or null. A server's build says nothing against a client's: 2016 is 14393. */
 export function windowsRefusal(state: Extract<WindowsState, { status: "ready" }>): string | null {

@@ -87,6 +87,15 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
     return p.enabled ? t('pools.enabled') : t('pools.disabled')
   }
 
+  /** What its update to another version is at. */
+  const updateNotes = ({ update: u, type }: VdiPoolRow) => {
+    if (!u || u.state === 'scheduled') return []
+    const { done, total, error } = u
+    return [u.state === 'stopped'
+      ? { text: t('pools.updateStopped', { done, total }), help: error && vdiErrorText(t as any, error, machineOf({ type })) }
+      : { text: t('pools.updating', { done, total }) }]
+  }
+
   /** What the deletion of a pool waits for once its VMs are gone. */
   const stuck = (p: VdiPoolRow) => (p.deletingAt ? p.stuckComputers ?? [] : [])
 
@@ -146,6 +155,7 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
                   <TableCell>
                     <OneLine>
                       <Typography variant='body2' noWrap title={status(p)} sx={{ ...(!p.lastError && MAIN_SX), color: p.lastError ? 'error.main' : p.enabled ? 'text.primary' : 'text.secondary' }}>{status(p)}</Typography>
+                      {!p.deletingAt && <CellNotes tone={p.update?.state === 'stopped' ? 'warning' : undefined} notes={updateNotes(p)} />}
                       <CellNotes tone='warning' notes={stuck(p).length > 0 ? [{ text: t('pools.stuck', { count: stuck(p).length }) }] : []} />
                     </OneLine>
                   </TableCell>

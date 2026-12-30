@@ -783,6 +783,7 @@ model Tenant {
   vdiNetworks       VdiTenantNetworks?
   vdiDomains        VdiDomainTenant[]
   vdiTemplateBuilds VdiTemplateBuild[]
+  vdiTemplates      VdiTemplate[]
 
   @@index([slug])
   @@map("tenants")
@@ -2183,6 +2184,7 @@ model VdiPool {
   desktops     VdiDesktop[]
   entitlements VdiEntitlement[]
   apps         VdiApp[]
+  updates      VdiPoolUpdate[]
 
   @@unique([tenantId, name])
   @@index([connectionId])
@@ -2236,6 +2238,12 @@ model VdiDesktop {
   // write: `written`, or `attempt` while its answer is awaited, or was lost (appPublish.ts).
   publishedApps     Json?     @map("published_apps")
   appsWrittenAt     DateTime? @map("apps_written_at")
+  // The template it was cloned from: that of its pool may have changed since.
+  templateVmid      Int?      @map("template_vmid")
+  // Server that an update of its pool put in maintenance (poolUpdate.ts), and when
+  // it signs out who is still there, once they were told.
+  updateId          String?   @map("update_id")
+  signOutAt         DateTime? @map("sign_out_at")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
 
@@ -2513,9 +2521,31 @@ model VdiDomainTenant {
   @@map("vdi_domain_tenants")
 }
 
-// A Windows template being prepared from a copy of a VM.
+// A template as its administrators name it. Its versions are its builds: gone with the last one.
+model VdiTemplate {
+  id           String   @id
+  tenantId     String   @map("tenant_id")
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vdcId        String?  @map("vdc_id")
+  connectionId String   @map("connection_id")
+  name         String
+  note         String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+
+  builds VdiTemplateBuild[]
+
+  @@index([tenantId])
+  @@map("vdi_templates")
+}
+
+// One version of a template, and its preparation.
 model VdiTemplateBuild {
   id           String   @id
+  templateId   String      @map("template_id")
+  // No action: a tenant that is deleted takes both away at once.
+  template     VdiTemplate @relation(fields: [templateId], references: [id], onDelete: NoAction)
+  version      Int
   tenantId     String   @map("tenant_id")
   tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   vdcId        String?  @map("vdc_id")
@@ -2526,10 +2556,17 @@ model VdiTemplateBuild {
   vmid         Int?
   node         String
   name         String
-  // What the administrator says of it.
+  // What this version changes.
   note         String?
+  // Asked for, when the copy is not to have those of its source.
+  cores        Int?
+  memoryMb     Int?        @map("memory_mb")
   // linux, from the start; windows | windows_server, once the copy said it: null before, and for the older ones.
   system       String?
+  // As people call it, "Windows 11": read in the copy, null for the older ones.
+  systemName   String?     @map("system_name")
+  // Set once, when the copy became a template.
+  finishedAt   DateTime?   @map("finished_at")
   // copy | boot | sysprep | wait_off | stop | convert | done | error | deleting
   step         String
   stepAt       DateTime @map("step_at")
@@ -2540,8 +2577,43 @@ model VdiTemplateBuild {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
 
+  updates VdiPoolUpdate[]
+
+  @@unique([templateId, version])
   @@index([tenantId])
   @@map("vdi_template_builds")
+}
+
+// The update of a pool to another version of its template, or back to an older one
+// (poolUpdate.ts). A partial unique index in the migration keeps one active for a pool.
+model VdiPoolUpdate {
+  id          String            @id
+  poolId      String            @map("pool_id")
+  pool        VdiPool           @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  buildId     String?           @map("build_id")
+  build       VdiTemplateBuild? @relation(fields: [buildId], references: [id], onDelete: SetNull)
+  version     Int
+  // What the pool cloned before.
+  fromVmid    Int               @map("from_vmid")
+  fromVersion Int?              @map("from_version")
+  startAt     DateTime          @map("start_at")
+  // Pool of applications: wait | close, and how many servers stay open.
+  sessions    String            @default("wait")
+  keepOpen    Int               @default(0) @map("keep_open")
+  // In which the people signed in are told that their session will be closed.
+  locale      String            @default("en")
+  // scheduled | running | done | stopped (by its first error) | cancelled
+  state       String            @default("scheduled")
+  // How many desktops it replaces, once started.
+  total       Int?
+  error       String?
+  createdBy   String            @map("created_by")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  startedAt   DateTime?         @map("started_at")
+  endedAt     DateTime?         @map("ended_at")
+
+  @@index([poolId, createdAt])
+  @@map("vdi_pool_updates")
 }
 
 // The broker's TLS identity (single row), pinned by the portals.

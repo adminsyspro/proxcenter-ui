@@ -325,6 +325,15 @@ describe('PoolsTable with a pool of applications', () => {
     expect(pool.getByText('1 in maintenance')).toBeTruthy()
   })
 
+  it('says what its update to another version is at', () => {
+    const update = { id: 'u1', state: 'running' as const, version: 2, fromVersion: 1, startAt: '', sessions: 'wait' as const, keepOpen: 1, total: 3, done: 1, waitsFor: 0, error: null }
+    expect(show({ update }).getByText('Update, 1 of 3')).toBeTruthy()
+    cleanup()
+    expect(show({ update: { ...update, state: 'stopped', error: 'rdp_boot_failed' } }).getByText('Update stopped, 1 of 3')).toBeTruthy()
+    cleanup()
+    expect(show({ update: { ...update, state: 'scheduled' } }).queryByText(/Update/)).toBeNull()
+  })
+
   it.each([
     ['rdp_role_failed', /The pool no longer creates servers\..*delete the servers in error/],
     ['rdp_apps_needs_server', /its new servers would fail too/],
@@ -411,6 +420,15 @@ describe('ServersTable', () => {
   it('still shows the last look of a server whose power is unknown', () => {
     show([row({ power: 'unknown' })])
     expect(screen.getByTestId('vdi-server-s1-sessions').textContent).toBe('2 of 10')
+  })
+
+  it('is not put back in service while the update of its pool is about to replace it', () => {
+    const { onMaintenance } = show([row({}, {}, { maintenance: true, updating: true })])
+    expect(state()).toBe('Being updated')
+    const b = button('End maintenance of srv-1')
+    expect(b.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(b)
+    expect(onMaintenance).not.toHaveBeenCalled()
   })
 
   it('says in its state itself that a server is in maintenance, its notes after it', () => {

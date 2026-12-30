@@ -18,7 +18,7 @@ import { unlessAborted } from "./infrastructure"
 import { logVdiFailure } from "./log"
 import { offersRdp, prepBlock } from "./rdpSteps"
 import { guestOnPve } from "./reconcilerRuntime"
-import { AGENT_SILENT, closeServerSession, publishApps, serverOccupied, type Pending, type ServerSession } from "./windowsGuest"
+import { AGENT_SILENT, closeServerSession, publishApps, serverOccupied, warnServerSessions, type Pending, type ServerSession } from "./windowsGuest"
 
 /**
  * For all of it: the wait for a turn, Proxmox and Windows. Under the 60 s of the
@@ -110,6 +110,17 @@ export async function signOutOfServer(pool: OfPool, server: VdiDesktop, session:
   if (done.ok === true) return done.closed ? "closed" : "gone"
   logVdiFailure(`session ${session.id} of ${nameOf(server)} not closed`, done.detail)
   return done.detail === AGENT_SILENT ? "silent" : "failed"
+}
+
+/** Shows a message to these people, on top of what they do. "failed" when it could not be shown to all of them that are still there. */
+export async function warnServer(pool: OfPool, server: VdiDesktop, sessions: SessionKey[], said: { title: string; text: string }): Promise<"warned" | "failed"> {
+  const done = await askServer(pool, server, (target, signal) => warnServerSessions(target, { sessions, ...said }, signal))
+  // Off: nobody is on it any more.
+  if (done === "off" || done === "gone") return "warned"
+  if (done === null) return "failed"
+  if (done.ok === true) return "warned"
+  logVdiFailure(`people on ${nameOf(server)} not told of its maintenance`, done.detail)
+  return "failed"
 }
 
 /** The account of a session as the last look gave it, null when it did not have it. */

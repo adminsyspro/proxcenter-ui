@@ -5,11 +5,11 @@
 // right. The list is that of the templates: /api/v1/vdi/templates.
 import { NextResponse } from "next/server"
 
-import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
 import { PERMISSIONS } from "@/lib/rbac"
 import { holdsOnVm, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { buildCreateSchema, buildView, startBuild } from "@/lib/vdi/templateBuildStart"
+import { auditStart } from "@/lib/vdi/templateStartAudit"
 
 export const runtime = "nodejs"
 
@@ -28,11 +28,7 @@ async function handlePost(req: Request) {
   const started = await startBuild(user, parsed.data)
   if (started.ok === false) return NextResponse.json({ error: started.code, ...(started.violations && { violations: started.violations }) }, { status: started.status })
   const { build } = started
-  // The row says nothing of a Windows yet: which one it is, its copy will tell.
-  await audit({
-    action: "vdi.template.build", category: "vdi", resourceType: "vdi_template_build", resourceId: build.id, resourceName: build.name,
-    details: { phase: "started", connectionId: build.connectionId, vdcId: build.vdcId, sourceVmid: build.sourceVmid, vmid: build.vmid, system: build.system ?? "windows" },
-  })
+  await auditStart(build)
   return NextResponse.json({ data: buildView(build) }, { status: 201 })
 }
 

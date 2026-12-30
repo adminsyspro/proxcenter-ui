@@ -17367,7 +17367,9 @@
       "deleteConfirmServers": "{count, plural, =0 {Ce pool n'a aucun serveur.} one {Son serveur sera détruit dans Proxmox, avec les fichiers qu'il contient. Son ordinateur sera supprimé du domaine.} other {Ses # serveurs seront détruits dans Proxmox, avec les fichiers qu'ils contiennent. Leurs ordinateurs seront supprimés du domaine.}} Action irréversible.",
       "deleteOccupied": "Des personnes sont connectées à ses serveurs. Elles perdront leur travail non enregistré.",
       "deleteSilent": "Un de ses serveurs ne répond pas. Des personnes y sont peut-être connectées.",
-      "deleteAnyway": "Supprimer quand même"
+      "deleteAnyway": "Supprimer quand même",
+      "updating": "Mise à jour, {done} sur {total}",
+      "updateStopped": "Mise à jour arrêtée, {done} sur {total}"
     },
     "dialog": {
       "createTitle": "Nouveau pool VDI",
@@ -17545,7 +17547,8 @@
       "events": {
         "session_credentials": "Connexion au serveur transmise au portail",
         "desktop_address_refused": "Adresse du serveur refusée"
-      }
+      },
+      "updating": "En mise à jour"
     },
     "apps": {
       "noPool": "Aucun pool d'applications",
@@ -17743,7 +17746,7 @@
       "storage_not_allowed": "Ce stockage ne peut pas recevoir la copie",
       "storage_no_template": "Ce stockage ne peut pas porter un modèle : choisissez-en un autre",
       "quota_exceeded": "Le quota du locataire est dépassé",
-      "template_in_use": "Un pool utilise ce modèle : supprimez d'abord ce pool",
+      "template_in_use": "Un pool ou un poste utilise ce modèle",
       "tenant_networks_missing": "Le fournisseur n'a autorisé aucun réseau pour vos postes RDP",
       "networks_required": "RDP demande au moins un réseau des postes",
       "network_not_allowed": "Un réseau est hors des réseaux autorisés par le fournisseur",
@@ -17826,7 +17829,19 @@
       "template_edit_forbidden": "Vous n'avez pas le droit de configurer cette machine",
       "template_edit_conflict": "Ce modèle a été modifié entre-temps dans Proxmox. Rien n'a été modifié ici, enregistrez de nouveau.",
       "template_edit_refused": "Proxmox a refusé la modification (raison dans le journal de ProxCenter)",
-      "template_numa_layout": "Le processeur et la mémoire de ce modèle sont répartis à la main entre des nœuds NUMA : modifiez-les dans Proxmox. Rien n'a été modifié."
+      "template_numa_layout": "Le processeur et la mémoire de ce modèle sont répartis à la main entre des nœuds NUMA : modifiez-les dans Proxmox. Rien n'a été modifié.",
+      "template_delete_refused": "Proxmox a refusé de détruire cette version (raison dans le journal de ProxCenter)",
+      "version_in_progress": "Une version de ce modèle est en préparation, ou sa préparation a échoué : attendez, ou supprimez-la",
+      "version_other_system": "Cette machine n'a pas le système du modèle",
+      "build_other_system": "Le système n'est pas celui des autres versions",
+      "version_other_template": "Cette version n'est pas une version du modèle de ce pool",
+      "version_current": "Ce pool a déjà cette version",
+      "update_exists": "Une mise à jour de ce pool est déjà prévue ou en cours",
+      "no_update": "Cette mise à jour est déjà terminée",
+      "pool_not_rdp": "Ce pool date d'avant RDP : créez-en un nouveau",
+      "server_updating": "La mise à jour du pool remplace ce serveur : annulez d'abord la mise à jour",
+      "update_sessions_open": "Windows n'a pas fermé les sessions d'un serveur",
+      "update_app_missing": "Il manque à la nouvelle version le programme d'une application publiée"
     },
     "portals": {
       "title": "Portails",
@@ -18028,9 +18043,7 @@
         "deleting": "Suppression de la copie"
       },
       "delete": "Supprimer",
-      "forget": "Retirer de la liste",
       "deleteTitle": "Supprimer {name}",
-      "deleteDone": "La préparation est seulement retirée de cette liste. Le modèle reste dans Proxmox.",
       "deleteCopy": "La copie est détruite dans Proxmox. La machine source n'est pas touchée.",
       "restart": "Corrigez la cause, supprimez cette préparation et relancez-en une.",
       "refusals": {
@@ -18039,7 +18052,6 @@
         "not_found": "La machine est hors de portée, a changé de nœud, ou vous n'avez pas le droit de la cloner : vérifiez vos droits, ou fermez la fenêtre et rouvrez-la",
         "not_found_vdc": "La machine n'est pas dans le vDC choisi, a changé de nœud, ou vous n'avez pas le droit de la cloner : vérifiez le vDC et vos droits, ou fermez la fenêtre et rouvrez-la"
       },
-      "forgetTitle": "Retirer {name}",
       "deleteUnreachable": "La connexion n'existe plus : ProxCenter ne peut pas détruire la copie. Seule cette préparation est retirée, supprimez la copie à la main dans Proxmox.",
       "deleteUnrecognised": "ProxCenter ne détruit qu'une VM qu'il reconnaît encore comme sa copie. La préparation est retirée : vérifiez dans Proxmox qu'il ne reste rien.",
       "noVm": "Aucune machine à proposer : seules les VM QEMU de ce cluster que vous pouvez voir sont listées, hors modèles.",
@@ -18100,7 +18112,49 @@
       "editTitle": "Modifier {name}",
       "editHelp": "Les postes déjà créés gardent leur processeur et leur mémoire.",
       "cores": "Processeur (vCPU)",
-      "memory": "Mémoire (Go)"
+      "memory": "Mémoire (Go)",
+      "versions": "Versions",
+      "version": "Version {version}",
+      "versionLabel": "Version",
+      "date": "Date",
+      "usedBy": "Utilisée par",
+      "newVersion": "Nouvelle version",
+      "newVersionOf": "Nouvelle version de {name}",
+      "versionHelp": "Installez vos mises à jour dans cette machine, puis éteignez-la.",
+      "prepareVersion": "Préparer la version {version}",
+      "deleteTemplate": "Le modèle est détruit dans Proxmox avec toutes ses versions. La machine source n'est pas touchée.",
+      "deleteVersionTitle": "Supprimer la version {version} de {name}",
+      "deleteVersion": "Elle est détruite dans Proxmox.",
+      "versionUsed": "Des pools ou des postes utilisent cette version",
+      "versionOnly": "C'est la seule version du modèle",
+      "toUpdate": "{count, plural, one {# pool à mettre à jour} other {# pools à mettre à jour}}",
+      "updates": {
+        "action": "Mettre à jour",
+        "actionOf": "Mettre à jour le pool {name}",
+        "change": "Changer de version",
+        "changeOf": "Changer la version du pool {name}",
+        "when": "Quand",
+        "now": "Maintenant",
+        "at": "À une date",
+        "date": "Date et heure",
+        "sessions": "Sessions ouvertes ({count})",
+        "wait": "Attendre que chacun ferme sa session",
+        "close": "Prévenir, puis fermer les sessions 5 minutes après",
+        "keepOpen": "Serveurs à garder ouverts",
+        "keepOpenHelp": "De 0 à {max}",
+        "oneServer": "Ce pool n'a qu'un serveur : ses applications sont indisponibles pendant le remplacement.",
+        "held": "{count, plural, one {# poste attribué : inchangé, avec les fichiers de son utilisateur.} other {# postes attribués : inchangés, avec les fichiers de leurs utilisateurs.}}",
+        "free": "{count, plural, one {# poste libre : recréé.} other {# postes libres : recréés.}}",
+        "next": "Les prochains postes utilisent cette version.",
+        "planned": "Prévue le {date}",
+        "starting": "Démarrage",
+        "progress": "{done} sur {total}",
+        "waits": "{count, plural, one {attente de # session} other {attente de # sessions}}",
+        "stopped": "Arrêtée, {done} sur {total}",
+        "cancelOf": "Annuler la mise à jour de {name}",
+        "cancelText": "Ce qui est déjà remplacé garde la nouvelle version. Le reste garde l'ancienne.",
+        "confirmCancel": "Annuler la mise à jour"
+      }
     },
     "tenantNetworks": {
       "title": "Réseaux autorisés par locataire",
@@ -18169,7 +18223,8 @@
       "rdp_ad_refused": "Le fournisseur peut lancer « Tester » dans les réglages du domaine : le compte de service est refusé, ou n'a pas le droit de créer des ordinateurs dans l'OU.",
       "rdp_ad_unreachable": "Vérifiez qu'un contrôleur de domaine est allumé. Le fournisseur peut lancer « Tester » dans les réglages du domaine pour voir ce qui bloque.",
       "ad_unreachable": "Aucun contrôleur de domaine ne répond. ProxCenter réessaie tout seul. Si un contrôleur a été retiré définitivement, le fournisseur doit le retirer des réglages du domaine. Si le domaine lui-même a disparu définitivement, utilisez « Oublier cet ordinateur ».",
-      "ad_refused": "ProxCenter réessaie tout seul. Le fournisseur doit donner au compte de service le droit de supprimer des ordinateurs dans l'OU, ou vérifier son mot de passe. Si le domaine lui-même a disparu définitivement, utilisez « Oublier cet ordinateur »."
+      "ad_refused": "ProxCenter réessaie tout seul. Le fournisseur doit donner au compte de service le droit de supprimer des ordinateurs dans l'OU, ou vérifier son mot de passe. Si le domaine lui-même a disparu définitivement, utilisez « Oublier cet ordinateur ».",
+      "build_other_system": "Un serveur et un poste demandent chacun leur modèle."
     },
     "domains": {
       "title": "Domaines Active Directory",
@@ -18290,7 +18345,7 @@
         "pool_update": "Pool modifié",
         "pool_delete": "Pool supprimé",
         "tenant_networks_update": "Réseaux du locataire modifiés",
-        "template_build_delete": "Préparation de modèle supprimée",
+        "template_build_delete": "Version de modèle supprimée",
         "entitlement_create": "Accès à un pool donné",
         "entitlement_delete": "Accès à un pool retiré",
         "app_create": "Application publiée",
@@ -18318,7 +18373,8 @@
         "user_disable": "Utilisateur de poste désactivé",
         "user_enable": "Utilisateur de poste activé",
         "user_update": "Utilisateur de poste modifié",
-        "template_edit": "Modèle modifié"
+        "template_edit": "Modèle modifié",
+        "pool_version": "Version d'un pool changée"
       },
       "details": {
         "replacedAccountSid": "Compte qui n'est plus autorisé"

@@ -39,6 +39,8 @@ export interface Pass {
   refused: Set<string>
   /** Desktops whose preparation this pass found to have failed, and the code. */
   prepFailed: Map<string, string>
+  /** Pools that an update is replacing the desktops of. */
+  updating: Set<string>
   /** Connections whose Proxmox did not say, in this pass, where a VM to give back is: not asked again. */
   silent: Set<string>
   jobs: Job[]

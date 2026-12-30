@@ -17353,7 +17353,9 @@
       "deleteConfirmServers": "{count, plural, =0 {此池没有服务器。} other {其 # 台服务器将连同留在上面的文件一起在 Proxmox 中销毁。其计算机也将从域中删除。}}此操作无法撤消。",
       "deleteOccupied": "有人登录了它的服务器。他们将丢失未保存的工作。",
       "deleteSilent": "它的一台服务器没有响应。可能有人登录在上面。",
-      "deleteAnyway": "仍然删除"
+      "deleteAnyway": "仍然删除",
+      "updating": "正在更新，{done}/{total}",
+      "updateStopped": "更新已停止，{done}/{total}"
     },
     "dialog": {
       "createTitle": "新建 VDI 池",
@@ -17531,7 +17533,8 @@
       "events": {
         "session_credentials": "服务器登录已交给门户",
         "desktop_address_refused": "服务器地址被拒绝"
-      }
+      },
+      "updating": "正在更新"
     },
     "apps": {
       "noPool": "暂无应用池",
@@ -17729,7 +17732,7 @@
       "storage_not_allowed": "此存储不能用于副本",
       "storage_no_template": "此存储无法存放模板：请选择其他存储",
       "quota_exceeded": "超出租户配额",
-      "template_in_use": "有池正在使用此模板：请先删除该池",
+      "template_in_use": "有池或桌面正在使用此模板",
       "tenant_networks_missing": "提供商尚未为您的 RDP 桌面允许任何网络",
       "networks_required": "RDP 至少需要一个桌面网络",
       "network_not_allowed": "有网络超出了提供商允许的范围",
@@ -17812,7 +17815,19 @@
       "template_edit_forbidden": "您无权配置此虚拟机",
       "template_edit_conflict": "此模板在此期间已在 Proxmox 中被更改。此处未做任何更改，请重新保存。",
       "template_edit_refused": "Proxmox 拒绝了更改（原因见 ProxCenter 日志）",
-      "template_numa_layout": "此模板的 CPU 和内存已手动分配到 NUMA 节点：请在 Proxmox 中更改。未做任何更改。"
+      "template_numa_layout": "此模板的 CPU 和内存已手动分配到 NUMA 节点：请在 Proxmox 中更改。未做任何更改。",
+      "template_delete_refused": "Proxmox 拒绝销毁此版本（原因见 ProxCenter 日志）",
+      "version_in_progress": "此模板的某个版本正在准备中，或准备失败：请等待或将其删除",
+      "version_other_system": "此虚拟机的系统与模板不同",
+      "build_other_system": "系统与其他版本不同",
+      "version_other_template": "此版本不属于该池的模板",
+      "version_current": "该池已使用此版本",
+      "update_exists": "该池的更新已计划或正在进行",
+      "no_update": "此更新已结束",
+      "pool_not_rdp": "该池创建于 RDP 之前：请新建一个",
+      "server_updating": "池更新正在替换此服务器：请先取消更新",
+      "update_sessions_open": "Windows 未关闭某台服务器的会话",
+      "update_app_missing": "新版本缺少某个已发布应用的程序"
     },
     "portals": {
       "title": "门户",
@@ -18014,9 +18029,7 @@
         "deleting": "正在删除副本"
       },
       "delete": "删除",
-      "forget": "从列表中移除",
       "deleteTitle": "删除 {name}",
-      "deleteDone": "仅从此列表中移除该准备任务。模板仍保留在 Proxmox 中。",
       "deleteCopy": "副本将在 Proxmox 中销毁。源虚拟机不受影响。",
       "restart": "排除原因后，删除本次准备并重新开始。",
       "refusals": {
@@ -18025,7 +18038,6 @@
         "not_found": "无法访问该虚拟机、它已迁移，或您无权克隆它：请检查您的权限，或关闭窗口后重新打开",
         "not_found_vdc": "虚拟机不在所选 vDC 中、已迁移到其他节点，或您无权克隆它：请检查 vDC 和您的权限，或关闭此窗口后重新打开"
       },
-      "forgetTitle": "移除 {name}",
       "deleteUnreachable": "连接已不存在，ProxCenter 无法销毁副本。仅移除此准备任务：请在 Proxmox 中手动删除副本。",
       "deleteUnrecognised": "ProxCenter 只销毁仍能识别为其副本的虚拟机。准备任务将被移除：请在 Proxmox 中确认没有残留。",
       "noVm": "没有可选的虚拟机：仅列出此集群中您可以查看的 QEMU 虚拟机，不含模板。",
@@ -18086,7 +18098,49 @@
       "editTitle": "编辑 {name}",
       "editHelp": "已创建的桌面保留原有的 CPU 和内存。",
       "cores": "CPU（vCPU）",
-      "memory": "内存（GB）"
+      "memory": "内存（GB）",
+      "versions": "版本",
+      "version": "版本 {version}",
+      "versionLabel": "版本",
+      "date": "日期",
+      "usedBy": "使用者",
+      "newVersion": "新版本",
+      "newVersionOf": "{name} 的新版本",
+      "versionHelp": "在此虚拟机中安装更新，然后将其关机。",
+      "prepareVersion": "准备版本 {version}",
+      "deleteTemplate": "模板及其所有版本将在 Proxmox 中销毁。源虚拟机不受影响。",
+      "deleteVersionTitle": "删除 {name} 的版本 {version}",
+      "deleteVersion": "它将在 Proxmox 中销毁。",
+      "versionUsed": "有池或桌面正在使用此版本",
+      "versionOnly": "这是模板的唯一版本",
+      "toUpdate": "{count, plural, other {# 个池待更新}}",
+      "updates": {
+        "action": "更新",
+        "actionOf": "更新池 {name}",
+        "change": "更改版本",
+        "changeOf": "更改池 {name} 的版本",
+        "when": "时间",
+        "now": "现在",
+        "at": "指定日期",
+        "date": "日期和时间",
+        "sessions": "打开的会话（{count}）",
+        "wait": "等待每个人关闭其会话",
+        "close": "发出通知，5 分钟后关闭会话",
+        "keepOpen": "保持开放的服务器数",
+        "keepOpenHelp": "0 到 {max}",
+        "oneServer": "该池只有一台服务器：替换期间其应用不可用。",
+        "held": "{count, plural, other {# 个已分配的桌面：保持不变，用户文件保留。}}",
+        "free": "{count, plural, other {# 个空闲桌面：将重新创建。}}",
+        "next": "之后的桌面将使用此版本。",
+        "planned": "计划于 {date}",
+        "starting": "正在开始",
+        "progress": "{done}/{total}",
+        "waits": "{count, plural, other {等待 # 个会话}}",
+        "stopped": "已停止，{done}/{total}",
+        "cancelOf": "取消 {name} 的更新",
+        "cancelText": "已替换的保留新版本，其余保留旧版本。",
+        "confirmCancel": "取消更新"
+      }
     },
     "tenantNetworks": {
       "title": "各租户允许的网络",
@@ -18155,7 +18209,8 @@
       "rdp_ad_refused": "提供商可在域的设置中点击“测试”：服务账户被拒绝，或无权在 OU 中创建计算机。",
       "rdp_ad_unreachable": "请检查是否有域控制器已开机。提供商可在域的设置中点击“测试”查看原因。",
       "ad_unreachable": "没有域控制器响应。ProxCenter 会自动重试。如果某个控制器已永久停用，提供商需将其从域的设置中移除。如果域本身已永久消失，请使用“忘记这台计算机”。",
-      "ad_refused": "ProxCenter 会自动重试。提供商需授予服务账户在 OU 中删除计算机的权限，或检查其密码。如果域本身已永久消失，请使用“忘记这台计算机”。"
+      "ad_refused": "ProxCenter 会自动重试。提供商需授予服务账户在 OU 中删除计算机的权限，或检查其密码。如果域本身已永久消失，请使用“忘记这台计算机”。",
+      "build_other_system": "服务器和桌面各需要自己的模板。"
     },
     "domains": {
       "title": "Active Directory 域",
@@ -18276,7 +18331,7 @@
         "pool_update": "池已修改",
         "pool_delete": "池已删除",
         "tenant_networks_update": "租户网络已修改",
-        "template_build_delete": "模板准备已删除",
+        "template_build_delete": "模板版本已删除",
         "entitlement_create": "已授予池访问权限",
         "entitlement_delete": "已移除池访问权限",
         "app_create": "应用程序已发布",
@@ -18304,7 +18359,8 @@
         "user_disable": "桌面用户已禁用",
         "user_enable": "桌面用户已启用",
         "user_update": "桌面用户已修改",
-        "template_edit": "模板已修改"
+        "template_edit": "模板已修改",
+        "pool_version": "池的版本已更改"
       },
       "details": {
         "replacedAccountSid": "不再允许的账户"

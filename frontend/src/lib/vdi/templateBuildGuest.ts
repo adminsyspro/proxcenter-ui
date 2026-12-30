@@ -10,13 +10,13 @@ import type { VdiTemplateBuild } from "@prisma/client"
 import type { Done, Pending } from "./guestAgent"
 import type { VdiReconcilerDeps } from "./reconciler"
 import type { BuildVm, VmOwner } from "./templateBuild"
-import { hasCloudDrive, windowsRefusal, windowsSystem, type VmConfig } from "./templateBuildCopy"
+import { hasCloudDrive, windowsName, windowsRefusal, windowsSystem, type VmConfig } from "./templateBuildCopy"
 import { newWindowsPassword } from "./windowsAccount"
 
-/** `system`: what the copy said it is, for the row, when it did. */
+/** `system`, `systemName`: what the copy said it is, for the row, when it did. */
 export type SourceLook =
   | Pending
-  | { status: "ready"; system?: string }
+  | { status: "ready"; system?: string; systemName?: string }
   | { status: "refused"; code: string; detail?: string; system?: string }
 export type SealState = Pending | { status: "sealed" } | { status: "failed"; detail: string }
 
@@ -52,7 +52,7 @@ export function windowsBuild(deps: VdiReconcilerDeps): BuildGuest {
       if (state.status === "not_windows") return { status: "refused", code: "build_not_windows" }
       const code = windowsRefusal(state)
       const system = windowsSystem(state)
-      return code ? { status: "refused", code, system } : { status: "ready", system }
+      return code ? { status: "refused", code, system } : { status: "ready", system, systemName: windowsName(state) }
     },
     startSeal: (owner, vm) => deps.builds.startSysprep(owner, vm, newWindowsPassword(ADMINISTRATORS, "")),
     sealState: (owner, vm) => deps.builds.sysprepState(owner, vm),
@@ -69,7 +69,8 @@ export function linuxBuild(deps: VdiReconcilerDeps): BuildGuest {
       if (os.status === "ok" && os.type !== "linux") return { status: "refused", code: "build_not_linux" }
       // With a detail, the agent answered but cannot tell: the script can.
       if (os.status === "pending" && !os.detail) return os
-      return deps.builds.linuxSource(owner, vm, hasCloudDrive(config))
+      const source = await deps.builds.linuxSource(owner, vm, hasCloudDrive(config))
+      return source.status === "ready" && os.status === "ok" && os.name ? { ...source, systemName: os.name } : source
     },
     startSeal: (owner, vm, config) => deps.builds.startLinuxSeal(owner, vm, hasCloudDrive(config)),
     sealState: (owner, vm) => deps.builds.linuxSealState(owner, vm),

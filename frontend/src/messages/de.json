@@ -16937,7 +16937,9 @@
       "deleteConfirmServers": "{count, plural, =0 {Dieser Pool hat keinen Server.} one {Sein Server wird in Proxmox gelöscht, samt den Dateien darauf. Sein Computer wird aus der Domäne gelöscht.} other {Seine # Server werden in Proxmox gelöscht, samt den Dateien darauf. Ihre Computer werden aus der Domäne gelöscht.}} Das kann nicht rückgängig gemacht werden.",
       "deleteOccupied": "Auf seinen Servern sind Personen angemeldet. Sie verlieren ihre nicht gespeicherte Arbeit.",
       "deleteSilent": "Einer seiner Server antwortet nicht. Möglicherweise sind Personen darauf angemeldet.",
-      "deleteAnyway": "Trotzdem löschen"
+      "deleteAnyway": "Trotzdem löschen",
+      "updating": "Aktualisierung, {done} von {total}",
+      "updateStopped": "Aktualisierung angehalten, {done} von {total}"
     },
     "dialog": {
       "createTitle": "Neuer VDI-Pool",
@@ -17115,7 +17117,8 @@
       "events": {
         "session_credentials": "Anmeldung am Server an das Portal übergeben",
         "desktop_address_refused": "Adresse des Servers abgelehnt"
-      }
+      },
+      "updating": "Wird aktualisiert"
     },
     "apps": {
       "noPool": "Kein Anwendungspool",
@@ -17313,7 +17316,7 @@
       "storage_not_allowed": "Dieser Speicher kann für die Kopie nicht verwendet werden",
       "storage_no_template": "Dieser Speicher kann keine Vorlage enthalten: Wählen Sie einen anderen",
       "quota_exceeded": "Das Kontingent des Mandanten ist überschritten",
-      "template_in_use": "Ein Pool verwendet diese Vorlage: Löschen Sie zuerst diesen Pool",
+      "template_in_use": "Ein Pool oder ein Desktop verwendet diese Vorlage",
       "tenant_networks_missing": "Der Anbieter hat für Ihre RDP-Desktops noch kein Netzwerk erlaubt",
       "networks_required": "RDP erfordert mindestens ein Desktop-Netzwerk",
       "network_not_allowed": "Ein Netzwerk liegt außerhalb der vom Anbieter erlaubten Netzwerke",
@@ -17396,7 +17399,19 @@
       "template_edit_forbidden": "Sie dürfen diese VM nicht konfigurieren",
       "template_edit_conflict": "Diese Vorlage wurde inzwischen in Proxmox geändert. Hier wurde nichts geändert, speichern Sie erneut.",
       "template_edit_refused": "Proxmox hat die Änderung abgelehnt (Grund im ProxCenter-Protokoll)",
-      "template_numa_layout": "CPU und Arbeitsspeicher dieser Vorlage sind manuell auf NUMA-Knoten verteilt: Ändern Sie sie in Proxmox. Es wurde nichts geändert."
+      "template_numa_layout": "CPU und Arbeitsspeicher dieser Vorlage sind manuell auf NUMA-Knoten verteilt: Ändern Sie sie in Proxmox. Es wurde nichts geändert.",
+      "template_delete_refused": "Proxmox hat das Löschen dieser Version abgelehnt (Grund im ProxCenter-Protokoll)",
+      "version_in_progress": "Eine Version dieser Vorlage wird vorbereitet oder ihre Vorbereitung ist fehlgeschlagen: Warten Sie oder löschen Sie sie",
+      "version_other_system": "Diese VM hat nicht das System der Vorlage",
+      "build_other_system": "Das System ist nicht das der anderen Versionen",
+      "version_other_template": "Diese Version gehört nicht zur Vorlage des Pools",
+      "version_current": "Dieser Pool hat diese Version bereits",
+      "update_exists": "Eine Aktualisierung dieses Pools ist bereits geplant oder läuft",
+      "no_update": "Diese Aktualisierung ist bereits beendet",
+      "pool_not_rdp": "Dieser Pool stammt aus der Zeit vor RDP: Erstellen Sie einen neuen",
+      "server_updating": "Die Aktualisierung des Pools ersetzt diesen Server: Brechen Sie zuerst die Aktualisierung ab",
+      "update_sessions_open": "Windows hat die Sitzungen eines Servers nicht geschlossen",
+      "update_app_missing": "Der neuen Version fehlt das Programm einer veröffentlichten Anwendung"
     },
     "portals": {
       "title": "Portale",
@@ -17598,9 +17613,7 @@
         "deleting": "Kopie wird gelöscht"
       },
       "delete": "Löschen",
-      "forget": "Aus der Liste entfernen",
       "deleteTitle": "{name} löschen",
-      "deleteDone": "Die Vorbereitung wird nur aus dieser Liste entfernt. Die Vorlage bleibt in Proxmox.",
       "deleteCopy": "Die Kopie wird in Proxmox gelöscht. Die Quell-VM bleibt unberührt.",
       "restart": "Beheben Sie die Ursache, löschen Sie diese Vorbereitung und starten Sie eine neue.",
       "refusals": {
@@ -17609,7 +17622,6 @@
         "not_found": "Die VM ist nicht erreichbar, wurde verschoben oder Sie dürfen sie nicht klonen: Prüfen Sie Ihre Rechte oder schließen und öffnen Sie dieses Fenster erneut",
         "not_found_vdc": "Die VM liegt nicht im gewählten vDC, wurde auf einen anderen Knoten verschoben oder Sie dürfen sie nicht klonen: Prüfen Sie das vDC und Ihre Rechte oder schließen und öffnen Sie dieses Fenster erneut"
       },
-      "forgetTitle": "{name} entfernen",
       "deleteUnreachable": "Die Verbindung existiert nicht mehr, ProxCenter kann die Kopie nicht zerstören. Nur diese Vorbereitung wird entfernt: Löschen Sie die Kopie von Hand in Proxmox.",
       "deleteUnrecognised": "ProxCenter zerstört nur eine VM, die es noch als seine Kopie erkennt. Die Vorbereitung wird entfernt: Prüfen Sie in Proxmox, dass nichts übrig bleibt.",
       "noVm": "Keine VM verfügbar: Aufgeführt werden nur die für Sie sichtbaren QEMU-VMs dieses Clusters, ohne Vorlagen.",
@@ -17670,7 +17682,49 @@
       "editTitle": "{name} bearbeiten",
       "editHelp": "Bereits erstellte Desktops behalten CPU und Arbeitsspeicher.",
       "cores": "CPU (vCPU)",
-      "memory": "Arbeitsspeicher (GB)"
+      "memory": "Arbeitsspeicher (GB)",
+      "versions": "Versionen",
+      "version": "Version {version}",
+      "versionLabel": "Version",
+      "date": "Datum",
+      "usedBy": "Verwendet von",
+      "newVersion": "Neue Version",
+      "newVersionOf": "Neue Version von {name}",
+      "versionHelp": "Installieren Sie Ihre Updates in dieser VM und schalten Sie sie dann aus.",
+      "prepareVersion": "Version {version} vorbereiten",
+      "deleteTemplate": "Die Vorlage wird in Proxmox mit allen ihren Versionen gelöscht. Die Quell-VM bleibt unberührt.",
+      "deleteVersionTitle": "Version {version} von {name} löschen",
+      "deleteVersion": "Sie wird in Proxmox gelöscht.",
+      "versionUsed": "Pools oder Desktops verwenden diese Version",
+      "versionOnly": "Dies ist die einzige Version der Vorlage",
+      "toUpdate": "{count, plural, one {# Pool zu aktualisieren} other {# Pools zu aktualisieren}}",
+      "updates": {
+        "action": "Aktualisieren",
+        "actionOf": "Pool {name} aktualisieren",
+        "change": "Version wechseln",
+        "changeOf": "Version des Pools {name} wechseln",
+        "when": "Wann",
+        "now": "Jetzt",
+        "at": "An einem Datum",
+        "date": "Datum und Uhrzeit",
+        "sessions": "Offene Sitzungen ({count})",
+        "wait": "Warten, bis alle ihre Sitzung geschlossen haben",
+        "close": "Warnen und die Sitzungen 5 Minuten später schließen",
+        "keepOpen": "Offen zu haltende Server",
+        "keepOpenHelp": "Von 0 bis {max}",
+        "oneServer": "Dieser Pool hat nur einen Server: Seine Anwendungen sind während des Austauschs nicht verfügbar.",
+        "held": "{count, plural, one {# zugewiesener Desktop: unverändert, mit den Dateien seines Benutzers.} other {# zugewiesene Desktops: unverändert, mit den Dateien ihrer Benutzer.}}",
+        "free": "{count, plural, one {# freier Desktop: neu erstellt.} other {# freie Desktops: neu erstellt.}}",
+        "next": "Die nächsten Desktops verwenden diese Version.",
+        "planned": "Geplant für {date}",
+        "starting": "Startet",
+        "progress": "{done} von {total}",
+        "waits": "{count, plural, one {wartet auf # Sitzung} other {wartet auf # Sitzungen}}",
+        "stopped": "Angehalten, {done} von {total}",
+        "cancelOf": "Aktualisierung von {name} abbrechen",
+        "cancelText": "Was bereits ersetzt ist, behält die neue Version. Der Rest behält die alte.",
+        "confirmCancel": "Aktualisierung abbrechen"
+      }
     },
     "tenantNetworks": {
       "title": "Erlaubte Netzwerke je Mandant",
@@ -17739,7 +17793,8 @@
       "rdp_ad_refused": "Der Anbieter kann in den Einstellungen der Domäne „Testen“ wählen: Das Dienstkonto wird abgelehnt oder darf in der OU keine Computer anlegen.",
       "rdp_ad_unreachable": "Prüfen Sie, ob ein Domänencontroller läuft. Der Anbieter kann in den Einstellungen der Domäne „Testen“ wählen, um die Ursache zu sehen.",
       "ad_unreachable": "Kein Domänencontroller antwortet. ProxCenter versucht es von selbst erneut. Wurde ein Controller endgültig abgeschaltet, muss ihn der Anbieter aus den Einstellungen der Domäne entfernen. Gibt es die Domäne selbst nicht mehr, verwenden Sie „Diesen Computer vergessen“.",
-      "ad_refused": "ProxCenter versucht es von selbst erneut. Der Anbieter muss dem Dienstkonto das Recht geben, Computer in der OU zu löschen, oder sein Passwort prüfen. Gibt es die Domäne selbst nicht mehr, verwenden Sie „Diesen Computer vergessen“."
+      "ad_refused": "ProxCenter versucht es von selbst erneut. Der Anbieter muss dem Dienstkonto das Recht geben, Computer in der OU zu löschen, oder sein Passwort prüfen. Gibt es die Domäne selbst nicht mehr, verwenden Sie „Diesen Computer vergessen“.",
+      "build_other_system": "Ein Server und ein Desktop brauchen je eine eigene Vorlage."
     },
     "domains": {
       "title": "Active-Directory-Domänen",
@@ -17860,7 +17915,7 @@
         "pool_update": "Pool geändert",
         "pool_delete": "Pool gelöscht",
         "tenant_networks_update": "Netzwerke des Mandanten geändert",
-        "template_build_delete": "Vorbereitung einer Vorlage gelöscht",
+        "template_build_delete": "Vorlagenversion gelöscht",
         "entitlement_create": "Zugriff auf einen Pool erteilt",
         "entitlement_delete": "Zugriff auf einen Pool entzogen",
         "app_create": "Anwendung veröffentlicht",
@@ -17888,7 +17943,8 @@
         "user_disable": "Desktop-Benutzer deaktiviert",
         "user_enable": "Desktop-Benutzer aktiviert",
         "user_update": "Desktop-Benutzer geändert",
-        "template_edit": "Vorlage geändert"
+        "template_edit": "Vorlage geändert",
+        "pool_version": "Version eines Pools geändert"
       },
       "details": {
         "replacedAccountSid": "Konto nicht mehr zugelassen"

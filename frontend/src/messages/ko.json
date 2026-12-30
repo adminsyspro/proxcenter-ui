@@ -17353,7 +17353,9 @@
       "deleteConfirmServers": "{count, plural, =0 {이 풀에는 서버가 없습니다.} other {서버 #대가 남아 있는 파일과 함께 Proxmox에서 삭제됩니다. 해당 컴퓨터 계정도 도메인에서 삭제됩니다.}} 이 작업은 되돌릴 수 없습니다.",
       "deleteOccupied": "이 풀의 서버에 로그인한 사람이 있습니다. 저장하지 않은 작업을 잃게 됩니다.",
       "deleteSilent": "이 풀의 서버 중 하나가 응답하지 않습니다. 로그인한 사람이 있을 수 있습니다.",
-      "deleteAnyway": "그래도 삭제"
+      "deleteAnyway": "그래도 삭제",
+      "updating": "업데이트 중, {total}개 중 {done}개",
+      "updateStopped": "업데이트 중지됨, {total}개 중 {done}개"
     },
     "dialog": {
       "createTitle": "새 VDI 풀",
@@ -17531,7 +17533,8 @@
       "events": {
         "session_credentials": "서버 로그인이 포털에 전달됨",
         "desktop_address_refused": "서버 주소 거부됨"
-      }
+      },
+      "updating": "업데이트 중"
     },
     "apps": {
       "noPool": "애플리케이션 풀이 없습니다",
@@ -17729,7 +17732,7 @@
       "storage_not_allowed": "이 스토리지는 복제본에 사용할 수 없습니다",
       "storage_no_template": "이 스토리지에는 템플릿을 둘 수 없습니다. 다른 스토리지를 선택하세요",
       "quota_exceeded": "테넌트 할당량을 초과했습니다",
-      "template_in_use": "풀에서 이 템플릿을 사용 중입니다. 먼저 해당 풀을 삭제하세요",
+      "template_in_use": "풀 또는 데스크톱이 이 템플릿을 사용 중입니다",
       "tenant_networks_missing": "공급자가 RDP 데스크톱용 네트워크를 허용하지 않았습니다",
       "networks_required": "RDP에는 데스크톱 네트워크가 하나 이상 필요합니다",
       "network_not_allowed": "공급자가 허용한 범위를 벗어난 네트워크가 있습니다",
@@ -17812,7 +17815,19 @@
       "template_edit_forbidden": "이 VM을 구성할 권한이 없습니다",
       "template_edit_conflict": "그사이 Proxmox에서 이 템플릿이 변경되었습니다. 여기서는 변경된 내용이 없으니 다시 저장하세요.",
       "template_edit_refused": "Proxmox가 변경을 거부했습니다(이유는 ProxCenter 로그 참조)",
-      "template_numa_layout": "이 템플릿의 CPU와 메모리는 NUMA 노드에 수동으로 배분되어 있습니다. Proxmox에서 변경하세요. 변경된 내용이 없습니다."
+      "template_numa_layout": "이 템플릿의 CPU와 메모리는 NUMA 노드에 수동으로 배분되어 있습니다. Proxmox에서 변경하세요. 변경된 내용이 없습니다.",
+      "template_delete_refused": "Proxmox가 이 버전의 삭제를 거부했습니다(이유는 ProxCenter 로그 참조)",
+      "version_in_progress": "이 템플릿의 버전이 준비 중이거나 준비에 실패했습니다. 기다리거나 삭제하세요",
+      "version_other_system": "이 VM의 시스템이 템플릿과 다릅니다",
+      "build_other_system": "시스템이 다른 버전과 다릅니다",
+      "version_other_template": "이 버전은 풀의 템플릿 버전이 아닙니다",
+      "version_current": "이 풀은 이미 이 버전입니다",
+      "update_exists": "이 풀의 업데이트가 이미 예약되었거나 진행 중입니다",
+      "no_update": "이 업데이트는 이미 끝났습니다",
+      "pool_not_rdp": "이 풀은 RDP 이전에 만들어졌습니다. 새 풀을 만드세요",
+      "server_updating": "풀 업데이트가 이 서버를 교체하는 중입니다. 먼저 업데이트를 취소하세요",
+      "update_sessions_open": "Windows가 서버의 세션을 닫지 않았습니다",
+      "update_app_missing": "새 버전에 게시된 애플리케이션의 프로그램이 없습니다"
     },
     "portals": {
       "title": "포털",
@@ -18014,9 +18029,7 @@
         "deleting": "복제본 삭제 중"
       },
       "delete": "삭제",
-      "forget": "목록에서 제거",
       "deleteTitle": "{name} 삭제",
-      "deleteDone": "이 목록에서만 제거됩니다. 템플릿은 Proxmox에 남습니다.",
       "deleteCopy": "복제본이 Proxmox에서 삭제됩니다. 원본 VM은 그대로입니다.",
       "restart": "원인을 해결한 뒤 이 준비 항목을 삭제하고 새로 시작하세요.",
       "refusals": {
@@ -18025,7 +18038,6 @@
         "not_found": "VM에 접근할 수 없거나, 다른 노드로 이동했거나, 복제할 권한이 없습니다. 권한을 확인하거나 창을 닫았다가 다시 여세요",
         "not_found_vdc": "VM이 선택한 vDC에 없거나, 다른 노드로 이동했거나, 복제할 권한이 없습니다. vDC와 권한을 확인하거나 창을 닫고 다시 여세요"
       },
-      "forgetTitle": "{name} 제거",
       "deleteUnreachable": "연결이 더 이상 없어 ProxCenter가 복제본을 삭제할 수 없습니다. 이 준비 항목만 제거됩니다. Proxmox에서 복제본을 직접 삭제하세요.",
       "deleteUnrecognised": "ProxCenter는 자신의 복제본으로 인식되는 VM만 삭제합니다. 준비 항목은 제거되니 Proxmox에 남은 것이 없는지 확인하세요.",
       "noVm": "선택할 수 있는 VM이 없습니다. 이 클러스터에서 볼 수 있는 QEMU VM만 표시되며 템플릿은 제외됩니다.",
@@ -18086,7 +18098,49 @@
       "editTitle": "{name} 편집",
       "editHelp": "이미 만든 데스크톱의 CPU와 메모리는 그대로 유지됩니다.",
       "cores": "CPU(vCPU)",
-      "memory": "메모리(GB)"
+      "memory": "메모리(GB)",
+      "versions": "버전",
+      "version": "버전 {version}",
+      "versionLabel": "버전",
+      "date": "날짜",
+      "usedBy": "사용 중",
+      "newVersion": "새 버전",
+      "newVersionOf": "{name}의 새 버전",
+      "versionHelp": "이 VM에 업데이트를 설치한 다음 종료하세요.",
+      "prepareVersion": "버전 {version} 준비",
+      "deleteTemplate": "템플릿이 모든 버전과 함께 Proxmox에서 삭제됩니다. 원본 VM은 건드리지 않습니다.",
+      "deleteVersionTitle": "{name}의 버전 {version} 삭제",
+      "deleteVersion": "Proxmox에서 삭제됩니다.",
+      "versionUsed": "풀 또는 데스크톱이 이 버전을 사용 중입니다",
+      "versionOnly": "템플릿의 유일한 버전입니다",
+      "toUpdate": "{count, plural, other {업데이트할 풀 #개}}",
+      "updates": {
+        "action": "업데이트",
+        "actionOf": "풀 {name} 업데이트",
+        "change": "버전 변경",
+        "changeOf": "풀 {name}의 버전 변경",
+        "when": "시기",
+        "now": "지금",
+        "at": "날짜 지정",
+        "date": "날짜 및 시간",
+        "sessions": "열린 세션({count})",
+        "wait": "모두 세션을 닫을 때까지 대기",
+        "close": "알린 다음 5분 후 세션 닫기",
+        "keepOpen": "열어 둘 서버 수",
+        "keepOpenHelp": "0~{max}",
+        "oneServer": "이 풀에는 서버가 하나뿐입니다. 교체하는 동안 애플리케이션을 사용할 수 없습니다.",
+        "held": "{count, plural, other {할당된 데스크톱 #개: 사용자의 파일과 함께 그대로 유지됩니다.}}",
+        "free": "{count, plural, other {사용 가능한 데스크톱 #개: 다시 생성됩니다.}}",
+        "next": "다음 데스크톱은 이 버전을 사용합니다.",
+        "planned": "{date} 예정",
+        "starting": "시작 중",
+        "progress": "{total}개 중 {done}개",
+        "waits": "{count, plural, other {세션 #개 대기 중}}",
+        "stopped": "중지됨, {total}개 중 {done}개",
+        "cancelOf": "{name} 업데이트 취소",
+        "cancelText": "이미 교체된 항목은 새 버전을 유지합니다. 나머지는 이전 버전을 유지합니다.",
+        "confirmCancel": "업데이트 취소"
+      }
     },
     "tenantNetworks": {
       "title": "테넌트별 허용 네트워크",
@@ -18155,7 +18209,8 @@
       "rdp_ad_refused": "공급자가 도메인 설정에서 \"테스트\"를 실행해 확인할 수 있습니다. 서비스 계정이 거부되었거나 OU에 컴퓨터를 만들 권한이 없습니다.",
       "rdp_ad_unreachable": "도메인 컨트롤러가 켜져 있는지 확인하세요. 공급자가 도메인 설정에서 \"테스트\"를 실행하면 원인을 알 수 있습니다.",
       "ad_unreachable": "응답하는 도메인 컨트롤러가 없습니다. ProxCenter가 자동으로 다시 시도합니다. 완전히 폐기한 컨트롤러가 있으면 공급자가 도메인 설정에서 제거해야 합니다. 도메인 자체가 완전히 사라졌다면 '이 컴퓨터 잊기'를 사용하세요.",
-      "ad_refused": "ProxCenter가 자동으로 다시 시도합니다. 공급자가 서비스 계정에 OU의 컴퓨터를 삭제할 권한을 주거나 암호를 확인해야 합니다. 도메인 자체가 완전히 사라졌다면 '이 컴퓨터 잊기'를 사용하세요."
+      "ad_refused": "ProxCenter가 자동으로 다시 시도합니다. 공급자가 서비스 계정에 OU의 컴퓨터를 삭제할 권한을 주거나 암호를 확인해야 합니다. 도메인 자체가 완전히 사라졌다면 '이 컴퓨터 잊기'를 사용하세요.",
+      "build_other_system": "서버와 데스크톱에는 각각 별도의 템플릿이 필요합니다."
     },
     "domains": {
       "title": "Active Directory 도메인",
@@ -18276,7 +18331,7 @@
         "pool_update": "풀 변경됨",
         "pool_delete": "풀 삭제됨",
         "tenant_networks_update": "테넌트 네트워크 변경됨",
-        "template_build_delete": "템플릿 준비 삭제됨",
+        "template_build_delete": "템플릿 버전 삭제됨",
         "entitlement_create": "풀 접근 권한 부여됨",
         "entitlement_delete": "풀 접근 권한 제거됨",
         "app_create": "애플리케이션 게시됨",
@@ -18304,7 +18359,8 @@
         "user_disable": "데스크톱 사용자 비활성화됨",
         "user_enable": "데스크톱 사용자 활성화됨",
         "user_update": "데스크톱 사용자 변경됨",
-        "template_edit": "템플릿 변경됨"
+        "template_edit": "템플릿 변경됨",
+        "pool_version": "풀 버전 변경됨"
       },
       "details": {
         "replacedAccountSid": "더 이상 허용되지 않는 계정"

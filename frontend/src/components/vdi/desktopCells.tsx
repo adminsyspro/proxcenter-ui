@@ -116,7 +116,7 @@ export function StateCell({ desktop: d, kind, warnings = [] }: { desktop: VdiDes
   const failed = d.state === 'error' && d.error
   const maintenance = d.state === 'ready' && !!d.server?.maintenance
   const stateKey = () => {
-    if (maintenance) return 'servers.inMaintenance'
+    if (maintenance) return d.server?.updating ? 'servers.updating' : 'servers.inMaintenance'
     return d.state === 'ready' ? WORDS[kind].ready : `desktops.states.${d.state}`
   }
   const text = failed ? vdiErrorText(t as any, d.error, kind) : t(stateKey() as any)

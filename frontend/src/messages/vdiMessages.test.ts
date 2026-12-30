@@ -227,7 +227,9 @@ describe('VDI messages', () => {
   })
 
   it.each(Object.keys(locales))('%s announces no duration for the preparation of a template', (locale) => {
-    expect(JSON.stringify(locales[locale].vdi.templates)).not.toMatch(/\d+\s*(min|분|分钟)/i)
+    // That of a warning before sessions are closed is what the administrator chooses.
+    const { updates: _updates, ...preparation } = locales[locale].vdi.templates
+    expect(JSON.stringify(preparation)).not.toMatch(/\d+\s*(min|분|分钟)/i)
   })
 
   it.each(Object.keys(locales))('%s says what a Linux source must have, and that a server of applications is Windows only', (locale) => {

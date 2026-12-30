@@ -56,8 +56,10 @@ import { reachesHost } from "./hostAccess"
 import type { GuestOs, LinuxSource } from "./linuxGuest"
 import { holdLease, holdsLease, LeaseLost, message, safeAudit, schedule, type Pass } from "./reconcilerPass"
 import { askOnce, mayEnd, MIN_LOOKS, noteLook, questionOpen, stepMemory, sweepSteps, type StepMemory } from "./stepLooks"
-import { allDisksAreBase, cloudDriveChanged, cutCards, hasForeignDisk, isBuildCopy, restoreCards, type VmConfig } from "./templateBuildCopy"
+import { allDisksAreBase, belongsTo, cloudDriveChanged, cutCards, hasForeignDisk, restoreCards, type VmConfig } from "./templateBuildCopy"
 import { buildGuest, NOT_STARTED, type BuildGuest, type SealState } from "./templateBuildGuest"
+import { dropBuild, isNumberUsed } from "./templateDrop"
+import { configChange, together } from "./templateSettings"
 import type { SysprepState } from "./windowsGuest"
 
 /** Whose connection a call goes through. */
@@ -165,7 +167,7 @@ type Answer =
   | { kind: "locked" }
   | { kind: "failed"; code: string; detail?: string; system?: string }
   /** `system`: what the copy said it is, when this step is where it does. */
-  | { kind: "next"; step: string; system?: string }
+  | { kind: "next"; step: string; system?: string; systemName?: string }
   | { kind: "write"; what: "cut" | "start" | "shutdown" | "convert" | "destroy" | "stop_task" }
   | { kind: "converted" }
   /** The task of a shutdown whose answer was lost. */
@@ -200,8 +202,8 @@ async function look(pass: Pass, b: VdiTemplateBuild): Promise<Seen> {
   const found = await pass.deps.builds.copyOnPve(ownerOf(b), b.vmid).catch(e => { throw new NotAsked(message(e)) })
   if (!found) return nothing
   const cloning = found.config.lock === "clone"
-  if (!isBuildCopy(found.config, b)) return { ours: false, there: true, cloning }
-  return { ours: true, there: true, cloning, vm: { vmid: b.vmid, node: found.node, name: b.name }, status: found.status, config: found.config }
+  if (!belongsTo(found.config, b)) return { ours: false, there: true, cloning }
+  return { ours: true, there: true, cloning, vm: { vmid: b.vmid, node: found.node, name: String(found.config.name) }, status: found.status, config: found.config }
 }
 
 /**
@@ -263,7 +265,21 @@ async function copying(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   if (seen.cloning) return lockedCopy(pass, b)
   if (seen.ours === false) return { kind: "missing" }
   if (seen.config.lock || pass.deps.builds.provisioning(b.connectionId, seen.vm.vmid)) return underway
-  return cutCards(seen.config) ? { kind: "write", what: "cut" } : { kind: "next", step: "boot" }
+  return beforeFirstStart(b, seen.config) ? { kind: "write", what: "cut" } : { kind: "next", step: "boot" }
+}
+
+/** What to write in the copy before it runs at all: its cards are cut, and it has the size asked for. Null when that is done. */
+function beforeFirstStart(b: VdiTemplateBuild, config: VmConfig): Record<string, string> | null {
+  const cut = cutCards(config)
+  const size = b.step === "copy" ? configChange(config, b) : {}
+  if (Object.keys(size).length === 0) return cut
+  return together(cut ?? (config.digest ? { digest: String(config.digest) } : {}), size)
+}
+
+/** The system of the finished versions of its template, when one of them said it. */
+async function systemOfOthers(b: VdiTemplateBuild): Promise<string | null> {
+  const other = await prisma.vdiTemplateBuild.findFirst({ where: { templateId: b.templateId, id: { not: b.id }, step: "done", system: { not: null } }, select: { system: true } })
+  return other?.system ?? null
 }
 
 /** Does it have what is not its own? What it would share with its source is in use by the source. */
@@ -285,7 +301,10 @@ async function booting(pass: Pass, b: VdiTemplateBuild): Promise<Answer> {
   const state = await buildGuest(pass.deps, b).look(ownerOf(b), seen.vm, seen.config)
   if (state.status === "pending") return { kind: "waiting", detail: state.detail }
   if (state.status === "refused") return { kind: "failed", code: state.code, detail: state.detail, system: state.system }
-  return { kind: "next", step: "sysprep", system: state.system }
+  // Its pools go from one version to another: a server is no desktop.
+  const others = state.system ? await systemOfOthers(b) : null
+  if (others && others !== state.system) return { kind: "failed", code: "build_other_system", system: state.system }
+  return { kind: "next", step: "sysprep", system: state.system, systemName: state.systemName }
 }
 
 /** Never started again to find out what it is: a sealed system would start its setup. */
@@ -500,9 +519,9 @@ async function notYet(pass: Pass, b: VdiTemplateBuild, mem: BuildMemory, r: Extr
   fail(pass, b, limitCode(pass, b), mem.detail)
 }
 
-async function goOn(pass: Pass, b: VdiTemplateBuild, { step, system }: Extract<Answer, { kind: "next" }>, busy: Set<string>) {
+async function goOn(pass: Pass, b: VdiTemplateBuild, { step, system, systemName }: Extract<Answer, { kind: "next" }>, busy: Set<string>) {
   if (step === "boot" && busy.has(b.connectionId)) return
-  if (!(await advance(b, { step, stepAt: pass.deps.now(), ...(system && { system }), ...(step === "boot" && { upid: null }) }))) return
+  if (!(await advance(b, { step, stepAt: pass.deps.now(), ...(system && { system }), ...(systemName && { systemName }), ...(step === "boot" && { upid: null }) }))) return
   if (step === "boot") {
     busy.add(b.connectionId)
     WRITES.start(pass, b)
@@ -512,7 +531,7 @@ async function goOn(pass: Pass, b: VdiTemplateBuild, { step, system }: Extract<A
 const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b: VdiTemplateBuild) => void> = {
   cut: (pass, b) => write(pass, b, "cut from its network", async () => {
     const copy = await forWrite(pass, b)
-    const change = copy && cutCards(copy.config)
+    const change = copy && beforeFirstStart(b, copy.config)
     if (change) await pass.deps.builds.changeCopy(ownerOf(b), copy.vm, change)
   }),
 
@@ -587,7 +606,7 @@ const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b:
     write(pass, b, "destroyed", async () => {
       const copy = await forWrite(pass, b)
       if (!copy) return
-      used = await isPoolTemplate(b, copy.config)
+      used = await isUsedTemplate(b, copy.config)
       if (used) return
       if (Number(copy.config.protection) === 1) {
         await pass.deps.builds.changeCopy(ownerOf(b), copy.vm, { delete: "protection", ...(copy.config.digest ? { digest: String(copy.config.digest) } : {}) })
@@ -595,18 +614,23 @@ const WRITES: Record<Extract<Answer, { kind: "write" }>["what"], (pass: Pass, b:
       await pass.deps.destroyDesktop(ownerOf(b), copy.vm)
       // The row is what is left to find the VM by: it only goes with it.
       gone = !(await look(pass, b)).there
-    }, async () => { await prisma.vdiTemplateBuild.updateMany({ where: { id: b.id, step: "deleting" }, data: { error: "destroy_failed", errorDetail: null } }) },
+    }, async e => {
+      // The next look says what became of it.
+      if (e instanceof NotOurs) return
+      // A template that Proxmox keeps, for clones we know nothing of, serves again.
+      await advance(b, b.finishedAt ? { step: "done", stepAt: pass.deps.now(), error: "template_delete_refused", errorDetail: null } : { error: "destroy_failed", errorDetail: null })
+    },
     async () => {
       if (gone) await forget(pass, b, "destroyed")
       // Back to a build that failed: the template must not go by itself on the day its pool does.
-      if (used) await advance(b, { step: "error", stepAt: pass.deps.now(), error: "template_in_use", errorDetail: null })
+      if (used) await advance(b, { step: b.finishedAt ? "done" : "error", stepAt: pass.deps.now(), error: "template_in_use", errorDetail: null })
     })
   },
 }
 
-/** Did the copy become a template after all, that a pool clones? A pool of any tenant. */
-export const isPoolTemplate = async (b: Pick<VdiTemplateBuild, "id" | "name" | "connectionId" | "vmid">, config: VmConfig): Promise<boolean> =>
-  isTemplate(config) && isBuildCopy(config, b) && b.vmid !== null && (await prisma.vdiPool.count({ where: { connectionId: b.connectionId, templateVmid: b.vmid } })) > 0
+/** Is the copy a template that a pool clones, or that a desktop was cloned from? Of any tenant. */
+export const isUsedTemplate = async (b: VdiTemplateBuild, config: VmConfig): Promise<boolean> =>
+  isTemplate(config) && belongsTo(config, b) && b.vmid !== null && isNumberUsed(b.connectionId, b.vmid)
 
 /** Through the queue of the pass. `refused` is for an answer of Proxmox, not for a lost lease nor for one that did not answer. */
 function write(pass: Pass, b: VdiTemplateBuild, what: string, run: () => Promise<void>, refused?: (e: unknown) => Promise<void>, done?: () => Promise<void>) {
@@ -629,7 +653,7 @@ const auditOf = (b: VdiTemplateBuild, phase: string) => ({
 })
 
 async function finish(pass: Pass, b: VdiTemplateBuild) {
-  if (!(await advance(b, { step: "done", stepAt: pass.deps.now(), upid: null, error: null, errorDetail: null }))) return
+  if (!(await advance(b, { step: "done", stepAt: pass.deps.now(), finishedAt: pass.deps.now(), upid: null, error: null, errorDetail: null }))) return
   await pass.deps.builds.templateMade(ownerOf(b)).catch(() => undefined)
   await safeAudit(pass, auditOf(b, "done"))
 }
@@ -680,8 +704,7 @@ type Fate = "destroyed" | "gone" | "not_ours" | "unreachable"
 
 /** Nothing of ours is left under the VMID, or nothing can be reached: the row goes. */
 async function forget(pass: Pass, b: VdiTemplateBuild, vm: Fate) {
-  const { count } = await prisma.vdiTemplateBuild.deleteMany({ where: { id: b.id, step: "deleting" } })
-  if (count !== 1) return
+  if (!(await dropBuild({ id: b.id, step: "deleting" }))) return
   if (vm === "unreachable") console.warn(`[vdi-reconciler] ${label(b)} forgotten: its connection was deleted, its copy may still be on the cluster`)
   else if (vm === "not_ours") console.warn(`[vdi-reconciler] ${label(b)} forgotten: the VM under this VMID is not its copy, and was left alone`)
   else if (b.vmid !== null) await pass.deps.builds.copyGone(ownerOf(b), b.vmid).catch(() => undefined)

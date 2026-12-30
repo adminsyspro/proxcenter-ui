@@ -14,7 +14,7 @@ vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await o
 import { isAppAlias, isAppName, isProgramArgs, isProgramPath, PROGRAM_PATH } from './appFields'
 import { ROUTE_DEADLINE_MS } from './desktopAddress'
 import {
-  AGENT_SILENT, allowDomainUser, changeServerMembers, CHANNEL_DOWN, closeServerSession, configureRdp, ensureAccount, joinDomain, prepareAppsServer, publishable, publishApps, readDomain, readIdentity, readPrograms, readServer,
+  AGENT_SILENT, allowDomainUser, changeServerMembers, CHANNEL_DOWN, closeServerSession, configureRdp, ensureAccount, joinDomain, prepareAppsServer, publishable, publishApps, readDomain, readIdentity, readPrograms, readServer, warnServerSessions,
   readStartMenu, renewMachinePassword, serverOccupied, startSysprep, sysprepState, windowsState,
 } from './windowsGuest'
 import * as scripts from './windowsScripts'
@@ -50,6 +50,7 @@ const prints = (out: unknown, over = {}) => m.exec.mockResolvedValue({ exitcode:
 const breaks = (message: string) => m.exec.mockRejectedValue(new Error(message))
 
 /** Every function, called twice with values that differ. */
+const WARNING = { sessions: [{ id: 2, sid: ALICE.sid }], title: 'Maintenance', text: 'Save your work' }
 const CALLS: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = {
   windowsState: [() => windowsState(target, signal), () => windowsState({ ...target, vmid: 28642 }, signal)],
   configureRdp: [() => configureRdp(target, { computerName: 'vdi-1', managedAccount: true }, signal), () => configureRdp(target, { computerName: 'vdi-2', managedAccount: false }, signal)],
@@ -69,9 +70,10 @@ const CALLS: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = 
   publishApps: [() => publishApps(target, { apps: [ERP, NOTES], revision: REVISION }, signal), () => publishApps(target, { apps: [], revision: REVISION }, signal)],
   changeServerMembers: [() => changeServerMembers(target, CHANGE, signal), () => changeServerMembers(target, { domain: 'other.test', add: [], remove: [] }, signal)],
   closeServerSession: [() => closeServerSession(target, { id: 2, sid: ALICE.sid }, signal), () => closeServerSession(target, { id: 3, sid: BOB.sid }, signal)],
+  warnServerSessions: [() => warnServerSessions(target, WARNING, signal), () => warnServerSessions(target, { sessions: [{ id: 3, sid: BOB.sid }], title: 'Other', text: 'Else' }, signal)],
 }
 /** The functions that change something and answer `{ ok }`. */
-const ACTIONS = ['configureRdp', 'ensureAccount', 'startSysprep', 'joinDomain', 'renewMachinePassword', 'allowDomainUser', 'prepareAppsServer', 'publishApps', 'changeServerMembers', 'closeServerSession'] as const
+const ACTIONS = ['configureRdp', 'ensureAccount', 'startSysprep', 'joinDomain', 'renewMachinePassword', 'allowDomainUser', 'prepareAppsServer', 'publishApps', 'changeServerMembers', 'closeServerSession', 'warnServerSessions'] as const
 /** Those that are given a password. */
 const WITH_PASSWORD = ['ensureAccount', 'startSysprep', 'joinDomain'] as const
 
@@ -112,7 +114,7 @@ describe('the scripts', () => {
 
   it('fit on a Windows command line', () => {
     const commands = Object.entries(scripts).filter(([k]) => k.endsWith('_COMMAND')).map(([, c]) => c as string[])
-    expect(commands).toHaveLength(18)
+    expect(commands).toHaveLength(19)
     // Windows stops at 32,767.
     for (const c of commands) expect(c.join(' ').length).toBeLessThan(30_000)
   })
@@ -1025,6 +1027,29 @@ describe('serverOccupied', () => {
     expect(script).toMatch(/if \(code == 2 \|\| code == 7022\) return null;\n\s+throw Error\(code\);/)
     expect(script).toMatch(/if \(!WTSEnumerateSessionsW\(.*\)\) throw Error/)
     expect(script).toContain('Answer @{ ok = $true; occupied = [PxcSessions]::Occupied() }')
+  })
+})
+
+describe('warnServerSessions', () => {
+  const { WARN_SERVER_SESSIONS_SCRIPT: script } = scripts
+
+  it('gives the people and the message, as they are, on the standard input alone', async () => {
+    prints({ ok: true })
+    const text = 'Enregistrez votre travail : "5 minutes" $x `'
+    expect(await warnServerSessions(target, { ...WARNING, sessions: [{ ...WARNING.sessions[0], account: 'x' } as any], text }, signal)).toEqual({ ok: true })
+    expect(JSON.parse(m.exec.mock.calls[0][2])).toEqual({ sessions: WARNING.sessions, title: WARNING.title, text })
+  })
+
+  it('runs nothing for session 0, nor for what is no session or no SID', async () => {
+    for (const odd of [{ id: 0 }, { id: 1.5 }, { sid: '' }, { sid: 'alice' }]) {
+      expect(await warnServerSessions(target, { ...WARNING, sessions: [WARNING.sessions[0], { ...WARNING.sessions[0], ...odd }] }, signal)).toEqual({ ok: false, detail: 'invalid_input' })
+    }
+    expect(m.exec).not.toHaveBeenCalled()
+  })
+
+  it('compares the SID of each session before it shows anything there, and does not wait for an answer', () => {
+    expect(script).toMatch(/if \(Sid\(id\) != sid\) return;/)
+    expect(script).toContain('0, out answer, false))')
   })
 })
 

@@ -9,7 +9,7 @@ import { useSpecs } from '@/components/templates/catalogue/useSpecs'
 
 import { GuestCell } from './glyphCells'
 import { OneLine, ROWS_SX } from './OneLine'
-import { SystemCell, TemplateState, type TemplateAction } from './templateParts'
+import { BehindBadge, SystemCell, TemplateState, type TemplateAction } from './templateParts'
 import type { VdiTemplateRow } from './types'
 
 /** The templates one per row; a row opens the sheet of its template. */
@@ -27,9 +27,10 @@ export default function TemplatesTable({ templates, actionsOf, onOpen }: { templ
         <TableHead>
           <TableRow>
             <TableCell sx={{ width: '19%' }}>{t('templates.name')}</TableCell>
-            <TableCell sx={{ width: '14%' }}>{t('templates.system')}</TableCell>
-            <TableCell sx={{ width: '14%' }}>{specs.label}</TableCell>
-            <TableCell sx={{ width: '17%' }}>{t('templates.pools')}</TableCell>
+            <TableCell sx={{ width: '13%' }}>{t('templates.system')}</TableCell>
+            <TableCell sx={{ width: 80 }}>{t('templates.versionLabel')}</TableCell>
+            <TableCell sx={{ width: '13%' }}>{specs.label}</TableCell>
+            <TableCell sx={{ width: '15%' }}>{t('templates.pools')}</TableCell>
             <TableCell sx={{ width: '18%' }}>{t('templates.source')}</TableCell>
             <TableCell>{t('templates.state')}</TableCell>
             <TableCell sx={{ width: 56 }} />
@@ -48,9 +49,10 @@ export default function TemplatesTable({ templates, actionsOf, onOpen }: { templ
                     <Link component='button' variant='body2' color='inherit' underline='hover' noWrap title={x.name} sx={{ fontWeight: 600 }}>{x.name}</Link>
                   </OneLine>
                 </TableCell>
-                <TableCell><SystemCell system={x.system} /></TableCell>
+                <TableCell><SystemCell system={x.system} name={x.systemName} /></TableCell>
+                <TableCell><Typography variant='body2' noWrap>{x.version ?? '-'}</Typography></TableCell>
                 <TableCell><Typography variant='body2' noWrap>{specs.of(x.cpu, x.memory === null ? null : x.memory / 1024 ** 2) ?? '-'}</Typography></TableCell>
-                <TableCell><Typography variant='body2' noWrap title={pools}>{pools || '-'}</Typography></TableCell>
+                <TableCell><OneLine><Typography variant='body2' noWrap title={pools}>{pools || '-'}</Typography><BehindBadge template={x} /></OneLine></TableCell>
                 <TableCell>{x.source ? <GuestCell name={x.source.name} vmid={x.source.vmid} power={x.source.power} /> : '-'}</TableCell>
                 <TableCell><OneLine><TemplateState template={x} /></OneLine></TableCell>
                 <TableCell align='right'>

@@ -17,7 +17,7 @@ import { dnsName, RdpTicketData } from "./broker/schemas"
 import { act, AGENT_SILENT, asciiJson, codeOnly, failed, NO_ANSWER, pending, REFUSED, run, text, UNFINISHED, type Done, type Pending } from "./guestAgent"
 import {
   ACCOUNT_NAME_MAX, ALLOW_DOMAIN_USER_COMMAND, CHANGE_SERVER_MEMBERS_COMMAND, CLOSE_SERVER_SESSION_COMMAND, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, ICON_BYTES_MAX, JOIN_DOMAIN_COMMAND, LOCK_WORDS,
-  MENU_ICONS_MAX, MENU_PROGRAMS_MAX, PREPARE_APPS_SERVER_COMMAND, PUBLISH_APPS_COMMAND, READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, READ_PROGRAMS_COMMAND, READ_SERVER_COMMAND, READ_START_MENU_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND, SERVER_OCCUPIED_COMMAND, SERVER_SESSIONS_MAX, SERVER_SETTING_NAMES, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WINDOWS_STATE_COMMAND,
+  MENU_ICONS_MAX, MENU_PROGRAMS_MAX, PREPARE_APPS_SERVER_COMMAND, PUBLISH_APPS_COMMAND, READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, READ_PROGRAMS_COMMAND, READ_SERVER_COMMAND, READ_START_MENU_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND, SERVER_OCCUPIED_COMMAND, SERVER_SESSIONS_MAX, SERVER_SETTING_NAMES, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WARN_SERVER_SESSIONS_COMMAND, WINDOWS_STATE_COMMAND,
 } from "./windowsScripts"
 
 export { AGENT_SILENT, type Done, type Pending } from "./guestAgent"
@@ -357,6 +357,14 @@ export async function closeServerSession(target: AgentTarget, input: { id: numbe
   const r = await act(target, CLOSE_SERVER_SESSION_COMMAND, { id, sid }, undefined, signal)
   if (r.ok === false) return failed(codeOnly(r.detail))
   return typeof r.value.closed === "boolean" ? { ok: true, closed: r.value.closed } : failed("unreadable_answer")
+}
+
+/** Shows a message to these people, those whose session is still theirs. They go on without answering it. */
+export async function warnServerSessions(target: AgentTarget, input: { sessions: { id: number; sid: string }[]; title: string; text: string }, signal: AbortSignal): Promise<Done> {
+  const sessions = input.sessions.map(({ id, sid }) => ({ id, sid }))
+  if (sessions.length > SERVER_SESSIONS_MAX || !sessions.every(s => isSessionId(s.id) && SID.test(s.sid))) return failed("invalid_input")
+  const r = await act(target, WARN_SERVER_SESSIONS_COMMAND, { sessions, title: input.title, text: input.text }, undefined, signal)
+  return r.ok === false ? failed(codeOnly(r.detail)) : { ok: true }
 }
 
 const PNG_START = Buffer.from("89504e470d0a1a0a", "hex")

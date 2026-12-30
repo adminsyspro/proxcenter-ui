@@ -231,6 +231,7 @@ export type AuditAction =
   // VDI (roadmap#285)
   | "vdi.pool.create"
   | "vdi.pool.update"
+  | "vdi.pool.version"
   | "vdi.pool.delete"
   | "vdi.tenant_networks.update"
   | "vdi.domain.create"

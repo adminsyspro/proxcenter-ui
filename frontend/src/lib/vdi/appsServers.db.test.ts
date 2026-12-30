@@ -51,6 +51,7 @@ function lab(over: Partial<Deps> = {}) {
     publishApps: vi.fn(async () => ({ ok: true as const, missing: [] })),
     changeServerMembers: vi.fn(async () => ({ ok: true as const, members: {}, removed: [], refused: {} })),
     builds: { provisioning: () => false } as unknown as Deps['builds'],
+    updates: { takeAway: vi.fn(async () => 'changed' as const), warn: vi.fn(async () => 'warned' as const), signOut: vi.fn(async () => 'closed' as const) },
     audit: vi.fn(async () => 'a'),
     now: () => clock.t,
     queue: { retries: 0, backoffMs: [0] },
@@ -86,7 +87,7 @@ beforeEach(async () => {
   logged = []
   vi.restoreAllMocks()
   for (const level of ['error', 'warn'] as const) vi.spyOn(console, level).mockImplementation((...said) => { logged.push(said.map(String).join(' ')) })
-  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_domain_tenants', 'vdi_domains', 'vdi_users', 'vdi_realms', 'vdi_template_builds'])
+  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_domain_tenants', 'vdi_domains', 'vdi_users', 'vdi_realms', 'vdi_template_builds', 'vdi_templates'])
   if (!(await prismaTest.connection.findUnique({ where: { id: 'c1' } }))) {
     await prismaTest.$transaction([
       prismaTest.connection.create({ data: { id: 'c1', name: 'PVE', type: 'pve', baseUrl: 'https://pve:8006', apiTokenEnc: 'x' } }),

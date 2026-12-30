@@ -6,6 +6,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prismaTest } from '@/__tests__/setup/prisma-test'
 import { callRoute } from '@/__tests__/setup/route-test'
+import { makeBuild } from '@/__tests__/setup/vdi-build'
 
 import { access, desktop, grant, NOW, noRights, pool, resetVdi } from './vdiFixtures'
 
@@ -30,17 +31,20 @@ vi.mock('@/lib/guests/cloneCore', async (io) => {
 const { FakePve } = await import('@/lib/vdi/__tests__/fakePve')
 const builds = await import('../template-builds/route')
 const oneBuild = await import('../template-builds/[buildId]/route')
+const oneTemplate = await import('../templates/[templateId]/route')
+const versions = await import('../templates/[templateId]/versions/route')
 
 const body = { connectionId: 'c1', sourceVmid: 100, sourceNode: 'pve1', name: 'win-tpl' }
 const RIGHTS = '/access/permissions?path=%2Fnodes%2Fpve1'
 const row = (id: string, over: Record<string, unknown> = {}) =>
-  prismaTest.vdiTemplateBuild.create({ data: { id, tenantId: 'default', connectionId: 'c1', sourceVmid: 100, sourceNode: 'pve1', vmid: 501, node: 'pve1', name: id, step: 'boot', stepAt: NOW, createdBy: 'admin', ...over } as any })
+  makeBuild({ id, vmid: 501, step: 'boot', stepAt: NOW, ...over })
+const none = async () => { await prismaTest.vdiPoolUpdate.deleteMany({}); await prismaTest.vdiTemplateBuild.deleteMany({}); await prismaTest.vdiTemplate.deleteMany({}) }
 const post = (b: unknown) => callRoute(builds.POST as any, { body: b as any })
 const del = (buildId: string) => callRoute(oneBuild.DELETE as any, { method: 'DELETE', params: { buildId } })
 
 beforeEach(async () => {
   await resetVdi()
-  await prismaTest.vdiTemplateBuild.deleteMany({})
+  await none()
   await noRights()
   await grant(['vdi.manage', 'vm.clone'])
   auditMock.mockClear()
@@ -51,7 +55,7 @@ beforeEach(async () => {
   m.pve.add({ vmid: 200, pool: 'vdc-msp-pool', config: { ...config, name: 'msp-win' } })
 })
 
-afterAll(async () => { await prismaTest.vdiTemplateBuild.deleteMany({}) })
+afterAll(none)
 
 describe('POST /api/v1/vdi/template-builds', () => {
   it('starts a build, journals it, and shows no raw row', async () => {
@@ -59,19 +63,21 @@ describe('POST /api/v1/vdi/template-builds', () => {
     expect(res.status).toBe(201)
     const { data } = await res.json()
     expect(data).toEqual({
-      id: expect.any(String), connectionId: 'c1', vdcId: null, sourceVmid: 100, sourceNode: 'pve1', vmid: 500, node: 'pve1', name: 'win-tpl', note: null,
+      id: expect.any(String), templateId: data.id, version: 1, systemName: null, finishedAt: null, connectionId: 'c1', vdcId: null, sourceVmid: 100, sourceNode: 'pve1', vmid: 500, node: 'pve1', name: 'win-tpl', note: null,
       system: null, step: 'copy', stepAt: expect.any(String), error: null, errorDetail: null, createdAt: expect.any(String),
     })
     expect(auditMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       action: 'vdi.template.build', category: 'vdi', resourceType: 'vdi_template_build', resourceId: data.id, resourceName: 'win-tpl',
-      details: { phase: 'started', connectionId: 'c1', vdcId: null, sourceVmid: 100, vmid: 500, system: 'windows' },
+      details: { phase: 'started', version: 1, connectionId: 'c1', vdcId: null, sourceVmid: 100, vmid: 500, system: 'windows' },
     }))
     expect(await prismaTest.vdiTemplateBuild.count()).toBe(1)
   })
 
   it.each([[' Office 2024 ', 'Office 2024'], ['  ', null]])('keeps the note %j as %j', async (note, kept) => {
-    expect((await (await post({ ...body, note })).json()).data.note).toBe(kept)
-    expect((await prismaTest.vdiTemplateBuild.findFirst())?.note).toBe(kept)
+    expect((await post({ ...body, note })).status).toBe(201)
+    // It is about the template: that of a version says what is new in it.
+    expect((await prismaTest.vdiTemplate.findFirst())?.note).toBe(kept)
+    expect((await prismaTest.vdiTemplateBuild.findFirst())?.note).toBeNull()
   })
 
   it.each([
@@ -515,12 +521,12 @@ describe('DELETE', () => {
     expect((await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'theirs' } }))?.step).toBe('boot')
   })
 
-  it.each([['copy'], ['boot'], ['wait_off'], ['stop'], ['convert'], ['error']])('DELETE in %s hands the copy to the reconciler', async step => {
+  it.each([['copy'], ['boot'], ['wait_off'], ['stop'], ['convert'], ['error'], ['done']])('DELETE in %s hands the copy to the reconciler', async step => {
     await row('b1', { step })
     const res = await del('b1')
     expect([res.status, await res.json()]).toEqual([202, { data: { id: 'b1', deleting: true } }])
     expect((await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'b1' } }))?.step).toBe('deleting')
-    expect(auditMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: 'vdi.template.build_delete', resourceId: 'b1', details: { step, vmid: 501 } }))
+    expect(auditMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: 'vdi.template.build_delete', resourceId: 'b1', details: { step, vmid: 501, version: 1 } }))
     // Again: nothing new.
     expect((await del('b1')).status).toBe(202)
     expect(auditMock).toHaveBeenCalledTimes(1)
@@ -558,25 +564,42 @@ describe('DELETE', () => {
     })
   })
 
-  it('DELETE of a finished build forgets the row, never the template', async () => {
-    await row('b1', { step: 'done' })
-    const res = await del('b1')
-    expect([res.status, await res.json()]).toEqual([200, { data: { id: 'b1', deleting: false } }])
-    expect(await prismaTest.vdiTemplateBuild.count()).toBe(0)
-    expect(m.pve.calls).toEqual([])
-    expect((await del('b1')).status).toBe(404)
-  })
-
-  it('DELETE leaves a finished build whose template a pool uses, but not an older one of the same number', async () => {
+  it('leaves a finished version that anything uses, but not an older one of the same number', async () => {
     await row('old', { step: 'done', createdAt: new Date('2026-01-01T00:00:00Z') })
     await row('b1', { step: 'done' })
+    const refused = async () => { const res = await del('b1'); expect([res.status, await res.json()]).toEqual([409, { error: 'template_in_use' }]) }
     await pool({ templateVmid: 501 })
-    const res = await del('b1')
-    expect([res.status, await res.json()]).toEqual([409, { error: 'template_in_use' }])
-    expect((await del('old')).status).toBe(200)
-    await prismaTest.vdiPool.updateMany({ data: { deletingAt: NOW } })
-    expect((await del('b1')).status).toBe(200)
+    await refused()
+    // The pool went on to another version: a desktop somebody has still reads its disks.
+    await prismaTest.vdiPool.updateMany({ data: { templateVmid: 502 } })
+    await prismaTest.vdiDesktop.create({ data: { id: 'd1', poolId: 'p1', vmid: 601, node: 'pve1', name: 'x-1', state: 'assigned', templateVmid: 501 } })
+    await refused()
+    await prismaTest.vdiDesktop.deleteMany({})
+    await prismaTest.vdiPoolUpdate.create({ data: { id: 'u1', poolId: 'p1', buildId: 'b1', version: 1, fromVmid: 502, startAt: NOW, createdBy: 'admin' } })
+    await refused()
+    await prismaTest.vdiPoolUpdate.updateMany({ data: { state: 'cancelled' } })
+    expect((await del('old')).status).toBe(202)
+    expect((await del('b1')).status).toBe(202)
     expect(m.pve.calls).toEqual([])
+  })
+
+  it('DELETE of a template hands all its versions to the reconciler, or none', async () => {
+    const delAll = (templateId: string) => callRoute(oneTemplate.DELETE as any, { method: 'DELETE', params: { templateId } })
+    const steps = async () => (await prismaTest.vdiTemplateBuild.findMany({ orderBy: { version: 'asc' } })).map(b => b.step)
+    await row('b1', { step: 'done' })
+    await row('b2', { templateId: 'b1', version: 2, vmid: 502, step: 'done' })
+    await row('b3', { templateId: 'b1', version: 3, vmid: 503, step: 'boot' })
+    await pool({ templateVmid: 502 })
+    expect((await delAll('b1')).status).toBe(409)
+    expect(await steps()).toEqual(['done', 'done', 'boot'])
+    await prismaTest.vdiPool.deleteMany({})
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    expect((await delAll('b1')).status).toBe(404)
+    access.user = { id: 'admin', tenantId: 'default' }
+    const res = await delAll('b1')
+    expect([res.status, await res.json()]).toEqual([202, { data: { id: 'b1', deleting: true } }])
+    expect(await steps()).toEqual(['deleting', 'deleting', 'deleting'])
+    expect(auditMock).toHaveBeenCalledTimes(3)
   })
 
   it('ask for the right', async () => {
@@ -584,5 +607,52 @@ describe('DELETE', () => {
     await row('b1')
     expect([(await post(body)).status, (await del('b1')).status]).toEqual([403, 403])
     expect((await prismaTest.vdiTemplateBuild.findUnique({ where: { id: 'b1' } }))?.step).toBe('boot')
+  })
+})
+
+describe('POST /api/v1/vdi/templates/[templateId]/versions', () => {
+  const next = async (b: unknown = { sourceVmid: 100, sourceNode: 'pve1' }, templateId = 'b1') => {
+    const res = await callRoute(versions.POST as any, { params: { templateId }, body: b as any })
+    return [res.status, await res.json()]
+  }
+  const all = () => prismaTest.vdiTemplateBuild.findMany({ orderBy: { version: 'asc' } })
+  beforeEach(async () => { await row('b1', { step: 'done', templateName: 'win-tpl', name: 'win-tpl', system: 'windows' }) })
+
+  it('prepares the next one beside those there are, under a name of its own', async () => {
+    expect(await next({ sourceVmid: 100, sourceNode: 'pve1', note: 'July updates', cores: 6, memoryMb: 8192 })).toMatchObject([201, { data: { templateId: 'b1', version: 2, name: 'win-tpl-v2', note: 'July updates', step: 'copy' } }])
+    expect((await all()).map(b => [b.version, b.step, b.templateId])).toEqual([[1, 'done', 'b1'], [2, 'copy', 'b1']])
+    expect(await prismaTest.vdiTemplate.count()).toBe(1)
+    expect((await prismaTest.vdiTemplate.findUnique({ where: { id: 'b1' } }))?.note).toBeNull()
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.template.build', details: expect.objectContaining({ version: 2, sourceVmid: 100 }) }))
+  })
+
+  it('is one at a time, also after one that failed', async () => {
+    await next()
+    expect(await next()).toEqual([409, { error: 'version_in_progress' }])
+    await prismaTest.vdiTemplateBuild.updateMany({ where: { version: 2 }, data: { step: 'error', error: 'build_boot_timeout' } })
+    expect(await next()).toEqual([409, { error: 'version_in_progress' }])
+    expect(await all()).toHaveLength(2)
+  })
+
+  it('refuses a source of another system, and keeps nothing', async () => {
+    m.pve.add({ vmid: 101, config: { ostype: 'l26', agent: '1', name: 'debian', scsi0: 'local-lvm:vm-101-disk-0,size=60G' } })
+    expect(await next({ sourceVmid: 101, sourceNode: 'pve1' })).toEqual([400, { error: 'version_other_system' }])
+    expect(await all()).toHaveLength(1)
+  })
+
+  it('asks for the right to clone that very source, and shows no template of another tenant', async () => {
+    await noRights()
+    await grant(['vdi.manage'])
+    expect(await next()).toEqual([404, { error: 'not_found' }])
+    await grant(['vm.clone'])
+    await row('theirs', { tenantId: 'msp', vdcId: 'vdc-msp', step: 'done', vmid: 509 })
+    expect(await next(undefined, 'theirs')).toEqual([404, { error: 'not_found' }])
+    access.denied = Response.json({ error: 'forbidden' }, { status: 403 })
+    expect((await next())[0]).toBe(403)
+    expect(m.pve.writes()).toEqual([])
+  })
+
+  it.each([[{}], [{ sourceVmid: 100 }], [{ sourceVmid: 100, sourceNode: 'pve1', name: 'other' }], [{ sourceVmid: 100, sourceNode: 'pve1', cores: 0 }], [null]])('refuses %j', async b => {
+    expect(await next(b)).toMatchObject([400, { error: 'invalid_input' }])
   })
 })

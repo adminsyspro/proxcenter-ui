@@ -14,7 +14,7 @@ import { LINUX_SEAL_STATE_COMMAND, LINUX_SEAL_WORDS, START_LINUX_SEAL_COMMAND } 
 import type { SealState } from "./templateBuildGuest"
 import type { WindowsIdentity } from "./windowsGuest"
 
-export type GuestOs = Pending | { status: "ok"; type: "windows" | "linux" | "other" }
+export type GuestOs = Pending | { status: "ok"; type: "windows" | "linux" | "other"; name?: string }
 /** `missing`: names of `PIECES`, or alone what nothing can be asked without: python3, or guest-exec, the right of the agent to run commands. */
 export type LinuxState = Pending | { status: "ready"; system: string } | { status: "missing"; missing: string[] }
 /** `detail`: of `build_linux_incomplete`, what is missing, in the words of `LinuxState`. */
@@ -36,6 +36,12 @@ const ACCOUNT_NAME = /^[a-z][a-z0-9-]{0,30}$/
 /** What a terminal gives as it is. */
 const PASSWORD = /^[\x21-\x7e]+$/
 const HOST_NAME = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i
+
+/** "Debian 13": as people call it, nothing when the guest says anything else than a name and a number. */
+function distribution(name: unknown, version: unknown): string | undefined {
+  const said = [name, version].filter(v => typeof v === "string").join(" ").replace(" GNU/Linux", "").trim()
+  return /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,59}$/.test(said) ? said : undefined
+}
 
 /** Which system the guest runs, told by its agent without running anything. */
 export async function guestOs(target: AgentTarget, signal: AbortSignal): Promise<GuestOs> {
@@ -59,7 +65,9 @@ export async function guestOs(target: AgentTarget, signal: AbortSignal): Promise
   if (!id && !kernel) return { status: "pending", detail: "unreadable_answer" }
   if (id === "mswindows") return { status: "ok", type: "windows" }
   // Linux distributions are many, and a BSD answers the same two fields.
-  return { status: "ok", type: typeof id === "string" && id && kernel && !id.endsWith("bsd") ? "linux" : "other" }
+  if (typeof id !== "string" || !id || !kernel || id.endsWith("bsd")) return { status: "ok", type: "other" }
+  const name = distribution(info?.name, info?.["version-id"])
+  return { status: "ok", type: "linux", ...(name && { name }) }
 }
 
 /** `pending`, with no other text of the guest than a step and a code. */

@@ -1876,7 +1876,8 @@ describe('DesktopsTable RDP', () => {
   })
 })
 
-const BUILD = { id: 'b1', connectionId: 'c1', vdcId: null, sourceVmid: 125, sourceNode: 'pve1', vmid: 900, node: 'pve1', name: 'win11-rdp', note: null as string | null, system: null as string | null, step: 'sysprep', stepAt: '2026-12-25T10:00:00Z', error: null as string | null, errorDetail: null as string | null, createdAt: '2026-12-25T09:55:00Z' }
+const BUILD = {
+  version: 1, finishedAt: null, id: 'b1', connectionId: 'c1', vdcId: null, sourceVmid: 125, sourceNode: 'pve1', vmid: 900, node: 'pve1', name: 'win11-rdp', note: null as string | null, system: null as string | null, step: 'sysprep', stepAt: '2026-12-25T10:00:00Z', error: null as string | null, errorDetail: null as string | null, createdAt: '2026-12-25T09:55:00Z' }
 
 /** What only a Linux copy ends with. */
 const LINUX_BUILD_ERRORS = [

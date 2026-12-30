@@ -61,10 +61,13 @@ export function Facts({ facts }: { facts: Array<Fact | false | null> }) {
 }
 
 /** A framed part of a sheet, its tables included. */
-export function SheetSection({ title, children }: { title: string; children: ReactNode }) {
+export function SheetSection({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <Box component='section' sx={{ mt: 6 }}>
-      <Typography component='h3' variant='subtitle2' sx={{ mb: 1.5, color: 'text.primary', fontWeight: 600 }}>{title}</Typography>
+      <Box sx={{ mb: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
+        <Typography component='h3' variant='subtitle2' sx={{ color: 'text.primary', fontWeight: 600 }}>{title}</Typography>
+        {action}
+      </Box>
       <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, overflowX: 'auto', '& tbody td': { height: 43 }, '& tbody tr:last-of-type > td': { borderBottom: 0 } }}>{children}</Box>
     </Box>
   )

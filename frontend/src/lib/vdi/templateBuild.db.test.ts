@@ -10,6 +10,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
+import { makeBuild } from '@/__tests__/setup/vdi-build'
 
 const m = vi.hoisted(() => ({
   pve: null as any,
@@ -111,7 +112,7 @@ async function at(step: 'copy' | 'boot' | 'sysprep' | 'wait_off' | 'stop' | 'con
 }
 
 beforeEach(async () => {
-  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms', 'vdi_template_builds'])
+  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_users', 'vdi_realms', 'vdi_template_builds', 'vdi_templates'])
   await prismaTest.vdc.deleteMany({})
   await prismaTest.tenant.upsert({ where: { id: 'default' }, update: {}, create: { id: 'default', name: 'Default', slug: 'default', createdAt: NOW, updatedAt: NOW } as any })
   for (const id of ['c1', 'c2']) {
@@ -167,7 +168,7 @@ afterEach(() => {
 
 // The other files count the connections, and the passes of the reconciler find the builds.
 afterAll(async () => {
-  await truncate(['vdi_template_builds'])
+  await truncate(['vdi_template_builds', 'vdi_templates'])
   await prismaTest.$transaction([
     prismaTest.providerConnection.deleteMany({ where: { connectionId: 'c2' } }),
     prismaTest.connection.deleteMany({ where: { id: 'c2' } }),
@@ -376,7 +377,7 @@ describe('the copy', () => {
 
   it('still locked by a clone that runs, whose task nobody recorded: waited for, name and mark or not', async () => {
     for (const firstDisk of [true, false]) {
-      await truncate(['vdi_template_builds'])
+      await truncate(['vdi_template_builds', 'vdi_templates'])
       pve.vms.delete(COPY)
       pve.firstDisk = firstDisk
       pve.after = ({ path }) => { if (path.endsWith('/clone')) throw new Error('fetch failed') }
@@ -950,7 +951,7 @@ describe('stop', () => {
 
   it.each([['qmreset'], ['qmstart']] as const)('a copy that ran again after its shutdown (%s) is never a template, on or off', async how => {
     for (const off of [true, false]) {
-      await truncate(['vdi_template_builds'])
+      await truncate(['vdi_template_builds', 'vdi_templates'])
       pve.vms.delete(COPY)
       pve.slow.delete('qmshutdown')
       const id = await at('stop')
@@ -973,7 +974,7 @@ describe('stop', () => {
     const id = await at('convert')
     await pass(); await pass()
     expect(await row(id)).toMatchObject({ step: 'done' })
-    await truncate(['vdi_template_builds'])
+    await truncate(['vdi_template_builds', 'vdi_templates'])
     pve.vms.delete(COPY)
     const other = await at('convert')
     pve.byHand('qmstart', COPY)
@@ -1551,7 +1552,7 @@ describe('a copy that reaches its host', () => {
     ['the disk of another VM', () => { copy().config.scsi2 = 'local-lvm:vm-100-disk-0,size=60G' }],
   ])('by %s: is never started, for both systems', async (_what, change) => {
     for (const ostype of ['win11', 'l26']) {
-      await truncate(['vdi_template_builds'])
+      await truncate(['vdi_template_builds', 'vdi_templates'])
       pve.vms.delete(COPY)
       source.config.ostype = ostype
       before = JSON.stringify(source)
@@ -1959,7 +1960,7 @@ describe('the pass', () => {
 
   it('a build that cannot be handled stops neither the others nor the pass', async () => {
     const id = await at('boot')
-    await prismaTest.vdiTemplateBuild.create({ data: { id: 'odd', tenantId: 'default', connectionId: 'c1', sourceVmid: 1, sourceNode: 'x', node: 'x', name: 'odd', step: 'unknown', stepAt: NOW, createdBy: 'admin', createdAt: new Date(0) } })
+    await makeBuild({ id: 'odd', tenantId: 'default', connectionId: 'c1', sourceVmid: 1, sourceNode: 'x', node: 'x', name: 'odd', step: 'unknown', stepAt: NOW, createdBy: 'admin', createdAt: new Date(0) })
     expect(await pass()).toMatchObject({ leader: true })
     expect(await row(id)).toMatchObject({ step: 'sysprep' })
   })
@@ -2103,5 +2104,82 @@ describe('startBuild', () => {
     expect(isBuildCopy(copy().config, { id, name: 'win-tpl' })).toBe(false)
     cloneEnds()
     expect(isBuildCopy(copy().config, { id, name: 'win-tpl' })).toBe(true)
+  })
+})
+
+describe('another version of a template', () => {
+  const V1 = 400
+  /** The first version, that is ready. */
+  const first = (more: Record<string, unknown> = {}) => makeBuild({ id: 'v1', vmid: V1, name: 'win-tpl', step: 'done', stepAt: NOW, createdAt: NOW, system: 'windows', systemName: 'Windows 11', ...more })
+  const of = { templateId: 'v1', version: 2, system: 'windows' }
+  const next = (more: Record<string, unknown> = {}) => at('boot', { name: 'win-tpl-v2', of, ...more })
+  const size = () => [copy().config.cores, copy().config.memory]
+
+  it('has the size asked for before it runs at all, and its cards back at the end', async () => {
+    await first()
+    const id = await next({ cores: 6, memoryMb: 12_288 })
+    expect(size().map(String)).toEqual(['6', '12288'])
+    expect(copy().config.net0).toContain('link_down=1')
+    sealed()
+    for (let i = 0; i < 8; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'done', version: 2, templateId: 'v1', systemName: 'Windows 11', finishedAt: expect.any(Date) })
+    expect(copy().config.net0).not.toContain('link_down')
+    expect(JSON.stringify(source)).toBe(before)
+    expect(await prismaTest.vdiTemplate.count()).toBe(1)
+  })
+
+  it('keeps the size of its source when none is asked for', async () => {
+    await first()
+    await next()
+    expect(size().map(String)).toEqual(['4', '8192'])
+  })
+
+  it('fails when its Windows is not of the kind of the others: a server is no desktop', async () => {
+    await first()
+    m.windowsState.mockResolvedValue({ status: 'ready', edition: 'ServerStandard', build: 26100, domainJoined: false, bitlocker: false })
+    const id = await next()
+    for (let i = 0; i < 3; i++) await pass()
+    expect(await row(id)).toMatchObject({ step: 'error', error: 'build_other_system' })
+    expect((await row('v1'))?.step).toBe('done')
+  })
+
+  describe('deleted once it was ready', () => {
+    const remove = () => prismaTest.vdiTemplateBuild.updateMany({ where: { id: 'v1' }, data: { step: 'deleting' } })
+    const inPve = (config: Record<string, unknown> = {}) => pve.add({ vmid: V1, config: { name: 'win-tpl', template: 1, description: 'proxcenter-vdi-build: v1', scsi0: 'local-lvm:base-400-disk-0,size=60G', ...config } })
+
+    it('is destroyed in Proxmox, renamed by hand or not, and its template goes with its last version', async () => {
+      await first()
+      inPve({ name: 'renamed' })
+      await remove()
+      for (let i = 0; i < 4; i++) await pass()
+      expect(pve.vms.has(V1)).toBe(false)
+      expect([await prismaTest.vdiTemplateBuild.count(), await prismaTest.vdiTemplate.count()]).toEqual([0, 0])
+    })
+
+    it('leaves the VM that has its number by now', async () => {
+      await first()
+      inPve({ description: 'by hand' })
+      await remove()
+      for (let i = 0; i < 4; i++) await pass()
+      expect(pve.vms.has(V1)).toBe(true)
+      expect(await row('v1')).toBeNull()
+    })
+
+    it('serves again when a pool took it meanwhile, or when Proxmox keeps it for clones it knows of', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      await first()
+      inPve()
+      await prismaTest.vdiPool.create({ data: { id: 'p1', connectionId: 'c1', name: 'p1', templateVmid: V1, templateNode: 'pve1', namePattern: 'x-{n}', minSize: 0, maxSize: 1, spareCount: 0, enabled: false } })
+      await remove()
+      for (let i = 0; i < 3; i++) await pass()
+      expect(await row('v1')).toMatchObject({ step: 'done', error: 'template_in_use' })
+      expect(pve.vms.has(V1)).toBe(true)
+      await prismaTest.vdiPool.deleteMany({})
+      await remove()
+      pve.before = c => { if (c.method === 'DELETE') throw Object.assign(new Error('PVE 500: base volume is still in use by linked clones'), { statusCode: 500 }) }
+      for (let i = 0; i < 3; i++) await pass()
+      expect(await row('v1')).toMatchObject({ step: 'done', error: 'template_delete_refused' })
+      expect(pve.vms.has(V1)).toBe(true)
+    })
   })
 })

@@ -1138,6 +1138,24 @@ ${sessions(String.raw`${SESSION_SID}  [DllImport("wtsapi32.dll", SetLastError = 
     return true;
   }`)}Answer @{ ok = $true; closed = [PxcSessions]::Close([int]$in['id'], [string]$in['sid']) }`, { input: true })
 
+/** Shows a message to people, without waiting for them. A session that is gone, or somebody else's by now, is passed over; for any other failure the rest are told first. */
+export const WARN_SERVER_SESSIONS_SCRIPT = script(String.raw`$step = 'session'
+${sessions(String.raw`${SESSION_SID}  [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+  static extern bool WTSSendMessageW(IntPtr server, int id, string title, int titleBytes, string text, int textBytes, int style, int seconds, out int answer, bool wait);
+  public static void Warn(int id, string sid, string title, string text) {
+    if (Sid(id) != sid) return;
+    int answer;
+    // OK, an exclamation mark, in front of everything.
+    if (WTSSendMessageW(IntPtr.Zero, id, title, title.Length * 2, text, text.Length * 2, 0x30 | 0x10000 | 0x40000, 0, out answer, false)) return;
+    int code = Marshal.GetLastWin32Error();
+    if (Text(id, UserName) != null) throw Error(code);
+  }`)}$failed = $null
+foreach ($s in @($in['sessions'])) {
+  try { [PxcSessions]::Warn([int]$s['id'], [string]$s['sid'], [string]$in['title'], [string]$in['text']) } catch { $failed = $_ }
+}
+if ($failed) { throw $failed }
+Answer @{ ok = $true }`, { input: true })
+
 /** The most a Start menu says: programs, bytes of one icon, characters of all of them in base64, characters of an identity. */
 export const MENU_PROGRAMS_MAX = 200
 export const ICON_BYTES_MAX = 64 * 1024
@@ -1353,6 +1371,7 @@ export const PREPARE_APPS_SERVER_COMMAND = psCommand(PREPARE_APPS_SERVER_SCRIPT)
 export const READ_SERVER_COMMAND = psCommand(READ_SERVER_SCRIPT)
 export const SERVER_OCCUPIED_COMMAND = psCommand(SERVER_OCCUPIED_SCRIPT)
 export const CLOSE_SERVER_SESSION_COMMAND = psCommand(CLOSE_SERVER_SESSION_SCRIPT)
+export const WARN_SERVER_SESSIONS_COMMAND = psCommand(WARN_SERVER_SESSIONS_SCRIPT)
 export const CHANGE_SERVER_MEMBERS_COMMAND = psCommand(CHANGE_SERVER_MEMBERS_SCRIPT)
 export const READ_START_MENU_COMMAND = psCommand(READ_START_MENU_SCRIPT)
 export const READ_PROGRAMS_COMMAND = psCommand(READ_PROGRAMS_SCRIPT)

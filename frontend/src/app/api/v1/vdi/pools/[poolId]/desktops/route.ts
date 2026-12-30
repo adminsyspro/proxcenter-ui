@@ -145,6 +145,8 @@ async function handlePost(req: Request, ctx: Ctx) {
   } else if (body.action === "maintenance") {
     if (!isApps(pool!)) return vdiCode("not_an_apps_server", 409)
     const { on } = body
+    // It would only be sent away again: the update is what is to be cancelled.
+    if (!on && desktop.updateId !== null) return vdiCode("server_updating", 409)
     const { count } = await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, state: "ready", maintenanceAt: on ? null : { not: null } }, data: { maintenanceAt: on ? new Date() : null } })
     if (count === 1) await journal("vdi.server.maintenance", { on })
     else {

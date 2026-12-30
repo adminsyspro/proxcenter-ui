@@ -68,6 +68,7 @@ function fakes(over: Partial<Deps> = {}) {
     // Not one build in these tests: templateBuild.db.test.ts has them.
     windowsState: vi.fn(async () => ({ status: 'pending' as const })),
     builds: { provisioning: vi.fn(() => false) } as unknown as Deps['builds'],
+    updates: { takeAway: vi.fn(async () => 'changed' as const), warn: vi.fn(async () => 'warned' as const), signOut: vi.fn(async () => 'closed' as const) },
     audit: vi.fn(async () => 'a'),
     now: () => NOW,
     queue: { retries: 0, backoffMs: [0] },
@@ -98,7 +99,7 @@ const prisma = () => prismaTest.vdiDesktop
 const PREPARED = { rdpCertFingerprint: 'sha256:stored', machineSid: 'S-1-5-21-9-9-9' }
 
 beforeEach(async () => {
-  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_domain_tenants', 'vdi_domains', 'vdi_users', 'vdi_realms', 'vdi_template_builds'])
+  await truncate(['vdi_sessions', 'vdi_entitlements', 'vdi_desktops', 'vdi_pools', 'vdi_domain_tenants', 'vdi_domains', 'vdi_users', 'vdi_realms', 'vdi_template_builds', 'vdi_templates'])
 })
 
 describe('runVdiPass', () => {

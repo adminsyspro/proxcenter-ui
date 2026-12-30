@@ -7,6 +7,9 @@ import {
   Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 
+import GuestOsLogo from '@/components/ui/GuestOsLogo'
+
+import { GuestCell, NodeCell } from './glyphCells'
 import ListState from './ListState'
 import { ROWS_SX } from './OneLine'
 import { ErrorText, signalSx } from './PortalFields'
@@ -62,9 +65,10 @@ export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiLi
       <Table size='small' sx={ROWS_SX}>
         <TableHead>
           <TableRow>
-            <TableCell sx={{ width: '28%' }}>{t('templates.name')}</TableCell>
-            <TableCell sx={{ width: '18%' }}>{t('templates.type')}</TableCell>
-            <TableCell sx={{ width: '20%' }}>{t('templates.source')}</TableCell>
+            <TableCell sx={{ width: '22%' }}>{t('templates.name')}</TableCell>
+            <TableCell sx={{ width: '16%' }}>{t('templates.type')}</TableCell>
+            <TableCell sx={{ width: '22%' }}>{t('templates.source')}</TableCell>
+            <TableCell sx={{ width: '12%' }}>{t('desktops.node')}</TableCell>
             <TableCell>{t('templates.step')}</TableCell>
             <TableCell sx={{ width: 56 }} />
           </TableRow>
@@ -73,13 +77,23 @@ export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiLi
           {builds.map(b => [
             <TableRow key={b.id} hover data-testid={`vdi-build-${b.id}`}>
               <TableCell sx={b.error ? { borderBottom: 0 } : undefined}>
-                <Typography variant='body2' noWrap title={b.name} sx={{ fontWeight: 600 }}>{b.name}</Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                  {/* As the inventory shows a template: without a power. */}
+                  <i className='ri-file-copy-line' style={{ fontSize: 16, opacity: 0.8, flexShrink: 0 }} />
+                  <Typography variant='body2' noWrap title={b.name} sx={{ fontWeight: 600 }}>{b.name}</Typography>
+                </Box>
               </TableCell>
               <TableCell sx={b.error ? { borderBottom: 0 } : undefined}>
-                <Typography variant='body2' noWrap>{systemText(b.system)}</Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                  {b.system && <GuestOsLogo guestOs={b.system} />}
+                  <Typography variant='body2' noWrap>{systemText(b.system)}</Typography>
+                </Box>
               </TableCell>
               <TableCell sx={b.error ? { borderBottom: 0 } : undefined}>
-                <Typography variant='body2' noWrap>{`#${b.sourceVmid} · ${b.sourceNode}`}</Typography>
+                <GuestCell name={b.source?.name} vmid={b.sourceVmid} power={b.source?.power} />
+              </TableCell>
+              <TableCell sx={b.error ? { borderBottom: 0 } : undefined}>
+                <NodeCell node={b.source?.node ?? b.sourceNode} power={b.source?.power} />
               </TableCell>
               <TableCell sx={b.error ? { borderBottom: 0 } : undefined}>
                 <Typography variant='body2' noWrap title={stepText(b)} sx={{ color: hasFailed(b) ? 'error.main' : 'text.primary' }}>{stepText(b)}</Typography>
@@ -96,7 +110,7 @@ export default function TemplateBuildsList({ builds, onDelete }: { builds: VdiLi
             </TableRow>,
             b.error && (
               <TableRow key={`${b.id}-failure`}>
-                <TableCell colSpan={5} sx={{ pt: 0 }} data-testid={`vdi-build-failure-${b.id}`}>
+                <TableCell colSpan={6} sx={{ pt: 0 }} data-testid={`vdi-build-failure-${b.id}`}>
                   <Typography variant='body2' sx={[{ fontWeight: 600 }, signalSx('error')]}><ErrorText code={b.error} /></Typography>
                   {/* The cause before what to do about it. */}
                   {detailOf(b).text && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{detailOf(b).text}</Typography>}

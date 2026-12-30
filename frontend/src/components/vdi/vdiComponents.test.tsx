@@ -1920,6 +1920,20 @@ describe('TemplateBuildsList', () => {
     expect(row().getAllByRole('cell')[1].textContent).toBe(text)
   })
 
+  it('shows the system, the source with its power, and its node, each with its glyph', () => {
+    show({ system: 'linux', source: { name: 'debian-gnome', node: 'pve2', power: 'stopped' } } as any)
+    const cells = row().getAllByRole('cell')
+    expect(cells.slice(1, 4).map(c => c.textContent)).toEqual(['Linux', 'debian-gnome#125', 'pve2'])
+    expect(within(cells[1]).getByTestId('guest-os-logo').getAttribute('data-src')).toBe('/images/os/linux.svg')
+    expect(cells[2].querySelector('.ri-computer-line')).toBeTruthy()
+    expect(cells[3].querySelector('img')!.getAttribute('src')).toMatch(/proxmox-logo/)
+  })
+
+  it('still shows the number and the node of a source that is gone', () => {
+    show({ source: { name: null, node: 'pve1', power: 'unknown' } } as any)
+    expect(row().getAllByRole('cell').slice(1, 4).map(c => c.textContent)).toEqual(['-', '#125', 'pve1'])
+  })
+
   it('shows why a build failed, what to do, and what Windows said as text in a scrollable block', () => {
     show({ step: 'error', error: 'build_sysprep_failed', errorDetail: '<b>SYSPRP</b> Package was installed for a user' })
     expect(screen.getByTestId('vdi-build-failure-b1').textContent).toContain('Store app')
@@ -2164,7 +2178,7 @@ describe('TemplateBuildDialog', () => {
   it('offers the VMs of the chosen cluster with their system, and only lets one be chosen that is off', () => {
     open()
     const options = pick()
-    expect(options.map(o => o.textContent)).toEqual([
+    expect(options.map(o => o.getAttribute('aria-label'))).toEqual([
       'w2025 \u00b7 #125 \u00b7 pve1 \u00b7 Windows',
       'running-win \u00b7 #126 \u00b7 pve1 \u00b7 Windows \u00b7 not off',
       'deb \u00b7 #127 \u00b7 pve1 \u00b7 Linux',
@@ -2173,6 +2187,20 @@ describe('TemplateBuildDialog', () => {
       'unread \u00b7 #132 \u00b7 pve1 \u00b7 unknown system',
     ])
     expect(options.map(o => o.getAttribute('aria-disabled'))).toEqual(['false', 'true', 'false', 'false', 'false'])
+    // The same, as it is seen: each with the glyph of the machine, of its node and of its system.
+    expect(options[1].textContent).toBe('running-win#126not offpve1Windows')
+    expect(options[1].querySelector('.ri-computer-line')).toBeTruthy()
+    expect([...options[1].querySelectorAll('img')].map(i => i.getAttribute('src'))).toEqual([expect.stringMatching(/proxmox-logo/), '/images/vendors/windows.svg'])
+  })
+
+  it('starts on a cluster that answers, and shows which does not', () => {
+    const options = { ...OPTIONS, connections: [{ id: 'dr', name: 'PVE-DR', online: false }, { id: 'c1', name: 'PVE-PROD', online: true }] }
+    renderWithProviders(<TemplateBuildDialog open options={options} onClose={vi.fn()} onSubmit={vi.fn()} />)
+    const cluster = screen.getByRole('combobox', { name: 'Cluster' })
+    expect(cluster.textContent).toBe('PVE-PROD')
+    fireEvent.mouseDown(cluster)
+    const list = within(screen.getByRole('listbox'))
+    expect([list.getByTestId('vdi-cluster-dr-dot'), list.getByTestId('vdi-cluster-c1-dot')].map(d => d.getAttribute('data-status'))).toEqual(['offline', 'online'])
   })
 
   it('lets the server judge a VM listed as another system, whose type may have been corrected since', async () => {

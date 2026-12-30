@@ -10,7 +10,7 @@ import { callRoute } from '@/__tests__/setup/route-test'
 import { access, desktop, grant, NOW, noRights, pool, resetVdi } from './vdiFixtures'
 
 const auditMock = vi.hoisted(() => vi.fn(async (_: any) => 'a'))
-const m = vi.hoisted(() => ({ pve: null as any, core: null as null | ((input: any) => any) }))
+const m = vi.hoisted(() => ({ guests: null as null | Map<number, any>, pve: null as any, core: null as null | ((input: any) => any) }))
 vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest }))
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, h: unknown) => h }))
@@ -19,6 +19,7 @@ vi.mock('@/lib/vdi/guard', async (io) => ({
   ...(await io<typeof import('@/lib/vdi/guard')>()),
   requireVdiManage: async () => (access.denied ? { denied: access.denied } : { denied: null, user: access.user }),
 }))
+vi.mock('@/lib/vdi/reconcilerRuntime', async (io) => ({ ...(await io<typeof import('@/lib/vdi/reconcilerRuntime')>()), readGuests: async () => m.guests }))
 vi.mock('@/lib/proxmox/client', async (io) => ({ ...(await io<typeof import('@/lib/proxmox/client')>()), pveFetch: (...a: [unknown, string, any]) => m.pve.fetch(...a) }))
 vi.mock('@/lib/connections/getConnection', async (io) => ({ ...(await io<typeof import('@/lib/connections/getConnection')>()), getConnectionById: async (id: string) => ({ id }) }))
 vi.mock('@/lib/cache/guestSetRefresh', () => ({ refreshCachedGuests: async () => {} }))
@@ -46,6 +47,7 @@ beforeEach(async () => {
   await grant(['vdi.manage', 'vm.clone'])
   auditMock.mockClear()
   m.core = null
+  m.guests = null
   m.pve = new FakePve()
   const config = { ostype: 'win11', agent: '1', scsi0: 'local-lvm:vm-100-disk-0,size=60G' }
   m.pve.add({ vmid: 100, config: { ...config, name: 'win-office' } })
@@ -67,7 +69,7 @@ describe('POST /api/v1/vdi/template-builds', () => {
       action: 'vdi.template.build', category: 'vdi', resourceType: 'vdi_template_build', resourceId: data.id, resourceName: 'win-tpl',
       details: { phase: 'started', connectionId: 'c1', vdcId: null, sourceVmid: 100, vmid: 500, system: 'windows' },
     }))
-    expect(await list()).toEqual([data])
+    expect(await list()).toEqual([{ ...data, source: { name: null, node: 'pve1', power: 'unknown' } }])
   })
 
   it.each([
@@ -505,6 +507,28 @@ describe('POST /api/v1/vdi/template-builds', () => {
 })
 
 describe('GET and DELETE', () => {
+  it('shows the source as the inventory has it now, or as it was once it is gone or its cluster is silent', async () => {
+    await row('mine')
+    const source = async () => (await list())[0].source
+    expect(await source()).toEqual({ name: null, node: 'pve1', power: 'unknown' })
+    m.guests = new Map([[100, { node: 'pve2', status: 'running', template: false, type: 'qemu', pool: null, name: 'win-office' }]])
+    expect(await source()).toEqual({ name: 'win-office', node: 'pve2', power: 'running' })
+    m.guests = new Map()
+    expect(await source()).toEqual({ name: null, node: 'pve1', power: 'unknown' })
+  })
+
+  it('says nothing to a vDC of a VM that is not, or no longer, in its pool', async () => {
+    access.user = { id: 'mspadmin', tenantId: 'msp' }
+    await row('theirs', { tenantId: 'msp', vdcId: 'vdc-msp', sourceVmid: 200 })
+    const guest = { node: 'pve2', status: 'stopped', template: false, type: 'qemu', name: 'msp-win' }
+    for (const pool of [null, 'another-pool']) {
+      m.guests = new Map([[200, { ...guest, pool }]])
+      expect((await list())[0].source, String(pool)).toEqual({ name: null, node: 'pve1', power: 'unknown' })
+    }
+    m.guests = new Map([[200, { ...guest, pool: 'vdc-msp-pool' }]])
+    expect((await list())[0].source).toEqual({ name: 'msp-win', node: 'pve2', power: 'stopped' })
+  })
+
   it('show and touch the builds of the caller tenant only', async () => {
     await row('mine')
     await row('theirs', { tenantId: 'msp' })

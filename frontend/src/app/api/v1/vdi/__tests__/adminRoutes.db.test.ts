@@ -1049,7 +1049,7 @@ describe('GET /api/v1/vdi/options', () => {
 
   it('offers the provider its connections and every template', async () => {
     const { data } = await (await callRoute(options.GET as any)).json()
-    expect(data.connections).toEqual([{ id: 'c1', name: 'PVE-PROD' }])
+    expect(data.connections).toEqual([{ id: 'c1', name: 'PVE-PROD', online: true }])
     expect(data.templates.map((t: any) => t.vmid).sort()).toEqual([28600, 28700])
   })
 

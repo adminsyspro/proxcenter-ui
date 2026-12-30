@@ -38,7 +38,8 @@ export interface VdiPoolRow {
 }
 
 export interface VdiOptions {
-  connections: Array<{ id: string; name: string }>
+  /** `online`: its Proxmox answers. */
+  connections: Array<{ id: string; name: string; online?: boolean }>
   vdcs: Array<{ id: string; name: string; connectionId: string; networks: string[]; proposedNetworks: string[] }>
   templates: Array<{ connectionId: string; vdcId: string | null; vmid: number; node: string; name: string; os?: { type: 'windows' | 'linux' | 'other'; name: string | null } }>
   vdiUsers: Array<{ id: string; email: string; displayName: string | null; realmName: string; realmKind: 'ldap' | 'oidc' }>
@@ -111,6 +112,8 @@ export interface VdiTemplateBuildRow {
   vdcId: string | null
   sourceVmid: number
   sourceNode: string
+  /** The source as the inventory has it now; no name and an unknown power once it is gone. */
+  source?: { name: string | null; node: string; power: string }
   vmid: number | null
   node: string
   name: string

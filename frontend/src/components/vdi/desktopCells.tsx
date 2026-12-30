@@ -2,12 +2,11 @@
 
 import { useTranslations } from 'next-intl'
 import { Alert, Box, IconButton, TableCell, Tooltip, Typography } from '@mui/material'
-import { useTheme } from '@mui/material/styles'
 
 import { MetricBar, StatusChip } from '@/components/VmsTable'
-import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 import { formatBytes } from '@/utils/format'
 
+import { GuestCell, NodeCell } from './glyphCells'
 import { type CellNote, CellNotes } from './OneLine'
 import { busySx, ErrorText } from './PortalFields'
 import { PREP_ERRORS, TEMPLATE_ERRORS, vdiErrorText, vdiRemedyText, type VdiDesktopRow, type VdiMachine } from './types'
@@ -79,24 +78,10 @@ export function RowButton({ label, name = label, icon, onClick, menu, blocked, b
 
 /** Name, node and power. */
 export function MachineCells({ desktop: d }: { desktop: VdiDesktopRow }) {
-  const theme = useTheme()
-  const dot = theme.palette.background.paper
-
   return (
     <>
-      <TableCell>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-          <GuestGlyph status={d.power} dotBorder={dot} />
-          <Typography variant='body2' noWrap>{d.name}</Typography>
-          <Typography variant='body2' noWrap sx={{ color: 'text.secondary' }}>{`#${d.vmid}`}</Typography>
-        </Box>
-      </TableCell>
-      <TableCell>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-          <NodeGlyph status={d.power === 'unknown' ? undefined : 'online'} dark={theme.palette.mode === 'dark'} dotBorder={dot} />
-          <Typography variant='body2' noWrap>{d.node}</Typography>
-        </Box>
-      </TableCell>
+      <TableCell><GuestCell name={d.name} vmid={d.vmid} power={d.power} /></TableCell>
+      <TableCell><NodeCell node={d.node} power={d.power} /></TableCell>
       <TableCell><StatusChip status={d.power} /></TableCell>
     </>
   )

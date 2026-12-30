@@ -3,10 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useTranslations } from 'next-intl'
-import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Autocomplete, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import { useTheme } from '@mui/material/styles'
 
+import GuestOsLogo from '@/components/ui/GuestOsLogo'
+import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
 import { useSWRFetch } from '@/hooks/useSWRFetch'
 
+import { GuestCell, NodeCell } from './glyphCells'
 import { ErrorText } from './PortalFields'
 import { SMALL_SELECT_SX, type VdiOptions } from './types'
 
@@ -47,6 +51,7 @@ function systemOf({ ostype }: Vm): 'windows' | 'linux' | 'other' | null {
 /** Prepare a template from an existing VM, Windows or Linux (roadmap#285). */
 export default function TemplateBuildDialog({ open, options, onClose, onSubmit }: Props) {
   const t = useTranslations('vdi')
+  const theme = useTheme()
   const vdcMode = (options?.vdcs.length ?? 0) > 0
   const locations = useMemo(() => (vdcMode ? options?.vdcs : options?.connections) ?? [], [options, vdcMode])
 
@@ -83,8 +88,10 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
   useEffect(() => { setRefusal(null) }, [location, source, name, storage])
 
   useEffect(() => {
-    if (open && !locations.some(l => l.id === location)) setLocation(locations[0]?.id ?? '')
-  }, [open, locations, location])
+    if (!open || locations.some(l => l.id === location)) return
+    // One that answers first: the machines of the others cannot be listed.
+    setLocation((options?.connections.find(c => !vdcMode && c.online) ?? locations[0])?.id ?? '')
+  }, [open, locations, location, options, vdcMode])
 
   const nameInvalid = name !== '' && (name.length > 63 || !VM_NAME.test(name))
   const valid = !!source && name !== '' && !nameInvalid
@@ -115,6 +122,16 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
     if (system === null) return t('templates.unknownSystem')
     return system === 'other' ? t('templates.otherSystem') : t(`templates.types.${system}`)
   }
+  const systemCell = (vm: Vm) => (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+      <GuestOsLogo guestOs={systemOf(vm)} />
+      <Typography variant='body2' noWrap title={systemText(vm)}>{systemText(vm)}</Typography>
+    </Box>
+  )
+  const clusterStatus = (id: string) => {
+    const online = options?.connections.find(c => c.id === id)?.online
+    return online === undefined ? undefined : online ? 'online' : 'offline'
+  }
   const label = (vm: Vm) => `${vm.name} · #${vm.vmid} · ${vm.node} · ${systemText(vm)}`
   // The system is only told: the list may be minutes late on a type just corrected in Proxmox, and the server reads it.
   const isOn = (vm: Vm) => vm.status !== 'stopped'
@@ -137,7 +154,16 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
             select size='small' fullWidth sx={SMALL_SELECT_SX} label={vdcMode ? t('dialog.vdc') : t('dialog.connection')}
             value={location} onChange={e => { setLocation(e.target.value); setSource(null); setStorage('') }}
           >
-            {locations.map(l => <MenuItem key={l.id} value={l.id}>{l.name}</MenuItem>)}
+            {locations.map(l => (
+              <MenuItem key={l.id} value={l.id}>
+                <Box component='span' sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                  {vdcMode
+                    ? <i className='ri-cloud-line' style={{ fontSize: 16, opacity: 0.8 }} />
+                    : <NodeGlyph status={clusterStatus(l.id)} dark={theme.palette.mode === 'dark'} dotBorder={theme.palette.background.paper} testId={`vdi-cluster-${l.id}`} />}
+                  {l.name}
+                </Box>
+              </MenuItem>
+            ))}
           </TextField>
 
           <Autocomplete
@@ -147,11 +173,33 @@ export default function TemplateBuildDialog({ open, options, onClose, onSubmit }
             isOptionEqualToValue={(a, b) => a.vmid === b.vmid}
             getOptionDisabled={isOn} disabledItemsFocusable
             renderOption={({ key, ...props }, vm) => (
-              <Box component='li' key={key} {...props}>
-                {isOn(vm) ? `${label(vm)} · ${t('templates.notOff')}` : label(vm)}
+              <Box component='li' key={key} {...props} aria-label={isOn(vm) ? `${label(vm)} · ${t('templates.notOff')}` : label(vm)}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 22% 30%', alignItems: 'center', gap: 1.5, width: '100%' }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                    <GuestCell name={vm.name} vmid={vm.vmid} power={vm.status} />
+                    {isOn(vm) && <Typography variant='caption' noWrap sx={{ color: 'text.secondary', flexShrink: 0 }}>{t('templates.notOff')}</Typography>}
+                  </Box>
+                  <NodeCell node={vm.node} power={vm.status} />
+                  {systemCell(vm)}
+                </Box>
               </Box>
             )}
-            renderInput={params => <TextField {...params} label={t('templates.source')} helperText={vms.error ? t('templates.vmsError') : sourceHelp} />}
+            renderInput={params => (
+              <TextField
+                {...params} label={t('templates.source')} helperText={vms.error ? t('templates.vmsError') : sourceHelp}
+                slotProps={{
+                  input: {
+                    ...params.InputProps,
+                    startAdornment: source && (
+                      <InputAdornment position='start' sx={{ gap: 1, ml: 0.5, mr: 0.5 }}>
+                        <GuestGlyph status={source.status} dotBorder={theme.palette.background.paper} />
+                        <GuestOsLogo guestOs={systemOf(source)} />
+                      </InputAdornment>
+                    ),
+                  },
+                }}
+              />
+            )}
           />
 
           <TextField

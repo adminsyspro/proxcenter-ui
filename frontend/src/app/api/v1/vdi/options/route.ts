@@ -1,6 +1,6 @@
 // What the pool dialog and the entitlement picker offer (roadmap#285): the
 // connections (or, for a vDC tenant, its vDCs), the templates the tenant may
-// clone, its desktop users (VdiUser, with their realm), its realms and the IdP
+// clone, whether each cluster answers, its desktop users (VdiUser, with their realm), its realms and the IdP
 // groups its users brought through the portal, by realm. A vDC tenant
 // only sees the templates of its vDC pools, and no provider connection name.
 // Each vDC comes with its subnets and the networks to propose to a new pool of
@@ -62,8 +62,10 @@ export async function GET() {
 
   const templates: TemplateOption[] = []
   const connectionIds = iaas ? [...new Set(vdcs.map(v => v.connectionId))] : connections.map(c => c.id)
+  const online = new Set<string>()
   for (const connectionId of connectionIds) {
     const guests = await readGuests(connectionId).catch(() => null)
+    if (guests) online.add(connectionId)
     for (const [vmid, g] of guests ?? []) {
       if (!g.template || (g.type && g.type !== "qemu")) continue
       if (iaas) {
@@ -100,7 +102,7 @@ export async function GET() {
 
   return NextResponse.json({
     data: {
-      connections,
+      connections: connections.map(c => ({ ...c, online: online.has(c.id) })),
       vdcs: vdcs.map(({ pvePoolName: _pool, ...v }) => {
         const subnets = networks.get(v.id) ?? []
         return { ...v, networks: subnets, proposedNetworks: insideBoth(subnets, allowed) }

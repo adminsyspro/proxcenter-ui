@@ -8229,6 +8229,8 @@
     },
     "specs": {
       "label": "CPU 和内存",
+      "cpu": "CPU",
+      "memory": "内存",
       "cores": "{count} vCPU",
       "gb": "{value, number} GB",
       "mb": "{value, number} MB"

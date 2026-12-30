@@ -15,7 +15,7 @@ export function SheetHead({ logo, title, subtitle, actions }: { logo: ReactNode;
   const sheet = useContext(SheetContext)
 
   return (
-    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 3.5, flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 3.5, flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
       <Box sx={{ width: 40, height: 40, flexShrink: 0, display: 'grid', placeItems: 'center' }}>{logo}</Box>
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography id={sheet?.titleId} component='h2' variant='h6' noWrap title={title} sx={{ fontSize: '1.125rem', lineHeight: 1.3 }}>{title}</Typography>
@@ -29,18 +29,33 @@ export function SheetHead({ logo, title, subtitle, actions }: { logo: ReactNode;
   )
 }
 
-export interface Fact { label: string; value: ReactNode }
+export interface Fact {
+  label: string
+  value: ReactNode
+  /** The class of an icon, or a glyph. */
+  icon: ReactNode
+  /** For a value that is often long: twice the room. */
+  wide?: boolean
+}
 
-/** What there is to know, each under its name. */
+/** What there is to know, side by side in one frame, each with its icon and its name. */
 export function Facts({ facts }: { facts: Array<Fact | false | null> }) {
   return (
-    <Box component='dl' sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 7, rowGap: 3, mt: 4.5, mb: 0, '& dd, & dd .MuiTypography-body2': { color: 'text.primary' } }}>
-      {facts.filter((f): f is Fact => !!f).map(({ label, value }) => (
-        <Box key={label} sx={{ minWidth: 0, maxWidth: '100%' }}>
-          <Typography component='dt' variant='caption' sx={{ display: 'block', mb: 0.5, color: 'text.secondary' }}>{label}</Typography>
-          <Typography component='dd' variant='body2' sx={{ m: 0, ...CUT }}>{value}</Typography>
-        </Box>
-      ))}
+    <Box sx={{ mt: 5, border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
+      {/* The lines on the left and on top of the first ones go under the frame. */}
+      <Box component='dl' sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', m: '-1px 0 0 -1px' }}>
+        {facts.filter((f): f is Fact => !!f).map(({ label, value, icon, wide }) => (
+          <Box key={label} sx={{ position: 'relative', minWidth: 0, pl: '56px', pr: 3, py: 3, borderLeft: 1, borderTop: 1, borderColor: 'divider', ...(wide && { gridColumn: 'span 2' }) }}>
+            <Typography component='dt' variant='caption' noWrap sx={{ display: 'block', lineHeight: 1.4, color: 'text.secondary' }}>
+              <Box component='span' aria-hidden sx={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', width: 32, height: 32, borderRadius: 1, bgcolor: 'action.hover', color: 'text.secondary', display: 'grid', placeItems: 'center', fontSize: 16 }}>
+                {typeof icon === 'string' ? <i className={icon} /> : icon}
+              </Box>
+              {label}
+            </Typography>
+            <Typography component='dd' variant='body2' title={typeof value === 'string' ? value : undefined} sx={{ m: 0, fontWeight: 600, color: 'text.primary', ...CUT }}>{value}</Typography>
+          </Box>
+        ))}
+      </Box>
     </Box>
   )
 }

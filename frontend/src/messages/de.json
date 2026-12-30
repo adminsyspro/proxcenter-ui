@@ -8223,6 +8223,8 @@
     },
     "specs": {
       "label": "CPU und Arbeitsspeicher",
+      "cpu": "CPU",
+      "memory": "Arbeitsspeicher",
       "cores": "{count} vCPU",
       "gb": "{value, number} GB",
       "mb": "{value, number} MB"

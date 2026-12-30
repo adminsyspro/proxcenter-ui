@@ -8,8 +8,8 @@ import type { CloudImage } from '@/lib/templates/cloudImages'
 
 import { Facts, SheetHead, SheetSection } from './catalogue/Sheet'
 import { useSpecs } from './catalogue/useSpecs'
-import { DeployButton, ImageDate, ImageSource, ImageType } from './imageCells'
-import type { CatalogImage, ImageGroup } from './useImageCatalog'
+import { DeployButton, ImageDate, ImageSource } from './imageCells'
+import { isIsoImage, type CatalogImage, type ImageGroup } from './useImageCatalog'
 import VendorLogo from './VendorLogo'
 
 interface Props {
@@ -26,6 +26,7 @@ export default function ImageDetail({ group, onDeploy, onEdit, onDelete }: Props
   const specs = useSpecs()
   const { versions, isCustom, canMutate, visibility } = group
   const image = versions[0]
+  const iso = isIsoImage(image)
 
   return (
     <>
@@ -41,14 +42,15 @@ export default function ImageDetail({ group, onDeploy, onEdit, onDelete }: Props
         )}
       />
       <Facts facts={[
-        { label: t('templates.catalog.typeLabel'), value: <ImageType image={image} /> },
-        { label: t('templates.catalog.archLabel'), value: image.arch },
-        { label: t('templates.catalog.formatLabel'), value: image.format },
-        { label: specs.label, value: specs.of(image.recommendedCores, image.recommendedMemory) },
-        { label: t('templates.catalog.diskLabel'), value: specs.disk(image.defaultDiskSize) },
-        { label: t('templates.catalog.ostypeLabel'), value: image.ostype },
-        !!visibility && { label: t('templates.catalog.visibilityLabel'), value: <span data-testid='catalog-visibility-badge'>{visibility.label}</span> },
-        { label: t('templates.catalog.sourceLabel'), value: <ImageSource image={image} /> },
+        { label: t('templates.catalog.typeLabel'), icon: iso ? 'ri-disc-line' : 'ri-cloud-line', value: t(iso ? 'templates.catalog.formatIsoChip' : 'templates.catalog.formatCloudChip'), wide: iso },
+        { label: t('templates.catalog.archLabel'), icon: 'ri-instance-line', value: image.arch },
+        { label: t('templates.catalog.formatLabel'), icon: 'ri-file-line', value: image.format },
+        { label: specs.cpuLabel, icon: 'ri-cpu-line', value: specs.cpu(image.recommendedCores) },
+        { label: specs.memoryLabel, icon: 'ri-ram-line', value: specs.megabytes(image.recommendedMemory) },
+        { label: t('templates.catalog.diskLabel'), icon: 'ri-hard-drive-3-line', value: specs.disk(image.defaultDiskSize) },
+        { label: t('templates.catalog.ostypeLabel'), icon: 'ri-terminal-box-line', value: image.ostype },
+        !!visibility && { label: t('templates.catalog.visibilityLabel'), icon: 'ri-eye-line', wide: true, value: <span data-testid='catalog-visibility-badge'>{visibility.label}</span> },
+        { label: t('templates.catalog.sourceLabel'), icon: 'ri-external-link-line', wide: true, value: <ImageSource image={image} /> },
       ]} />
       {!isCustom && (
         <SheetSection title={t('templates.catalog.versionsTitle')}>

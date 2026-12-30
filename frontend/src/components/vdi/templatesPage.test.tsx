@@ -148,7 +148,7 @@ describe('the VDI tab', () => {
     show(template({ note: 'Office 2024' }))
     expect(screen.getByRole('heading', { name: 'win11-rdp' })).toBeTruthy()
     expect(sheet().getByText('Office 2024')).toBeTruthy()
-    expect(sheet().getAllByRole('definition').map(d => d.textContent)).toEqual(['Windows', '4 vCPU, 8 GB', 'win11-src#125', 'pve1', 'PVE-PROD'])
+    expect(sheet().getAllByRole('definition').map(d => d.textContent)).toEqual(['4 vCPU', '8 GB', 'win11-src #125', 'pve1', 'PVE-PROD'])
     expect(sheet().getAllByRole('row').slice(1).map(r => within(r).getAllByRole('cell').map(c => c.textContent))).toEqual([
       ['sales', 'Desktops', '2 desktops', 'Active'], ['office', 'Applications', '1 server', 'Disabled'],
     ])
@@ -157,6 +157,8 @@ describe('the VDI tab', () => {
 
   it('shows one made by hand, which only makes pools', () => {
     show(template({ key: 'c1:28600', build: null, source: null, pools: [] }))
+    // Without a note, its system is under its name.
+    expect(sheet('c1:28600').getByRole('heading', { level: 2 }).nextSibling?.textContent).toBe('Windows')
     expect(sheet('c1:28600').queryByText('Source VM')).toBeNull()
     expect(sheet('c1:28600').getByText('No pool yet')).toBeTruthy()
     expect(buttons('c1:28600')).toEqual(['Create a pool'])

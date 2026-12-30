@@ -9,6 +9,9 @@ export function useSpecs() {
 
   return {
     label: t('label'),
+    cpuLabel: t('cpu'),
+    memoryLabel: t('memory'),
+    cpu: (cores: number) => t('cores', { count: cores }),
     megabytes,
     /** Null when neither is known. */
     of: (cores: number | null, mb: number | null) =>

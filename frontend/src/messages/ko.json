@@ -8229,6 +8229,8 @@
     },
     "specs": {
       "label": "CPU 및 메모리",
+      "cpu": "CPU",
+      "memory": "메모리",
       "cores": "{count} vCPU",
       "gb": "{value, number} GB",
       "mb": "{value, number} MB"

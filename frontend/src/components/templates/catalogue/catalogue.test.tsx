@@ -187,8 +187,8 @@ describe('the facts', () => {
   function Sizes() {
     const specs = useSpecs()
     return <Facts facts={[
-      { label: specs.label, value: specs.of(2, 1536) }, { label: 'small', value: specs.of(1, 512) }, { label: 'one', value: specs.of(null, 8192) }, { label: 'none', value: String(specs.of(null, null)) },
-      false, { label: 'disk', value: specs.disk('20G') }, { label: 'odd', value: specs.disk('auto') },
+      { label: specs.label, icon: 'ri-x', value: specs.of(2, 1536) }, { label: 'small', icon: 'ri-x', value: specs.of(1, 512) }, { label: 'one', icon: 'ri-x', value: specs.of(null, 8192) }, { label: 'none', icon: 'ri-x', value: String(specs.of(null, null)) },
+      false, { label: 'disk', icon: 'ri-x', value: specs.disk('20G') }, { label: 'odd', icon: 'ri-x', value: specs.disk('auto') },
     ]} />
   }
 

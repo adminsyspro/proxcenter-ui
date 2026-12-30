@@ -8242,6 +8242,8 @@
     },
     "specs": {
       "label": "CPU and memory",
+      "cpu": "CPU",
+      "memory": "Memory",
       "cores": "{count} vCPU",
       "gb": "{value, number} GB",
       "mb": "{value, number} MB"

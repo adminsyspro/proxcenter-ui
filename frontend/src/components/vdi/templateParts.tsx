@@ -24,13 +24,13 @@ export function useTemplateState() {
   }
 }
 
-const ICONS = { error: ['ri-error-warning-line', 'error.main'], warning: ['ri-alert-line', 'warning.main'], progress: ['ri-loader-4-line', 'text.secondary'] } as const
+export const STATE_ICONS = { error: ['ri-error-warning-line', 'error.main'], warning: ['ri-alert-line', 'warning.main'], progress: ['ri-loader-4-line', 'text.secondary'] } as const
 
 /** `iconOnly`: beside a name, where the words have no room. */
 export function TemplateState({ template, iconOnly }: { template: VdiTemplateRow; iconOnly?: boolean }) {
   const state = useTemplateState()(template)
   if (!state) return null
-  const [icon, color] = ICONS[state.tone]
+  const [icon, color] = STATE_ICONS[state.tone]
 
   return (
     <Box component='span' sx={{ display: 'inline-flex', alignItems: 'center', gap: 1.5, minWidth: 0, maxWidth: '100%', flexShrink: iconOnly ? 0 : 1 }}>

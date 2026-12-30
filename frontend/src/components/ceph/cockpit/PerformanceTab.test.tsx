@@ -79,7 +79,7 @@ const point = (time: number) => ({
   osd_total: 3, osd_up: 3, osd_in: 3, osd_lat_avg_ms: 4, osd_lat_max_ms: 9,
 })
 
-function propsOf(over: { buffer?: CephLive[]; range?: CephRange; enterprise?: boolean; inventory?: CephInventory | null } = {}): CockpitTabProps {
+function propsOf(over: { buffer?: CephLive[]; range?: CephRange; enterprise?: boolean; inventory?: CephInventory | null; focus?: CockpitTabProps['focus'] } = {}): CockpitTabProps {
   return {
     conn: 'c1',
     live: { live: null, buffer: over.buffer ?? [], error: null, lastOkAt: 1, absent: false, stale: false, refresh: vi.fn() },
@@ -87,7 +87,7 @@ function propsOf(over: { buffer?: CephLive[]; range?: CephRange; enterprise?: bo
     url: { conn: 'c1', tab: 'perf', item: null, filter: 'all', range: over.range ?? 'live', hosts: 'all', map: null, set: vi.fn() },
     enterprise: over.enterprise ?? true,
     ratios: { nearfull: 0.85, full: 0.95 },
-    focus: null,
+    focus: over.focus ?? null,
     osdFlags: {} as CockpitTabProps['osdFlags'],
     latencyBuffer: {},
     onNavigate: vi.fn(),
@@ -247,6 +247,24 @@ describe('PerformanceTab', () => {
 
     expect(historyCalls.at(-1)).toEqual(['c1', 'live', false])
     expect(screen.getAllByTestId('perf-chart')).toHaveLength(3)
+  })
+})
+
+describe('PerformanceTab, the recovery link', () => {
+  it('scrolls to the recovery chart and lights it up, only when the link asked for it', () => {
+    const scroll = vi.fn()
+
+    Element.prototype.scrollIntoView = scroll
+    renderTab(propsOf({ buffer: buffer(3) }))
+    expect(scroll).not.toHaveBeenCalled()
+    cleanup()
+    renderTab(propsOf({ buffer: buffer(3), focus: { kind: 'recovery', nonce: 1 } }))
+
+    const block = document.getElementById('ceph-perf-recovery')
+
+    expect(scroll.mock.contexts).toEqual([block])
+    expect(block).toHaveAttribute('data-focused', 'true')
+    expect(block).toContainElement(screen.getByTestId('perf-recovery'))
   })
 })
 

@@ -144,6 +144,15 @@
     }
    ]
   },
+  "ceph.site-latency": {
+   "shapes": [
+    {
+     "name": "ping",
+     "pattern": "for p in (?:'[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252}'(?: '[A-Za-z0-9:][A-Za-z0-9.:_-]{0,252}'){0,2}); do echo \"peer \\$p\"; LC_ALL=C ping -n -q -c 10 -i 0\\.2 -W 1 \"\\$p\" 2>\\/dev\\/null; done; true",
+     "readOnly": true
+    }
+   ]
+  },
   "ceph.provision": {
    "shapes": [
     {

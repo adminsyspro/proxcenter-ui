@@ -4,6 +4,8 @@ export interface CrushBucket {
   type: string
   children: number[]
   deviceClass?: string
+  /** CRUSH weight of an OSD, as its host lists it. */
+  weight?: number
 }
 
 export interface CrushStep {
@@ -76,6 +78,7 @@ export function parseCrushMap(text: string): { buckets: CrushBucket[]; rules: Cr
   const rules: CrushRule[] = []
   const idByName = new Map<string, number>()
   const pending: { bucket: CrushBucket; items: string[] }[] = []
+  const weights = new Map<string, number>()
 
   let block: { kind: 'bucket' | 'rule'; bucket?: CrushBucket; items: string[]; rule?: CrushRule } | null = null
 
@@ -98,7 +101,10 @@ export function parseCrushMap(text: string): { buckets: CrushBucket[]; rules: Cr
       if (block.kind === 'bucket' && block.bucket) {
         // les lignes `id -4 class hdd` sont des ids d'ombre : ignorées
         if (t[0] === 'id' && t.length === 2) block.bucket.id = Number(t[1])
-        else if (t[0] === 'item') block.items.push(t[1])
+        else if (t[0] === 'item') {
+          block.items.push(t[1])
+          if (t[2] === 'weight') weights.set(t[1], Number(t[3]))
+        }
       } else if (block.rule) {
         if (t[0] === 'id') block.rule.id = Number(t[1])
         else if (t[0] === 'type') block.rule.type = t[1] === 'erasure' ? 'erasure' : 'replicated'
@@ -137,6 +143,12 @@ export function parseCrushMap(text: string): { buckets: CrushBucket[]; rules: Cr
 
   for (const { bucket, items } of pending) {
     bucket.children = items.map(n => idByName.get(n)).filter((id): id is number => id !== undefined)
+  }
+
+  for (const b of buckets) {
+    const weight = b.type === 'osd' ? weights.get(b.name) : undefined
+
+    if (weight !== undefined && Number.isFinite(weight)) b.weight = weight
   }
 
   return { buckets, rules, types }

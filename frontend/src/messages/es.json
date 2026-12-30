@@ -14519,9 +14519,10 @@
           "unknown": "No se puede saber si se puede perder un sitio"
         },
         "detail": {
-          "ok": "Sin cualquiera de los sitios, cada pool conserva suficientes copias y los votos conservan su mayoría.",
+          "ok": "Sin cualquiera de los sitios, cada pool conserva suficientes copias y los votos conservan su mayoría. La pérdida solo del enlace entre los sitios no está cubierta.",
           "rebuilding": "Todos los sitios están activos, pero a algunos datos les falta una copia hasta que termine la reconstrucción.",
-          "lost": "{count, plural, one {{sites} está caído} other {{sites} están caídos}}: los invitados dependen de las copias restantes."
+          "lost": "{count, plural, one {{sites} está caído} other {{sites} están caídos}}: los invitados dependen de las copias restantes.",
+          "noSpareVote": "Corosync no tiene ningún voto de margen: si cae otro nodo, el clúster pierde el quórum."
         },
         "reason": {
           "crushUnread": "No se pudo leer el mapa CRUSH.",
@@ -14808,16 +14809,14 @@
       },
       "rules": {
         "title": "Reglas y tolerancia a fallos",
-        "source": "origen: mapa CRUSH descompilado",
         "empty": "Ninguna regla en el mapa CRUSH",
         "type": {
-          "replicated": "replicada",
           "erasure": "erasure coding"
         },
         "class": "clase {class}",
-        "pools": "pools:",
-        "noPool": "ninguno",
-        "openPool": "Abrir el pool {name}"
+        "openPool": "Abrir el pool {name}",
+        "unused": "Sin uso en ningún pool",
+        "placement": "Distribución: {path}"
       },
       "domain": {
         "osd": "{count, plural, other {OSD}}",
@@ -15186,6 +15185,180 @@
         "level": "Nivel",
         "daemon": "Demonio",
         "message": "Mensaje"
+      }
+    },
+    "stretch": {
+      "open": "Requisitos stretch",
+      "title": {
+        "dialog": "Requisitos del clúster extendido",
+        "ready": "Listo para el modo stretch",
+        "warnings": "Listo, con advertencias",
+        "unknown": "No se pudo comprobar todo",
+        "notReady": "No está listo"
+      },
+      "detail": {
+        "ready": "{steps, plural, =0 {Se cumplen todos los requisitos, se puede activar el modo stretch.} one {Se cumplen todos los requisitos, queda # paso por hacer a mano.} other {Se cumplen todos los requisitos, quedan # pasos por hacer a mano.}}",
+        "warnings": "{count, plural, one {Nada bloquea el modo stretch, pero # punto merece atención.} other {Nada bloquea el modo stretch, pero # puntos merecen atención.}}",
+        "unknown": "{count, plural, one {No se pudo comprobar # punto. Nada de lo leído bloquea el modo stretch.} other {No se pudieron comprobar # puntos. Nada de lo leído bloquea el modo stretch.}}",
+        "notReady": "{count, plural, one {# punto por corregir antes de activar el modo stretch.} other {# puntos por corregir antes de activar el modo stretch.}}"
+      },
+      "sites": "Sitios",
+      "sitesHint": "Solo para esta comprobación. No se modifica nada en el clúster.",
+      "node": "Nodo",
+      "osds": "OSD",
+      "site": "Sitio",
+      "siteOf": "Sitio de {node}",
+      "place": {
+        "a": "Sitio A",
+        "b": "Sitio B",
+        "tie": "Tie-breaker",
+        "none": "Sin elegir"
+      },
+      "hintChoose": "Elija el sitio de cada nodo, con al menos un nodo en cada sitio.",
+      "hintRun": "Inicie la comprobación para leer el clúster y medir la latencia entre los sitios.",
+      "checking": "Comprobando",
+      "check": "Comprobar",
+      "again": "Comprobar de nuevo",
+      "checkedAt": "Comprobado a las {time}",
+      "error": "La comprobación falló: no se pudo leer el clúster. Inténtelo de nuevo.",
+      "unread": "Sin comprobar: no se pudo leer",
+      "state": {
+        "ok": "Se cumple",
+        "warn": "Cumplido, con una advertencia",
+        "fail": "No se cumple",
+        "unknown": "Sin comprobar"
+      },
+      "group": {
+        "required": "Exigido por Ceph",
+        "before": "Antes de cualquier cambio",
+        "recommended": "Recomendado",
+        "steps": "Queda por hacer a mano"
+      },
+      "item": {
+        "mons": {
+          "label": "Monitores",
+          "counts": "{a} en el sitio A, {b} en el sitio B, {tie} en el tie-breaker",
+          "unplaced": "{a} en el sitio A, {b} en el sitio B, {tie} en el tie-breaker, {none} sin sitio"
+        },
+        "weight": {
+          "label": "Peso de los dos sitios",
+          "same": "{weight} en cada sitio",
+          "close": "{a} en el sitio A, {b} en el sitio B: dentro del {ratio} que acepta Ceph",
+          "far": "{a} en el sitio A, {b} en el sitio B: Ceph acepta una diferencia del {ratio} como máximo",
+          "version": "{a} en el sitio A, {b} en el sitio B: aceptado desde Ceph 20.2.2, pero no se pudo leer la versión",
+          "differs": "{a} en el sitio A, {b} en el sitio B: esta versión de Ceph exige el mismo peso",
+          "empty": "Ningún OSD en {site}"
+        },
+        "replicated": {
+          "label": "Solo pools replicados",
+          "all": "{count, plural, =0 {Ningún pool} one {# pool} other {# pools}}",
+          "erasure": "{count, plural, one {{names} usa erasure coding} other {{names} usan erasure coding}}"
+        },
+        "poolSize": {
+          "label": "Tamaño de los pools",
+          "all": "Todos los pools tienen el tamaño predeterminado, {size}/{minSize}",
+          "other": "{count, plural, one {{names} no tiene el tamaño predeterminado, {size}/{minSize}} other {{names} no tienen el tamaño predeterminado, {size}/{minSize}}}"
+        },
+        "latency": {
+          "label": "Latencia entre los sitios",
+          "figures": "{avg} ms de media, {max} ms como máximo (límite: {limit} ms)",
+          "partial": "{avg} ms de media, pero sin medida para {names}",
+          "loss": "{loss} % de los paquetes perdidos, {avg} ms de media",
+          "moved": "Sin comprobar: los sitios han cambiado, repita la comprobación",
+          "silent": "Sin comprobar: sin respuesta al ping de {names}",
+          "ssh-disabled": "Sin comprobar: SSH no está activado en esta conexión",
+          "ssh-host-key": "Sin comprobar: una clave de host SSH espera confirmación en los ajustes",
+          "ssh-failed": "Sin comprobar: el comando SSH falló",
+          "no-address": "Sin comprobar: ningún nodo en línea con dirección de Ceph en ambos sitios"
+        },
+        "nodes": {
+          "label": "Mismo número de nodos",
+          "counts": "{a} en el sitio A, {b} en el sitio B",
+          "unplaced": "{count, plural, one {{names} no tiene sitio} other {{names} no tienen sitio}}"
+        },
+        "monsPerSite": {
+          "label": "2 o 3 monitores por sitio",
+          "counts": "{a} en el sitio A, {b} en el sitio B"
+        },
+        "osdsOutside": {
+          "label": "OSD solo en los dos sitios",
+          "none": "Ninguno fuera",
+          "outside": "{count, plural, one {{names} tiene OSD pero no está en ninguno de los dos sitios} other {{names} tienen OSD pero no están en ninguno de los dos sitios}}"
+        },
+        "flash": {
+          "label": "Solo SSD o NVMe",
+          "all": "{count, plural, one {# OSD} other {# OSD}}",
+          "hdd": "{count, plural, one {{names} es un disco duro} other {{names} son discos duros}}",
+          "unclassed": "Sin comprobar: no se conoce el tipo de disco de {names}"
+        },
+        "managers": {
+          "label": "Managers",
+          "both": "Al menos uno en cada sitio",
+          "missing": "Ninguno en {site}",
+          "neither": "Ninguno en los dos sitios"
+        },
+        "room": {
+          "label": "Espacio para 4 copias",
+          "after": "Cada sitio quedaría lleno al {ratio}"
+        },
+        "crushSites": {
+          "label": "Sitios en el mapa CRUSH",
+          "todo": "Por hacer",
+          "extra": "{count} buckets de tipo {type}: Ceph acepta exactamente 2"
+        },
+        "rule": {
+          "label": "Regla con 2 copias por sitio",
+          "todo": "Por hacer"
+        },
+        "monLocations": {
+          "label": "Ubicación de cada monitor",
+          "count": "{done} de {total} hechos"
+        },
+        "election": {
+          "label": "Estrategia de elección «connectivity»",
+          "todo": "Por hacer"
+        },
+        "pgs": {
+          "label": "Grupos de colocación (PG)",
+          "all": "{count, plural, =0 {Ninguno por ahora} other {Todos active+clean ({count})}}",
+          "unclean": "{count, plural, one {# no está active+clean: espere al final de la recuperación} other {# no están active+clean: espere al final de la recuperación}}"
+        },
+        "health": {
+          "label": "Estado del clúster",
+          "ok": "{status}",
+          "issues": "{count, plural, =0 {{status}} other {{status}: {names}}}"
+        },
+        "hosts": {
+          "label": "Nodos con OSD por sitio",
+          "counts": "{a} en el sitio A, {b} en el sitio B",
+          "few": "{a} en el sitio A, {b} en el sitio B: las dos copias de un sitio necesitan 2 nodos",
+          "tight": "{a} en el sitio A, {b} en el sitio B: con 3, un nodo perdido podría reconstruirse en su sitio"
+        },
+        "tieLatency": {
+          "label": "Latencia hasta el tie-breaker",
+          "no-address": "Sin comprobar: el tie-breaker está desconectado o no se conoce la dirección de los demás nodos"
+        },
+        "links": {
+          "label": "Más de un enlace Corosync",
+          "count": "{count, plural, one {Solo # enlace} other {# enlaces en cada nodo}}"
+        },
+        "ruleClass": {
+          "label": "Sin clase de dispositivo en las reglas",
+          "none": "Ninguna",
+          "classed": "{count, plural, one {{names} está ligada a una clase de dispositivo, algo que el modo stretch no admite} other {{names} están ligadas a una clase de dispositivo, algo que el modo stretch no admite}}"
+        },
+        "tieGuests": {
+          "label": "Sin máquinas en el tie-breaker",
+          "none": "Ninguna puede ejecutarse ahí",
+          "running": "{count, plural, one {{names} está ahí} other {{names} están ahí}}",
+          "resources": "La HA puede iniciar {names} ahí: ninguna regla estricta de afinidad de nodo lo impide",
+          "storages": "{count, plural, one {El almacenamiento {names} puede alojar máquinas ahí} other {Los almacenamientos {names} pueden alojar máquinas ahí}}",
+          "moved": "Sin comprobar: los sitios han cambiado, repita la comprobación"
+        },
+        "rebuild": {
+          "label": "Espacio para reconstruir un nodo perdido",
+          "after": "Los demás nodos del sitio estarían al {ratio}"
+        }
       }
     }
   },

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 
 import { staleRecommendations } from '@/components/automation/drs/recommendationPruning'
 import { liveFingerprint } from '@/lib/ceph/live'
-import { isCephHistory, isCephInventory, isCephLive, isCrushMap } from '@/lib/ceph/shape'
+import { isCephHistory, isCephInventory, isCephLive, isCrushMap, isStretchReading } from '@/lib/ceph/shape'
 import { resolvePveNode } from '@/lib/ceph/osdTable'
 import { buildCrushTopology } from '@/app/(dashboard)/infrastructure/inventory/components/cephCrushTopology'
 
@@ -83,6 +83,7 @@ describe('demo mock: shapes the screens actually read', () => {
       const inv = get(`GET:/api/v1/connections/${conn}/ceph`).data
       const crush = get(`GET:/api/v1/connections/${conn}/ceph/crush`).data
       expect(isCrushMap(crush), `${conn} crush shape`).toBe(true)
+      expect(isStretchReading(get(`GET:/api/v1/connections/${conn}/ceph/stretch-readiness`).data), `${conn} stretch reading shape`).toBe(true)
       const hosts = crush.buckets.filter((b: any) => b.type === 'host')
       expect(hosts.map((h: any) => h.name).sort()).toEqual([...new Set(inv.osds.list.map((o: any) => o.host))].sort())
       expect(hosts.reduce((n: number, h: any) => n + h.children.length, 0)).toBe(inv.osds.total)
@@ -633,7 +634,8 @@ describe('demo mock: Ceph cockpit per-OSD history, precheck, exporter failure, C
 
       expect(tree, conn).toHaveLength(1)
       expect(tree[0]).toMatchObject({ type: 'root', name: 'default', osdCount: inv.osds.total, osdUp: inv.osds.up })
-      const hosts = tree[0].children!
+      // The production cluster has a site between the root and its hosts.
+      const hosts = tree[0].children!.flatMap(n => (n.type === 'datacenter' ? n.children! : [n]))
 
       expect(hosts.map(h => h.name).sort(), conn).toEqual([...new Set(inv.osds.list.map((o: any) => o.host))].sort())
       expect(hosts.every(h => h.type === 'host' && (h.children?.length ?? 0) > 0), conn).toBe(true)
@@ -643,7 +645,7 @@ describe('demo mock: Ceph cockpit per-OSD history, precheck, exporter failure, C
       expect(leaves.every(l => l.type === 'osd' && l.osd), conn).toBe(true)
       expect(leaves.map(l => Number(l.id)).sort((a, b) => a - b), conn).toEqual(inv.osds.list.map((o: any) => o.id))
       expect(poolRules.length, conn).toBe(inv.pools.total)
-      expect(poolRules.every(r => r.ruleName === 'replicated_rule' && r.target === 'default'), conn).toBe(true)
+      expect(poolRules.every(r => r.ruleName === (conn === PROD ? 'stretch_rule' : 'replicated_rule') && r.target === 'default'), conn).toBe(true)
       // The tree and the cockpit CRUSH map describe the same hosts.
       const crush = get(`GET:/api/v1/connections/${conn}/ceph/crush`).data
 

@@ -401,7 +401,7 @@ describe("GET /api/v1/connections/[id]/ceph, clusters spread over sites (ui#1679
   const site = (name: string, id: number, host: string) => ({ id: String(-10 - id), name, type: "datacenter", children: [{ id: String(-20 - id), name: host, type: "host", children: [osd(id, host)] }] })
   const SITES = { root: { children: [{ id: "-1", name: "default", type: "root", children: [site("a", 0, "pve1"), site("b", 1, "pve2")] }] } }
   const FLAT = { root: { children: [{ id: "-1", name: "default", type: "root", children: [{ id: "-20", name: "pve1", type: "host", children: [osd(0, "pve1")] }] }] } }
-  const MONMAP = { stretch_mode: true, tiebreaker_mon: "pve3", mons: [{ name: "pve1", crush_location: "{datacenter=a}" }, { name: "pve3", crush_location: "{datacenter=c}" }] }
+  const MONMAP = { stretch_mode: true, election_strategy: 3, tiebreaker_mon: "pve3", mons: [{ name: "pve1", crush_location: "{datacenter=a}" }, { name: "pve3", crush_location: "{datacenter=c}" }] }
   const asked = () => pveFetch.mock.calls.map(c => c[1] as string)
 
   function mockSites(over: Record<string, unknown> = {}, checks: Record<string, unknown> = {}, monmap: unknown = MONMAP) {
@@ -433,7 +433,7 @@ describe("GET /api/v1/connections/[id]/ceph, clusters spread over sites (ui#1679
     mockSites({}, { RECOVERING_STRETCH_MODE: { severity: "HEALTH_WARN", summary: { message: "recovering" } } })
     const inv = await read()
 
-    expect(inv.stretch).toEqual({ enabled: true, tiebreaker: "pve3", degraded: false, recovering: true })
+    expect(inv.stretch).toEqual({ enabled: true, tiebreaker: "pve3", degraded: false, recovering: true, electionStrategy: 3 })
     expect(inv.monitors.list.map(m => m.crushLocation)).toEqual([{ datacenter: "a" }, { datacenter: "c" }])
   })
 
@@ -447,7 +447,7 @@ describe("GET /api/v1/connections/[id]/ceph, clusters spread over sites (ui#1679
     mockSites({}, {}, {})
     const inv = await read()
 
-    expect(inv.stretch).toEqual({ enabled: false, tiebreaker: null, degraded: false, recovering: false })
+    expect(inv.stretch).toEqual({ enabled: false, tiebreaker: null, degraded: false, recovering: false, electionStrategy: null })
     expect(inv.corosync).toEqual({
       nodes: [{ name: "pve1", votes: 1, online: true }, { name: "pve2", votes: 1, online: false }, { name: "pve3", votes: 2, online: true }],
       qdevice: false,

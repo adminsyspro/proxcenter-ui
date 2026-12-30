@@ -14519,9 +14519,10 @@
           "unknown": "Cannot tell whether a site can be lost"
         },
         "detail": {
-          "ok": "Without any one site, every pool keeps enough copies and the votes keep their majority.",
+          "ok": "Without any one site, every pool keeps enough copies and the votes keep their majority. Losing only the link between sites is not covered.",
           "rebuilding": "Every site is up, but some data lacks a copy until the rebuild ends.",
-          "lost": "{count, plural, one {{sites} is down} other {{sites} are down}}: guests rely on the copies left elsewhere."
+          "lost": "{count, plural, one {{sites} is down} other {{sites} are down}}: guests rely on the copies left elsewhere.",
+          "noSpareVote": "Corosync has no vote to spare: one more node down and the cluster loses its quorum."
         },
         "reason": {
           "crushUnread": "The CRUSH map could not be read.",
@@ -14808,16 +14809,14 @@
       },
       "rules": {
         "title": "Rules and fault tolerance",
-        "source": "source: decompiled CRUSH map",
         "empty": "No rule in the CRUSH map",
         "type": {
-          "replicated": "replicated",
           "erasure": "erasure"
         },
         "class": "class {class}",
-        "pools": "pools:",
-        "noPool": "none",
-        "openPool": "Open pool {name}"
+        "openPool": "Open pool {name}",
+        "unused": "Not used by any pool",
+        "placement": "Placement: {path}"
       },
       "domain": {
         "osd": "{count, plural, one {OSD} other {OSDs}}",
@@ -15186,6 +15185,180 @@
         "level": "Level",
         "daemon": "Daemon",
         "message": "Message"
+      }
+    },
+    "stretch": {
+      "open": "Stretch readiness",
+      "title": {
+        "dialog": "Stretch cluster readiness",
+        "ready": "Ready for stretch mode",
+        "warnings": "Ready, with warnings",
+        "unknown": "Not everything could be checked",
+        "notReady": "Not ready"
+      },
+      "detail": {
+        "ready": "{steps, plural, =0 {Every prerequisite is met, stretch mode can be enabled.} one {Every prerequisite is met, # step is left to do by hand.} other {Every prerequisite is met, # steps are left to do by hand.}}",
+        "warnings": "{count, plural, one {Nothing blocks stretch mode, but # point deserves attention.} other {Nothing blocks stretch mode, but # points deserve attention.}}",
+        "unknown": "{count, plural, one {# point could not be checked. Nothing that was read blocks stretch mode.} other {# points could not be checked. Nothing that was read blocks stretch mode.}}",
+        "notReady": "{count, plural, one {# point to fix before enabling stretch mode.} other {# points to fix before enabling stretch mode.}}"
+      },
+      "sites": "Sites",
+      "sitesHint": "Used for this check only. Nothing is changed on the cluster.",
+      "node": "Node",
+      "osds": "OSDs",
+      "site": "Site",
+      "siteOf": "Site of {node}",
+      "place": {
+        "a": "Site A",
+        "b": "Site B",
+        "tie": "Tie-breaker",
+        "none": "Not chosen"
+      },
+      "hintChoose": "Choose the site of each node, with at least one node on each site.",
+      "hintRun": "Run the check to read the cluster and measure the latency between the sites.",
+      "checking": "Checking",
+      "check": "Check",
+      "again": "Check again",
+      "checkedAt": "Checked at {time}",
+      "error": "The check failed: the cluster could not be read. Try again.",
+      "unread": "Not checked: could not be read",
+      "state": {
+        "ok": "Met",
+        "warn": "Met, with a warning",
+        "fail": "Not met",
+        "unknown": "Not checked"
+      },
+      "group": {
+        "required": "Required by Ceph",
+        "before": "Before any change",
+        "recommended": "Recommended",
+        "steps": "Still to do by hand"
+      },
+      "item": {
+        "mons": {
+          "label": "Monitors",
+          "counts": "{a} on site A, {b} on site B, {tie} on the tie-breaker",
+          "unplaced": "{a} on site A, {b} on site B, {tie} on the tie-breaker, {none} without a site"
+        },
+        "weight": {
+          "label": "Weight of the two sites",
+          "same": "{weight} on each site",
+          "close": "{a} on site A, {b} on site B: within the {ratio} that Ceph accepts",
+          "far": "{a} on site A, {b} on site B: Ceph accepts a difference of {ratio} at most",
+          "version": "{a} on site A, {b} on site B: Ceph accepts this from 20.2.2 on, but the version could not be read",
+          "differs": "{a} on site A, {b} on site B: this version of Ceph wants the same weight",
+          "empty": "No OSD on {site}"
+        },
+        "replicated": {
+          "label": "Replicated pools only",
+          "all": "{count, plural, =0 {No pool} one {# pool} other {# pools}}",
+          "erasure": "{count, plural, one {{names} is erasure-coded} other {{names} are erasure-coded}}"
+        },
+        "poolSize": {
+          "label": "Pool size",
+          "all": "Every pool has the default size, {size}/{minSize}",
+          "other": "{count, plural, one {{names} does not have the default size, {size}/{minSize}} other {{names} do not have the default size, {size}/{minSize}}}"
+        },
+        "latency": {
+          "label": "Latency between the sites",
+          "figures": "{avg} ms on average, {max} ms at most (limit: {limit} ms)",
+          "partial": "{avg} ms on average, but no figure for {names}",
+          "loss": "{loss}% of the packets lost, {avg} ms on average",
+          "moved": "Not checked: the sites have changed, run the check again",
+          "silent": "Not checked: no answer to ping from {names}",
+          "ssh-disabled": "Not checked: SSH is not enabled on this connection",
+          "ssh-host-key": "Not checked: an SSH host key is waiting for confirmation in the settings",
+          "ssh-failed": "Not checked: the SSH command failed",
+          "no-address": "Not checked: no online node with a Ceph address on both sites"
+        },
+        "nodes": {
+          "label": "Same number of nodes",
+          "counts": "{a} on site A, {b} on site B",
+          "unplaced": "{count, plural, one {{names} has no site} other {{names} have no site}}"
+        },
+        "monsPerSite": {
+          "label": "2 or 3 monitors per site",
+          "counts": "{a} on site A, {b} on site B"
+        },
+        "osdsOutside": {
+          "label": "OSDs on the two sites only",
+          "none": "None elsewhere",
+          "outside": "{count, plural, one {{names} has OSDs but is on neither site} other {{names} have OSDs but are on neither site}}"
+        },
+        "flash": {
+          "label": "SSD or NVMe only",
+          "all": "{count, plural, one {# OSD} other {# OSDs}}",
+          "hdd": "{count, plural, one {{names} is a hard disk} other {{names} are hard disks}}",
+          "unclassed": "Not checked: the disk type of {names} is not known"
+        },
+        "managers": {
+          "label": "Managers",
+          "both": "One on each site at least",
+          "missing": "None on {site}",
+          "neither": "None on either site"
+        },
+        "room": {
+          "label": "Room for 4 copies",
+          "after": "Each site would be {ratio} full"
+        },
+        "crushSites": {
+          "label": "Sites in the CRUSH map",
+          "todo": "To do",
+          "extra": "{count} buckets of type {type}: Ceph accepts exactly 2"
+        },
+        "rule": {
+          "label": "Rule with 2 copies per site",
+          "todo": "To do"
+        },
+        "monLocations": {
+          "label": "Location of each monitor",
+          "count": "{done} of {total} done"
+        },
+        "election": {
+          "label": "Election strategy \"connectivity\"",
+          "todo": "To do"
+        },
+        "pgs": {
+          "label": "Placement groups",
+          "all": "{count, plural, =0 {None yet} other {All active+clean ({count})}}",
+          "unclean": "{count, plural, one {# is not active+clean: wait for the end of the recovery} other {# are not active+clean: wait for the end of the recovery}}"
+        },
+        "health": {
+          "label": "Cluster health",
+          "ok": "{status}",
+          "issues": "{count, plural, =0 {{status}} other {{status}: {names}}}"
+        },
+        "hosts": {
+          "label": "Nodes with OSDs per site",
+          "counts": "{a} on site A, {b} on site B",
+          "few": "{a} on site A, {b} on site B: the two copies of a site need 2 nodes",
+          "tight": "{a} on site A, {b} on site B: with 3, a lost node could be rebuilt within its site"
+        },
+        "tieLatency": {
+          "label": "Latency to the tie-breaker",
+          "no-address": "Not checked: the tie-breaker is offline, or the address of the other nodes is not known"
+        },
+        "links": {
+          "label": "More than one Corosync link",
+          "count": "{count, plural, one {Only # link} other {# links on every node}}"
+        },
+        "ruleClass": {
+          "label": "No device class in the rules",
+          "none": "None",
+          "classed": "{count, plural, one {{names} is tied to a device class, which stretch mode does not support} other {{names} are tied to a device class, which stretch mode does not support}}"
+        },
+        "tieGuests": {
+          "label": "No guest on the tie-breaker",
+          "none": "None can run there",
+          "running": "{count, plural, one {{names} is on it} other {{names} are on it}}",
+          "resources": "HA may start {names} there: no strict node affinity rule prevents it",
+          "storages": "{count, plural, one {Storage {names} can hold guests there} other {Storages {names} can hold guests there}}",
+          "moved": "Not checked: the sites have changed, run the check again"
+        },
+        "rebuild": {
+          "label": "Room to rebuild a lost node",
+          "after": "The other nodes of the site would be {ratio} full"
+        }
       }
     }
   },

@@ -183,7 +183,14 @@ export interface CephInventory {
   /** Reads PVE refused or did not answer: the matching list is empty for want of an answer. Absent when every read came back. */
   unread?: ('osds' | 'pools')[]
   /** Stretch mode as the monmap and the health checks report it. Absent on older servers. */
-  stretch?: { enabled: boolean; tiebreaker: string | null; degraded: boolean; recovering: boolean }
+  stretch?: {
+    enabled: boolean
+    tiebreaker: string | null
+    degraded: boolean
+    recovering: boolean
+    /** How the monitors elect their leader: 1 classic, 2 disallow, 3 connectivity (the one stretch mode needs). Null when not reported. */
+    electionStrategy?: number | null
+  }
   /**
    * Corosync votes, read only when the CRUSH tree spreads over several sites. Null when PVE refused the read
    * or the node is not clustered; absent when it was not read.

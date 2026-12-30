@@ -16,6 +16,7 @@ import type { CephHistory } from '@/lib/orchestrator/client'
 import type { CephInventory, CephOsd, CephRange } from '@/lib/ceph/types'
 
 import type { CockpitTabProps } from './CephCockpit'
+import Focusable, { useFocusedBlock } from './Focusable'
 import { useCephHistory, useCephLastHour } from './hooks/useCephHistory'
 import { CephOsdGlyph, fillColumnLg, fillGrowLg, HostGlyph, SectionCard, Tag, TABULAR, toneColor, TrendSlot, uncleanColor } from './ui'
 
@@ -402,7 +403,9 @@ function SlowestCard({ source, history, osds, inventory, onOpen, onAll, t }: {
 
 const NO_OSDS: CephOsd[] = []
 
-export default function PerformanceTab({ conn, live, inventory, url, enterprise, onNavigate }: CockpitTabProps) {
+export default function PerformanceTab({ conn, live, inventory, url, enterprise, focus, onNavigate }: CockpitTabProps) {
+  useFocusedBlock(focus)
+
   const t = useTranslations('cephCockpit')
   const format = useFormatter()
   const theme = useTheme()
@@ -469,9 +472,11 @@ export default function PerformanceTab({ conn, live, inventory, url, enterprise,
       <ChartCard icon='ri-swap-line' title={t('perf.throughput.title')} testId='perf-throughput' source={source} series={throughputSeries} t={t}>
         <PerfChart rows={rows} series={throughputSeries} left={{ tick: rateText(rate), divisor: rate.divisor, integer: rate.divisor === 1 }} label={label(t('perf.throughput.title'))} />
       </ChartCard>
-      <ChartCard icon='ri-loop-right-line' title={t('perf.recovery.title')} testId='perf-recovery' source={source} series={recoverySeries} idle={recoveryIdle ? { testId: 'perf-recovery-idle', text: t('perf.recovery.idle') } : undefined} t={t}>
-        <PerfChart rows={rows} series={recoverySeries} left={{ tick: rateText(recRate), divisor: recRate.divisor, integer: recRate.divisor === 1 }} right={{ tick: compact, integer: true }} label={label(t('perf.recovery.title'))} />
-      </ChartCard>
+      <Focusable kind='recovery'>
+        <ChartCard icon='ri-loop-right-line' title={t('perf.recovery.title')} testId='perf-recovery' source={source} series={recoverySeries} idle={recoveryIdle ? { testId: 'perf-recovery-idle', text: t('perf.recovery.idle') } : undefined} t={t}>
+          <PerfChart rows={rows} series={recoverySeries} left={{ tick: rateText(recRate), divisor: recRate.divisor, integer: recRate.divisor === 1 }} right={{ tick: compact, integer: true }} label={label(t('perf.recovery.title'))} />
+        </ChartCard>
+      </Focusable>
       <SlowestCard
         source={source}
         history={history}

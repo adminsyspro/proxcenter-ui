@@ -54,7 +54,7 @@ export interface PoolsCheck extends Check {
 }
 
 const OK: Check = { state: 'ok', site: null, names: [] }
-const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true })
+export const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true })
 const isSiteType = (type: string) => (SITE_TYPES as readonly string[]).includes(type)
 
 /** CRUSH location of a monitor: `{datacenter=a}` in the monmap dump, an object in other releases. */
@@ -109,7 +109,7 @@ function below(crush: CrushMap, top: CrushBucket): CrushBucket[] {
   return out
 }
 
-const osdsOf = (crush: CrushMap, top: CrushBucket) => below(crush, top).filter(b => b.type === 'osd')
+export const osdsOf = (crush: CrushMap, top: CrushBucket) => below(crush, top).filter(b => b.type === 'osd')
 
 /** The buckets of a type that hold OSDs, in natural order. */
 const bucketsOfType = (crush: CrushMap, type: string) =>
@@ -235,6 +235,15 @@ function majorityCheck(voters: Voter[], total: number, sites: string[]): Check {
   }
 
   return unsure === null ? OK : { state: 'unknown', site: unsure, names: voters.filter(v => v.site === null).map(v => v.name) }
+}
+
+/** Corosync votes that can still go before the cluster loses its majority; null when they are not all known (a QDevice is not read). */
+export function corosyncMargin({ corosync }: Pick<CephInventory, 'corosync'>): number | null {
+  if (!corosync || corosync.qdevice || corosync.nodes.length === 0) return null
+
+  const sum = (list: { votes: number }[]) => list.reduce((n, v) => n + v.votes, 0)
+
+  return sum(corosync.nodes.filter(n => n.online)) - (Math.floor(sum(corosync.nodes) / 2) + 1)
 }
 
 /** The copies the rule can place at all: a site count too small for the pool leaves it short for good. */

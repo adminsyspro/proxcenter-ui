@@ -1,6 +1,6 @@
 'use client'
 
-import { Box, ButtonBase, Typography } from '@mui/material'
+import { Box, ButtonBase, Tooltip, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
 import { poolTolerance, ruleFailureDomain, type CrushBucket, type CrushRule, type CrushStep, type Tolerance } from '@/lib/ceph/crushRules'
@@ -9,9 +9,9 @@ import { Tag, TABULAR } from './ui'
 import type { Pool } from './PoolParts'
 
 /*
-   Rules half of the CRUSH tab: each rule of the decompiled CRUSH map with its steps in
-   plain words, its device class, the pools that use it and, for each pool, the sentence
-   about the failures it tolerates. Read only.
+   Rules half of the CRUSH tab. A rule in use says first what its pools survive, then which pools:
+   those with the same answer share a line. Where the copies go fits in one line, the steps as the
+   map writes them are in its tooltip. The rules no pool uses come last. Read only.
 */
 
 const DOMAINS = ['osd', 'host', 'chassis', 'rack', 'row', 'pdu', 'pod', 'room', 'datacenter', 'zone', 'region', 'root']
@@ -54,9 +54,9 @@ function StepText({ step }: { step: CrushStep }) {
 }
 
 const TONE: Record<Tolerance['level'], { icon: string; color: string }> = {
-  tolerates: { icon: 'ri-shield-check-line', color: 'success.main' },
-  blocks: { icon: 'ri-error-warning-line', color: 'warning.main' },
-  insufficient: { icon: 'ri-error-warning-line', color: 'error.main' },
+  tolerates: { icon: 'ri-checkbox-circle-fill', color: 'success.main' },
+  blocks: { icon: 'ri-alert-fill', color: 'warning.main' },
+  insufficient: { icon: 'ri-close-circle-fill', color: 'error.main' },
   unknown: { icon: 'ri-question-line', color: 'text.disabled' },
 }
 
@@ -75,20 +75,100 @@ function toleranceText(t: ReturnType<typeof useTranslations>, domain: ReturnType
   }
 }
 
-function PoolTolerance({ pool, rule, buckets, upOsds }: Readonly<{ pool: Pool; rule: CrushRule; buckets: CrushBucket[]; upOsds?: ReadonlySet<number> }>) {
+/** Where the copies go, from the widest domain to the OSD: "datacenter → 2 × hosts → OSD". */
+function Placement({ rule }: Readonly<{ rule: CrushRule }>) {
   const t = useTranslations('cephCockpit')
   const domain = useDomainLabel()
-  const tol = poolTolerance(pool, rule, buckets, upOsds)
-  const tone = TONE[tol.level]
+  const path = rule.steps.filter(s => s.op.startsWith('choose')).flatMap(s => {
+    const { kind, num } = stepKind(s)
+    const type = s.type ?? 'osd'
+    const level = kind === 'count' ? `${num} × ${domain(type, num)}` : domain(type, 1)
+
+    return s.op.startsWith('chooseleaf') && type !== 'osd' ? [level, domain('osd', 1)] : [level]
+  })
+
+  if (path.length === 0) return null
 
   return (
-    <Box data-testid='crush-tolerance' data-level={tol.level} data-pool={pool.name} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, mt: 1, fontSize: 12.5 }}>
-      <i className={tone.icon} style={{ fontSize: 16, marginTop: 1 }} aria-hidden />
-      <Box sx={{ color: 'text.primary', minWidth: 0 }}>
-        <Box component='span' sx={{ fontWeight: 700 }}>{pool.name}</Box>
-        <Box component='span' sx={{ ...TABULAR, color: 'text.secondary' }}> ({t('pools.protection', { size: pool.size, min: pool.minSize })})</Box>
-        {t('ui.separator')}
-        {toleranceText(t, domain, tol)}
+    <Tooltip
+      describeChild
+      title={(
+        <Box component='ol' data-testid='crush-steps' sx={{ m: 0, pl: 4 }}>
+          {rule.steps.map((step, k) => <li key={k} data-testid={`crush-step-${step.op}`}><StepText step={step} /></li>)}
+        </Box>
+      )}
+    >
+      <Typography component='span' variant='caption' tabIndex={0} data-testid='crush-placement' aria-label={t('crush.rules.placement', { path: path.join(', ') })} sx={{ ...TABULAR, color: 'text.secondary', cursor: 'help', ml: 'auto' }}>
+        {path.join(' → ')}
+      </Typography>
+    </Tooltip>
+  )
+}
+
+function RuleHead({ rule }: Readonly<{ rule: CrushRule }>) {
+  const t = useTranslations('cephCockpit')
+  const { deviceClass } = ruleFailureDomain(rule)
+
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1, flexWrap: 'wrap' }}>
+      <Typography component='span' sx={{ fontSize: 13, fontWeight: 700 }}>{rule.name}</Typography>
+      {rule.type === 'erasure' && <Tag>{t('crush.rules.type.erasure')}</Tag>}
+      {deviceClass && <Tag>{t('crush.rules.class', { class: deviceClass })}</Tag>}
+      <Placement rule={rule} />
+    </Box>
+  )
+}
+
+interface Outcome {
+  level: Tolerance['level']
+  text: string
+  protection: string
+  pools: Pool[]
+}
+
+/** What the pools of a rule survive, those with the same protection and the same answer together. */
+function useOutcomes() {
+  const t = useTranslations('cephCockpit')
+  const domain = useDomainLabel()
+
+  return (pools: Pool[], rule: CrushRule, buckets: CrushBucket[], upOsds?: ReadonlySet<number>): Outcome[] => {
+    const out = new Map<string, Outcome>()
+
+    for (const pool of pools) {
+      const tol = poolTolerance(pool, rule, buckets, upOsds)
+      const text = toleranceText(t, domain, tol)
+      const protection = t('pools.protection', { size: pool.size, min: pool.minSize })
+      const key = JSON.stringify([text, protection])
+      const same = out.get(key)
+
+      if (same) same.pools.push(pool)
+      else out.set(key, { level: tol.level, text, protection, pools: [pool] })
+    }
+
+    return [...out.values()]
+  }
+}
+
+function OutcomeLine({ outcome, onPool }: Readonly<{ outcome: Outcome; onPool: (name: string) => void }>) {
+  const t = useTranslations('cephCockpit')
+  const tone = TONE[outcome.level]
+
+  return (
+    <Box data-testid='crush-tolerance' data-level={outcome.level} sx={{ display: 'grid', gridTemplateColumns: '16px minmax(0, 1fr)', columnGap: 1.5, mt: 1.5 }}>
+      <Box component='i' className={tone.icon} aria-hidden sx={{ fontSize: 16, lineHeight: '19px', color: tone.color }} />
+      <Box sx={{ fontSize: 13, lineHeight: '19px', '&::first-letter': { textTransform: 'uppercase' } }}>{outcome.text}</Box>
+      <Box sx={{ gridColumn: 2, display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 2, mt: 0.5, fontSize: 12 }}>
+        {outcome.pools.map(p => (
+          <ButtonBase
+            key={p.name}
+            aria-label={t('crush.rules.openPool', { name: p.name })}
+            onClick={() => onPool(p.name)}
+            sx={{ fontSize: 12, fontWeight: 600, color: 'primary.main', borderRadius: 0.5, '&:hover': { textDecoration: 'underline' }, '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main' } }}
+          >
+            {p.name}
+          </ButtonBase>
+        ))}
+        <Box component='span' sx={{ ...TABULAR, color: 'text.secondary' }}>{outcome.protection}</Box>
       </Box>
     </Box>
   )
@@ -107,51 +187,30 @@ export default function CrushRules({ rules, buckets, pools, upOsds, onPool }: Re
   onPool: (name: string) => void
 }>) {
   const t = useTranslations('cephCockpit')
+  const outcomesOf = useOutcomes()
 
   if (rules.length === 0) return <Typography sx={{ py: 3, textAlign: 'center', color: 'text.secondary' }}>{t('crush.rules.empty')}</Typography>
 
+  const usage = rules.map(rule => ({ rule, pools: poolsOfRule(pools, rule) }))
+  const used = usage.filter(u => u.pools.length > 0)
+  const unused = usage.filter(u => u.pools.length === 0)
+
   return (
     <Box data-testid='crush-rules'>
-      {rules.map((rule, i) => {
-        const used = poolsOfRule(pools, rule)
-        const { deviceClass } = ruleFailureDomain(rule)
-
-        return (
-          <Box key={rule.id} data-testid='crush-rule' data-rule={rule.name} sx={{ py: 1.5, borderTop: i === 0 ? 'none' : '1px solid', borderColor: 'divider' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-              <i className='ri-route-line' style={{ fontSize: 16, opacity: 0.6 }} aria-hidden />
-              <Typography component='span' sx={{ fontSize: 13, fontWeight: 700 }}>{rule.name}</Typography>
-              <Tag>{t(`crush.rules.type.${rule.type}`)}</Tag>
-              {deviceClass && <Tag>{t('crush.rules.class', { class: deviceClass })}</Tag>}
-              <Box component='span' sx={{ flex: 1 }} />
-              <Typography component='span' variant='caption' sx={{ color: 'text.secondary', display: 'inline-flex', alignItems: 'center', columnGap: 1, flexWrap: 'wrap' }}>
-                {t('crush.rules.pools')}
-                {used.length === 0 ? t('crush.rules.noPool') : used.map(p => (
-                  <ButtonBase
-                    key={p.name}
-                    aria-label={t('crush.rules.openPool', { name: p.name })}
-                    onClick={() => onPool(p.name)}
-                    sx={{ fontSize: 12, fontWeight: 600, color: 'primary.main', borderRadius: 0.5, '&:hover': { textDecoration: 'underline' }, '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main' } }}
-                  >
-                    {p.name}
-                  </ButtonBase>
-                ))}
-              </Typography>
-            </Box>
-            <Box data-testid='crush-steps' sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mt: 1 }}>
-              {rule.steps.map((step, k) => (
-                <Box key={k} component='span' sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-                  {k > 0 && <i className='ri-arrow-right-line' style={{ opacity: 0.4 }} aria-hidden />}
-                  <Box component='span' data-testid={`crush-step-${step.op}`} sx={{ ...TABULAR, fontSize: 12, px: 0.875, py: 0.25, borderRadius: 1, bgcolor: 'action.hover' }}>
-                    <StepText step={step} />
-                  </Box>
-                </Box>
-              ))}
-            </Box>
-            {used.map(p => <PoolTolerance key={p.name} pool={p} rule={rule} buckets={buckets} upOsds={upOsds} />)}
-          </Box>
-        )
-      })}
+      {used.map((u, i) => (
+        <Box key={u.rule.id} data-testid='crush-rule' data-rule={u.rule.name} sx={{ px: 1.5, py: 2.5, borderTop: i === 0 ? 'none' : '1px solid', borderColor: 'divider' }}>
+          <RuleHead rule={u.rule} />
+          {outcomesOf(u.pools, u.rule, buckets, upOsds).map(o => <OutcomeLine key={o.pools[0].name} outcome={o} onPool={onPool} />)}
+        </Box>
+      ))}
+      {unused.length > 0 && (
+        <Box data-testid='crush-unused' sx={{ px: 1.5, py: 2.5, borderTop: used.length === 0 ? 'none' : '1px solid', borderColor: 'divider' }}>
+          <Typography component='h4' sx={{ fontSize: 12, fontWeight: 600, color: 'text.secondary' }}>{t('crush.rules.unused')}</Typography>
+          {unused.map(u => (
+            <Box key={u.rule.id} data-testid='crush-rule' data-rule={u.rule.name} sx={{ pt: 1.5 }}><RuleHead rule={u.rule} /></Box>
+          ))}
+        </Box>
+      )}
     </Box>
   )
 }

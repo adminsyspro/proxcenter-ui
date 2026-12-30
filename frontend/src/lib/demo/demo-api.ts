@@ -18,6 +18,7 @@ import { ruleForecastReading, rulePlan } from '@/lib/resources/ruleReadings'
 import { buildClusterCapacity, buildNodeCapacities, buildStoragePools, computeStoppedAllocation, storageEntryKey, type ConnectionSnapshot } from '@/lib/resources/capacity'
 
 import { demoAvailabilityResponse, demoSettings } from './availabilityDemo'
+import { DEMO_STRETCH_RULE, DEMO_WITNESS, demoOverTwoSites, demoSiteOf, demoStretchReading, demoStretchReadingWithoutSsh, type SiteOf } from './cephSitesDemo'
 import { demoCephCrush, demoCephExporterFailures, demoCephLog, demoCephExporterNodes, demoCephExporterOsd, demoCephHistory, demoCephLive, demoCephOkToStop, demoCephStatus, demoCrushRules, demoCrushTree, parseDemoHistoryOsds } from './cephCockpitDemo'
 import { demoDrainPlan } from './hostDrainDemo'
 import mockDataJson from './mock-data.json'
@@ -492,6 +493,8 @@ function buildCephData(opts: {
   pools: any[]
   monitorHosts: { name: string, addr: string }[]
   mds?: any[]
+  /** The site of a host, on a cluster spread over several. */
+  siteOf?: SiteOf
   /** Managers PVE lists but the mgrmap does not carry (stopped daemons). */
   stoppedManagers?: string[]
 }): any {
@@ -601,7 +604,7 @@ function buildCephData(opts: {
         pgNum: pool.pg_num,
         pgNumTarget: pool.pg_num,
         crushRule: pool.crush_rule,
-        crushRuleName: 'replicated_rule',
+        crushRuleName: opts.siteOf ? DEMO_STRETCH_RULE : 'replicated_rule',
         crushRootId: null,
         pgAutoscaleMode: 'on',
         bytesUsed: pool.bytes_used,
@@ -613,8 +616,8 @@ function buildCephData(opts: {
       })),
     },
     mds: { total: (opts.mds || []).length, list: (opts.mds || []).map(m => ({ version: '19.2.3', ...m })) },
-    crushTree: demoCrushTree(osds),
-    crushRules: demoCrushRules(osds),
+    crushTree: demoCrushTree(osds, opts.siteOf),
+    crushRules: demoCrushRules(osds, opts.siteOf),
     managers: {
       active: opts.monitorHosts[0] ? { name: opts.monitorHosts[0].name, host: opts.monitorHosts[0].name, version: '19.2.3' } : null,
       standbys: opts.monitorHosts.slice(1).map(m => ({ name: m.name, host: m.name, version: '19.2.3' })),
@@ -1665,7 +1668,8 @@ function demoRole(id: string, name: string, description: string, color: string,
   }
 }
 
-const DEMO_CEPH_PROD = buildCephData({
+const DEMO_CEPH_PROD = demoOverTwoSites(buildCephData({
+  siteOf: demoSiteOf,
   nodeName: 'pve-node-01',
   healthStatus: 'HEALTH_OK',
   checks: [],
@@ -1678,26 +1682,28 @@ const DEMO_CEPH_PROD = buildCephData({
   pgStates: { 'active+clean': 256 },
   totalBytes: Math.round(21.67 * TiB / 0.602),
   usedBytes: Math.round(21.67 * TiB),
-  replication: 3,
+  replication: 4,
   readBytesSec: 52428800,
   writeBytesSec: 31457280,
   readOpsSec: 1840,
   writeOpsSec: 920,
   pools: [
-    { id: 0, name: 'rbd-pool', size: 3, min_size: 2, pg_num: 128, type: 'replicated', crush_rule: 0, application: 'rbd', bytes_used: Math.round(51.6 * TiB), max_avail: Math.round(14.3 * TiB), percent_used: 55 },
-    { id: 1, name: 'cephfs-data', size: 3, min_size: 2, pg_num: 64, type: 'replicated', crush_rule: 0, application: 'cephfs', bytes_used: Math.round(9.9 * TiB), max_avail: Math.round(14.3 * TiB), percent_used: 19 },
-    { id: 2, name: 'rgw-pool', size: 3, min_size: 2, pg_num: 64, type: 'replicated', crush_rule: 0, application: 'rgw', bytes_used: Math.round(3.6 * TiB), max_avail: Math.round(14.3 * TiB), percent_used: 8 },
+    { id: 0, name: 'rbd-pool', size: 4, min_size: 2, pg_num: 128, type: 'replicated', crush_rule: 3, application: 'rbd', bytes_used: Math.round(51.6 * TiB), max_avail: Math.round(14.3 * TiB), percent_used: 55 },
+    { id: 1, name: 'cephfs-data', size: 4, min_size: 2, pg_num: 64, type: 'replicated', crush_rule: 3, application: 'cephfs', bytes_used: Math.round(9.9 * TiB), max_avail: Math.round(14.3 * TiB), percent_used: 19 },
+    { id: 2, name: 'rgw-pool', size: 4, min_size: 2, pg_num: 64, type: 'replicated', crush_rule: 3, application: 'rgw', bytes_used: Math.round(3.6 * TiB), max_avail: Math.round(14.3 * TiB), percent_used: 8 },
   ],
   monitorHosts: [
     { name: 'pve-node-01', addr: '10.10.20.1:6789/0' },
     { name: 'pve-node-02', addr: '10.10.20.2:6789/0' },
-    { name: 'pve-node-03', addr: '10.10.20.3:6789/0' },
+    { name: 'pve-node-07', addr: '10.10.20.7:6789/0' },
+    { name: 'pve-node-08', addr: '10.10.20.8:6789/0' },
+    { name: DEMO_WITNESS, addr: '10.10.20.99:6789/0' },
   ],
   mds: [
     { name: 'pve-node-01', host: 'pve-node-01', addr: '10.10.20.1:6801/1', state: 'active', rank: 0 },
     { name: 'pve-node-02', host: 'pve-node-02', addr: '10.10.20.2:6801/1', state: 'standby', rank: null },
   ],
-})
+}))
 
 const DEMO_CEPH_DR = buildCephData({
   nodeName: 'pve-dr-01',
@@ -3373,8 +3379,10 @@ export const EXTRA_MOCKS: MockDataMap = {
   get 'GET:/api/v1/connections/demo-pve-dr-001/ceph/live'() {
     return { data: demoCephLive(DEMO_CEPH_DR, Date.now()) }
   },
-  'GET:/api/v1/connections/demo-pve-cluster-001/ceph/crush': { data: demoCephCrush(DEMO_CEPH_PROD) },
+  'GET:/api/v1/connections/demo-pve-cluster-001/ceph/crush': { data: demoCephCrush(DEMO_CEPH_PROD, demoSiteOf) },
   'GET:/api/v1/connections/demo-pve-dr-001/ceph/crush': { data: demoCephCrush(DEMO_CEPH_DR) },
+  'GET:/api/v1/connections/demo-pve-cluster-001/ceph/stretch-readiness': { data: demoStretchReading(DEMO_CEPH_PROD) },
+  'GET:/api/v1/connections/demo-pve-dr-001/ceph/stretch-readiness': { data: demoStretchReadingWithoutSsh(DEMO_CEPH_DR) },
   'GET:/api/v1/connections/demo-pve-cluster-001/ceph/flags': { data: { flags: [] } },
   'GET:/api/v1/connections/demo-pve-dr-001/ceph/flags': { data: { flags: ['noout', 'norebalance'] } },
   'GET:/api/v1/connections/demo-pve-dr-001/ceph-vms': { data: [] },

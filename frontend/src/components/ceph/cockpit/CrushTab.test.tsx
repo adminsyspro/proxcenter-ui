@@ -8,7 +8,7 @@ import { ThemeProvider, createTheme } from '@mui/material/styles'
 import { SWRConfig } from 'swr'
 
 import en from '@/messages/en.json'
-import { parseCrushMap } from '@/lib/ceph/crushRules'
+import { parseCrushMap, type CrushStep } from '@/lib/ceph/crushRules'
 import type { CephInventory, CockpitTab } from '@/lib/ceph/types'
 
 import type { CockpitTabProps } from './CephCockpit'
@@ -17,6 +17,9 @@ import { jsonRes } from './hooks/testHelpers'
 import { FLEX_FILL, lgStyle } from './fillTestUtils'
 
 vi.mock('@/hooks/usePageVisibility', () => ({ usePageVisible: () => true }))
+const rbac = vi.hoisted(() => ({ admin: true }))
+
+vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: (p: string) => rbac.admin && p === 'storage.admin' }) }))
 
 const theme = createTheme()
 const TiB = 1024 ** 4
@@ -130,16 +133,46 @@ describe('CrushTab', () => {
     expect(screen.getAllByTestId('crush-osd')).toHaveLength(3)
   })
 
-  it('tolerance sentence per pool', async () => {
+  it('says what the pools of a rule survive, once for those with the same answer', async () => {
     serve(fixture('crushmap-3hosts.txt'))
+    renderTab(propsOf({ pools: [pool('ceph-vm'), pool('.mgr'), pool('strict', { minSize: 3 })] }).props)
+
+    const [same, strict, ...others] = await screen.findAllByTestId('crush-tolerance')
+
+    expect(others).toEqual([])
+    expect(same).toHaveAttribute('data-level', 'tolerates')
+    expect(same).toHaveTextContent('survives the loss of 1 host without interruption.')
+    expect(within(same).getAllByRole('button').map(b => b.textContent)).toEqual(['ceph-vm', '.mgr'])
+    expect(same).toHaveTextContent('Replica 3 / min 2')
+    expect(strict).toHaveAttribute('data-level', 'blocks')
+    expect(within(strict).getAllByRole('button').map(b => b.textContent)).toEqual(['strict'])
+    expect(screen.queryByTestId('crush-unused')).toBeNull()
+  })
+
+  it('puts the rules no pool uses last, and says where the copies of each go', async () => {
+    const steps = (...choose: CrushStep[]) => [{ op: 'take', item: 'default' }, ...choose, { op: 'emit' }]
+
+    serve({
+      buckets: fixture('crushmap-3hosts.txt').buckets, types: [],
+      rules: [
+        { id: 1, name: 'stretch_rule', type: 'replicated', steps: steps({ op: 'choose_firstn', num: 0, type: 'datacenter' }, { op: 'chooseleaf_firstn', num: 2, type: 'host' }) },
+        { id: 2, name: 'ec', type: 'erasure', steps: steps({ op: 'chooseleaf_indep', num: 0, type: 'osd' }) },
+        { id: 3, name: 'odd', type: 'replicated', steps: steps() },
+        { id: 0, name: 'replicated_rule', type: 'replicated', steps: steps({ op: 'chooseleaf_firstn', num: 0, type: 'host' }) },
+      ],
+    } as ReturnType<typeof parseCrushMap>)
     renderTab(propsOf().props)
 
-    const line = await screen.findByTestId('crush-tolerance')
+    const rules = await screen.findAllByTestId('crush-rule')
 
-    expect(line).toHaveAttribute('data-level', 'tolerates')
-    expect(line).toHaveTextContent('ceph-vm (Replica 3 / min 2)')
-    expect(line).toHaveTextContent('survives the loss of 1 host without interruption.')
-    expect(within(screen.getByTestId('crush-rule')).getByText('replicated')).toBeInTheDocument()
+    expect(rules.map(r => r.getAttribute('data-rule'))).toEqual(['replicated_rule', 'stretch_rule', 'ec', 'odd'])
+    expect(rules.map(r => within(r).queryByTestId('crush-placement')?.textContent)).toEqual(['host → OSD', 'datacenter → 2 × hosts → OSD', 'OSD', undefined])
+    expect(within(rules[2]).getByText('erasure')).toBeInTheDocument()
+
+    const unused = screen.getByTestId('crush-unused')
+
+    expect(unused).toHaveTextContent('Not used by any pool')
+    expect(within(unused).getAllByTestId('crush-rule')).toHaveLength(3)
   })
 
   it('says so when the tolerance cannot be computed and when the pool blocks I/O', async () => {
@@ -158,7 +191,7 @@ describe('CrushTab', () => {
     expect(line).toHaveTextContent('Tolerance cannot be computed for this rule.')
   })
 
-  it('writes the rule steps in plain words and lists the pools of the rule', async () => {
+  it('writes the steps of the map in plain words under the placement, and opens the pools of the rule', async () => {
     serve(fixture('crushmap-ssd.txt'))
     const { props, set } = propsOf({ pools: [pool('fast', { crushRuleName: 'ssd_rule', crushRule: 1 })] })
 
@@ -166,9 +199,13 @@ describe('CrushTab', () => {
 
     const rule = await screen.findByTestId('crush-rule')
 
-    expect(within(rule).getByTestId('crush-step-take')).toHaveTextContent('take default, class ssd')
-    expect(within(rule).getByTestId('crush-step-chooseleaf_firstn')).toHaveTextContent('choose one host per replica, then an OSD in each')
-    expect(within(rule).getByTestId('crush-step-emit')).toHaveTextContent('emit')
+    fireEvent.mouseOver(within(rule).getByTestId('crush-placement'))
+
+    const map = await screen.findByTestId('crush-steps')
+
+    expect(within(map).getByTestId('crush-step-take')).toHaveTextContent('take default, class ssd')
+    expect(within(map).getByTestId('crush-step-chooseleaf_firstn')).toHaveTextContent('choose one host per replica, then an OSD in each')
+    expect(within(map).getByTestId('crush-step-emit')).toHaveTextContent('emit')
     expect(within(rule).getByText('class ssd')).toBeInTheDocument()
 
     fireEvent.click(within(rule).getByRole('button', { name: 'Open pool fast' }))
@@ -224,4 +261,32 @@ describe('CrushTab', () => {
 
     expect(await screen.findByTestId('crush-error', undefined, { timeout: 8000 })).toHaveTextContent('Could not read the CRUSH map')
   }, 12000)
+})
+
+describe('stretch readiness', () => {
+  const open = async (over: { stretch?: { enabled: boolean }; admin?: boolean } = {}) => {
+    rbac.admin = over.admin ?? true
+    fetchMock.mockResolvedValue(jsonRes(fixture('crushmap-2hosts.txt')))
+    const { props } = propsOf()
+
+    if (over.stretch) (props.inventory.inventory as unknown as Record<string, unknown>).stretch = over.stretch
+    renderTab(props)
+    await screen.findByTestId('crush-tree-card')
+  }
+  const button = () => screen.queryByRole('button', { name: 'Stretch readiness' })
+
+  it('opens the check from the hierarchy, and closes it', async () => {
+    await open()
+    fireEvent.click(button()!)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it.each([
+    ['without the right to manage the storage', { admin: false }],
+    ['once the stretch mode runs', { stretch: { enabled: true } }],
+  ])('is not offered %s', async (_name, over) => {
+    await open(over)
+    expect(button()).toBeNull()
+  })
 })

@@ -6,6 +6,7 @@ import { Alert, Box, Button, Card, IconButton, MenuItem, Select, Skeleton, Typog
 import { useTranslations } from 'next-intl'
 
 import { SMALL_SELECT_SX } from '@/components/settings/destinations/DestinationDialogParts'
+import { useRBAC } from '@/contexts/RBACContext'
 import { crushClasses, crushTree, filterCrushTree, flattenCrushNodes, type CrushNode } from '@/lib/ceph/crushTree'
 import { hostGroups, osdIssues, type HostGroup } from '@/lib/ceph/hostMap'
 import { flagsOnOsd, hostFlagsForNode } from '@/lib/ceph/osdFlagsView'
@@ -16,6 +17,7 @@ import type { CockpitTabProps } from './CephCockpit'
 import CrushRules, { useDomainLabel } from './CrushRules'
 import { useCephCrush } from './hooks/useCephCrush'
 import { useSiteTolerance } from './hooks/useSiteTolerance'
+import StretchReadinessDialog from './StretchReadinessDialog'
 import { CephOsdGlyph, fillColumnLg, fillGrowLg, HostGlyph, Tag, TABULAR, ThresholdBar, useStableByKey, usePercent } from './ui'
 
 /*
@@ -164,6 +166,8 @@ export default function CrushTab({ conn, live, inventory, url, ratios, osdFlags 
   const [deviceClass, setDeviceClass] = useState('')
   const [pick, setPick] = useState<Set<string> | null>(null)
   const [page, setPage] = useState(0)
+  const [stretchOpen, setStretchOpen] = useState(false)
+  const { hasPermission } = useRBAC()
 
   const checks = live.live?.health.checks ?? inv?.health.checks
   const rawIssues = useMemo(() => osdIssues(checks ?? []), [checks])
@@ -210,6 +214,9 @@ export default function CrushTab({ conn, live, inventory, url, ratios, osdFlags 
   const current = Math.min(page, pageCount - 1)
   const shown = rows.slice(current * CRUSH_PAGE_SIZE, (current + 1) * CRUSH_PAGE_SIZE)
 
+  // Pointless once the stretch mode runs, and a check that goes through SSH needs the right to manage the storage.
+  const canCheckStretch = !inv.stretch?.enabled && hasPermission('storage.admin')
+
   const toggle = (id: string) => {
     const next = new Set(unfolded)
 
@@ -225,6 +232,9 @@ export default function CrushTab({ conn, live, inventory, url, ratios, osdFlags 
           <i className='ri-node-tree' style={{ fontSize: 16, opacity: 0.6 }} aria-hidden />
           <Typography component='h3' sx={{ fontSize: 14, fontWeight: 700 }}>{t('crush.tree.title')}</Typography>
           <Box sx={{ flex: 1 }} />
+          {canCheckStretch && (
+            <Button size='small' startIcon={<i className='ri-scales-3-line' aria-hidden />} onClick={() => setStretchOpen(true)}>{t('stretch.open')}</Button>
+          )}
           <Select
             size='small'
             displayEmpty
@@ -274,13 +284,11 @@ export default function CrushTab({ conn, live, inventory, url, ratios, osdFlags 
       </Card>
 
       <Card variant='outlined' data-testid='crush-rules-card'>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 1.25 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 1.25, minHeight: 46 }}>
           <i className='ri-route-line' style={{ fontSize: 16, opacity: 0.6 }} aria-hidden />
           <Typography component='h3' sx={{ fontSize: 14, fontWeight: 700 }}>{t('crush.rules.title')}</Typography>
-          <Box sx={{ flex: 1 }} />
-          <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('crush.rules.source')}</Typography>
         </Box>
-        <Box sx={{ px: 1.5, pb: 0.5, borderTop: '1px solid', borderColor: 'divider' }}>
+        <Box sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
           <CrushRules
             rules={crush.rules}
             buckets={crush.buckets}
@@ -290,6 +298,7 @@ export default function CrushTab({ conn, live, inventory, url, ratios, osdFlags 
           />
         </Box>
       </Card>
+      {stretchOpen && canCheckStretch && <StretchReadinessDialog conn={conn} inventory={inv} crush={crush} nearfull={ratios.nearfull} onClose={() => setStretchOpen(false)} />}
     </Box>
   )
 }

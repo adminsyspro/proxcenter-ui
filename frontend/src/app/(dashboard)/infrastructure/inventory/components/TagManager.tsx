@@ -19,6 +19,8 @@ import {
 
 import { useTagColors } from '@/contexts/TagColorContext'
 import { useToast } from '@/contexts/ToastContext'
+import { putGuestConfig } from '@/lib/proxmox/guestConfigClient'
+import { canChangeTagWith, canCreateTagWith, fetchTagAccess, isReservedZoneTag, isTagReadOnly, type TagAccess } from '@/lib/proxmox/tagAccessClient'
 
 import { sanitizeTag, filterTagInput } from '../helpers'
 
@@ -34,15 +36,6 @@ type TagManagerProps = {
   onTagsChange: (newTags: string[]) => void
 }
 
-/** GET /api/v1/connections/{id}/tag-access: the datacenter User Tag Access as it applies to this user (#1208). */
-type TagAccess = {
-  userAllow: 'free' | 'list' | 'existing' | 'none'
-  privileged: boolean
-  freeform: boolean
-  allowedTags: string[]
-  lockedTags: string[]
-}
-
 function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManagerProps) {
   const t = useTranslations()
   const toast = useToast()
@@ -56,27 +49,16 @@ function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManager
   const open = Boolean(anchorEl)
 
   const loadAccess = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/tag-access`, { cache: 'no-store' })
+    const next = await fetchTagAccess(connId)
 
-      if (res.ok) setAccess((await res.json())?.data ?? null)
-    } catch (e) {
-      console.error('Failed to load tag access', e)
-    }
+    if (next) setAccess(next)
   }, [connId])
 
   useEffect(() => { void loadAccess() }, [loadAccess])
 
-  // Until the policy is known the editor stays open: the API enforces it anyway.
-  const canChange = (tag: string) => {
-    if (!access || access.privileged) return true
-    if (access.lockedTags.includes(tag)) return false
-
-    return access.freeform || access.allowedTags.includes(tag)
-  }
-
-  const canCreate = !access || access.privileged || access.freeform
-  const readOnly = !!access && !access.privileged && !access.freeform && access.allowedTags.length === 0
+  const canChange = (tag: string) => canChangeTagWith(access, tag)
+  const canCreate = canCreateTagWith(access)
+  const readOnly = isTagReadOnly(access)
 
   // Recharger les tags autorisés quand on ouvre le popover
   const handleOpenAdd = async (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -91,75 +73,41 @@ function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManager
     setNewTagInput('')
   }
 
-  // Ajouter un tag
-  const handleAddTag = async (tagToAdd: string) => {
-    const sanitized = sanitizeTag(tagToAdd)
-
-    if (!sanitized || tags.includes(sanitized) || !canChange(sanitized)) return
-    
+  // Sends the list with the one shown here: the route applies the difference to
+  // the tags the guest has in Proxmox now, and answers the result (#1630).
+  const saveTags = async (newTags: string[]) => {
     setBusy(true)
 
     try {
-      const newTags = [...tags, sanitized]
-      const tagsString = newTags.join(';')
-      
-      const res = await fetch(
-        `/api/v1/connections/${encodeURIComponent(connId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(vmid)}/config`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tags: tagsString })
-        }
-      )
-      
-      if (res.ok) {
-        onTagsChange(newTags)
-        setNewTagInput('')
-      } else {
-        const err = await res.json().catch(() => ({}))
+      const written = await putGuestConfig(connId, type, node, vmid, { tags: newTags.join(';'), baseTags: tags.join(';') })
 
-        toast.error(`${t('common.error')}: ${err?.error || res.status}`)
-      }
+      onTagsChange(written ?? newTags)
+
+      return true
     } catch (e: any) {
       toast.error(`${t('common.error')}: ${e?.message || e}`)
+
+      return false
     } finally {
       setBusy(false)
     }
   }
 
-  // Supprimer un tag
-  const handleRemoveTag = async (tagToRemove: string) => {
-    setBusy(true)
+  const handleAddTag = async (tag: string) => {
+    if (!tag || tags.includes(tag)) return
+    if (isReservedZoneTag(access, tag)) {
+      toast.error(t('inventory.tagAccessZone'))
 
-    try {
-      const newTags = tags.filter(t => t !== tagToRemove)
-      // Si plus aucun tag, Proxmox requiert `delete=tags` plutôt que `tags=` (chaîne vide ignorée)
-      const body = newTags.length > 0
-        ? { tags: newTags.join(';') }
-        : { delete: 'tags' }
-
-      const res = await fetch(
-        `/api/v1/connections/${encodeURIComponent(connId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(vmid)}/config`,
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
-        }
-      )
-      
-      if (res.ok) {
-        onTagsChange(newTags)
-      } else {
-        const err = await res.json().catch(() => ({}))
-
-        toast.error(`${t('common.error')}: ${err?.error || res.status}`)
-      }
-    } catch (e: any) {
-      toast.error(`${t('common.error')}: ${e?.message || e}`)
-    } finally {
-      setBusy(false)
+      return
     }
+    if (!canChange(tag)) return
+    if (await saveTags([...tags, tag])) setNewTagInput('')
   }
+
+  // Only a typed tag is normalized: one Proxmox already has is written as it is.
+  const handleAddTyped = () => handleAddTag(sanitizeTag(newTagInput, access?.caseSensitive))
+
+  const handleRemoveTag = (tagToRemove: string) => saveTags(tags.filter(t => t !== tagToRemove))
 
   // Tags autorisés mais pas encore sur cette VM
   const suggestedTags = (access?.allowedTags ?? []).filter(t => !tags.includes(t))
@@ -172,14 +120,16 @@ function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManager
         // own 8 % tint vanished on the dark theme for dark tags.
         const { bg, fg } = getColor(tag)
         const removable = canChange(tag)
-        const lockedHint = access?.lockedTags.includes(tag) ? t('inventory.tagAccessLocked') : t('inventory.tagAccessReadOnly')
+        let lockedHint = access?.lockedTags.includes(tag) ? t('inventory.tagAccessLocked') : t('inventory.tagAccessReadOnly')
+
+        if (isReservedZoneTag(access, tag)) lockedHint = t('inventory.tagAccessZone')
 
         const chip = (
           <Chip
             key={tag}
             size="small"
             icon={<i className="ri-price-tag-3-fill" style={{ fontSize: 11, color: fg, marginLeft: 6 }} />}
-            label={tag.toLowerCase()}
+            label={tag}
             disabled={busy}
             onDelete={removable ? () => handleRemoveTag(tag) : undefined}
             deleteIcon={
@@ -239,7 +189,7 @@ function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManager
         transformOrigin={{ vertical: 'top', horizontal: 'left' }}
       >
         <Box sx={{ p: 2, minWidth: 280 }}>
-          <Typography variant="subtitle2" fontWeight={900} sx={{ mb: 1.5 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 900, mb: 1.5 }}>
             {t('inventory.addTag')}
           </Typography>
 
@@ -250,10 +200,10 @@ function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManager
                 size="small"
                 placeholder={t('inventoryPage.newTag')}
                 value={newTagInput}
-                onChange={e => setNewTagInput(filterTagInput(e.target.value))}
+                onChange={e => setNewTagInput(filterTagInput(e.target.value, access?.caseSensitive))}
                 onKeyDown={e => {
                   if (e.key === 'Enter' && newTagInput.trim()) {
-                    void handleAddTag(newTagInput)
+                    void handleAddTyped()
                   }
                 }}
                 disabled={busy}
@@ -263,7 +213,7 @@ function TagManager({ tags, connId, node, type, vmid, onTagsChange }: TagManager
                 size="small"
                 variant="contained"
                 disabled={!newTagInput.trim() || busy}
-                onClick={() => handleAddTag(newTagInput)}
+                onClick={() => handleAddTyped()}
               >
                 {t('common.add')}
               </Button>

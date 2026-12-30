@@ -1,15 +1,10 @@
 import '@testing-library/jest-dom/vitest'
-import { vi, beforeAll, afterEach, afterAll } from 'vitest'
+import { cleanup } from '@testing-library/react'
+import { beforeAll, afterEach, afterAll } from 'vitest'
 import { server } from './msw-server'
 
-// MUI + DataGrid touch browser APIs jsdom lacks.
-if (!window.matchMedia) {
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: false, media: query, onchange: null,
-    addListener: vi.fn(), removeListener: vi.fn(),
-    addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
-  }))
-}
+// MUI + DataGrid touch browser APIs jsdom lacks. `matchMedia` is jsdom's own, for
+// a 1024 px window: `withWindowWidth` (./viewport) gives a test another width.
 class RO { observe() {} unobserve() {} disconnect() {} }
 globalThis.ResizeObserver ||= RO as any
 globalThis.IntersectionObserver ||= RO as any
@@ -43,4 +38,11 @@ for (const name of ['localStorage', 'sessionStorage'] as const) {
 // fixture fails the test instead of silently returning empty data.
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => server.resetHandlers())
+
+// Unmount what each test rendered. Without globals, Testing Library does not
+// register its own cleanup: the last tree of a file stayed mounted when the
+// worker tore jsdom down, and a pending React update (an MUI transition, a
+// timer) then ran against a missing window, "window is not defined", an
+// uncaught error that fails the CI run although every test passed.
+afterEach(() => cleanup())
 afterAll(() => server.close())

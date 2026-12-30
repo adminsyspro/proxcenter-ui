@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup } from '@testing-library/react'
 
-import { renderWithProviders, screen } from '@/__tests__/setup/renderWithProviders'
+import { fireEvent, renderWithProviders, screen } from '@/__tests__/setup/renderWithProviders'
 
 import SshSudoCell, { sudoMode } from './SshSudoCell'
 
@@ -42,5 +42,14 @@ describe('SshSudoCell', () => {
     cleanup()
     renderWithProviders(<SshSudoCell connection={{ sshEnabled: false }} />)
     expect(screen.getByText('-')).toBeTruthy()
+  })
+
+  it('marks root as a warning and recommends the restricted account', async () => {
+    renderWithProviders(<SshSudoCell connection={{ sshEnabled: true, sshUser: 'root', sshUseSudo: false }} />)
+    const chip = screen.getByText('root').closest('.MuiChip-root')!
+
+    expect(chip.className).toContain('MuiChip-colorWarning')
+    fireEvent.mouseOver(chip)
+    expect(await screen.findByText(/A dedicated account limited by sudoers is recommended/)).toBeTruthy()
   })
 })

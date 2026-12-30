@@ -10,12 +10,15 @@ import type { ChipProps } from '@mui/material/Chip'
 
 // Type Imports
 import type { MenuAdornment, MenuDataItem } from '@menu/types'
-import { useMenuAccess } from '@/hooks/useMenuAccess'
-import { menuEntryVisible } from '@/lib/menu/access'
 
 // Component Imports
 import { SubMenu as HorizontalSubMenu, MenuItem as HorizontalMenuItem } from '@menu/horizontal-menu'
 import { SubMenu as VerticalSubMenu, MenuItem as VerticalMenuItem, MenuSection } from '@menu/vertical-menu'
+
+import Skeleton from '@mui/material/Skeleton'
+
+// Access rules shared with the burger menu and the search palette
+import { menuEntryAllowed, menuSectionAllowed, useMenuAccess } from '@menu/menuAccess'
 
 const isChip = (value: MenuAdornment): value is ChipProps & { label: ReactNode } =>
   typeof value === 'object' && value !== null && !isValidElement(value) && 'label' in value && Boolean(value.label)
@@ -27,16 +30,9 @@ const renderAdornment = (value: MenuAdornment): ReactNode =>
 // Generate a menu from the menu data array
 export const GenerateVerticalMenu = ({ menuData }: { menuData: MenuDataItem[] }) => {
   const access = useMenuAccess()
-  const { hasAnyPermission } = access
-  // Fail closed: nothing shows before the rights are known (menuEntryVisible).
-  const canView = (item: MenuDataItem) => menuEntryVisible(item, access)
 
-  // Fonction pour filtrer les enfants accessibles (RBAC + licence)
-  const filterChildren = (children?: MenuDataItem[]) => {
-    if (!children) return []
-
-    return children.filter(child => canView(child))
-  }
+  const filterChildren = (children?: MenuDataItem[]) =>
+    (children ?? []).filter(child => menuEntryAllowed(child, access))
 
   const renderMenuItems = (data: MenuDataItem[]): ReactNode[] => {
     return data.map((item, index) => {
@@ -55,9 +51,7 @@ export const GenerateVerticalMenu = ({ menuData }: { menuData: MenuDataItem[] })
         if (filteredChildren.length === 0) return null
 
         // Vérifier aussi les permissions de la section elle-même
-        if (permissions && permissions.length > 0 && !hasAnyPermission(permissions)) {
-          return null
-        }
+        if (!menuSectionAllowed(menuSectionItem, access)) return null
 
         const SectionIcon = icon ? <i className={icon} /> : null
 
@@ -74,8 +68,8 @@ export const GenerateVerticalMenu = ({ menuData }: { menuData: MenuDataItem[] })
         )
       }
 
-      // Droits, tenant, vDC et licence (menuEntryVisible)
-      if (!canView(item)) return null
+      // Droits, tenant et licence de l'item
+      if (!menuEntryAllowed(item, access)) return null
 
       // Check if the current item is a sub menu
       if (subMenuItem.children) {
@@ -126,29 +120,38 @@ export const GenerateVerticalMenu = ({ menuData }: { menuData: MenuDataItem[] })
     }).filter(Boolean) // Filtrer les null
   }
 
+  // Nothing is listed before the rights are known: placeholders hold the place.
+  if (!access.ready) return <MenuPlaceholder />
+
   return <>{renderMenuItems(menuData)}</>
+}
+
+const PLACEHOLDER_WIDTHS = ['62%', '54%', '70%', '48%', '66%', '58%']
+
+function MenuPlaceholder() {
+  return (
+    <li aria-hidden='true' data-menu-placeholder='' style={{ listStyle: 'none', padding: '8px 20px' }}>
+      {PLACEHOLDER_WIDTHS.map((width, index) => (
+        <Skeleton key={index} variant='rounded' height={22} width={width} sx={{ my: 1.75, opacity: 0.5 }} />
+      ))}
+    </li>
+  )
 }
 
 // Generate a menu from the menu data array
 export const GenerateHorizontalMenu = ({ menuData }: { menuData: MenuDataItem[] }) => {
   const access = useMenuAccess()
-  const { hasAnyPermission } = access
-  // Fail closed: nothing shows before the rights are known (menuEntryVisible).
-  const canView = (item: MenuDataItem) => menuEntryVisible(item, access)
 
-  const filterChildren = (children?: MenuDataItem[]) => {
-    if (!children) return []
-
-    return children.filter(child => canView(child))
-  }
+  const filterChildren = (children?: MenuDataItem[]) =>
+    (children ?? []).filter(child => menuEntryAllowed(child, access))
 
   const renderMenuItems = (data: MenuDataItem[]): ReactNode[] => {
     return data.map((item, index) => {
       const subMenuItem = item
       const menuItem = item
 
-      // Vérifier les permissions
-      if (!canView(item)) return null
+      // Droits, tenant et licence de l'item
+      if (!menuEntryAllowed(item, access)) return null
 
       // Check if the current item is a sub menu
       if (subMenuItem.children) {

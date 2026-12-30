@@ -9,7 +9,7 @@ import RestoreDrillsTab from './RestoreDrillsTab'
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => toast }))
 
-const rbac = vi.hoisted(() => ({ value: { loading: false, hasPermission: (_p: string) => true } }))
+const rbac = vi.hoisted(() => ({ value: { loading: false, hasPermission: (_p: string): boolean => true } }))
 vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => rbac.value }))
 
 const swr = vi.hoisted(() => ({

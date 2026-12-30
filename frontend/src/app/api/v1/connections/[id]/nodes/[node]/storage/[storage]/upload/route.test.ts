@@ -200,6 +200,18 @@ describe("POST upload: tenant write guard sees the filename on both legs", () =>
     expect(guardMock).toHaveBeenCalledWith("conn-1", "isolib", { filename: "custom-acme-debian.iso", content: "vztmpl" })
   })
 
+  it("a quote in the file name never reaches the multipart field Proxmox reads the name from", async () => {
+    nameMock.mockImplementation(async (_id: string, _storage: string, name: string) => name)
+    const res = await callRoute(POST, {
+      method: "POST",
+      params: PARAMS,
+      headers: { "x-chunk-index": "0", "x-total-size": "10", "x-file-name": 'custom-other-x.iso"/mine.iso', "x-upload-id": "u-quote" },
+      body: "0123456789",
+    })
+    expect(res.status).toBe(200)
+    expect(guardMock).toHaveBeenCalledWith("conn-1", "isolib", { filename: "custom-other-x.iso_/mine.iso", content: "iso" })
+  })
+
   it("finalize leg: an explicit X-File-Name goes through tenantUploadFilename before the guard", async () => {
     nameMock.mockResolvedValue("custom-acme-y.iso")
     const res = await callRoute(POST, {

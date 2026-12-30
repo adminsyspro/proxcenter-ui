@@ -249,7 +249,7 @@ describe('banner: emergency stop', () => {
     renderTab()
 
     const alert = (await screen.findByText('Emergency stop active: every zone is in observation')).closest('[role="alert"]') as HTMLElement
-    expect(alert.className).toContain('MuiAlert-filledError')
+    expect(alert.className).toContain('MuiAlert-colorError')
     expect(screen.queryByRole('button', { name: 'Emergency stop' })).toBeNull()
 
     fireEvent.click(within(alert).getByRole('button', { name: 'Resume' }))

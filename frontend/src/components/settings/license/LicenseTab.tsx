@@ -12,7 +12,8 @@ import {
 import { useLicense } from '@/contexts/LicenseContext'
 import { useLicenseManagement } from '@/hooks/useLicenseManagement'
 import { isMultiLicenseEnabled } from '@/lib/features'
-import { optionDisplayName } from '@/lib/license/features'
+import { Features, effectiveHasFeature, optionDisplayName } from '@/lib/license/features'
+import { useK8sNodeQuota } from '@/components/k8s/license/useK8sNodeQuota'
 import { buildLicenseAlerts, buildLicenseSummary } from '@/lib/license/summary'
 import type { LicenseStatus } from '@/lib/license/summary'
 import { buildLicenseTableRows, computePerTenantRollup } from '@/lib/license/view'
@@ -90,6 +91,8 @@ export default function LicenseTab() {
     downloadLicenseRequest, resetInstallIdentity, refreshLicenseStatus, startConnection, cancelConnection, checkinNow,
   } = useLicenseManagement()
   const licenseStatus: LicenseStatus | null = rawLicenseStatus
+  // The K8S add-on row says how many of its nodes are in use (all tenants).
+  const { figures: k8sFigures } = useK8sNodeQuota(effectiveHasFeature(licenseStatus, Features.KUBERNETES))
 
   const [licenseKey, setLicenseKey] = useState('')
   const [keyDialogOpen, setKeyDialogOpen] = useState(false)
@@ -314,7 +317,7 @@ export default function LicenseTab() {
     const extra = [...heldById.values()].filter(h => h.lost && !listed.has(h.license_id)).map((h): LicenseSectionRow => ({
       rowId: `held-${h.license_id}`, licenseId: h.license_id, role: h.kind === 'option' ? 'option' : 'import', edition: '', label: h.label,
       licensedTo: '', usedNodes: 0, maxNodes: 0, unlimited: false, expiresAt: null, clusterUuid: null, connectionIds: [], state: 'unknown',
-      exceeded: false, capabilities: [], heldOnly: true,
+      exceeded: false, capabilities: [], quantities: {}, heldOnly: true,
     }))
 
     return extra.length ? [...licenseRows, ...extra] : licenseRows
@@ -499,8 +502,8 @@ export default function LicenseTab() {
         <Card variant='outlined' sx={{ mb: 2 }}>
           <CardContent sx={{ p: 3, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
             <Box sx={{ flex: 1 }}>
-              <Typography variant='subtitle1' fontWeight={600}>{t('settings.licenseTab.summary.unknownTitle')}</Typography>
-              <Typography variant='body2' color='text.secondary'>{t('settings.licenseTab.summary.unknownBody')}</Typography>
+              <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('settings.licenseTab.summary.unknownTitle')}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('settings.licenseTab.summary.unknownBody')}</Typography>
             </Box>
             <Button variant='outlined' size='small' onClick={() => loadLicenseStatus()} startIcon={<i className='ri-refresh-line' />}>{t('settings.licenseTab.actions.retry')}</Button>
           </CardContent>
@@ -538,6 +541,7 @@ export default function LicenseTab() {
               onEditMapping={openEditMapping}
               onRemove={row => setRemoveTarget({ rowId: row.rowId, licenseId: row.licenseId })}
               onDeactivate={() => setDeactivateDialogOpen(true)}
+              k8sNodesInUse={k8sFigures?.used ?? null}
             />
           )}
           {mlEnabled && licensed && (
@@ -559,7 +563,7 @@ export default function LicenseTab() {
             placeholder={t('settings.licenseKeyPlaceholder')}
             value={licenseKey}
             onChange={e => { setLicenseKey(e.target.value); setBindingMismatch(null) }}
-            InputProps={{ sx: { fontFamily: 'JetBrains Mono, monospace', fontSize: '0.85rem' } }}
+            slotProps={{ input: { sx: { fontFamily: 'JetBrains Mono, monospace', fontSize: '0.85rem' } } }}
           />
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
@@ -591,7 +595,7 @@ export default function LicenseTab() {
           {t('settings.licenseTab.offline.title')}
         </DialogTitle>
         <DialogContent>
-          <Typography variant='body2' color='text.secondary'>{t('settings.licenseTab.offline.intro')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('settings.licenseTab.offline.intro')}</Typography>
           <Box component='ol' sx={{ pl: 2.5, mt: 1.5, mb: 0, display: 'grid', gap: 1 }}>
             {[1, 2, 3, 4].map(n => (
               <Typography key={n} component='li' variant='body2'>
@@ -697,7 +701,7 @@ export default function LicenseTab() {
         <DialogContent>
           <Typography variant='caption' sx={{ opacity: 0.7, display: 'block', mb: 1.5 }}>{t('settings.licenseTab.excluded.help')}</Typography>
           {countedConns.length === 0 ? (
-            <Typography variant='body2' color='text.secondary'>{t('settings.licenseTab.excluded.allExcluded')}</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('settings.licenseTab.excluded.allExcluded')}</Typography>
           ) : (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
               {countedConns.map(c => (

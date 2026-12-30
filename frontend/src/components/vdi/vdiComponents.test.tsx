@@ -1765,7 +1765,7 @@ describe('DesktopsTable RDP', () => {
     expect(todo.textContent!.length).toBeGreaterThan(40)
   })
 
-  it.each([
+  it.each<[string, Record<string, unknown>]>([
     ['assigned', {}],
     ['in_use', {}],
     ['ready', { lastSessionEndAt: '2026-12-01T10:00:00Z' }],

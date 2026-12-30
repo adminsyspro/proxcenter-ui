@@ -4,9 +4,10 @@ import type { PveConn } from "@/lib/connections/getConnection"
 import { pveFetch } from "@/lib/proxmox/client"
 import { checkPermission, filterVmsByPermission, getRBACContext, PERMISSIONS } from "@/lib/rbac"
 import { sessionGuestVisibility } from "@/lib/vdc/guestGuard"
+import { reservedZonePrefix } from "@/lib/microseg/zoneTags"
 
 import {
-  buildTagPolicy, changedTags, findTagDenial, parseTagAccessConfig, policyNeedsGuestTags, splitTags,
+  buildTagPolicy, changedTags, findTagDenial, isTagList, isZoneTag, parseTagAccessConfig, policyNeedsGuestTags, splitTags,
   type TagPolicy,
 } from "./tagAccess"
 
@@ -56,7 +57,9 @@ export async function loadTagPolicy(
 
 /**
  * Applies the datacenter User Tag Access and Registered Tags to a tag change
- * (#1208). Returns a 403 for the first tag the user may not add or remove.
+ * (#1208), and keeps the tags of the micro-segmentation zones to the provider
+ * on a cluster the tenant does not own, whatever the role of the user.
+ * Returns a 403 for the first tag the user may not add or remove.
  */
 export async function enforceGuestTagAccess(input: {
   connId: string
@@ -64,7 +67,23 @@ export async function enforceGuestTagAccess(input: {
   oldTags: unknown
   newTags: unknown
 }): Promise<NextResponse | null> {
-  if (changedTags(input.oldTags, input.newTags).length === 0) return null
+  if (!isTagList(input.newTags)) {
+    return NextResponse.json({
+      error: "Invalid tags: a tag has letters without accents, digits, and _ - + . after its first character",
+      code: "INVALID_TAGS",
+    }, { status: 400 })
+  }
+  const changed = changedTags(input.oldTags, input.newTags)
+  if (changed.length === 0) return null
+
+  const zonePrefix = await reservedZonePrefix(input.connId)
+  const zoneTag = zonePrefix && changed.find(tag => isZoneTag(tag, zonePrefix))
+  if (zoneTag) {
+    return NextResponse.json({
+      error: `Tag '${zoneTag}' sets the micro-segmentation zone of the guest: only your provider may add or remove it`,
+      code: "ZONE_TAG_DENIED", tag: zoneTag,
+    }, { status: 403 })
+  }
   if (await isTagPrivileged(input.connId)) return null
 
   const { policy } = await loadTagPolicy(input.connId, input.conn, { guestTags: "when-needed", privileged: false })

@@ -387,7 +387,13 @@ export async function syncProviderGrants(
   // left the mapped group, so both the row and the membership it stood on go.
   for (const tenantId of ownedTenants) {
     if (byTenant.has(tenantId)) continue
-    await db.rbacUserRole.deleteMany({ where: { userId, tenantId, id: { startsWith: idPrefix } } })
+    // The other directory's rows go too: left over from before the account moved
+    // to this one, they would outlive the group for good.
+    await db.rbacUserRole.deleteMany({ where: { userId, tenantId, OR: PROVIDER_ID_PREFIXES.map(prefix => ({ id: { startsWith: prefix } })) } })
+    // Leaving the tenant drops every role held there: a member an admin also
+    // granted a role to stays, with that role.
+    const kept = await db.rbacUserRole.findFirst({ where: { userId, tenantId, ...activeRow(now) }, select: { id: true } })
+    if (kept) continue
     await tryMembership(`remove ${userId} from ${tenantId}`, () => membership.remove(userId, tenantId))
   }
 }

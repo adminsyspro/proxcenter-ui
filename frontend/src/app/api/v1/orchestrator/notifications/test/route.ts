@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic"
 import { NextRequest, NextResponse } from 'next/server'
 
 import { orchestratorFetch } from '@/lib/orchestrator'
+import { refuseAmbiguousBody } from '@/lib/orchestrator/requestBody'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { requireProviderTenant } from '@/lib/tenant'
 
@@ -16,6 +17,8 @@ export async function POST(request: NextRequest) {
     if (providerGate) return providerGate
 
     const body = await request.json()
+    const ambiguous = refuseAmbiguousBody(body)
+    if (ambiguous) return ambiguous
 
     const data = await orchestratorFetch('/notifications/test', {
       method: 'POST',

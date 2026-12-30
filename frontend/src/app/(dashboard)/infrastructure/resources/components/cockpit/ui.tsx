@@ -44,7 +44,7 @@ function GaugeTrack({ pct, height }: { pct: number; height: number }) {
  */
 export function UsageBar({ pct, warning, critical, width = 120 }: { pct: number; warning: number; critical: number; width?: number }) {
   return (
-    <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: width }}>
+    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: width }}>
       <Box sx={{ flex: 1 }}><GaugeTrack pct={pct} height={8} /></Box>
       <Typography variant="body2" sx={{ minWidth: 44, textAlign: 'right', fontWeight: 600, color: pct >= warning ? usageColor(pct, warning, critical) : 'text.primary' }}>
         {Math.round(pct)}%
@@ -81,17 +81,16 @@ export function SectionCard({ id, icon, title, subtitle, action, children, flush
       <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 }, ...(flush && { px: 0 }), ...(fill && { flex: 1, display: 'flex', flexDirection: 'column' }) }}>
         <Stack
           direction="row"
-          alignItems="center"
           spacing={1.5}
           onClick={onToggle}
-          sx={{ mb: open ? 2 : 0, px: flush ? 2.5 : 0, transition: 'margin 150ms', ...(foldable && { cursor: 'pointer', userSelect: 'none' }) }}
+          sx={{ alignItems: 'center', mb: open ? 2 : 0, px: flush ? 2.5 : 0, transition: 'margin 150ms', ...(foldable && { cursor: 'pointer', userSelect: 'none' }) }}
         >
           <Box sx={{ width: 32, height: 32, borderRadius: 1.5, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: alpha(COLORS.primary, 0.1), color: COLORS.primary, flexShrink: 0 }}>
             <i className={icon} style={{ fontSize: 18 }} />
           </Box>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant="subtitle1" fontWeight={700} noWrap>{title}</Typography>
-            {subtitle && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }} noWrap>{subtitle}</Typography>}
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }} noWrap>{title}</Typography>
+            {subtitle && <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }} noWrap>{subtitle}</Typography>}
           </Box>
           {action}
           {foldable && (
@@ -171,9 +170,9 @@ export function PagedTable<T>({ items, children, focusIndex, focusNonce }: {
 
 export function EmptyState({ icon, text }: { icon: string; text: string }) {
   return (
-    <Stack alignItems="center" spacing={1} sx={{ py: 4, color: 'text.secondary' }}>
+    <Stack spacing={1} sx={{ alignItems: 'center', py: 4, color: 'text.secondary' }}>
       <i className={icon} style={{ fontSize: 28, opacity: 0.5 }} />
-      <Typography variant="body2" color="text.secondary">{text}</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary' }}>{text}</Typography>
     </Stack>
   )
 }
@@ -202,7 +201,7 @@ export function AiPending({ title, hint, testId }: { title: string; hint: string
   }, [])
 
   return (
-    <Stack data-testid={testId} aria-busy="true" role="status" alignItems="center" spacing={1.25} sx={{ py: 5, textAlign: 'center' }}>
+    <Stack data-testid={testId} aria-busy="true" role="status" spacing={1.25} sx={{ alignItems: 'center', py: 5, textAlign: 'center' }}>
       <Box sx={{ position: 'relative', display: 'inline-flex', mb: 0.5 }}>
         <CircularProgress variant="determinate" value={100} size={48} thickness={3} sx={{ color: alpha(COLORS.primary, 0.15) }} />
         <CircularProgress size={48} thickness={3} sx={{ color: COLORS.primary, position: 'absolute', left: 0 }} />
@@ -210,10 +209,10 @@ export function AiPending({ title, hint, testId }: { title: string; hint: string
           <i className="ri-sparkling-line" style={{ fontSize: 20 }} />
         </Box>
       </Box>
-      <Typography variant="subtitle1" fontWeight={700}>{title}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 460 }}>{hint}</Typography>
+      <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{title}</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary', maxWidth: 460 }}>{hint}</Typography>
       {seconds >= 3 && (
-        <Typography variant="caption" color="text.secondary">{t('resources.cockpit.aiElapsed', { seconds })}</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('resources.cockpit.aiElapsed', { seconds })}</Typography>
       )}
     </Stack>
   )
@@ -224,7 +223,7 @@ export function Conclusion({ explanation, action }: { explanation: string; actio
   if (!explanation && !action) return null
 
   return (
-    <Typography variant="body2" color="text.secondary">
+    <Typography variant="body2" sx={{ color: 'text.secondary' }}>
       {explanation}
       {explanation && action && ' '}
       {action && (

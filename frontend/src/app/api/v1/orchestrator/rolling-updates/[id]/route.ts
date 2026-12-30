@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 
-import { getTenantConnectionIds } from "@/lib/tenant"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { mayReachRollingUpdate } from "@/lib/rolling/updateScope"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { orchestratorSegment, OrchestratorPathError } from "@/lib/orchestrator/client"
 import { publicRollingUpdates } from "@/lib/rollingUpdate/publicRollingUpdate"
@@ -34,13 +34,10 @@ export async function GET(
       )
     }
 
-    // Verify rolling update belongs to tenant
+    // On a cluster of the tenant, and one the caller may see
     const ru = data?.data || data
-    if (ru?.connection_id) {
-      const tenantConnectionIds = await getTenantConnectionIds()
-      if (!tenantConnectionIds.has(ru.connection_id)) {
-        return NextResponse.json({ error: 'Rolling update not found' }, { status: 404 })
-      }
+    if (!(await mayReachRollingUpdate(ru, PERMISSIONS.AUTOMATION_VIEW))) {
+      return NextResponse.json({ error: 'Rolling update not found' }, { status: 404 })
     }
 
     return NextResponse.json({ data: publicRollingUpdates(data) })

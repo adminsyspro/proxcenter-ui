@@ -9,6 +9,8 @@ import '@xyflow/react/dist/style.css'
 import { Box, useTheme, type Theme } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
+import { flowTheme, moveDuration } from '@/lib/flow/canvas'
+
 import { EdgeClickContext, FlowEdge } from './FlowEdge'
 import { IpNode, ZoneBoxNode } from './MapBoxNodes'
 import { PveCluster, PveNode } from './PveNode'
@@ -50,6 +52,7 @@ export function canvasSx(theme: Theme) {
     '& .react-flow__controls-button': {
       bgcolor: 'background.paper', color: 'text.primary', borderBottom: `1px solid ${theme.palette.divider}`,
       '& svg': { fill: 'currentColor' }, '&:hover': { bgcolor: 'action.hover' },
+      '&:last-child': { borderBottom: 'none' },
     },
     '& .react-flow__minimap': { bgcolor: 'background.paper', border: `1px solid ${theme.palette.divider}`, borderRadius: 1 },
   }
@@ -98,8 +101,8 @@ type Props = {
 }
 
 /** The options of a fit-to-view: the whole graph, or only the nodes asked for. */
-export function fitOptions(fitTo: string[] | null | undefined) {
-  const base = { padding: 0.1, duration: 300, maxZoom: 1 }
+export function fitOptions(fitTo: string[] | null | undefined, duration = 300) {
+  const base = { padding: '4.55%' as const, duration, maxZoom: 1 }
   return fitTo?.length ? { ...base, nodes: fitTo.map(id => ({ id })) } : base
 }
 
@@ -125,11 +128,12 @@ function Canvas({ nodes, edges, onSelectZone, onEnterZone, onSelectGuest, onSele
 
   // Refit when the graph reshapes (a zone added, a circle grown once its guests are known), when the side panel
   // opens or closes, like the topology view, or when a guest is targeted (then on its zone and its neighbours).
+  const box = useRef<HTMLDivElement>(null)
   const shape = fitKey(nodes)
   const focusKey = fitTo?.join(',') ?? ''
   useEffect(() => {
     if (!shape) return
-    const timer = setTimeout(() => { void fitView(fitOptions(focusKey ? focusKey.split(',') : null)) }, 100)
+    const timer = setTimeout(() => { void fitView(fitOptions(focusKey ? focusKey.split(',') : null, moveDuration(box.current, 300))) }, 100)
     return () => clearTimeout(timer)
   }, [shape, fitView, panelOpen, focusKey])
 
@@ -169,7 +173,7 @@ function Canvas({ nodes, edges, onSelectZone, onEnterZone, onSelectGuest, onSele
   return (
     <MapActionsContext.Provider value={actions}>
       <EdgeClickContext.Provider value={onSelectEdge}>
-        <Box sx={canvasSx(theme)} onClickCapture={onSecondClick}>
+        <Box ref={box} sx={canvasSx(theme)} onClickCapture={onSecondClick}>
           <ReactFlow
             nodes={labelledNodes}
             edges={labelledEdges}
@@ -190,10 +194,11 @@ function Canvas({ nodes, edges, onSelectZone, onEnterZone, onSelectGuest, onSele
             zoomOnDoubleClick={false}
             elevateNodesOnSelect={false}
             fitView
-            fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
+            fitViewOptions={{ padding: '4.55%', maxZoom: 1 }}
             minZoom={0.1}
             maxZoom={2}
             proOptions={{ hideAttribution: true }}
+            {...flowTheme(theme.palette.mode)}
           >
             <Background gap={24} size={1} />
             {/* Own buttons: the built-in ones carry English titles ("Zoom In", "Fit View") that cannot be translated. */}

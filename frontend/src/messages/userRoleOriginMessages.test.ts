@@ -6,8 +6,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 // Users page: cumulated SSO roles and who owns them (issue #1074). de.json has
 // no English fallback, a missing key renders as its path.
@@ -24,7 +25,7 @@ const requiredKeys = [
   'rolesDivergentWarning',
 ]
 
-describe('Users page role origin i18n parity across the 6 served locales', () => {
+describe('Users page role origin i18n parity across the 7 served locales', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     it(`${locale} declares every role origin key`, () => {
       for (const key of requiredKeys) {

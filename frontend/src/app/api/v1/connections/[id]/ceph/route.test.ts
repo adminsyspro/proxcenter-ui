@@ -16,6 +16,7 @@ vi.mock("@/lib/proxmox/client", () => ({
 
 import { GET } from "./route"
 import { callRoute, readJson } from "@/__tests__/setup/route-test"
+import type { CephInventory } from "@/lib/ceph/types"
 
 beforeEach(() => vi.clearAllMocks())
 
@@ -345,5 +346,143 @@ describe("GET /api/v1/connections/[id]/ceph, generic error", () => {
     const json = await readJson<{ data: { health: { checks: { name: string }[] } } }>(res)
 
     expect(json?.data.health.checks.map(c => c.name)).toEqual(["NEW"])
+  })
+})
+
+describe("GET /api/v1/connections/[id]/ceph — a Ceph client node (ui#1617)", () => {
+  const REFUSAL = (path: string) => new Error(`PVE 500 ${path}: {"message":"binary not installed: /usr/bin/ceph-mon\\n","data":null}`)
+  const STATUS = { health: { status: "HEALTH_OK", checks: {} }, mgrmap: { active_name: "pve1", standbys: [] }, pgmap: {}, osdmap: {}, monmap: {} }
+
+  /** edge01 is online and listed first, but only consumes Ceph: PVE refuses every Ceph read there. */
+  function clientFirst(withMon: string[] | null, clients = ["edge01"]) {
+    pveFetch.mockImplementation(async (_conn: unknown, path: string) => {
+      if (path === "/nodes") return [{ node: "edge01", status: "online" }, { node: "pve1", status: "online" }, { node: "pve2", status: "online" }]
+      if (path === "/cluster/ceph/metadata?scope=versions") {
+        if (!withMon) throw new Error("PVE 400 unknown parameter scope")
+        return { node: Object.fromEntries(withMon.map(n => [n, {}])) }
+      }
+      const node = /^\/nodes\/([^/]+)\//.exec(path)?.[1]
+      if (node && clients.includes(node) && path.includes("/ceph/")) throw REFUSAL(path)
+      if (path.endsWith("/ceph/status")) return STATUS
+      return []
+    })
+  }
+  const asked = () => pveFetch.mock.calls.map(([, p]) => p as string)
+
+  it("reads the inventory on a node with ceph-mon, never on the client node", async () => {
+    clientFirst(["pve1", "pve2"])
+    const res = await callRoute(GET, { params: { id: "c1" } })
+    expect(res.status).toBe(200)
+    const json = await readJson<any>(res)
+    expect(json.data.nodeName).toBe("pve1")
+    expect(json.data.pveNodes).toEqual(["edge01", "pve1", "pve2"])
+    expect(asked().some(p => p.startsWith("/nodes/edge01/ceph/"))).toBe(false)
+  })
+
+  it("hands the batch to the next node with ceph-mon when the first one refuses", async () => {
+    clientFirst(["pve1", "pve2"], ["edge01", "pve1"])
+    const json = await readJson<any>(await callRoute(GET, { params: { id: "c1" } }))
+    expect(json.data.nodeName).toBe("pve2")
+  })
+
+  it("answers a cluster without Ceph when every node refuses, and stops at the first node without the list", async () => {
+    clientFirst(null, ["edge01", "pve1", "pve2"])
+    const res = await callRoute(GET, { params: { id: "c1" } })
+    expect(res.status).toBe(404)
+    expect(await readJson<any>(res)).toEqual({ error: "Ceph not available on this cluster", hasCeph: false })
+    // No list of the nodes with ceph-mon: the first online node alone, as before.
+    expect(asked().filter(p => p.endsWith("/ceph/status"))).toEqual(["/nodes/edge01/ceph/status"])
+  })
+})
+
+
+describe("GET /api/v1/connections/[id]/ceph, clusters spread over sites (ui#1679)", () => {
+  const osd = (id: number, host: string) => ({ id: String(id), name: `osd.${id}`, type: "osd", status: "up", up: 1, in: 1, host })
+  const site = (name: string, id: number, host: string) => ({ id: String(-10 - id), name, type: "datacenter", children: [{ id: String(-20 - id), name: host, type: "host", children: [osd(id, host)] }] })
+  const SITES = { root: { children: [{ id: "-1", name: "default", type: "root", children: [site("a", 0, "pve1"), site("b", 1, "pve2")] }] } }
+  const FLAT = { root: { children: [{ id: "-1", name: "default", type: "root", children: [{ id: "-20", name: "pve1", type: "host", children: [osd(0, "pve1")] }] }] } }
+  const MONMAP = { stretch_mode: true, tiebreaker_mon: "pve3", mons: [{ name: "pve1", crush_location: "{datacenter=a}" }, { name: "pve3", crush_location: "{datacenter=c}" }] }
+  const asked = () => pveFetch.mock.calls.map(c => c[1] as string)
+
+  function mockSites(over: Record<string, unknown> = {}, checks: Record<string, unknown> = {}, monmap: unknown = MONMAP) {
+    pveFetch.mockImplementation(async (_c: unknown, path: string) => {
+      if (path in over) {
+        if (over[path] instanceof Error) throw over[path]
+
+        return over[path]
+      }
+      if (path === "/nodes") return [{ node: "pve1", status: "online" }, { node: "pve2", status: "offline" }, { node: "pve3", status: "online" }]
+      if (path === "/cluster/config/nodes") return [{ node: "pve1", quorum_votes: "1" }, { node: "pve2", quorum_votes: "1" }, { node: "pve3", quorum_votes: "2" }]
+      if (path === "/cluster/config/qdevice") return {}
+      if (path.endsWith("/ceph/status")) return { health: { status: "HEALTH_WARN", checks }, mgrmap: {}, pgmap: {}, osdmap: {}, monmap }
+      if (path.endsWith("/ceph/osd")) return over.osd ?? SITES
+      if (path.endsWith("/ceph/mon")) return [{ name: "pve1", host: "pve1" }, { name: "pve3", host: "pve3" }]
+      return []
+    })
+  }
+
+  async function read() {
+    const res = await callRoute(GET, { params: { id: "c1" } })
+
+    expect(res.status).toBe(200)
+
+    return (await readJson<{ data: CephInventory }>(res))!.data
+  }
+
+  it("exposes the stretch mode, its tie-breaker and the location of the monitors", async () => {
+    mockSites({}, { RECOVERING_STRETCH_MODE: { severity: "HEALTH_WARN", summary: { message: "recovering" } } })
+    const inv = await read()
+
+    expect(inv.stretch).toEqual({ enabled: true, tiebreaker: "pve3", degraded: false, recovering: true })
+    expect(inv.monitors.list.map(m => m.crushLocation)).toEqual([{ datacenter: "a" }, { datacenter: "c" }])
+  })
+
+  it("reads a degraded stretch mode even when its check is muted", async () => {
+    mockSites({}, { DEGRADED_STRETCH_MODE: { severity: "HEALTH_WARN", muted: true, summary: { message: "degraded" } } })
+
+    expect((await read()).stretch).toMatchObject({ degraded: true, recovering: false })
+  })
+
+  it("reads the Corosync votes with two calls when the CRUSH tree has two sites", async () => {
+    mockSites({}, {}, {})
+    const inv = await read()
+
+    expect(inv.stretch).toEqual({ enabled: false, tiebreaker: null, degraded: false, recovering: false })
+    expect(inv.corosync).toEqual({
+      nodes: [{ name: "pve1", votes: 1, online: true }, { name: "pve2", votes: 1, online: false }, { name: "pve3", votes: 2, online: true }],
+      qdevice: false,
+    })
+    expect(asked().filter(p => p.startsWith("/cluster/config/"))).toHaveLength(2)
+  })
+
+  it("reads nothing more on a cluster without sites", async () => {
+    mockSites({ osd: FLAT }, {}, {})
+    const inv = await read()
+
+    expect(inv.corosync).toBeUndefined()
+    expect(asked().filter(p => p.startsWith("/cluster/config/"))).toEqual([])
+  })
+
+  it("names the reads that failed, so that an empty list is not taken for a fact", async () => {
+    mockSites()
+    expect(await read()).not.toHaveProperty("unread")
+
+    pveFetch.mockImplementation((impl => async (c: unknown, path: string) => {
+      if (/\/ceph\/(pool|osd)$/.test(path)) throw new Error("500 timeout")
+
+      return impl(c, path)
+    })(pveFetch.getMockImplementation()!))
+    expect((await read()).unread).toEqual(["osds", "pools"])
+  })
+
+  it("reports a QDevice, and a refused read as null without failing the inventory", async () => {
+    mockSites({ "/cluster/config/qdevice": { Model: "Net", State: "Connected" } })
+    expect((await read()).corosync?.qdevice).toBe(true)
+
+    mockSites({ "/cluster/config/nodes": new Error("403 Permission check failed (/, Sys.Audit)") })
+    expect((await read()).corosync).toBeNull()
+
+    mockSites({ "/cluster/config/qdevice": new Error("500 boom") })
+    expect((await read()).corosync).toBeNull()
   })
 })

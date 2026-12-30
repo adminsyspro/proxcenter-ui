@@ -121,6 +121,9 @@ const DENIED_FILES = [
   "[id]/nodes/[node]/replication/[jobId]/route.ts",
   "[id]/nodes/[node]/replication/[jobId]/schedule_now/route.ts",
   "[id]/nodes/[node]/report/route.ts",
+  // OCI registry (Proxmox VE 9.1): the node reaches any registry host from the provider network.
+  "[id]/nodes/[node]/storage/[storage]/oci-pull/route.ts",
+  "[id]/nodes/[node]/storage/[storage]/oci-tags/route.ts",
   "[id]/nodes/[node]/sensors/route.ts",
   "[id]/nodes/[node]/subscription/route.ts",
   "[id]/nodes/[node]/syslog/route.ts",
@@ -136,6 +139,8 @@ const DENIED_FILES = [
   "[id]/log-collection/check/route.ts",
   "[id]/log-collection/nodes/[node]/retry/route.ts",
   "[id]/test-ssh/route.ts",
+  // Certificate trust of the connection (roadmap#226): sends the provider token to read the authority.
+  "[id]/tls/route.ts",
   "[id]/version/route.ts",
 ]
 
@@ -197,6 +202,7 @@ const VDC_SCOPED: Record<string, string> = {
   "[id]/nodes/[node]/storage-scan/route.ts": "owner of the cluster only",
   "[id]/nodes/[node]/san-luns/route.ts": "owner of the cluster only",
   "[id]/tag-access/route.ts": "tag policy of the caller's guests",
+  "[id]/vdc-placement/route.ts": "a node of the tenant's own vDC; 403 outside a vDC",
 }
 
 /** Prefixes of whole subtrees with their own guard. */

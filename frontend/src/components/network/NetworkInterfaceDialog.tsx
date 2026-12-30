@@ -187,7 +187,7 @@ export default function NetworkInterfaceDialog({
 
         <Stack spacing={2.5}>
           {/* Basic Info */}
-          <Typography variant="subtitle2" fontWeight={700} sx={{ mt: 0.5 }}>General</Typography>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, mt: 0.5 }}>General</Typography>
 
           {mode === 'create' && (
             <TextField
@@ -227,7 +227,7 @@ export default function NetworkInterfaceDialog({
 
           {/* IPv4 */}
           <Divider />
-          <Typography variant="subtitle2" fontWeight={700}>IPv4</Typography>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>IPv4</Typography>
 
           <TextField
             label="IPv4/CIDR"
@@ -264,7 +264,7 @@ export default function NetworkInterfaceDialog({
 
           {/* IPv6 */}
           <Divider />
-          <Typography variant="subtitle2" fontWeight={700}>IPv6</Typography>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>IPv6</Typography>
 
           <TextField
             label="IPv6/CIDR"
@@ -301,7 +301,7 @@ export default function NetworkInterfaceDialog({
           {isBridge && (
             <>
               <Divider />
-              <Typography variant="subtitle2" fontWeight={700}>Bridge Settings</Typography>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Bridge Settings</Typography>
 
               <TextField
                 label="Bridge Ports"
@@ -352,7 +352,7 @@ export default function NetworkInterfaceDialog({
           {isBond && (
             <>
               <Divider />
-              <Typography variant="subtitle2" fontWeight={700}>Bond Settings</Typography>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Bond Settings</Typography>
 
               <TextField
                 label="Slaves"
@@ -408,7 +408,7 @@ export default function NetworkInterfaceDialog({
           {isVlan && (
             <>
               <Divider />
-              <Typography variant="subtitle2" fontWeight={700}>VLAN Settings</Typography>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>VLAN Settings</Typography>
 
               <TextField
                 label="VLAN ID"
@@ -436,7 +436,7 @@ export default function NetworkInterfaceDialog({
 
           {/* Advanced */}
           <Divider />
-          <Typography variant="subtitle2" fontWeight={700}>Advanced</Typography>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Advanced</Typography>
 
           <TextField
             label="MTU"

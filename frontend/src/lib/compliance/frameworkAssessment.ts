@@ -1,5 +1,5 @@
 import type { HardeningCheck } from './hardening'
-import type { Crosswalk, FrameworkDef } from './frameworks/types'
+import type { Crosswalk, FrameworkDef, FrameworkRef } from './frameworks/types'
 
 export type ControlStatus = 'satisfied' | 'partial' | 'failed' | 'not_assessed'
 
@@ -28,7 +28,7 @@ function acceptedDetails(check: HardeningCheck): string | undefined {
   return check.details ? `${head} (${check.details})` : head
 }
 
-export function assessFramework(checks: HardeningCheck[], def: FrameworkDef, crosswalk: Crosswalk): FrameworkAssessment {
+export function assessFramework(checks: HardeningCheck[], def: FrameworkDef<FrameworkRef>, crosswalk: Crosswalk): FrameworkAssessment {
   const byId = new Map(checks.map(c => [c.id, c]))
   // control id -> contributing checks
   const controlChecks = new Map<string, HardeningCheck[]>()

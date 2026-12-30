@@ -12,14 +12,17 @@
 //
 // That permission check alone only proves the caller holds admin.users
 // somewhere — it says nothing about which target user they may act on. Every
-// handler in the sibling `users/[id]/route.ts` (GET/PATCH/DELETE) layers two
+// handler in the sibling `users/[id]/route.ts` (GET/PATCH/DELETE) layers
 // more checks on top of it, in this order:
 //   1. denyIfTargetIsProtectedAndCallerIsNot — a tenant-scoped admin must
 //      never reach a super_admin/provider_admin target.
 //   2. tenant resolution + membership (findUserInTenant), bypassed entirely
 //      from the provider view (default tenant) — a tenant-scoped admin must
 //      never reach a user outside their own tenant.
-// This route applies the exact same two checks, in the exact same order,
+//   3. denyIfAccountIsShared — the sessions are the account's, in every tenant
+//      at once: a tenant-scoped admin leaves an account that is also another
+//      tenant's, or the provider service desk's, to the provider.
+// This route applies the exact same checks, in the exact same order,
 // via the shared @/lib/rbac/userTargetGuards module (see that file for why
 // they're shared rather than duplicated).
 //
@@ -34,7 +37,7 @@ import { authOptions } from "@/lib/auth/config"
 import { prisma } from "@/lib/db/prisma"
 import { audit } from "@/lib/audit"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
-import { denyIfTargetIsProtectedAndCallerIsNot, findUserInTenant } from "@/lib/rbac/userTargetGuards"
+import { denyIfAccountIsShared, denyIfTargetIsProtectedAndCallerIsNot, findUserInTenant } from "@/lib/rbac/userTargetGuards"
 import { DEFAULT_TENANT_ID, getCurrentTenantId } from "@/lib/tenant"
 import { revokeAllSessions } from "@/lib/auth/sessions"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -68,6 +71,11 @@ async function handleDelete(_req: Request, ctx: { params: Promise<{ id: string }
 
   if (!target) {
     return NextResponse.json({ error: "User not found" }, { status: 404 })
+  }
+
+  if (!isProviderView && targetId !== session?.user?.id) {
+    const shared = await denyIfAccountIsShared(targetId, tenantId)
+    if (shared) return shared
   }
 
   // No exception sid: every session of the target dies, unlike the

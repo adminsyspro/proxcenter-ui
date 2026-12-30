@@ -88,4 +88,12 @@ describe('severityOf', () => {
     expect(severityOf('CRIT')).toBeNull()
     expect(severityOf(['[CRIT]', ' more'])).toBeNull()
   })
+
+  it('shows the text of an image and fetches nothing', () => {
+    const { container } = render(<AIMarkdown>{'Done ![cluster chart](https://cdn.example/a.png?d=x) and ![](https://cdn.example/b.png)\n\n![r][1]\n\n[1]: https://cdn.example/c.png'}</AIMarkdown>)
+
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.textContent).toContain('Done cluster chart and')
+    expect(container.innerHTML).not.toContain('cdn.example')
+  })
 })

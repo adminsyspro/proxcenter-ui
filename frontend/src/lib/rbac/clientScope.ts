@@ -21,7 +21,7 @@ export type GrantDetail = {
   scope_target?: string | null
 }
 
-export type ClientResourceType = 'connection' | 'node' | 'vm' | 'storage' | 'pbs'
+export type ClientResourceType = 'connection' | 'node' | 'vm' | 'storage' | 'pbs' | 'k8sCluster' | 'k8sTenant'
 
 /** Same hierarchy as the server: a parent right covers its ordinary children. */
 function nameCovers(granted: string, requested: string): boolean {
@@ -36,6 +36,12 @@ export function grantCoversResource(
   resourceId: string,
 ): boolean {
   const target = grant.scope_target ?? null
+  // Kubernetes, as the server matches it: the tenant needs a global grant, a
+  // cluster a global grant or a grant on that cluster, and nothing else.
+  if (resourceType === 'k8sTenant') return grant.scope_type === 'global'
+  if (resourceType === 'k8sCluster') {
+    return grant.scope_type === 'global' || (grant.scope_type === 'k8s_cluster' && !!target && (resourceId === target || resourceId.startsWith(`${target}:`)))
+  }
   switch (grant.scope_type) {
     case 'global':
       return true

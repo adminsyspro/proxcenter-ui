@@ -51,7 +51,7 @@ const VDC_VNET_PROPERTIES = {
   id: { type: "string" },
   vdcId: { type: "string" },
   pveName: { type: "string", description: "Name of the VNet in Proxmox, generated" },
-  displayName: { type: "string", description: "Name shown to the tenant, unique in the vDC; the {pveName} path segment" },
+  displayName: { type: "string", description: "Name shown to the tenant, unique in the vDC; the tenant can change it" },
   description: { type: ["string", "null"] },
   tag: { type: "integer", description: "VNI (VXLAN) or VLAN tag" },
   type: { type: "string", enum: ["vxlan", "vlan"] },

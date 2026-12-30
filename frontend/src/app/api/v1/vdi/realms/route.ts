@@ -61,8 +61,8 @@ async function handlePost(req: Request) {
   let realm
   try {
     realm = await prisma.vdiRealm.create({ data: { id: randomUUID(), tenantId, kind: input.kind, name: input.name, enabled: input.enabled }, include: withPortals })
-  } catch (e: any) {
-    if (e?.code === "P2002") return vdiCode("name_taken", 409)
+  } catch (e: unknown) {
+    if ((e as { code?: string } | null)?.code === "P2002") return vdiCode("name_taken", 409)
     throw e
   }
   await audit({

@@ -43,7 +43,7 @@ export default function AIChoiceList({
 
   return (
     <Box role='group' aria-label={t('ai.whichOne')} sx={{ mt: 3 }}>
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 1.5, fontWeight: 600 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 1.5, fontWeight: 600 }}>
         {t('ai.whichOne')}
       </Typography>
       <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1.5, overflow: 'hidden' }}>

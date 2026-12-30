@@ -66,14 +66,25 @@ describe('POST .../ceph/osd/[osdid]/ok-to-stop', () => {
     expect(body.data).not.toHaveProperty('ratios')
   })
 
-  it('asks the online node picked by pickOnlineNode when the host is down', async () => {
+  it('asks another online node when the host is down', async () => {
     pveFetchMock.mockImplementation(async (_c: any, path: string) => {
       if (path === '/cluster/status') return [{ type: 'node', name: 'pve1', online: 0 }, { type: 'node', name: 'pve2', online: 1 }]
       return { safe: true }
     })
     await post()
 
-    expect(pveCalls()).toEqual(['/cluster/status', '/nodes/pve2/ceph/cmd-safety?service=osd&id=3&action=stop'])
+    expect(pveCalls()).toEqual(['/cluster/status', '/cluster/ceph/metadata?scope=versions', '/nodes/pve2/ceph/cmd-safety?service=osd&id=3&action=stop'])
+  })
+
+  it('when the host is down, asks an online node with ceph-mon, never the Ceph client node listed first (ui#1617)', async () => {
+    pveFetchMock.mockImplementation(async (_c: any, path: string) => {
+      if (path === '/cluster/status') return [{ type: 'node', name: 'edge01', online: 1 }, { type: 'node', name: 'pve1', online: 0 }, { type: 'node', name: 'pve2', online: 1 }]
+      if (path === '/cluster/ceph/metadata?scope=versions') return { node: { pve1: {}, pve2: {} } }
+      return { safe: true }
+    })
+    await post()
+
+    expect(pveCalls()).toEqual(['/cluster/status', '/cluster/ceph/metadata?scope=versions', '/nodes/pve2/ceph/cmd-safety?service=osd&id=3&action=stop'])
   })
 
   it('an unreadable /cluster/status answers an unknown verdict, nothing asked', async () => {

@@ -1,8 +1,10 @@
 // src/app/api/v1/templates/deploy/route.ts
+import { Prisma } from "@prisma/client"
 import { NextResponse, after } from "next/server"
 
-import { getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
+import { DEFAULT_TENANT_ID, getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { guestCreationAccess, guestCreationPool } from "@/lib/rbac/guestCreation"
 import { sensitiveNicPermissions, NicConfigError } from "@/lib/rbac/nicPermissions"
 import { getActingUser } from "@/lib/auth/actingUser"
 import type { Principal } from "@/lib/auth/principal"
@@ -20,20 +22,22 @@ import { customImageToCloudImage } from "@/lib/templates/cloudImages"
 import { findCustomImageForTenant, isProviderImageSlug } from "@/lib/templates/customImageScope"
 import { findBlueprintForTenant, CATALOG_NOT_GRANTED_IMAGE, CATALOG_NOT_GRANTED_BLUEPRINT } from "@/lib/templates/catalogGrants"
 import { authorizeImageVolume, imageSourceForConnection, SourceVolumeError, type ImageVolumeSource } from '@/lib/templates/sourceVolume'
-import { resolveBuiltInImage } from "@/lib/templates/catalogStore"
+import { getCatalogNodeTlsVerify, resolveBuiltInImage } from "@/lib/templates/catalogStore"
+import { catalogImageDownloadParams, customImageDownloadParams } from "@/lib/templates/imageDownload"
 import { BUILT_IN_CATALOG_HIDDEN, isBuiltInCatalogHidden } from "@/lib/templates/builtInCatalogAccess"
 import { supportsVmDisks } from "@/lib/proxmox/storage"
 import { resolveVdcForTenant, checkAndReserveVdcQuota } from "@/lib/vdc/quota"
 import { validateCpuAgainstPolicy, isPolicyRestrictive, resolveAllowedCpuModels, pickPolicyDefaultModel, parseCpuProperty } from "@/lib/vdc/computePolicy"
 import { getAllowedNetworksForTenant, validateNetAgainstScope, resolveSubnetForBridge } from "@/lib/vdc/vnets"
+import { withNicFirewall } from "@/lib/vdc/nicFirewall"
+import { limitWrittenNics, NATIVE_VLAN, readBridgeFacts } from "@/lib/vdc/nativeVlan"
 import { generatePveMacAddress } from "@/lib/vdc/sdn"
-import { allocateIp, allocateIpTracked, releaseIp, IpamExhaustedError } from "@/lib/vdc/ipam"
-import { scanUsedIpsForSubnet, scannedToIntSet } from "@/lib/vdc/ipamScan"
+import { allocateIp, allocateIpTracked, releaseIp, IpamExhaustedError, IpamHintUnavailableError } from "@/lib/vdc/ipam"
+import { parseIpconfigLine, scanUsedIpsForSubnet, scannedToIntSet } from "@/lib/vdc/ipamScan"
 import { parseCidr } from "@/lib/vdc/network"
 import { waitForTask } from "@/lib/proxmox/tasks"
 import { getVdcScope, writableStoragesFor, stagingStoragesFor, readOnlyLibraryError } from "@/lib/vdc/scope"
 import { policyQosSuffix } from "@/lib/vdc/drives"
-import { DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { checkVmidAgainstTenantRange } from "@/lib/tenant/vmidRange"
 import { resolveProviderVdcTarget, type ProviderVdcTarget } from "@/lib/vdc/providerTarget"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -41,6 +45,11 @@ import { dataDiskKey, firmwareCreateParams } from "@/lib/templates/deployHardwar
 import { cicustomValue } from "@/lib/templates/cloudInitCustomFile"
 import { customFileRefusal } from "@/lib/templates/cloudInitCustomFileGuard"
 import { haPermissionDenied, nonSharedStorages, registerHaResource, HA_LOCAL_STORAGE_ERROR } from "@/lib/proxmox/haRegistration"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
+import { QuotaUnverifiableError } from "@/lib/vdc/quotaErrors"
+import { volumeSizeReader } from "@/lib/inventory/guestDiskTotals"
+import { safeLog } from "@/lib/log/sanitize"
+import { vdcPlacementRefusal } from "@/lib/vdc/placement"
 
 export const runtime = "nodejs"
 
@@ -70,6 +79,28 @@ async function updateDeployment(id: string, status: DeploymentStatus, extra: Rec
   })
 }
 
+/**
+ * What an imported image takes on the target storage, in MB: its virtual size.
+ * An image nobody can measure is refused, as any quota that cannot be read:
+ * counted as nothing, it would pass.
+ */
+async function imageDiskMb(conn: any, node: string, volid: string): Promise<number> {
+  let bytes = 0
+  try {
+    bytes = await volumeSizeReader(conn)(node, volid)
+  } catch (err: any) {
+    console.warn(`[templates/deploy] size of image "${safeLog(volid)}" unreadable on "${safeLog(node)}": ${safeLog(err?.message ?? err)}`)
+  }
+  if (!(bytes > 0)) throw new QuotaUnverifiableError()
+  return Math.ceil(bytes / 1048576)
+}
+
+const quotaRefusal = (check: { violations: string[]; currentUsage: unknown }) => NextResponse.json({
+  error: 'Quota exceeded',
+  violations: check.violations,
+  currentUsage: check.currentUsage,
+}, { status: 409 })
+
 async function handlePost(req: Request, ctx?: { principal?: Principal }) {
   // Quota of the new VM (roadmap#265): reserved from the check until the
   // pipeline ends, released here when the deployment is not started.
@@ -92,6 +123,10 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     }
 
     const body = parseResult.data
+
+    // vm.create held somewhere opened the request; it is needed on this cluster.
+    const creation = await guestCreationAccess(body.connectionId)
+    if (creation.denied) return creation.denied
 
     // An API token (roadmap#265) starts the VM only when it may power it on
     // (vms:power): vms:write alone deploys it stopped with `start: false`.
@@ -154,11 +189,19 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     if (isTenant && !vdcInfo) {
       return NextResponse.json({ error: 'No vDC on this connection — deploy not allowed' }, { status: 403 })
     }
+    // A vDC tenant's guest is filtered by the provider's policy, through the
+    // NIC firewall flag the tenant does not control (#1539).
+    const nicFirewall = callerTenantId !== DEFAULT_TENANT_ID && vdcInfo !== null
     // A tenant holds one vDC per connection, so this only trips on a vDC
     // disabled or moved between the two lookups.
     if (target && vdcInfo?.vdcId !== target.vdcId) {
       return NextResponse.json({ error: 'The target vDC is not available on this connection.' }, { status: 409 })
     }
+
+    // The pool of the guest: the vDC's, else the one of a caller scoped to guests.
+    const pooled = guestCreationPool(creation.perimeter, vdcInfo?.poolName ?? '')
+    if (pooled.refused) return pooled.refused
+    const guestPool = pooled.pool
 
     // Resolve the image: built-in first, then a custom row within the
     // caller's scope. The scope is the catalogue's (customImageScope): the
@@ -272,45 +315,66 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     // `if (isTenant)` scope block: provider deploys never fetch scope, so
     // this stays '' for them by construction.
     let dataDiskQosSuffix = ''
+    let deployNetworks: Awaited<ReturnType<typeof getAllowedNetworksForTenant>> = null
     let tenantStagingStorages: Set<string> | null = null
     // The storages a vDC tenant may read on this connection, for the custom
     // cloud-init file (roadmap#289). Null for the provider.
     let tenantReadableStorages: Set<string> | null = null
 
+    const conn = await getConnectionById(body.connectionId)
+
+    // A vDC tenant does not choose its host (lib/vdc/placement): the node it
+    // sends must still be able to take the guest. A provider deploying into a
+    // vDC chooses its node. Judged before the quota, whose reads of that node
+    // would otherwise answer first, as a quota that cannot be verified.
+    if (isTenant && !target) {
+      const placementDenied = await vdcPlacementRefusal(conn, body.node)
+      if (placementDenied) return placementDenied
+    }
+
     // vDC quota enforcement. Mirrors the create-VM route on
     // /connections/[id]/guests/[type]/[node] so a tenant can't bypass
     // their CPU / RAM / storage / VM-count limits by going through the
     // template wizard instead. Provider (vdcInfo === null) is not
-    // capped. The disk size we account for is body.hardware.diskSize
-    // (GB), since both the URL and ISO branches end up importing /
-    // creating a disk of that size; the ephemeral cloudinit drive is
-    // negligible and not metered.
-    if (vdcInfo) {
+    // capped. The disk counts at body.hardware.diskSize here, and again
+    // at the size of the image when that one is larger (growToImage below):
+    // PVE allocates the whole image whatever size is asked for. The
+    // ephemeral cloudinit drive is negligible and not metered.
+    const vdc = vdcInfo
+    const reserveQuota = (storageMb: number) => {
       const hw = body.hardware || ({} as any)
       const cores = Number.parseInt(String(hw.cores ?? '1'))
       const sockets = Number.parseInt(String(hw.sockets ?? '1'))
       const vcpus = (Number.isFinite(cores) ? cores : 1) * (Number.isFinite(sockets) ? sockets : 1)
       const ramMb = Number.parseInt(String(hw.memory ?? '512'))
-      const diskGb = Number.parseInt(String(hw.diskSize ?? '0').replace(/G$/i, ''))
-      const storageMb = (Number.isFinite(diskGb) && diskGb > 0) ? diskGb * 1024 : 0
 
-      const quotaCheck = await checkAndReserveVdcQuota(body.connectionId, vdcInfo.poolName, vdcInfo.quota, {
+      return checkAndReserveVdcQuota(body.connectionId, vdc!.poolName, vdc!.quota, {
         type: 'create',
         addVcpus: vcpus,
         addRamMb: Number.isFinite(ramMb) ? ramMb : 0,
         addStorageMb: storageMb,
         addVms: 1,
         addStorageMbByStorage: storageMb > 0 ? { [body.storage]: storageMb } : undefined,
-      }, vdcInfo?.storagePolicies ?? undefined, body.node, String(body.vmid))
+      }, vdc!.storagePolicies ?? undefined, body.node, String(body.vmid))
+    }
+    let countedMb = 0
+    if (vdc) {
+      const diskGb = Number.parseInt(String(body.hardware?.diskSize ?? '0').replace(/G$/i, ''))
+      countedMb = (Number.isFinite(diskGb) && diskGb > 0) ? diskGb * 1024 : 0
+      const quotaCheck = await reserveQuota(countedMb)
       releaseQuota = quotaCheck.release
 
-      if (!quotaCheck.allowed) {
-        return NextResponse.json({
-          error: 'Quota exceeded',
-          violations: quotaCheck.violations,
-          currentUsage: quotaCheck.currentUsage,
-        }, { status: 409 })
-      }
+      if (!quotaCheck.allowed) return quotaRefusal(quotaCheck)
+    }
+    const storageLimited = !!vdc && ((vdc.quota?.maxStorageMb ?? null) !== null
+      || (vdc.storagePolicies ?? []).some(p => p.storageId === body.storage && p.quotaMb !== null))
+    /** The quota check of an image larger than what was counted, its reservation replacing `release`; null when nothing is left to count. */
+    const growToImage = async (volid: string, release: (() => void) | null) => {
+      const imageMb = storageLimited ? await imageDiskMb(conn, body.node, volid) : 0
+      if (imageMb <= countedMb) return null
+      release?.()
+      countedMb = imageMb
+      return reserveQuota(imageMb)
     }
 
     // Storage / bridge / ISO storage allow-lists from the tenant's vDC
@@ -357,6 +421,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
       dataDiskQosSuffix = policyQosSuffix(policiesByStorage?.get(body.storage))
 
       const allowedNetworks = await getAllowedNetworksForTenant(tenantId, body.connectionId)
+      deployNetworks = allowedNetworks
       const bridge = body.hardware?.networkBridge
       if (allowedNetworks !== null && bridge) {
         const rawTag = body.hardware?.vlanTag
@@ -387,7 +452,15 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
       }
     }
 
-    const conn = await getConnectionById(body.connectionId)
+    // A NIC without a tag gets the native VLAN of a shared bridge, not all of
+    // them. After the VLAN permission: this tag is ProxCenter's, not the caller's.
+    if (deployNetworks !== null && body.hardware?.networkBridge && !body.hardware.vlanTag) {
+      const probe: Record<string, unknown> = { net0: `virtio,bridge=${body.hardware.networkBridge}` }
+      const untagged = probe.net0
+      const nicError = limitWrittenNics(probe, deployNetworks, await readBridgeFacts(conn, body.node, [probe], deployNetworks))
+      if (nicError) return NextResponse.json({ error: nicError }, { status: 403 })
+      if (probe.net0 !== untagged) body.hardware.vlanTag = Number(NATIVE_VLAN)
+    }
 
     // HA at creation (#181): same rights as the HA tab, and only on shared
     // storage, checked before anything is created.
@@ -401,6 +474,14 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
 
     if (volumeSource) {
       await authorizeImageVolume({ tenantId: callerTenantId, source: volumeSource, target: { connectionId: body.connectionId, node: body.node }, publishedImage: volumeSource })
+      // Known before the deployment starts: refused here rather than halfway.
+      if (volumeId && String(image?.format || '').toLowerCase() !== 'iso') {
+        const grown = await growToImage(volumeId, releaseQuota)
+        if (grown) {
+          releaseQuota = grown.release
+          if (!grown.allowed) return quotaRefusal(grown)
+        }
+      }
     }
 
     // Custom cloud-init file (roadmap#289), checked before anything is
@@ -412,6 +493,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
       // for the provider would skip its own storage check.
       const bpCi = callerTenantId !== DEFAULT_TENANT_ID && blueprintRow?.tenantId === DEFAULT_TENANT_ID ? blueprintRow.cloudInit as { customFile?: unknown } | null : null
       const customDenied = await customFileRefusal({
+        fileOwner: callerTenantId === DEFAULT_TENANT_ID ? null : callerTenantId,
         connectionId: body.connectionId,
         conn,
         node: body.node,
@@ -434,6 +516,8 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
       // Kept for the history and for a retry, which must land in the same
       // vDC. The record itself stays the caller's, where its progress is read.
       ...(target ? { targetVdcId: target.vdcId } : {}),
+      // Who follows it whatever their scope: the guest does not exist yet.
+      ...(actingUser?.id ? { requestedBy: actingUser.id } : {}),
     }
 
     // Create deployment record
@@ -460,7 +544,8 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
           name: body.blueprintName,
           imageSlug: body.imageSlug,
           hardware: body.hardware,
-          cloudInit: body.cloudInit ? withoutCloudInitSecrets({ cloudInit: body.cloudInit }).cloudInit : null,
+          // JsonNull is what a JS null always wrote into this Json? column.
+          cloudInit: body.cloudInit ? withoutCloudInitSecrets({ cloudInit: body.cloudInit }).cloudInit : Prisma.JsonNull,
           createdBy: actingUser?.id || null,
         },
       }).catch(() => {}) // Non-blocking
@@ -483,7 +568,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     // The VM joins the pool inside the pipeline: its quota goes with it.
     // It runs with the tenant of the request: a token revoked or expired in
     // the meantime must not leave the deployment record unfinished.
-    const releasePipelineQuota = releaseQuota
+    let releasePipelineQuota = releaseQuota
     releaseQuota = null
     after(() => runWithBackgroundTenant(callerTenantId, async () => {
       // Hoisted so the catch below can release the IPAM reservation if
@@ -520,9 +605,10 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
             stagingName,
             sourceType,
             volumeId,
-            vdcInfo,
+            guestPool,
             target,
             dataDiskQosSuffix,
+            nicFirewall,
             onIpamAllocation: (alloc) => { ipamAllocation = alloc },
           })
           return
@@ -610,13 +696,18 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
           )
 
           if (!imageAlreadyExists) {
+            // Certificate verified, and for a catalog image the checksum its
+            // vendor publishes: Proxmox refuses a file that does not match.
+            const integrity = isCustom
+              ? customImageDownloadParams(image)
+              : await catalogImageDownloadParams(image, { nodeTlsVerify: await getCatalogNodeTlsVerify() })
             const downloadParams = new URLSearchParams({
               url: image.downloadUrl,
               content: "import",
               filename: urlFilename,
               node: body.node,
               storage: downloadStorage,
-              "verify-certificates": "0",
+              ...integrity,
             })
 
             const downloadResult = await downloadToStorage(conn, body.node, downloadStorage, downloadParams)
@@ -630,6 +721,14 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
           }
 
           importVolume = `${downloadStorage}:import/${urlFilename}`
+        }
+
+        // The image is only known for sure now: just downloaded, or replaced
+        // since the request.
+        const grown = await growToImage(importVolume, releasePipelineQuota)
+        if (grown) {
+          releasePipelineQuota = grown.release
+          if (!grown.allowed) throw new Error(`Quota exceeded: ${grown.violations.join('; ')}`)
         }
 
         // Step 2: Create VM with imported disk
@@ -654,6 +753,14 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
 
         const subnet = await resolveSubnetForBridge(body.connectionId, hw.networkBridge)
         if (subnet) {
+          // A static address the caller passes in cloud-init is the one the
+          // guest will use: reserve that one, not the first free address,
+          // or the IPAM records an address the guest never takes and leaves
+          // the one it does take free for the next VM.
+          const callerIpconfig0 = (body.cloudInit?.ipconfig0 || '').trim()
+          const callerStaticIp = callerIpconfig0 && callerIpconfig0 !== 'ip=dhcp'
+            ? parseIpconfigLine(callerIpconfig0).ip
+            : null
           const mac = generatePveMacAddress()
           // Pin the MAC into the model token so PVE doesn't roll its own
           // and our IPAM record stays in sync across rebuilds.
@@ -684,6 +791,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
               vmid: body.vmid,
               hostname: body.vmName || `vm-${body.vmid}`,
               externalIps,
+              ...(callerStaticIp ? { hint: callerStaticIp } : {}),
             })
             ipamAllocation = { subnetId: subnet.subnetId, ip: allocated.ip }
             const cidrInfo = parseCidr(subnet.cidr)
@@ -694,9 +802,11 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
             ].join(',')
             ipamDns = subnet.dnsServers
           } catch (err: any) {
-            const msg = err instanceof IpamExhaustedError
-              ? `Subnet ${subnet.cidr} is full — no free IP available`
-              : `IPAM allocation failed: ${err?.message ?? String(err)}`
+            let msg = `IPAM allocation failed: ${err?.message ?? String(err)}`
+            if (err instanceof IpamExhaustedError) msg = `Subnet ${subnet.cidr} is full — no free IP available`
+            if (err instanceof IpamHintUnavailableError) {
+              msg = `IP ${err.hint} passed in cloud-init ipconfig0 cannot be reserved in subnet ${subnet.cidr}: outside the subnet, the gateway, or already in use`
+            }
             // The outer catch persists the original IPAM message in Deployment.error.
             throw new Error(msg)
           }
@@ -716,7 +826,7 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
           cpu: hw.cpu,
           scsihw: hw.scsihw,
           [diskKey]: `${body.storage}:0,import-from=${importVolume}${dataDiskQosSuffix}`,
-          net0: netSpec,
+          net0: nicFirewall ? withNicFirewall(netSpec, true) : netSpec,
           ide2: `${body.storage}:cloudinit`,
           boot: `order=${diskKey}`,
           agent: hw.agent ? "1" : "0",
@@ -725,8 +835,8 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
 
         // Pin the VM to the tenant's vDC pool so it surfaces in their
         // inventory (the inventory stream filters by pool === vdc.pvePoolName).
-        if (vdcInfo?.poolName) {
-          createParams.set('pool', vdcInfo.poolName)
+        if (guestPool) {
+          createParams.set('pool', guestPool)
         }
 
         const createResult = await pveFetch<any>(
@@ -851,6 +961,8 @@ async function handlePost(req: Request, ctx?: { principal?: Principal }) {
     // Return immediately — the pipeline runs in after()
     return NextResponse.json({ data: { deploymentId: deployment.id, status: "pending", vmid: body.vmid } })
   } catch (e: any) {
+    const unverifiable = quotaUnverifiableResponse(e)
+    if (unverifiable) return unverifiable
     if (e instanceof SourceVolumeError) return NextResponse.json({ error: e.message }, { status: e.status })
     if (e instanceof NicConfigError) return NextResponse.json({ error: e.message }, { status: 400 })
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
@@ -879,19 +991,22 @@ async function runIsoDeploy(args: {
   stagingName: string | null
   sourceType: string
   volumeId: string | null
-  vdcInfo: { poolName?: string | null } | null
+  /** Resource pool the guest joins, empty for none. */
+  guestPool: string
   /** Tenant vDC a provider deploys into, recorded in the audit entry. */
   target: ProviderVdcTarget | null
   /** Storage-policy QoS suffix for the data disk (on the chosen bus), computed once by
    *  the caller (empty string when body.storage carries no policy, or the
    *  tenant is the provider). Never applied to ide2 or efidisk0. */
   dataDiskQosSuffix: string
+  /** Turn the NIC firewall on: a vDC tenant's guest is filtered by the provider's policy (#1539). */
+  nicFirewall: boolean
   /** Optional sink the caller fills in once we've claimed an IP — lets
    *  the parent's try/catch release the reservation if any later step
    *  throws (waitForTask timeout, audit failure, etc.). */
   onIpamAllocation?: (alloc: { subnetId: string; ip: string }) => void
 }): Promise<void> {
-  const { deploymentId, deploymentConfig, conn, body, image, isCustom, stagingName, sourceType, volumeId, vdcInfo, target, dataDiskQosSuffix, onIpamAllocation } = args
+  const { deploymentId, deploymentConfig, conn, body, image, isCustom, stagingName, sourceType, volumeId, guestPool, target, dataDiskQosSuffix, nicFirewall, onIpamAllocation } = args
   const hw = body.hardware
   const isoStorage: string = body.isoStorage
 
@@ -934,13 +1049,16 @@ async function runIsoDeploy(args: {
     )
 
     if (!alreadyPresent) {
+      const integrity = isCustom
+              ? customImageDownloadParams(image)
+              : await catalogImageDownloadParams(image, { nodeTlsVerify: await getCatalogNodeTlsVerify() })
       const downloadParams = new URLSearchParams({
         url: image.downloadUrl,
         content: "iso",
         filename: isoFilename,
         node: body.node,
         storage: isoStorage,
-        "verify-certificates": "0",
+        ...integrity,
       })
       const downloadResult = await downloadToStorage(conn, body.node, isoStorage, downloadParams)
       if (downloadResult) {
@@ -1014,7 +1132,7 @@ async function runIsoDeploy(args: {
     // Empty data disk (no import-from). Format defaults to qcow2 on
     // file-based storage; on block-based storage PVE picks raw automatically.
     [isoDiskKey]: `${body.storage}:${diskSizeGb}${dataDiskQosSuffix}`,
-    net0: isoNetSpec,
+    net0: nicFirewall ? withNicFirewall(isoNetSpec, true) : isoNetSpec,
     // Boot ISO on the secondary IDE bus (PVE convention for install media).
     ide2: `${isoVolume},media=cdrom`,
     // CD-ROM first, fall back to the empty disk once the OS is installed.
@@ -1041,8 +1159,8 @@ async function runIsoDeploy(args: {
     createParams.set('efidisk0', `${body.storage}:1,efitype=4m,pre-enrolled-keys=1`)
   }
 
-  if (vdcInfo?.poolName) {
-    createParams.set('pool', vdcInfo.poolName)
+  if (guestPool) {
+    createParams.set('pool', guestPool)
   }
 
   const createResult = await pveFetch<any>(

@@ -6,6 +6,7 @@ import { Box, Button, IconButton, Typography } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import { useTranslations } from 'next-intl'
 
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import type { ConsoleWin, ConsoleWindowsAction } from '@/lib/console/windows'
 
 import { consoleTitle, protocolLabel } from './ConsoleWindow'
@@ -34,6 +35,7 @@ interface Props {
  */
 export default function ConsoleOverview({ tiles, bottomInset, dispatch }: Props) {
   const t = useTranslations('consoleWindows')
+  const hideHost = useIsVdcTenant()
   const veil = useRef<HTMLDivElement>(null)
   const close = () => dispatch({ type: 'overview', open: false })
 
@@ -88,7 +90,7 @@ export default function ConsoleOverview({ tiles, bottomInset, dispatch }: Props)
             }}
           >
             <Typography variant='body2' noWrap sx={{ fontWeight: 600, minWidth: 0 }}>{title}</Typography>
-            <Typography variant='caption' noWrap sx={{ color: 'text.secondary', minWidth: 0 }}>{protocolLabel(win)}</Typography>
+            <Typography variant='caption' noWrap sx={{ color: 'text.secondary', minWidth: 0 }}>{protocolLabel(win, hideHost)}</Typography>
             <IconButton
               size='small'
               aria-label={`${t('close')} ${title}`}

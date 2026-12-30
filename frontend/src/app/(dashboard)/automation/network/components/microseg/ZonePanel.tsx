@@ -108,7 +108,7 @@ function MemberLine({ member, zoneId, edits, firewallOff, cluster, ipFilter }: {
       )}
       {ipFilter && <MemberFilterMark row={ipFilter} />}
       <TruncatedText text={name} sx={{ flex: '0 1 auto' }} />
-      <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }}>{`${ref.vmid} · ${ref.node}`}</Typography>
+      <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flex: '1 1 0', minWidth: 0 }}>{`${ref.vmid} · ${ref.node}`}</Typography>
       {member.pending && <Chip size='small' color='warning' variant='outlined' label={t('pending')} sx={{ flexShrink: 0 }} />}
       <MemberOriginChip member={member} positions={positions} />
       <MemberChangeChip member={member} />
@@ -222,7 +222,7 @@ export function useZoneWork({
     <>
       {failure && <Alert severity='error' onClose={clearFailure} sx={{ mb: 1 }}>{failure}</Alert>}
       {partialLimit !== null && <OneLine text={tt('partial', { count: partialLimit })} />}
-      {pending.length === 0 && <Typography variant='body2' color='text.disabled'>{tsec('suggestionsEmpty')}</Typography>}
+      {pending.length === 0 && <Typography variant='body2' sx={{ color: 'text.disabled' }}>{tsec('suggestionsEmpty')}</Typography>}
       <PagedList items={pending} size={size} render={rows => (
         <Box role='list'>
           {rows.map(s => (
@@ -235,9 +235,9 @@ export function useZoneWork({
   const membersBody = (size = POLICY_PAGE_SIZE) => (
     <>
       {memberErrors && edits.memberError != null && <MicrosegErrorAlert error={edits.memberError} onClose={edits.clearMemberError} />}
-      {!membersKnown && <Typography variant='body2' color='text.disabled'>{t('membersUnknown')}</Typography>}
+      {!membersKnown && <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t('membersUnknown')}</Typography>}
       {membersKnown && membersNote}
-      {membersKnown && members.length === 0 && <Typography variant='body2' color='text.disabled'>{t('noMembers')}</Typography>}
+      {membersKnown && members.length === 0 && <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t('noMembers')}</Typography>}
       <PagedList items={members} size={size} render={rows => (
         <Box role='list'>
           {rows.map(m => (
@@ -355,7 +355,7 @@ export default function ZonePanel(props: Props) {
             label: tz('detailsTitle', { name: zone.name }),
             lead: <i className='ri-shield-fill' style={{ fontSize: 20, color: zone.color || undefined }} />,
             title: tz('detailsTitle', { name: zone.name }),
-            subtitle: <Typography component='span' variant='body2' color='text.secondary' noWrap sx={{ minWidth: 0 }}>{zone.label}</Typography>,
+            subtitle: <Typography component='span' variant='body2' noWrap sx={{ color: 'text.secondary', minWidth: 0 }}>{zone.label}</Typography>,
             chips: <><ZoneStateChip state={zone.state} /><EgressChip state={egress} ready={egressReady} /></>,
             keepEvent: e => e.zone === zone.name || e.src_zone === zone.name,
             logsEmpty: tz('logsEmpty'),

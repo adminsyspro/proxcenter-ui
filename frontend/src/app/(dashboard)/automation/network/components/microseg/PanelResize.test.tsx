@@ -7,11 +7,13 @@ import { cleanup } from '@testing-library/react'
 
 import { fireEvent, renderWithProviders, screen } from '@/__tests__/setup/renderWithProviders'
 
+import { lgStyle } from '@/components/ceph/cockpit/fillTestUtils'
+
 import { PANEL_MAX_WIDTH, PanelFrame, clampPanelWidth } from './PanelSection'
 
 const KEY = 'microseg.map.panelWidth'
 const render = () => renderWithProviders(<PanelFrame label='Zone web' width={400} header={<span>web</span>}><p>body</p></PanelFrame>)
-const edge = () => screen.getByRole('separator', { name: /widen the panel/ })
+const edge = () => screen.getByTestId('panel-resize')
 const width = () => Number(edge().getAttribute('aria-valuenow'))
 
 beforeEach(() => window.localStorage.clear())
@@ -22,6 +24,15 @@ describe('PanelFrame width', () => {
     expect(clampPanelWidth(120, 400)).toBe(400)
     expect(clampPanelWidth(612.4, 400)).toBe(612)
     expect(clampPanelWidth(5000, 400)).toBe(PANEL_MAX_WIDTH)
+  })
+
+  it('shows its edge as a named separator, on a wide screen only', () => {
+    render()
+    expect(edge()).toHaveAttribute('role', 'separator')
+    expect(edge()).toHaveAttribute('aria-label', expect.stringMatching(/widen the panel/))
+    expect(lgStyle(edge())).toMatchObject({ display: 'block' })
+    // jsdom's window is 1024 px wide, below `lg`.
+    expect(edge()).not.toBeVisible()
   })
 
   it('widens on a drag of the left edge to the left, and keeps the width once dropped', () => {

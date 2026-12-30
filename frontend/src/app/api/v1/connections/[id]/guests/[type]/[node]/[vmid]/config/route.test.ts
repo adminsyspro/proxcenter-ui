@@ -14,6 +14,7 @@ const getConnectionByIdMock = vi.fn<(id: string) => Promise<any>>()
 const pveFetchMock = vi.fn<(...args: any[]) => Promise<any>>()
 const resolveVdcForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
 const checkVdcQuotaMock = vi.fn<(...args: any[]) => Promise<any>>()
+const releaseMock = vi.fn()
 const getAllowedNetworksForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
 const syncIpamForVmConfigMock = vi.fn<(...args: any[]) => Promise<any>>()
 const getTenantInfrastructureScopeMock = vi.fn<(...args: any[]) => Promise<any>>()
@@ -30,8 +31,11 @@ vi.mock('@/lib/rbac', () => ({
     VM_CONFIG_NIC: 'vm.config.nic',
     VM_CONFIG_HARDWARE: 'vm.config.hardware',
     VM_CONFIG_BOOT: 'vm.config.boot',
+    VM_NOTES_SECURE: 'vm.notes.secure',
   },
 }))
+const principalMock = vi.fn()
+vi.mock('@/lib/auth/principal', () => ({ getPrincipal: () => principalMock() }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: getConnectionByIdMock }))
 // Spread the real module: the config write path also reads
 // PVE_DEFAULT_TIMEOUT_MS from it, and a factory listing only pveFetch breaks
@@ -42,9 +46,16 @@ vi.mock('@/lib/proxmox/client', async io => {
   return { ...actual, pveFetch: pveFetchMock }
 })
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => 'tenant-1' }))
+// Secure notes (#1596): whether a block is sealed with the tenant's current key (currentKey.test.ts).
+const currentKeyMock = vi.fn(async (_block: string) => true)
+vi.mock('@/lib/secureNotes/currentKey', async io => ({
+  ...(await io<typeof import('@/lib/secureNotes/currentKey')>()),
+  sealedWithCurrentKey: (block: string) => currentKeyMock(block),
+}))
 vi.mock('@/lib/vdc/quota', () => ({
   resolveVdcForTenant: resolveVdcForTenantMock,
-  checkVdcQuota: checkVdcQuotaMock,
+  // The real one also hands back what frees its reservation.
+  checkAndReserveVdcQuota: async (...a: any[]) => ({ release: releaseMock, ...(await checkVdcQuotaMock(...a)) }),
 }))
 vi.mock('@/lib/tenant/infraScope', async io => ({
   ...await io<typeof import('@/lib/tenant/infraScope')>(),
@@ -57,6 +68,7 @@ vi.mock('@/lib/vdc/vnets', async (io) => {
   return {
     getAllowedNetworksForTenant: getAllowedNetworksForTenantMock,
     validateNetAgainstScope: actual.validateNetAgainstScope,
+    parseBridgeFromNet: actual.parseBridgeFromNet,
   }
 })
 vi.mock('@/lib/vdc/ipamSync', () => ({
@@ -74,6 +86,8 @@ vi.mock('@/lib/gpu/vdcGuard', async () => {
   const actual = await vi.importActual<typeof import('@/lib/gpu/vdcGuard')>('@/lib/gpu/vdcGuard')
   return { tenantAddsGpu: tenantAddsGpuMock, gpuAddRefusal: actual.gpuAddRefusal, heldHostpci: actual.heldHostpci }
 })
+const zoneTagsHeldMock = vi.hoisted(() => vi.fn(() => false))
+vi.mock('@/lib/microseg/zoneTags', async io => ({ ...(await io<typeof import('@/lib/microseg/zoneTags')>()), zoneTagsHeld: zoneTagsHeldMock }))
 const enforceGuestTagAccessMock = vi.fn<(...args: any[]) => Promise<Response | null>>()
 vi.mock('@/lib/proxmox/tagAccessServer', () => ({ enforceGuestTagAccess: enforceGuestTagAccessMock }))
 
@@ -104,12 +118,14 @@ function configWriteMethod() {
 }
 
 beforeEach(() => {
+  principalMock.mockReset().mockResolvedValue({ ok: true, principal: { kind: 'session', userId: 'u1', tenantId: 'tenant-1' } })
   checkPermissionMock.mockReset().mockResolvedValue(null)
   enforceGuestTagAccessMock.mockReset().mockResolvedValue(null)
   checkPermissionsMock.mockReset().mockResolvedValue(null)
   getConnectionByIdMock.mockReset().mockResolvedValue({ id: 'conn-1' })
   resolveVdcForTenantMock.mockReset().mockResolvedValue(null)
   checkVdcQuotaMock.mockReset().mockResolvedValue({ allowed: true })
+  releaseMock.mockReset()
   tenantAddsGpuMock.mockReset().mockResolvedValue('none')
   getAllowedNetworksForTenantMock.mockReset().mockResolvedValue(null)
   syncIpamForVmConfigMock.mockReset().mockResolvedValue({ bodyOverrides: {}, rollback: vi.fn() })
@@ -371,6 +387,132 @@ describe('PUT config: keys the Options tab edits (#566)', () => {
 
     expect(res.status).toBe(200)
     expect(configWriteBody()?.get('startup')).toBe('order=1,up=30')
+  })
+})
+
+describe('PUT config: the secure notes block survives description writes (#1596)', () => {
+  const BLOCK = '<!-- pxc-secure:v1:0123456789abcdef:AAAAAAAAAAAAAAAAAAAAAA:210000:BBBBBBBBBBBBBBBB:Q2lwaGVydGV4dA -->'
+  const BLOCK2 = '<!-- pxc-secure:v1:0123456789abcdef:AAAAAAAAAAAAAAAAAAAAAA:210000:CCCCCCCCCCCCCCCC:bmV3Y2lwaGVy -->'
+
+  function guestDescription(description: string) {
+    pveFetchMock.mockImplementation(async (_conn, _path, opts?: any) => {
+      if (opts?.method === 'POST' || opts?.method === 'PUT') return null
+      return { description }
+    })
+  }
+
+  it('re-attaches the block to a description written without it', async () => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description: 'New' } })
+    expect(res.status).toBe(200)
+    expect(configWriteBody()?.get('description')).toBe(`New\n\n${BLOCK}`)
+  })
+
+  it('keeps the block alone when the description is deleted', async () => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { delete: 'description' } })
+    expect(res.status).toBe(200)
+    expect(configWriteBody()?.get('description')).toBe(BLOCK)
+    expect(configWriteBody()?.get('delete')).toBeNull()
+  })
+
+  it('asks for vm.notes.secure to write another block, and stops a user without it', async () => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    checkPermissionMock.mockImplementation(async (p: string) =>
+      p === 'vm.notes.secure' ? new Response('{}', { status: 403 }) : null)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description: BLOCK2 } })
+    expect(res.status).toBe(403)
+    expect(checkPermissionMock).toHaveBeenCalledWith('vm.notes.secure', 'vm', 'res')
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('writes another block sealed with the current key of the tenant', async () => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    currentKeyMock.mockResolvedValue(true)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description: `New\n\n${BLOCK2}` } })
+    expect(res.status).toBe(200)
+    expect(currentKeyMock).toHaveBeenCalledWith(BLOCK2)
+    expect(configWriteBody()?.get('description')).toBe(`New\n\n${BLOCK2}`)
+  })
+
+  it('409 key_changed on another block sealed with a key the tenant no longer uses', async () => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    currentKeyMock.mockResolvedValue(false)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description: BLOCK2 } })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'key_changed' })
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('does not look at the tenant key when the block is left as it is', async () => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    currentKeyMock.mockClear()
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description: `New\n\n${BLOCK}` } })
+    expect(res.status).toBe(200)
+    expect(currentKeyMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a list', [BLOCK2]],
+    ['a list without a block', ['anything']],
+    ['a number', 0],
+    ['a boolean', true],
+    ['an object', { text: 'x' }],
+  ])('400 on a description sent as %s: what is checked is what would be written', async (_label, description) => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    checkPermissionMock.mockImplementation(async (p: string) =>
+      p === 'vm.notes.secure' ? new Response('{}', { status: 403 }) : null)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description } as any })
+    expect(res.status).toBe(400)
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('400 on a description carrying a lookalike of a block', async () => {
+    guestDescription(`Old\n\n${BLOCK}`)
+    const decoy = '<!-- pxc-secure:v1:0000000000000000:AAAAAAAAAAAAAAAAAAAAAA:000001:AAAAAAAAAAAAAAAA:AA -->'
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description: decoy } })
+    expect(res.status).toBe(400)
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('GET: gives the description without the block to a caller without vm.notes.secure', async () => {
+    guestDescription(`Public\n\n${BLOCK}`)
+    checkPermissionMock.mockImplementation(async (p: string) =>
+      p === 'vm.notes.secure' ? new Response('{}', { status: 403 }) : null)
+    const res = await callRoute((await import('./route')).GET as any, { method: 'GET', params: baseParams })
+    expect(res.status).toBe(200)
+    const text = await res.text()
+    expect(JSON.parse(text).data.description).toBe('Public')
+    expect(text).not.toContain('pxc-secure')
+  })
+
+  it('GET: gives the description without the block to an API token', async () => {
+    guestDescription(`Public\n\n${BLOCK}`)
+    principalMock.mockResolvedValue({ ok: true, principal: { kind: 'token', tenantId: 'tenant-1' } })
+    const res = await callRoute((await import('./route')).GET as any, { method: 'GET', params: baseParams })
+    expect(await res.text()).not.toContain('pxc-secure')
+  })
+
+  it('GET: keeps the block for a session holding vm.notes.secure on the guest', async () => {
+    guestDescription(`Public\n\n${BLOCK}`)
+    const res = await callRoute((await import('./route')).GET as any, { method: 'GET', params: baseParams })
+    expect((await res.json()).data.description).toBe(`Public\n\n${BLOCK}`)
+    expect(checkPermissionMock).toHaveBeenCalledWith('vm.notes.secure', 'vm', 'res')
+  })
+
+  it('GET: asks nothing about vm.notes.secure for a guest without a block', async () => {
+    guestDescription('Public only')
+    const res = await callRoute((await import('./route')).GET as any, { method: 'GET', params: baseParams })
+    expect((await res.json()).data.description).toBe('Public only')
+    expect(checkPermissionMock).not.toHaveBeenCalledWith('vm.notes.secure', 'vm', 'res')
+  })
+
+  it('stops an API token from writing a block', async () => {
+    guestDescription('Old')
+    principalMock.mockResolvedValue({ ok: true, principal: { kind: 'token', tenantId: 'tenant-1' } })
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { description: BLOCK2 } })
+    expect(res.status).toBe(403)
+    expect(configWriteBody()).toBeNull()
   })
 })
 
@@ -690,6 +832,67 @@ describe('PUT config: tenant NIC identity authorization', () => {
   })
 })
 
+describe('PUT config: the NIC firewall flag of a vDC guest stays the provider\'s (#1539)', () => {
+  const vdc = { vdcId: 'v1', poolName: 'vdc-a', quota: null, storagePolicies: [], computePolicy: { cpuModelMode: 'unrestricted', cpuAllowedModels: [], cpuDefaultModel: null, cpuAdvancedSettings: true } }
+  const filtered = 'virtio=BC:24:11:05:71:AA,bridge=vmbr0,firewall=1'
+  const unfiltered = 'virtio=BC:24:11:05:71:AB,bridge=vmbr0'
+  function setConfig(running: Record<string, string> = {}) {
+    pveFetchMock.mockImplementation(async (_c, path: string, opts?: any) => {
+      if (opts?.method === 'POST' || opts?.method === 'PUT') return null
+      return path.includes('current=1') ? { net0: filtered, ...running, digest: 'g1' } : { net0: filtered, net1: unfiltered, digest: 'g1' }
+    })
+  }
+
+  it('keeps firewall=1 when a vDC tenant unticks it', async () => {
+    setConfig()
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { net0: 'virtio=BC:24:11:05:71:AA,bridge=vmbr0,firewall=0' } })
+    expect(res.status).toBe(200)
+    expect(configWriteBody()?.get('net0')).toBe(filtered)
+  })
+
+  it('keeps a NIC unfiltered when a vDC tenant ticks it', async () => {
+    setConfig()
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { net1: `${unfiltered},firewall=1` } })
+    expect(res.status).toBe(200)
+    expect(configWriteBody()?.get('net1')).toBe(unfiltered)
+  })
+
+  it('filters a NIC a vDC tenant adds', async () => {
+    setConfig()
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { net2: 'virtio,bridge=vmbr0,firewall=0' } })
+    expect(res.status).toBe(200)
+    expect(configWriteBody()?.get('net2')).toBe('virtio,bridge=vmbr0,firewall=1')
+  })
+
+  it('403 on a revert that would switch the firewall off, before PVE writes', async () => {
+    setConfig({ net0: 'virtio=BC:24:11:05:71:AA,bridge=vmbr0' })
+    resolveVdcForTenantMock.mockResolvedValue(vdc)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { revert: 'net0' } })
+    expect(res.status).toBe(403)
+    expect(configWriteBody()).toBeNull()
+  })
+
+  for (const [label, revert] of [['an array', ['net0']], ['semicolons', 'tags;net0'], ['spaces', 'tags net0']] as const) {
+    it(`reads a revert spelled with ${label} as PVE does`, async () => {
+      setConfig({ net0: 'virtio=BC:24:11:05:71:AA,bridge=vmbr0' })
+      resolveVdcForTenantMock.mockResolvedValue(vdc)
+      const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { revert } })
+      expect(res.status).toBe(Array.isArray(revert) ? 400 : 403)
+      expect(configWriteBody()).toBeNull()
+    })
+  }
+
+  it('leaves the flag to a caller outside a vDC', async () => {
+    setConfig()
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { net0: 'virtio=BC:24:11:05:71:AA,bridge=vmbr0' } })
+    expect(res.status).toBe(200)
+    expect(configWriteBody()?.get('net0')).toBe('virtio=BC:24:11:05:71:AA,bridge=vmbr0')
+  })
+})
+
 describe('PUT config: datacenter User Tag Access (#1208)', () => {
   const withTags = (tags: string) => pveFetchMock.mockImplementation(async (_conn, _path, opts?: any) => {
     if (opts?.method === 'POST' || opts?.method === 'PUT') return null
@@ -703,6 +906,80 @@ describe('PUT config: datacenter User Tag Access (#1208)', () => {
     expect(res.status).toBe(200)
     expect(enforceGuestTagAccessMock).toHaveBeenCalledWith({ connId: 'conn-1', conn: { id: 'conn-1' }, oldTags: 'web', newTags: 'web;db' })
     expect(configWriteBody()?.get('tags')).toBe('web;db')
+  })
+
+  it('applies the change to the tags Proxmox has now, not to the list the editor was showing (#1630)', async () => {
+    pveFetchMock.mockImplementation(async (_conn, _path, opts?: any) =>
+      opts?.method ? null : { tags: 'renamed', digest: 'd1' })
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { tags: 'old;extra', baseTags: 'old' } })
+
+    expect(res.status).toBe(200)
+    expect((await readJson<any>(res)).tags).toEqual(['renamed', 'extra'])
+    expect(configWriteBody()?.get('tags')).toBe('renamed;extra')
+    // Bound to the config the merge was made on: PVE refuses if it moved again.
+    expect(configWriteBody()?.get('digest')).toBe('d1')
+    expect(configWriteBody()?.has('baseTags')).toBe(false)
+    expect(enforceGuestTagAccessMock).toHaveBeenCalledWith(expect.objectContaining({ oldTags: 'renamed', newTags: 'renamed;extra' }))
+  })
+
+  it('deletes the key when the change leaves no tag, next to the other keys to delete', async () => {
+    withTags('web')
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { tags: '', baseTags: 'web', delete: 'description' } })
+
+    expect((await readJson<any>(res)).tags).toEqual([])
+    expect(configWriteBody()?.get('delete')).toBe('description,tags')
+    expect(configWriteBody()?.has('tags')).toBe(false)
+    expect(enforceGuestTagAccessMock).toHaveBeenCalledWith(expect.objectContaining({ oldTags: 'web', newTags: '' }))
+  })
+
+  it.each([
+    ['a tag the guest already has', 'web;db', { tags: 'db', baseTags: '' }, ['web', 'db']],
+    ['a tag the guest does not have, removed', 'web', { tags: '', baseTags: 'gone' }, ['web']],
+    ['a tag removed from a guest without tags', undefined, { tags: '', baseTags: 'gone' }, []],
+  ])('writes nothing when the tags do not change: %s (#1630)', async (_label, tags, body, result) => {
+    withTags(tags as any)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body })
+
+    expect(res.status).toBe(200)
+    expect((await readJson<any>(res)).tags).toEqual(result)
+    expect(enforceGuestTagAccessMock).toHaveBeenCalled()
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it.each([
+    ['a field', { tags: 'web', baseTags: 'web', onboot: 1 }, 'onboot', '1'],
+    ['a deletion', { tags: 'web', baseTags: 'web', delete: 'description' }, 'delete', 'description'],
+  ])('still writes %s sent with tags that do not change (#1630)', async (_label, body, key, value) => {
+    withTags('web')
+    await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body })
+
+    expect(configWriteBody()?.get(key)).toBe(value)
+  })
+
+  it.each([
+    ['checksum mismatch (file change by other user?)', 409, 'VM configuration changed; reload before saving'],
+    ['storage is down', 500, 'PVE 500: storage is down'],
+  ])('answers a refused tag write: %s (#1630)', async (reason, status, error) => {
+    pveFetchMock.mockImplementation(async (_conn, _path, opts?: any) => {
+      if (opts?.method) throw new Error(`PVE 500: ${reason}`)
+      return { tags: 'web', digest: 'd1' }
+    })
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { tags: 'web;db', baseTags: 'web' } })
+
+    expect(res.status).toBe(status)
+    expect((await readJson<any>(res)).error).toBe(error)
+  })
+
+  it.each([
+    ['baseTags without tags', { baseTags: 'web', onboot: 1 }],
+    ['baseTags that is not a list of tags', { tags: 'web', baseTags: { a: 1 } }],
+    ['baseTags with tags deleted', { tags: 'web', baseTags: 'web', delete: 'tags' }],
+  ])('400: %s', async (_label, body) => {
+    withTags('web')
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body })
+
+    expect(res.status).toBe(400)
+    expect(configWriteBody()).toBeNull()
   })
 
   it('treats delete=tags as clearing every tag', async () => {
@@ -867,5 +1144,74 @@ describe('GET config: provisioning of a clone (roadmap#265)', () => {
     beginProvisioning('conn-1', '100', ['ipam'])('ipam', 'subnet exhausted')
     const json = await readJson<any>(await callRoute(await loadGet(), { method: 'GET', params: baseParams }))
     expect(json.provisioning).toEqual({ state: 'failed', failures: ['ipam: subnet exhausted'] })
+  })
+})
+
+describe('PUT config: a NIC without a tag on a VLAN-aware shared bridge', () => {
+  const mac = 'virtio=AA:BB:CC:DD:EE:01'
+  function guest(current: string, running = current) {
+    pveFetchMock.mockImplementation(async (_c, path: string, opts?: any) => {
+      if (opts?.method === 'POST' || opts?.method === 'PUT') return null
+      if (path === '/nodes/pve3/network') return [{ iface: 'vmbr0', type: 'bridge', bridge_vlan_aware: 1 }]
+      return { net0: path.includes('current=1') ? running : current }
+    })
+    // The usual tenant administrator: every right but the NIC identity ones.
+    checkPermissionsMock.mockImplementation(async (permissions: string[]) => permissions.some(p => p.startsWith('vm.config.nic.vlan') || p === 'vm.config.nic.mac')
+      ? Response.json({ error: 'Explicit NIC permission required' }, { status: 403 }) : null)
+    const networks: Map<string, any> = new Map([['vmbr0', { kind: 'shared' as const, vlanRanges: [{ start: 100, end: 199 }] }]])
+    networks.set('vnetacme', { kind: 'vnet', vlanRanges: [] })
+    getAllowedNetworksForTenantMock.mockResolvedValue(networks)
+  }
+  const put = async (body: Record<string, unknown>) => callRoute(await loadPut(), { method: 'PUT', params: baseParams, body })
+
+  it('is limited to the native VLAN on any edit, without the VLAN right', async () => {
+    guest(`${mac},bridge=vmbr0`)
+    expect((await put({ net0: `${mac},bridge=vmbr0,link_down=1` })).status).toBe(200)
+    expect(configWriteBody()?.get('net0')).toBe(`${mac},bridge=vmbr0,link_down=1,tag=1`)
+  })
+
+  it('keeps its native VLAN tag when a client leaves it out, without the VLAN right', async () => {
+    guest(`${mac},bridge=vmbr0,tag=1`)
+    expect((await put({ net0: `${mac},bridge=vmbr0` })).status).toBe(200)
+    expect(configWriteBody()?.get('net0')).toBe(`${mac},bridge=vmbr0,tag=1`)
+  })
+
+  it('moves between a VNet and the shared bridge, without the VLAN right', async () => {
+    guest(`${mac},bridge=vnetacme`)
+    expect((await put({ net0: `${mac},bridge=vmbr0` })).status).toBe(200)
+    expect(configWriteBody()?.get('net0')).toBe(`${mac},bridge=vmbr0,tag=1`)
+
+    guest(`${mac},bridge=vmbr0,tag=1`)
+    pveFetchMock.mockClear()
+    expect((await put({ net0: `${mac},bridge=vnetacme` })).status).toBe(200)
+    expect(configWriteBody()?.get('net0')).toBe(`${mac},bridge=vnetacme`)
+  })
+
+  it('still needs the VLAN right for a tag of the pool', async () => {
+    guest(`${mac},bridge=vmbr0,tag=1`)
+    expect((await put({ net0: `${mac},bridge=vmbr0,tag=150` })).status).toBe(403)
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('does not come back through the revert of a pending correction', async () => {
+    guest(`${mac},bridge=vmbr0,tag=1`, `${mac},bridge=vmbr0`)
+    expect((await put({ revert: 'net0' })).status).toBe(403)
+    expect(configWriteBody()).toBeNull()
+  })
+
+  it('reads the bridges of the node only when a NIC is written', async () => {
+    guest(`${mac},bridge=vmbr0`)
+    await put({ cores: 2 })
+    expect(pveFetchMock.mock.calls.some(c => c[1] === '/nodes/pve3/network')).toBe(false)
+  })
+})
+
+describe('PUT config: tags while a rollback is putting the zone of the guest back', () => {
+  it.each([[true, false], [false, true]])('answers 409 to a tag write, held before the read %s, after it %s', async (before, after) => {
+    zoneTagsHeldMock.mockReset().mockReturnValueOnce(before).mockReturnValueOnce(after)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { tags: 'web' } })
+    expect(res.status).toBe(409)
+    expect(configWriteBody()).toBeNull()
+    zoneTagsHeldMock.mockReset().mockReturnValue(false)
   })
 })

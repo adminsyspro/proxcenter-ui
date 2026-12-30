@@ -155,7 +155,7 @@ function VmCell({
         disableRestoreFocus
       >
         <Box sx={{ p: 1.5, minWidth: 180 }}>
-          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
             <Box
               sx={{
                 width: 10,
@@ -164,12 +164,12 @@ function VmCell({
                 bgcolor: color,
               }}
             />
-            <Typography variant="subtitle2" fontWeight={600}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
               {vm.name || `${vm.type.toUpperCase()} ${vm.vmid}`}
             </Typography>
           </Stack>
 
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
             {vm.type.toUpperCase()} {vm.vmid} • {vm.node}
           </Typography>
 
@@ -235,8 +235,8 @@ function ClusterWaffle({
     <Card variant="outlined" sx={{ height: '100%', background: 'transparent' }}>
       <CardContent sx={{ p: compact ? 1.5 : 2, '&:last-child': { pb: compact ? 1.5 : 2 } }}>
         {/* Header */}
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1.5 }}>
-          <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
+          <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
             {(() => {
               const uniqueNodes = new Set(cluster.vms.map(v => v.node))
               const isCluster = uniqueNodes.size > 1
@@ -256,11 +256,11 @@ function ClusterWaffle({
                 </Box>
               )
             })()}
-            <Typography variant="subtitle2" fontWeight={700}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
               {cluster.connName}
             </Typography>
           </Stack>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             {cluster.stats.total} VMs
           </Typography>
         </Stack>
@@ -421,7 +421,7 @@ export default function VmWaffleChart({
     return (
       <Card variant="outlined">
         <CardContent>
-          <Typography color="text.secondary" textAlign="center">
+          <Typography sx={{ color: 'text.secondary', textAlign: 'center' }}>
             {t('common.noData')}
           </Typography>
         </CardContent>
@@ -433,20 +433,20 @@ export default function VmWaffleChart({
     <Box>
       {/* Legend */}
       {showLegend && (
-        <Stack direction="row" spacing={2} sx={{ mb: 2 }} flexWrap="wrap" useFlexGap>
-          <Stack direction="row" spacing={0.75} alignItems="center">
+        <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', mb: 2 }} useFlexGap>
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
             <Box sx={{ width: 12, height: 12, borderRadius: 0.5, bgcolor: 'success.main' }} />
             <Typography variant="caption">Running ({globalStats.running})</Typography>
           </Stack>
-          <Stack direction="row" spacing={0.75} alignItems="center">
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
             <Box sx={{ width: 12, height: 12, borderRadius: 0.5, bgcolor: 'warning.main' }} />
             <Typography variant="caption">Paused ({globalStats.paused})</Typography>
           </Stack>
-          <Stack direction="row" spacing={0.75} alignItems="center">
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
             <Box sx={{ width: 12, height: 12, borderRadius: 0.5, bgcolor: 'error.main' }} />
             <Typography variant="caption">Stopped ({globalStats.stopped})</Typography>
           </Stack>
-          <Stack direction="row" spacing={0.75} alignItems="center">
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
             <Box sx={{ width: 12, height: 12, borderRadius: 0.5, bgcolor: 'grey.500', opacity: 0.5 }} />
             <Typography variant="caption">Templates ({globalStats.template})</Typography>
           </Stack>

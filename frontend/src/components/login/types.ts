@@ -22,6 +22,18 @@ export interface LoginCredentialsFormProps {
   onSubmit: () => void
 }
 
+export interface LoginTotpStepProps {
+  // The account being signed in: e-mail or directory username.
+  account: string
+  // Bumped on every refused code, so the digit boxes start empty again.
+  attempt: number
+  loading: boolean
+  error: string
+  onSubmit: (code: string) => void
+  onBack: () => void
+  onSwitchMode: () => void
+}
+
 export interface LoginFormPanelProps extends LoginCredentialsFormProps {
   branding: BrandingConfig
   ldapEnabled: boolean
@@ -32,6 +44,8 @@ export interface LoginFormPanelProps extends LoginCredentialsFormProps {
   error: string
   onSso: () => void
   mounted: boolean
+  // Set once the password was accepted and a second factor is asked for.
+  totpStep?: LoginTotpStepProps | null
 }
 
 export interface LoginShellProps extends LoginFormPanelProps {

@@ -107,7 +107,7 @@ function OsdNode({ node, read, unticked, db, states, current, busy, onToggle, on
       <Box sx={{ mb: 3 }}><NodeName name={node} online /></Box>
       {read.state === 'loading' && <Box sx={{ pl: 3.5, py: 0.5 }}><CircularProgress size={16} /></Box>}
       {read.state === 'error' && <Typography variant='body2' color='error' sx={{ pl: 3.5 }}>{read.error}</Typography>}
-      {ready && read.disks.length === 0 && <Typography variant='body2' color='text.secondary' sx={{ pl: 3.5 }}>{to('noFreeDisk')}</Typography>}
+      {ready && read.disks.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary', pl: 3.5 }}>{to('noFreeDisk')}</Typography>}
       {ready && read.disks.filter(d => d.devpath !== db).map(d => {
         const key = osdKey(node, d.devpath)
         const mark = markOf(key)
@@ -191,7 +191,7 @@ export function OsdStep({ nodes, reads, unticked, db, states, current, busy, onT
           onDb={dev => onDb(n, dev)}
         />
       ))}
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 1 }}>{to('wipeNote')}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>{to('wipeNote')}</Typography>
     </Box>
   )
 }
@@ -230,7 +230,7 @@ export function PoolStep({ values, onChange, osdHosts, nameOk }: Readonly<{
           />
         </FormRow>
       </SettingsCard>
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: -1 }}>{tp('pgNote')}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: -1 }}>{tp('pgNote')}</Typography>
       {Number.isInteger(size) && osdHosts < size && <Alert severity='warning'>{t('fewHosts', { count: osdHosts, size })}</Alert>}
     </Box>
   )
@@ -243,9 +243,9 @@ function DoneRow({ testId, label, children }: Readonly<{ testId: string; label: 
         <Box component='span' data-testid='done-tick' sx={{ display: 'inline-flex', color: 'success.main' }}>
           <i className='ri-checkbox-circle-fill' style={{ fontSize: 18 }} aria-hidden />
         </Box>
-        <Typography variant='body2' color='text.secondary'>{label}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{label}</Typography>
       </Box>
-      <Typography variant='body2' fontWeight={600}>{children}</Typography>
+      <Typography variant='body2' sx={{ fontWeight: 600 }}>{children}</Typography>
     </Box>
   )
 }
@@ -253,7 +253,7 @@ function DoneRow({ testId, label, children }: Readonly<{ testId: string; label: 
 /** What the wizard made, one ticked row each: the OSDs, the pool, its Proxmox VE storage. */
 export function DoneSummary({ osds, osdNodes, pool }: Readonly<{ osds: number; osdNodes: number; pool: { name: string; storage: boolean } | null }>) {
   const t = useTranslations('cephCockpit.provision.deploy.done')
-  if (osds === 0 && !pool) return <Typography variant='body2' color='text.secondary'>{t('next')}</Typography>
+  if (osds === 0 && !pool) return <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('next')}</Typography>
   return (
     <SettingsCard>
       {osds > 0 && <DoneRow testId='done-osds' label={t('osdsLabel')}>{t('osdsValue', { count: osds, nodes: osdNodes })}</DoneRow>}

@@ -1,6 +1,6 @@
 /**
  * roadmap#285, lot 1a: broker-v1.schema.json is generated from schemas.ts by
- * scripts/gen-broker-schema.mjs and committed; it must say what the portal's
+ * scripts/gen-broker-schema.ts and committed; it must say what the portal's
  * contract (proxcenter-vdi, contract/broker-v1.schema.json) says for every
  * route ProxCenter serves.
  */
@@ -9,7 +9,7 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { buildBrokerSchema } from '../../../../scripts/gen-broker-schema.mjs'
+import { buildBrokerSchema } from '../../../../scripts/gen-broker-schema'
 
 import * as schemas from './schemas'
 
@@ -99,7 +99,7 @@ function knownDifferences(def: string, ours: Json, theirs: Json): [Json, Json] {
 }
 
 describe('broker-v1.schema.json', () => {
-  it('is the output of gen-broker-schema.mjs (regenerate and commit it)', () => {
+  it('is the output of gen-broker-schema.ts (regenerate and commit it)', () => {
     const generated = buildBrokerSchema(schemas)
     expect(committed).toEqual(generated)
     expect(fs.readFileSync(COMMITTED, 'utf8')).toBe(`${JSON.stringify(generated, null, 2)}\n`)

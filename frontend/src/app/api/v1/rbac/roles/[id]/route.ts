@@ -24,6 +24,7 @@ import { getCurrentTenantId } from "@/lib/tenant"
 import { demoResponse } from "@/lib/demo/demo-api"
 import { withAudit } from "@/lib/audit/withAudit"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { rolesChanged } from "@/lib/k8s/userAccess/hooks"
 
 /** See POST /api/v1/rbac/roles — same shape, same dedup rules. */
 function normalizeWidgetOverrides(raw: unknown): { hidden: string[] } | null | undefined {
@@ -377,6 +378,9 @@ async function handlePatch(req: NextRequest, context: RouteContext) {
       }
     })
 
+    // Whoever holds the role may have lost a right: their personal kubectl accesses follow.
+    await rolesChanged()
+
     if (touchesPublication) {
       const sync = await syncServiceDeskForRole(id)
       const before = new Set((role.publications ?? []).map(p => p.tenantId))
@@ -506,6 +510,7 @@ async function handleDelete(req: NextRequest, context: RouteContext) {
 
     // Supprimer le rôle (les permissions liées seront supprimées par CASCADE)
     await prisma.rbacRole.delete({ where: { id } })
+    await rolesChanged()
 
     // Audit
     await audit({

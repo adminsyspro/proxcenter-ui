@@ -12,7 +12,9 @@ import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { captureReplicationJobs, findHaRulesForSid, findSiteRecoveryJobsForGuest } from '@/lib/migration/ccm-prereqs'
 import { inspectGuestConf } from '@/lib/migration/sharedHandover/guestConf'
 import { handoverPreflightIssues } from '@/lib/migration/sharedHandover/preflightIssues'
-import { configToText } from '@/lib/migration/sharedHandover/server'
+import { configToText, sshReady } from '@/lib/migration/sharedHandover/server'
+import { hasPrivilegeAt, type PvePermissions } from '@/lib/connections/check/privilegeMap'
+import { findVdcByPool } from '@/lib/vdc/move/context'
 import { offlineCopyFormatMismatch } from '@/lib/migration/storageCopyFormats'
 import type { SiteRecoveryJobRef } from '@/lib/migration/ccm-prereqs.types'
 import { withPublicApiGuard } from '@/lib/api-tokens/routeGuard'
@@ -49,7 +51,7 @@ type ValidationIssue = {
 /**
  * POST /api/v1/connections/{id}/guests/{type}/{node}/{vmid}/remote-migrate/check
  * 
- * Valide la compatibilité d'une VM pour une migration cross-cluster AVANT de lancer la migration.
+ * Valide la compatibilité d'une VM ou d'un conteneur pour une migration cross-cluster AVANT de la lancer.
  * Retourne une liste de problèmes potentiels (erreurs bloquantes et avertissements).
  * 
  * Body params:
@@ -61,6 +63,15 @@ type ValidationIssue = {
  *   garde ses disques sur un stockage partagé et son VMID ; LXC accepté. Les
  *   contrôles propres à la copie (tunnel 9.3, snapshots, cloud-init, CPU host
  *   en live, stockage cible) sont sautés.
+ * - deleteSource?: boolean - La source sera supprimée : sans SSH sur la
+ *   connexion source c'est la tâche Proxmox qui la supprime, et le jeton doit
+ *   pouvoir modifier les jobs de sauvegarde (Sys.Modify sur /) pour que le
+ *   VMID en soit retiré.
+ *
+ * Un conteneur ne migre jamais à chaud : en marche, il est arrêté, copié puis
+ * redémarré sur la cible. Tout ce que Proxmox refuserait après cet arrêt
+ * (snapshot, point de montage lié au nœud, format de stockage) est signalé
+ * ici, avant la coupure.
  */
 async function handler(
   req: Request,
@@ -72,17 +83,11 @@ async function handler(
     const body = await req.json().catch(() => null)
     const handover = !!body && typeof body === 'object' && !Array.isArray(body) && body.handover === true
 
-    // remote_migrate ne prend que QEMU ; le déplacement sans copie prend aussi LXC.
-    if (type !== 'qemu' && !(handover && type === 'lxc')) {
-      issues.push({
-        type: 'error',
-        code: 'LXC_NOT_SUPPORTED',
-        message: 'Cross-cluster migration is only supported for QEMU VMs',
-        context: {},
-        details: 'LXC containers cannot be migrated using remote_migrate API'
-      })
-      return NextResponse.json({ valid: false, issues })
+    if (type !== 'qemu' && type !== 'lxc') {
+      return NextResponse.json({ error: "Unsupported guest type" }, { status: 400 })
     }
+    const kind: 'qemu' | 'lxc' = type
+    const isContainer = kind === 'lxc'
 
     // Same guards as the sibling POST routes (../route.ts, ../prepare): the
     // identifiers are constrained before they reach a Proxmox path, the
@@ -155,10 +160,10 @@ async function handler(
     // 0. Proxmox VE 9.3 migration tunnel: a 9.3 source refuses a target that
     // is not on it yet, but only once the task runs, after the prerequisites
     // (snapshots included) were cleared for nothing.
-    // Containers were turned away above (LXC_NOT_SUPPORTED).
+    // The tunnel comes with qemu-server for a VM, pve-container for a container.
     // Without copy nothing goes through the tunnel.
     const tunnel = handover ? null : await checkMigrationTunnel(
-      'qemu',
+      kind,
       { conn: sourceConn, node: safeNode },
       { conn: targetConn, node: safeTargetNode },
     )
@@ -291,14 +296,16 @@ async function handler(
     // leurs sections restent dans le fichier et leurs données dans les volumes.
     if (!handover) {
       try {
-        const snaps = await pveFetch<any[]>(sourceConn, `/nodes/${encodeURIComponent(safeNode)}/qemu/${safeVmid}/snapshot`)
+        const snaps = await pveFetch<any[]>(sourceConn, `/nodes/${encodeURIComponent(safeNode)}/${kind}/${safeVmid}/snapshot`)
         const realSnaps = (snaps || []).filter((s: any) => s?.name !== 'current')
         if (realSnaps.length > 0) {
           issues.push({
             type: 'error',
             code: 'SNAPSHOTS_PRESENT',
-            message: `VM has ${realSnaps.length} snapshot(s) that must be removed before cross-cluster migration`,
-            details: "Cross-cluster migration does not support VMs with snapshots. Delete them from the VM's Snapshots tab then retry the migration.",
+            message: `${isContainer ? 'Container' : 'VM'} has ${realSnaps.length} snapshot(s) that must be removed before cross-cluster migration`,
+            details: isContainer
+              ? "Proxmox refuses to copy a container with snapshots, and only after it stopped it. Delete them from the container's Snapshots tab then retry the migration."
+              : "Cross-cluster migration does not support VMs with snapshots. Delete them from the VM's Snapshots tab then retry the migration.",
             remediation: {
               kind: 'snapshots',
               names: realSnaps.map((s: any) => String(s?.name)).filter(Boolean),
@@ -313,6 +320,97 @@ async function handler(
           message: 'Could not verify snapshots on the source VM',
           context: {},
           details: e?.message || String(e),
+        })
+      }
+    }
+
+    // 2d. Conteneur : un point de montage lié au nœud (bind, device) n'existe
+    // pas sur l'autre cluster. Proxmox refuse le bind non partagé tout de
+    // suite, mais copie tout avant de refuser un bind partagé (lab 09/12).
+    const containerConf = isContainer ? inspectGuestConf(configToText(vmConfig), 'lxc') : null
+    if (containerConf && !handover && containerConf.blockers.length > 0) {
+      const keys = containerConf.blockers.map(b => b.key).join(', ')
+      issues.push({
+        type: 'error',
+        code: 'NOT_PORTABLE',
+        message: `The container is bound to its node or locked (${keys})`,
+        details: 'Bind mounts and host devices do not exist on another cluster, even marked shared, and a lock means a task still holds the container. Remove them, or move the data to a volume on a Proxmox storage, then retry.',
+        context: { keys },
+      })
+    }
+
+    // 2e. Sans copie (`handover`) le déplacement relève de ui#1460. Avec
+    // copie, un conteneur de vDC arriverait hors de tout vDC : seules les VM
+    // rejoignent le vDC du tenant sur la cible (#1335).
+    let sourceStatus: string | undefined
+    if (!handover) {
+      const resources = await pveFetch<any[]>(sourceConn, '/cluster/resources?type=vm').catch(() => [])
+      const entry = (Array.isArray(resources) ? resources : []).find((r: any) => String(r?.vmid) === safeVmid)
+      // /cluster/resources lags a few seconds behind a start: the container's
+      // own status decides whether it will be restarted.
+      sourceStatus = isContainer
+        ? (await pveFetch<any>(sourceConn, `/nodes/${encodeURIComponent(safeNode)}/lxc/${safeVmid}/status/current`).catch(() => null))?.status
+        : undefined
+      const vdc = isContainer && entry?.pool ? await findVdcByPool(id, String(entry.pool)) : null
+      if (vdc) {
+        issues.push({
+          type: 'error',
+          code: 'CONTAINER_IN_VDC',
+          message: `The container belongs to vDC "${vdc.name}": only virtual machines join the vDC on the target cluster`,
+          details: 'Moving it would land it outside any vDC on the target. Move it within its cluster, or recreate it in the vDC on the target.',
+          context: { vdc: vdc.name },
+        })
+      }
+    }
+
+    // 2f. Conteneur en marche : Proxmox l'arrête, copie ses volumes en entier
+    // (hors ZFS vers ZFS), puis le démarre sur la cible.
+    if (containerConf && !handover && sourceStatus === 'running') {
+      const gib = provisionedGib(vmConfig)
+      issues.push({
+        type: 'warning',
+        code: 'CONTAINER_RESTART',
+        message: `The container will be stopped, copied${gib ? ` (${gib} GiB)` : ''}, then started on the target`,
+        details: 'Containers do not move live. The downtime lasts the shutdown, the copy of every volume (the whole provisioned size, except ZFS to ZFS) and the start.',
+        context: { size: gib || '?' },
+      })
+    }
+
+    // 2f bis. Supprimer la source détruit un invité : le lancement exige
+    // vm.delete en plus de vm.migrate, le contrôle le dit avant.
+    if (body.deleteSource === true && (await checkPermission(PERMISSIONS.VM_DELETE, 'vm', resourceId))) {
+      issues.push({
+        type: 'error',
+        code: 'DELETE_NOT_ALLOWED',
+        message: 'You are not allowed to delete this guest, so the source cannot be deleted after the migration',
+        details: 'Deleting the source needs the vm.delete permission on the guest, on top of vm.migrate. Untick the source deletion, or ask for that permission.',
+        context: { permission: 'vm.delete' },
+      })
+    }
+
+    // 2g. Suppression de la source sans SSH : la tâche Proxmox la supprime, et
+    // ProxCenter retire ensuite le VMID du pool, des ACL, du pare-feu et des
+    // jobs de sauvegarde. Ces derniers exigent Sys.Modify sur / ; sans SSH ni
+    // suppression, la source reste verrouillée (`lock: migrate`).
+    if (!handover && !(await sshReady(id))) {
+      if (body.deleteSource === true) {
+        const permissions = await pveFetch<PvePermissions>(sourceConn, '/access/permissions?path=%2F').catch(() => null)
+        if (permissions && !hasPrivilegeAt(permissions, '/', 'Sys.Modify')) {
+          issues.push({
+            type: 'warning',
+            code: 'BACKUP_JOBS_NOT_CLEANED',
+            message: 'The source connection token cannot edit backup jobs: the VMID will stay in them',
+            details: 'Without SSH, Proxmox deletes the source itself and ProxCenter then removes the VMID from its pool, ACLs, firewall and backup jobs. Editing backup jobs needs Sys.Modify on /. Remove the VMID from the backup jobs by hand after the migration, or grant that privilege.',
+            context: { privilege: 'Sys.Modify' },
+          })
+        }
+      } else {
+        issues.push({
+          type: 'warning',
+          code: 'SOURCE_STAYS_LOCKED',
+          message: 'Without SSH on the source connection, the source stays locked after the migration',
+          details: `Proxmox keeps the source stopped with the "migrate" lock. Release it on the node with "${isContainer ? 'pct' : 'qm'} unlock ${safeVmid}", enable SSH on the connection, or delete the source with the migration.`,
+          context: { command: `${isContainer ? 'pct' : 'qm'} unlock ${safeVmid}` },
         })
       }
     }
@@ -473,8 +571,17 @@ async function handler(
             details: `Storage not available on node ${targetNode}`
           })
         } else {
-          // Vérifier si le stockage peut accueillir des images VM
-          if (storageInfo.content && !storageInfo.content.includes('images')) {
+          // Un conteneur s'installe sur un stockage `rootdir`, une VM sur `images`.
+          if (isContainer && storageInfo.content && !String(storageInfo.content).split(',').includes('rootdir')) {
+            issues.push({
+              type: 'error',
+              code: 'TARGET_STORAGE_NO_ROOTDIR',
+              message: `Target storage "${targetStorage}" cannot store containers`,
+              context: { storage: targetStorage },
+              details: `Content types: ${storageInfo.content}`
+            })
+          }
+          if (!isContainer && storageInfo.content && !storageInfo.content.includes('images')) {
             issues.push({
               type: 'error',
               code: 'TARGET_STORAGE_NO_IMAGES',
@@ -485,12 +592,14 @@ async function handler(
           }
           // Copie à froid : Proxmox exporte chaque disque dans un format que le
           // stockage cible doit importer (un pool ZFS ne parle que `zfs`). Une
-          // migration à chaud passe par NBD et n'est pas concernée.
-          const status = await pveFetch<any>(sourceConn, `/nodes/${encodeURIComponent(safeNode)}/qemu/${safeVmid}/status/current`).catch(() => null)
-          if (status?.status !== 'running') {
+          // migration à chaud de VM passe par NBD et n'est pas concernée ; un
+          // conteneur est toujours copié à froid, même en marche (lab 09/12 :
+          // lvmthin vers zfspool refusé 7 s après son arrêt).
+          const status = isContainer ? null : await pveFetch<any>(sourceConn, `/nodes/${encodeURIComponent(safeNode)}/qemu/${safeVmid}/status/current`).catch(() => null)
+          if (isContainer || status?.status !== 'running') {
             const sourceStorages = await pveFetch<any[]>(sourceConn, '/storage').catch(() => [])
             const types = new Map((Array.isArray(sourceStorages) ? sourceStorages : []).map((s: any) => [String(s?.storage), String(s?.type)]))
-            const sourceType = inspectGuestConf(configToText(vmConfig), 'qemu').storages
+            const sourceType = (containerConf ?? inspectGuestConf(configToText(vmConfig), 'qemu')).storages
               .map(storage => types.get(storage))
               .find(type => offlineCopyFormatMismatch(type, storageInfo.type))
             if (sourceType) {
@@ -499,7 +608,9 @@ async function handler(
                 code: 'STORAGE_FORMAT_MISMATCH',
                 message: `Proxmox cannot copy a ${sourceType} disk to the ${storageInfo.type} storage "${targetStorage}" offline`,
                 context: { storage: targetStorage, sourceType, targetType: String(storageInfo.type) },
-                details: 'A stopped VM is copied disk by disk in a format both storages support: pick a target storage of a compatible type, or migrate the VM live.',
+                details: isContainer
+                  ? 'A container is copied volume by volume in a format both storages support: pick a target storage of a compatible type.'
+                  : 'A stopped VM is copied disk by disk in a format both storages support: pick a target storage of a compatible type, or migrate the VM live.',
               })
             }
           }
@@ -645,6 +756,23 @@ async function handler(
     console.error('[remote-migrate/check] Error:', String(e?.message || e).replace(/[\r\n]/g, ''))
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
+}
+
+/**
+ * The provisioned size of a container's volumes in GiB, from the `size=` of
+ * `rootfs` and every `mpN` on a storage. Proxmox copies all of it, used or
+ * not, unless both ends are ZFS. 0 when no size can be read.
+ */
+function provisionedGib(config: Record<string, unknown>): number {
+  let bytes = 0
+  const unit: Record<string, number> = { K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 }
+  for (const [key, value] of Object.entries(config || {})) {
+    if (!/^(rootfs|mp\d+)$/.test(key) || typeof value !== 'string' || value.startsWith('/')) continue
+    const size = /(?:^|,)size=(\d+(?:\.\d+)?)([KMGT])?/.exec(value)
+    if (size) bytes += Number(size[1]) * (unit[size[2] ?? ''] ?? 1)
+  }
+
+  return Math.round((bytes / 1024 ** 3) * 10) / 10
 }
 
 export const POST = withPublicApiGuard("vm-remote-migrate-check", handler)

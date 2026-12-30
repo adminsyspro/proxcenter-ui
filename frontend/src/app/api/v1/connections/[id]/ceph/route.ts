@@ -2,11 +2,14 @@ import { NextResponse } from "next/server"
 
 import { flattenOsdTree, osdUpIn } from "@/lib/ceph/osdList"
 import { resolvePveNode } from "@/lib/ceph/osdTable"
+import { isNoCephMonError, onCephNode, readCephNodeOrder } from "@/lib/ceph/cephNode"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { formatBytes } from "@/utils/format"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { denyIaasTenantCeph } from "@/lib/ceph/tenantGuard"
+import { isMultiSiteCandidate, parseCrushLocation } from "@/lib/ceph/siteTolerance"
+import type { CephInventory } from "@/lib/ceph/types"
 
 export const runtime = "nodejs"
 
@@ -24,6 +27,28 @@ return Number.parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
 const bytesOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null)
 
+/**
+ * Corosync votes of the cluster (two reads). Null when PVE refuses one of them: the site verdict then says it does not
+ * know, and the rest of the inventory is unaffected.
+ */
+async function readCorosync(conn: Parameters<typeof pveFetch>[0], online: Set<unknown>): Promise<CephInventory["corosync"]> {
+  try {
+    const [members, qdevice] = await Promise.all([
+      pveFetch<{ name?: string; node?: string; quorum_votes?: string | number }[]>(conn, "/cluster/config/nodes"),
+      pveFetch<Record<string, unknown> | null>(conn, "/cluster/config/qdevice"),
+    ])
+    const nodes = (Array.isArray(members) ? members : [])
+      .map(m => ({ name: String(m?.name ?? m?.node ?? ""), votes: Number(m?.quorum_votes ?? 1) }))
+      .filter(m => m.name !== "" && Number.isFinite(m.votes))
+      .map(m => ({ ...m, online: online.has(m.name) }))
+
+    // PVE answers an empty object when no QDevice is set up.
+    return { nodes, qdevice: qdevice !== null && typeof qdevice === "object" && Object.keys(qdevice).length > 0 }
+  } catch {
+    return null
+  }
+}
+
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> | { id: string } }) {
   try {
     const params = await Promise.resolve(ctx.params)
@@ -39,49 +64,70 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 
     const conn = await getConnectionById(id)
 
-    // Récupérer la liste des nodes pour trouver un node avec Ceph
-    const nodes = await pveFetch<any[]>(conn, "/nodes")
+    // The nodes, and the online ones that have ceph-mon, in the order to read them (ui#1617).
+    const { nodes, order } = await readCephNodeOrder(conn)
 
-    if (!nodes || nodes.length === 0) {
+    if (nodes.length === 0) {
       return NextResponse.json({ error: "No nodes found" }, { status: 404 })
     }
 
-    // Trouver un node online pour interroger Ceph
-    const onlineNode = nodes.find(n => n.status === 'online') || nodes[0]
-    const nodeName = onlineNode.node
+    const pveNodes = nodes.map((n: any) => n?.node).filter((n: unknown): n is string => typeof n === 'string')
+    const online = new Set(nodes.filter((n: any) => n?.status === 'online').map((n: any) => n.node))
 
-    // Récupérer les données Ceph en parallèle
-    // The nodes that carry a monitor are only known once the monitor list is read: their /status follows it inside the same settled batch.
-    const monWithDisk = pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/mon`).then(async list => {
-      const mons = (Array.isArray(list) ? list : []).filter((m: any) => typeof m?.name === 'string')
-      const pveNodes = nodes.map((n: any) => n?.node).filter((n: unknown): n is string => typeof n === 'string')
-      const online = new Set(nodes.filter((n: any) => n?.status === 'online').map((n: any) => n.node))
-      // The PVE node of a monitor: its host, else its name, matched tolerantly (short name against FQDN) like the OSD hosts.
-      const monNode = (m: any): string | null => (typeof m.host === 'string' ? resolvePveNode(m.host, pveNodes) : null) ?? resolvePveNode(m.name, pveNodes)
-      const statuses = await Promise.allSettled(
-        mons.map(async m => {
-          const node = monNode(m)
+    // Every Ceph read of the inventory, in parallel, on one node. A node that PVE
+    // refuses for want of ceph-mon (a Ceph client) hands the batch to the next one.
+    const readOn = async (nodeName: string) => {
+      // The nodes that carry a monitor are only known once the monitor list is read: their /status follows it inside the same settled batch.
+      const monWithDisk = pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/mon`).then(async list => {
+        const mons = (Array.isArray(list) ? list : []).filter((m: any) => typeof m?.name === 'string')
+        // The PVE node of a monitor: its host, else its name, matched tolerantly (short name against FQDN) like the OSD hosts.
+        const monNode = (m: any): string | null => (typeof m.host === 'string' ? resolvePveNode(m.host, pveNodes) : null) ?? resolvePveNode(m.name, pveNodes)
+        const statuses = await Promise.allSettled(
+          mons.map(async m => {
+            const node = monNode(m)
 
-          if (!node || !online.has(node)) throw new Error('node not readable')
+            if (!node || !online.has(node)) throw new Error('node not readable')
 
-          return pveFetch<any>(conn, `/nodes/${encodeURIComponent(node)}/status`)
-        }),
-      )
+            return pveFetch<any>(conn, `/nodes/${encodeURIComponent(node)}/status`)
+          }),
+        )
 
-      return { list, statuses, mons, monNode }
+        return { list, statuses, mons, monNode }
+      })
+
+      const results = await Promise.allSettled([
+        pveFetch<any>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/status`),
+        pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/osd`),
+        monWithDisk,
+        pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/pool`),
+        pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/mds`),
+        pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/rules`),
+        pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/fs`),
+        pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/mgr`),
+      ] as const)
+
+      if (results[0].status === 'rejected' && isNoCephMonError(results[0].reason)) throw results[0].reason
+
+      return results
+    }
+
+    const read = await onCephNode(order, readOn).catch((e: unknown) => {
+      if (isNoCephMonError(e)) return null
+      throw e
     })
 
-    const [statusResult, osdResult, monResult, poolsResult, mdsResult, rulesResult, fsResult, mgrResult] = await Promise.allSettled([
-      pveFetch<any>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/status`),
-      pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/osd`),
-      monWithDisk,
-      pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/pool`),
-      pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/mds`),
-      pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/rules`),
-      pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/fs`),
-      pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(nodeName)}/ceph/mgr`),
-    ])
+    // No node could answer: what a cluster without Ceph answers.
+    if (!read) {
+      return NextResponse.json({ error: "Ceph not available on this cluster", hasCeph: false }, { status: 404 })
+    }
 
+    const nodeName = read.node
+    const [statusResult, osdResult, monResult, poolsResult, mdsResult, rulesResult, fsResult, mgrResult] = read.value
+
+    const unread: NonNullable<CephInventory["unread"]> = [
+      ...(osdResult.status === 'rejected' ? ['osds' as const] : []),
+      ...(poolsResult.status === 'rejected' ? ['pools' as const] : []),
+    ]
     const status = statusResult.status === 'fulfilled' ? statusResult.value : null
     const osdList = osdResult.status === 'fulfilled' ? osdResult.value : []
     const monList = monResult.status === 'fulfilled' ? monResult.value.list : []
@@ -185,6 +231,17 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const monmap = status.monmap || {}
     const numMons = monmap.num_mons || (monList?.length || 0)
     const quorum = status.quorum_names || []
+    // PVE adds the monitor map dump to the status: stretch mode, tie-breaker and CRUSH location of each monitor.
+    const monLocations = new Map<string, Record<string, string> | null>(
+      (Array.isArray(monmap.mons) ? monmap.mons as { name?: string; crush_location?: unknown }[] : []).map(m => [String(m?.name), parseCrushLocation(m?.crush_location)]),
+    )
+    // A muted check still tells the state of the stretch mode.
+    const stretch = {
+      enabled: monmap.stretch_mode === true,
+      tiebreaker: strOrNull(monmap.tiebreaker_mon),
+      degraded: "DEGRADED_STRETCH_MODE" in healthChecks,
+      recovering: "RECOVERING_STRETCH_MODE" in healthChecks,
+    }
 
     // Managers (mgr) placement, derived from the mgrmap. mgr daemon names are
     // the hostname (possibly FQDN), so host = name before the first dot.
@@ -319,6 +376,7 @@ return {
         version: mon.ceph_version_short || null,
         // "running" or "stopped" as PVE reports the service: a stopped monitor stays listed so that it can be started again.
         state: strOrNull(mon.state),
+        crushLocation: monLocations.get(String(mon.name)) ?? null,
 
         // Stats si disponibles
         storeStats: mon.store_stats || null,
@@ -401,11 +459,14 @@ return {
       }
     })
 
+    // Only a cluster spread over sites pays for the Corosync reads.
+    const corosync = isMultiSiteCandidate({ crushTree, stretch }) ? await readCorosync(conn, online) : undefined
+
     // Construire la réponse
     const cephData = {
       hasCeph: true,
       nodeName,
-      pveNodes: nodes.map((n: any) => n?.node).filter((n: unknown): n is string => typeof n === 'string'),
+      pveNodes,
       // Status PVE de chaque noeud (online, offline, unknown...), lu dans le meme /nodes : pastille des glyphes du cockpit.
       pveNodeStatus: Object.fromEntries(
         nodes.filter((n: any) => typeof n?.node === 'string').map((n: any) => [n.node, typeof n.status === 'string' ? n.status : 'unknown']),
@@ -482,6 +543,10 @@ return {
         total: mdsServers.length,
         list: mdsServers,
       },
+
+      stretch,
+      corosync,
+      ...(unread.length > 0 && { unread }),
 
       // CRUSH topology
       crushTree,

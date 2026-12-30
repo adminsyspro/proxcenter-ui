@@ -5,6 +5,7 @@ import { updateTenant, deleteTenant, DEFAULT_TENANT_ID, requireProviderTenant } 
 import { tenantWriteFailure } from "@/lib/tenant/writeFailure"
 import { parseVmidRangeInput, findVmidRangeConflict } from "@/lib/tenant/vmidRange"
 import { prisma } from "@/lib/db/prisma"
+import { tenantClosed } from "@/lib/k8s/userAccess/hooks"
 import { refuseVdiPools, vdiPoolsGivenUp, VdiPoolsRemainError } from "@/lib/vdi/poolsRemain"
 import { audit } from "@/lib/audit"
 import { syncServiceDeskForNewTenant } from "@/lib/rbac/serviceDesk"
@@ -94,6 +95,8 @@ async function handlePut(req: Request, ctx: Ctx) {
     if (!tenant) return NextResponse.json({ error: "Tenant not found" }, { status: 404 })
     // A re-enabled tenant is reached again by the service-desk roles published to all tenants (ui#1336).
     if (body.enabled === true) await syncServiceDeskForNewTenant()
+    // Its sessions are closed: the kubeconfigs that reach a cluster without ProxCenter go too.
+    if (body.enabled === false) await tenantClosed(id, 'tenant suspended')
 
     await audit({
       action: "tenant.update",
@@ -150,6 +153,7 @@ async function handleDelete(req: Request, ctx: Ctx) {
     return NextResponse.json(e.body("TENANT_HAS_VDI_POOLS"), { status: 409 })
   }
   if (!ok) return NextResponse.json({ error: "Tenant not found" }, { status: 404 })
+  await tenantClosed(id, 'tenant deleted')
 
   await audit({
     action: "tenant.delete",

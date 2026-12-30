@@ -29,6 +29,8 @@ const DEFAULT_THRESHOLDS = {
   // minutes on the Go side, hence their place in INT_THRESHOLD_KEYS.
   ceph_noout_max_hours: 8,
   ceph_noout_orphan_minutes: 30,
+  // Ceph stretch cluster (ui#1679), see the settings route. 0/1 switch.
+  ceph_stretch_alerts: 1,
   replication_rpo_grace_percent: 25,
   replication_failure_alerts: 1,
   // Guest disk latency (#881), see the settings route. The window is a whole

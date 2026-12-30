@@ -28,7 +28,7 @@ async function handlePut(req: Request) {
     if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid body" }, { status: 400 })
 
     const refused = await saveTenantConnection(tenant!, body, { provider: false })
-    if (refused) return NextResponse.json({ error: refused.error }, { status: refused.status })
+    if (refused) return NextResponse.json({ error: refused.error, ...(refused.code ? { code: refused.code } : {}) }, { status: refused.status })
     return NextResponse.json({ success: true })
   } catch (error: any) {
     console.error("Error PUT tenant identity:", error)

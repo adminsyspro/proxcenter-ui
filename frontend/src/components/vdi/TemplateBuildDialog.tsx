@@ -45,7 +45,7 @@ export function BuildRefusal({ refusal: { code, violations }, inVdc }: { refusal
 
   return (
     <Alert severity='error'>
-      {t.has(key as any) ? t(key as any) : <ErrorText code={code} />}
+      {t.has(key) ? t(key) : <ErrorText code={code} />}
       {violations?.map(v => <Box key={v}>{v}</Box>)}
     </Alert>
   )

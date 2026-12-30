@@ -114,6 +114,16 @@ describe('buildFleetBackupFreshness', () => {
     expect(getAllBackupsMock).toHaveBeenCalledWith('pbs-1', expect.anything(), 'default', undefined, true)
   })
 
+  it('says pending when a cold PBS cache left its backups out, never when it waited', async () => {
+    findManyMock.mockResolvedValue([{ id: 'pbs-1', name: 'A' }])
+    getAllBackupsMock.mockResolvedValue({ data: [], warnings: [], fromCache: false })
+    const input = { tenantId: 'default', visibleConnectionIds: new Set(['pbs-1']), guests, nowMs: Date.now() }
+    expect((await buildFleetBackupFreshness({ ...input, nonBlocking: true })).pending).toBe(true)
+    expect((await buildFleetBackupFreshness(input)).pending).toBeUndefined()
+    getAllBackupsMock.mockResolvedValue({ data: [], warnings: [], fromCache: true })
+    expect((await buildFleetBackupFreshness({ ...input, nonBlocking: true })).pending).toBeUndefined()
+  })
+
   it('omits nonBlocking (undefined) for every other caller, unchanged', async () => {
     findManyMock.mockResolvedValue([{ id: 'pbs-1', name: 'A' }])
     getAllBackupsMock.mockResolvedValue({ data: [], warnings: [], fromCache: false })

@@ -207,7 +207,9 @@ describe('POST /api/v1/connections/[id]/nodes/[node]/maintenance', () => {
     expect(executeSSHMock).toHaveBeenCalledWith(
       CONN_ID,
       expect.objectContaining({ host: NODE_IP }),
-      asRoot(`ha-manager crm-command node-maintenance enable ${NODE}`)
+      asRoot(`ha-manager crm-command node-maintenance enable ${NODE}`),
+      undefined,
+      { op: 'node.ha-maintenance' },
     )
   })
 
@@ -292,7 +294,9 @@ describe('DELETE /api/v1/connections/[id]/nodes/[node]/maintenance', () => {
     expect(executeSSHMock).toHaveBeenCalledWith(
       CONN_ID,
       expect.objectContaining({ host: NODE_IP }),
-      asRoot(`ha-manager crm-command node-maintenance disable ${NODE}`)
+      asRoot(`ha-manager crm-command node-maintenance disable ${NODE}`),
+      undefined,
+      { op: 'node.ha-maintenance' },
     )
   })
 
@@ -367,6 +371,8 @@ describe('node-name validation (command injection)', () => {
       CONN_ID,
       expect.objectContaining({ host: NODE_IP }),
       asRoot('ha-manager crm-command node-maintenance enable pve-node-02'),
+      undefined,
+      { op: 'node.ha-maintenance' },
     )
   })
 })

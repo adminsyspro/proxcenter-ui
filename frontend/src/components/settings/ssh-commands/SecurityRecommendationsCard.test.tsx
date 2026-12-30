@@ -1,8 +1,8 @@
 /**
  * The sudoers recommendations of Settings > SSH Commands: the profiles picked
- * shape the generated file, and the card says which rules stay root
- * equivalent, which a stolen key could still misuse, and where the sFlow rule
- * is pinned.
+ * shape the generated file, a profile that amounts to root is marked, the
+ * details of each rule are a hover away, and the migrations profile is
+ * granted for a campaign only, outside the file.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent } from '@testing-library/react'
@@ -37,31 +37,41 @@ const expandSteps = () => {
 const ROOT_RULE = { id: 'sr-conf-tee', profile: 'site-recovery', path: '/usr/bin/tee', args: '^x$', usedBy: 'Replication', rootEquivalent: true, why: 'Writes a guest configuration as root.' }
 
 describe('SecurityRecommendationsCard', () => {
-  it('warns about the open sFlow rule and the root-equivalent ones while no collector is saved', () => {
+  it('marks the profiles that amount to root and keeps the details one hover away', async () => {
     swr.data = { rules: [...FRONTEND_SUDO_RULES, ROOT_RULE], orchestratorAvailable: true, sflowCollector: null }
     renderWithProviders(<SecurityRecommendationsCard />)
+    expandSteps()
 
-    expect(screen.getByText(/stay equivalent to root/)).toBeTruthy()
-    expect(screen.getByText(/Writes a guest configuration as root/)).toBeTruthy()
-    expect(screen.getByText(/a stolen key could still misuse them/)).toBeTruthy()
-    expect(screen.queryByText(/the sFlow rule only lets the nodes send to/)).toBeNull()
+    expect(screen.getAllByText('equivalent to root')).toHaveLength(1)
+    expect(screen.queryByText(/Writes a guest configuration/)).toBeNull()
+
+    fireEvent.mouseOver(screen.getAllByLabelText('Details')[1])
+    expect(await screen.findByText(/Writes a guest configuration on the target as root/)).toBeTruthy()
   })
 
-  it('names the pinned collector and drops the sFlow warning once a collector is saved', () => {
+  it('names the pinned collector once one is saved, and shows the file on demand', () => {
     swr.data = { rules: pinSFlowCollector(FRONTEND_SUDO_RULES, '10.42.0.250:6343'), orchestratorAvailable: false, sflowCollector: '10.42.0.250:6343' }
     renderWithProviders(<SecurityRecommendationsCard />)
+    expandSteps()
 
     expect(screen.getByText(/only lets the nodes send to 10\.42\.0\.250:6343/)).toBeTruthy()
-    expect(screen.queryByText(/a stolen key could still misuse them/)).toBeNull()
+    expect(screen.queryByText(/NOPASSWD: PXC_NODE_OPS/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show the file' }))
     expect(screen.getByText(/proxcenter ALL=\(root\) NOPASSWD: PXC_NODE_OPS/)).toBeTruthy()
   })
 
-  it('warns that the migrations profile grants everything when it is picked', () => {
+  it('keeps the migrations profile out of the file and gives it a campaign of its own', () => {
     swr.data = { rules: FRONTEND_SUDO_RULES, orchestratorAvailable: true, sflowCollector: null }
     renderWithProviders(<SecurityRecommendationsCard />)
-    fireEvent.click(screen.getByLabelText('Migrations'))
+    expandSteps()
 
-    expect(screen.getAllByText(/NOPASSWD: ALL/).length).toBeGreaterThan(0)
+    expect(screen.queryByLabelText('Migrations')).toBeNull()
+    expect(screen.getByText(/to grant for the length of a migration campaign/)).toBeTruthy()
+    expect(screen.queryByText(/proxcenter-migrations/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show the commands' }))
+    expect(screen.getByText(/rm -f \/etc\/sudoers\.d\/proxcenter-migrations/)).toBeTruthy()
   })
 
   it('copies the setup script, the template and the install command, then clears the note', async () => {
@@ -76,6 +86,7 @@ describe('SecurityRecommendationsCard', () => {
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy sudoers template' })) })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy install command' })) })
+    fireEvent.click(screen.getByRole('button', { name: 'Show the file' }))
     await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Copy' })[1]) })
     expect(clipboard.copy).toHaveBeenCalledTimes(4)
     expect(clipboard.copy.mock.calls[1][0]).toContain('PXC_NODE_OPS')

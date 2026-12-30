@@ -259,7 +259,7 @@ const PlacementConstraintsCard = ({
       <Typography variant='body2' noWrap sx={{ fontWeight: 500, color: warn ? 'warning.main' : 'text.primary' }}>
         {row.name}
       </Typography>
-      <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>#{row.vmid}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>#{row.vmid}</Typography>
     </Box>
   )
 
@@ -270,7 +270,7 @@ const PlacementConstraintsCard = ({
   const headerRow = (columns: string, labels: string[]) => (
     <Box sx={{ display: 'grid', gridTemplateColumns: columns, gap: 2, px: 1, pb: 0.5, borderBottom: 1, borderColor: 'divider' }}>
       {labels.map(label => (
-        <Typography key={label} variant='caption' color='text.secondary' sx={{ fontWeight: 600 }} noWrap>{label}</Typography>
+        <Typography key={label} variant='caption' sx={{ color: 'text.secondary', fontWeight: 600 }} noWrap>{label}</Typography>
       ))}
     </Box>
   )
@@ -289,7 +289,7 @@ const PlacementConstraintsCard = ({
 
   const section = (title: string, icon: string, body: ReactNode) => (
     <Box sx={{ mt: 1.5 }}>
-      <Typography variant='overline' color='text.secondary' sx={{ display: 'flex', alignItems: 'center', gap: 0.75, lineHeight: 2 }}>
+      <Typography variant='overline' sx={{ color: 'text.secondary', display: 'flex', alignItems: 'center', gap: 0.75, lineHeight: 2 }}>
         <i className={icon} style={{ fontSize: 14 }} />
         {title}
       </Typography>
@@ -306,7 +306,7 @@ const PlacementConstraintsCard = ({
           <i className='ri-route-line' style={{ fontSize: 18 }} />
           {t('drsPage.placementConstraints')}
         </Typography>
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 0.5 }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
           {t('drsPage.placementConstraintsDesc')}
         </Typography>
 
@@ -331,15 +331,15 @@ const PlacementConstraintsCard = ({
                           <>
                             {domain.nodes.map(n => node(cluster.id, n))}
                             {domain.wholeCluster && (
-                              <Typography variant='caption' color='success.main' noWrap>{t('drsPage.domainWholeCluster')}</Typography>
+                              <Typography variant='caption' sx={{ color: 'success.main' }} noWrap>{t('drsPage.domainWholeCluster')}</Typography>
                             )}
                             {domain.nodes.length === 1 && (
-                              <Typography variant='caption' color='warning.main' noWrap>{t('drsPage.domainNoTarget')}</Typography>
+                              <Typography variant='caption' sx={{ color: 'warning.main' }} noWrap>{t('drsPage.domainNoTarget')}</Typography>
                             )}
                           </>
                         )}
                         <Typography variant='body2'>{t('drsPage.domainGuests', { count: domain.guests })}</Typography>
-                        <Typography variant='body2' color='text.secondary'>
+                        <Typography variant='body2' sx={{ color: 'text.secondary' }}>
                           {domain.nodes.length > 1 ? t('drsPage.spreadPts', { value: domain.spread.toFixed(1) }) : ''}
                         </Typography>
                       </Box>
@@ -360,7 +360,7 @@ const PlacementConstraintsCard = ({
                           {cell(node(cluster.id, g.node))}
                           {cell(pinned
                             ? (
-                              <Typography variant='body2' color='warning.main' sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }} noWrap>
+                              <Typography variant='body2' sx={{ color: 'warning.main', display: 'flex', alignItems: 'center', gap: 0.5 }} noWrap>
                                 <i className='ri-error-warning-line' style={{ fontSize: 14 }} />
                                 {t('drsPage.domainNoTarget')}
                               </Typography>
@@ -368,7 +368,7 @@ const PlacementConstraintsCard = ({
                             : others.map(n => node(cluster.id, n)))}
                           {cell(g.limits.map(limit => (
                             <Tooltip key={`${limit.kind}-${limit.resource}`} title={limitText(limit)} arrow>
-                              <Typography variant='body2' color='text.secondary' noWrap sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                              <Typography variant='body2' noWrap sx={{ color: 'text.secondary', display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                                 <i className={limitIcon(limit.kind)} style={{ fontSize: 14 }} />
                                 {limitShort(limit)}
                               </Typography>
@@ -387,7 +387,7 @@ const PlacementConstraintsCard = ({
                       <Box sx={rowSx(EXCLUDED_COLUMNS)} data-vmid={g.vmid}>
                         {guest(cluster.id, g, true)}
                         {cell(node(cluster.id, g.node))}
-                        <Typography variant='body2' color='text.secondary' noWrap>{pinnedReasonText(g, t)}</Typography>
+                        <Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap>{pinnedReasonText(g, t)}</Typography>
                       </Box>
                     )} />
                   </>
@@ -401,7 +401,7 @@ const PlacementConstraintsCard = ({
                         {guest(cluster.id, g)}
                         {cell(node(cluster.id, g.node))}
                         <Tooltip title={exclusionText(g)} arrow>
-                          <Typography variant='body2' color='text.secondary' noWrap sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+                          <Typography variant='body2' noWrap sx={{ color: 'text.secondary', display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
                             <i className={exclusionIcon(g.reason)} style={{ fontSize: 14 }} />
                             {exclusionShort(g)}
                           </Typography>

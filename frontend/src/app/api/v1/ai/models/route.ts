@@ -4,14 +4,19 @@ import { NextResponse } from 'next/server'
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { validateAIUrl } from "@/lib/ai/url-guard"
 import { resolveMaskedAiSecrets } from "@/lib/ai/storedSecrets"
+import { SecretRetypeRequired, secretRetypeBody } from "@/lib/crypto/savedSecret"
 import { fetchOllamaCapabilities } from "@/lib/ai/ollama"
+import { OPENAI_DEFAULT_BASE_URL } from "@/lib/ai/providerModels"
 import { requireFeature } from "@/lib/auth/requireEnterprise"
 import { Features } from "@/lib/license/features"
 import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
 
 const TIMEOUT_MS = 10_000
 
-const OPENAI_EXCLUDED = /embed|tts|whisper|dall-e|moderation|audio|realtime/i
+// Models that do not answer Chat Completions: embeddings, speech, images,
+// moderation. The image, transcription and live voice families came after
+// the first list and were offered as chat models (#1606).
+const OPENAI_EXCLUDED = /embed|tts|whisper|dall-e|moderation|audio|realtime|image|transcribe|^gpt-live/i
 
 async function fetchWithTimeout(url: string, init?: RequestInit) {
   const controller = new AbortController()
@@ -54,7 +59,7 @@ async function fetchOllamaModels(ollamaUrl: string): Promise<OllamaModelList> {
 }
 
 async function fetchOpenAIModels(key: string, baseUrl?: string): Promise<string[]> {
-  const raw = baseUrl || 'https://api.openai.com/v1'
+  const raw = baseUrl || OPENAI_DEFAULT_BASE_URL
   const validated = await validateAIUrl(raw)
   const url = validated.endsWith('/') ? validated.replace(/(?<!\/)\/+$/, '') : validated
   const res = await fetchWithTimeout(`${url}/models`, {
@@ -123,6 +128,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ models })
   } catch (e: any) {
+    if (e instanceof SecretRetypeRequired) return NextResponse.json({ models: [], ...secretRetypeBody() }, { status: 400 })
+
     console.error('AI models fetch failed:', String(e?.message || e).replace(/[\r\n]/g, ''))
 
     return NextResponse.json({ models: [], error: e?.message || String(e) }, { status: 500 })

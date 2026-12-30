@@ -10,12 +10,22 @@ export interface ReplicationStorages {
   zfs: Array<{ storage: string; node: string; pool: string; availBytes: number; totalBytes: number; availFormatted: string; active: boolean }>
 }
 
+export type GuestType = 'qemu' | 'lxc'
+
+// Why a guest cannot be replicated: a container mount point that is a host
+// path ('bindMount', or 'deviceMount' under /dev/), a container device
+// passthrough, or a disk the engine cannot carry (a passthrough disk, or a
+// container volume outside the job's storage).
+export type UnsupportedReason = 'bindMount' | 'deviceMount' | 'devicePassthrough' | 'disk'
+
 export interface ReplicableVM {
   vmid: number
   node: string
+  type: GuestType
   diskGb: number
   mixed: boolean
   unsupported: boolean
+  unsupportedReason?: UnsupportedReason
 }
 
 export interface ReplicationCheckRequest {
@@ -276,6 +286,9 @@ export interface RecoveryVMResult {
   test_clones?: TestCloneRef[]
   vm_id: number
   vm_name: string
+  // Absent on executions recorded before containers were replicated: read as
+  // a VM, unless the inventory of the DR cluster says otherwise.
+  guest_type?: GuestType
   status: 'pending' | 'running' | 'completed' | 'failed'
   progress_percent: number
   error?: string

@@ -83,6 +83,57 @@ describe('readConnectionGpus', () => {
     expect(pveFetch.mock.calls.map((c) => c[1])).not.toContain('/cluster/resources?type=vm')
   })
 
+  it('reads no guest when every display device is a console (BMC chip, emulated VGA)', async () => {
+    routes({
+      '/nodes': [{ node: 'n1', status: 'online' }, { node: 'n2', status: 'online' }],
+      '/cluster/mapping/pci': [],
+      '/nodes/n1/hardware/pci': [{ id: '0000:03:00.0', class: '0x030000', vendor: '0x1a03', device: '0x2000', vendor_name: 'ASPEED Technology, Inc.', iommugroup: 30 }],
+      '/nodes/n2/hardware/pci': [{ id: '0000:00:02.0', class: '0x030000', vendor: '0x1234', device: '0x1111' }],
+    })
+
+    const snap = await readConnectionGpus({}, CONN)
+
+    expect(pveFetch.mock.calls.map((c) => String(c[1])).sort((a, b) => a.localeCompare(b))).toEqual([
+      '/cluster/mapping/pci',
+      '/nodes',
+      '/nodes/n1/hardware/pci',
+      '/nodes/n2/hardware/pci',
+    ])
+    expect(snap.devices.map((d) => [d.node, d.kind])).toEqual([['n1', 'console'], ['n2', 'console']])
+    expect(snap.configReads).toBe(0)
+    expect(snap.allocations).toEqual([])
+    expect(snap.guestsError).toBeNull()
+  })
+
+  it('reads the guests of the GPU nodes only when other nodes hold a console alone', async () => {
+    const ASPEED = { id: '0000:03:00.0', class: '0x030000', vendor: '0x1a03', device: '0x2000', vendor_name: 'ASPEED Technology, Inc.', iommugroup: 30 }
+    routes({
+      '/nodes': [{ node: 'n1', status: 'online' }, { node: 'n2', status: 'online' }],
+      '/cluster/mapping/pci': [],
+      '/nodes/n1/hardware/pci': [NVIDIA, ASPEED],
+      '/nodes/n2/hardware/pci': [ASPEED],
+      '/cluster/resources?type=vm': [
+        { type: 'qemu', vmid: 100, node: 'n1', status: 'running' },
+        { type: 'qemu', vmid: 101, node: 'n1', status: 'stopped' },
+        { type: 'qemu', vmid: 200, node: 'n2', status: 'running' },
+        { type: 'qemu', vmid: 201, node: 'n2', status: 'running' },
+      ],
+      '/nodes/n1/qemu/100/pending': [{ key: 'hostpci0', value: '0000:01:00' }],
+      '/nodes/n1/qemu/101/pending': [{ key: 'hostpci0', value: '0000:03:00' }],
+    })
+
+    const snap = await readConnectionGpus({}, CONN)
+
+    const guestReads = pveFetch.mock.calls.map((c) => String(c[1])).filter((p) => p.includes('/qemu/'))
+    expect(guestReads.sort((a, b) => a.localeCompare(b))).toEqual(['/nodes/n1/qemu/100/pending', '/nodes/n1/qemu/101/pending'])
+    expect(snap.configReads).toBe(2)
+    // On a node that is read, a VM holding the console chip still shows on it.
+    expect(snap.allocations.map((a) => [a.vmid, a.deviceKey])).toEqual([
+      ['100', 'c1:n1:0000:01:00'],
+      ['101', 'c1:n1:0000:03:00'],
+    ])
+  })
+
   it('reports an unreachable connection and an unreadable node instead of throwing', async () => {
     routes({ '/nodes': new Error('connect ECONNREFUSED') })
     expect(await readConnectionGpus({}, CONN)).toMatchObject({ error: 'connect ECONNREFUSED', nodes: [], devices: [] })

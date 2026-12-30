@@ -8,12 +8,14 @@ import { moveDiskSchema } from "@/lib/schemas"
 import { getCurrentTenantId } from "@/lib/tenant"
 import { getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { writableStoragesFor, readOnlyLibraryError } from "@/lib/vdc/scope"
-import { resolveVdcForTenant, checkVdcQuota } from "@/lib/vdc/quota"
+import { resolveVdcForTenant, checkAndReserveVdcQuota } from "@/lib/vdc/quota"
+import { releaseWhenTaskStops } from '@/lib/gpu/vdcPending'
 import { parseDriveString, parsePveSizeToMb, stampDriveQos, type DriveQosCaps } from "@/lib/vdc/drives"
 import { waitForTask } from "@/lib/proxmox/tasks"
 import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
 
 export const runtime = "nodejs"
 
@@ -23,6 +25,8 @@ async function handler(
   req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> }
 ) {
+  // The storage this move draws on the vDC quota, held until its task ends.
+  let releaseQuota = () => {}
   try {
     const { id, type, node, vmid } = await ctx.params
 
@@ -91,17 +95,19 @@ async function handler(
         }
         throw e
       }
-      // Size of the moved disk, read from the live config's size= option.
-      const cfg = await pveFetch<any>(conn, `/nodes/${encodeURIComponent(node)}/${resourceTypePve}/${encodeURIComponent(vmid)}/config`)
+      // Size of the moved disk, read from the live config's size= option: PVE
+      // moves the disk the guest runs with, whatever change waits on it.
+      const cfg = await pveFetch<any>(conn, `/nodes/${encodeURIComponent(node)}/${resourceTypePve}/${encodeURIComponent(vmid)}/config?current=1`)
       const parsed = parseDriveString(String(cfg?.[disk] ?? ''))
       const sizeOpt = parsed.ok === false ? undefined : parsed.drive.opts.find(([k]) => k === 'size')?.[1]
       const diskMb = sizeOpt ? parsePveSizeToMb(sizeOpt) : 0
       if (vdcInfo && diskMb > 0) {
-        const quotaCheck = await checkVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, {
+        const quotaCheck = await checkAndReserveVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, {
           type: 'resize',
           addStorageMb: deleteSource ? 0 : diskMb,
           addStorageMbByStorage: { [storage]: diskMb },
-        }, vdcInfo.storagePolicies, node)
+        }, vdcInfo.storagePolicies, node, vmid)
+        releaseQuota = quotaCheck.release
         if (!quotaCheck.allowed) {
           return NextResponse.json({ error: 'Quota exceeded', violations: quotaCheck.violations }, { status: 409 })
         }
@@ -143,6 +149,11 @@ async function handler(
         },
       }
     )
+
+    if (result) {
+      const release = releaseQuota
+      releaseQuota = () => void releaseWhenTaskStops(conn, String(result), node, release).catch(() => undefined)
+    }
 
     // Post-move storage-tier QoS restamp (qemu only): PVE preserves the
     // OLD storage's options across a move, so a disk landing on a policied
@@ -188,11 +199,15 @@ async function handler(
       message: `Move of disk ${disk} to ${storage} started`
     })
   } catch (e: any) {
+    const unverifiable = quotaUnverifiableResponse(e)
+    if (unverifiable) return unverifiable
     const excluded = licenseExcludedResponse(e)
     if (excluded) return excluded
     console.error('Error moving disk:', e)
 
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
+  } finally {
+    releaseQuota()
   }
 }
 

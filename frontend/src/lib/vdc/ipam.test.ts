@@ -151,6 +151,15 @@ describe('allocateIp', () => {
     ).rejects.toBeInstanceOf(IpamHintUnavailableError)
   })
 
+  it('rejects a hint another MAC already holds, with the hint error', async () => {
+    const ids = await seed({ cidr: '10.42.0.0/24', gateway: '10.42.0.254' })
+    await allocateIp({ ...ids, mac: 'AA:00:00:00:00:01', hint: '10.42.0.50' })
+    await expect(
+      allocateIp({ ...ids, mac: 'AA:00:00:00:00:02', hint: '10.42.0.50' }),
+    ).rejects.toBeInstanceOf(IpamHintUnavailableError)
+    expect(await listAllocationsForSubnet(ids.subnetId)).toHaveLength(1)
+  })
+
   it('throws IpamExhaustedError when the CIDR is full', async () => {
     const ids = await seed({ cidr: '10.42.0.0/30', gateway: '10.42.0.1' })
     await allocateIp({ ...ids, mac: 'AA:00:00:00:00:01' })

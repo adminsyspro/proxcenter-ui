@@ -5,6 +5,7 @@
 import type { XoVmConfig } from "@/lib/xcpng/client"
 import type { PveVmCreateParams } from "./configMapper"
 import { MIGRATION_CPU_TYPE_DEFAULT } from "./cpu-type"
+import { toPveVmName } from "./pveVmName"
 import { buildNetValue } from "./target-overrides"
 import { tpmstate0Param } from "./vtpm"
 
@@ -75,7 +76,7 @@ export function mapXoToPveConfig(
 
   const params: PveVmCreateParams = {
     vmid: targetVmid,
-    name: xoConfig.name.replace(/[^a-zA-Z0-9-]/g, "-").replace(/^-+|(?<!-)-+$/g, '').substring(0, 63) || 'vm',
+    name: toPveVmName(xoConfig.name),
     ostype: mapOsType(xoConfig.guestOS),
     cores: xoConfig.numCPU,
     sockets: 1,

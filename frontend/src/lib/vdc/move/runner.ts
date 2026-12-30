@@ -19,6 +19,10 @@ import { runWithBackgroundTenant } from '@/lib/tenant/background'
 import { parseDriveString } from '@/lib/vdc/drives'
 import { connectionOwnerTenant, loadPveConnection, loadVdcById, policyCapsFor, type MoveVdc } from './context'
 import { findDispatchedCopy, type DispatchedCopy } from './dispatched'
+import { limitGuestNics } from '../nativeVlan'
+import { holdGuestNics, type EndHold } from '../nicHold'
+import { getAllowedNetworksForTenant } from '../vnets'
+
 import { restampDriveForTarget } from './plan'
 
 export const MOVE_POLL_INTERVAL_MS = 5_000
@@ -174,8 +178,11 @@ async function moveAddresses(move: MoveRow, target: MoveVdc): Promise<MoveWarnin
   return warnings
 }
 
-/** Link the landed guest to its target vDC. Safe to run twice. */
-export async function finalizeMove(moveId: string, sourceLeft = false): Promise<void> {
+/**
+ * Link the landed guest to its target vDC. Safe to run twice. Returns why its
+ * NICs could not be limited, if so: the guest must not run then.
+ */
+export async function finalizeMove(moveId: string, sourceLeft = false): Promise<string | undefined> {
   const move = await prisma.vdcMove.findUnique({ where: { id: moveId } })
   if (!move || move.status === 'done' || move.status === 'failed') return
   await prisma.vdcMove.update({ where: { id: moveId }, data: { status: 'finalizing', heartbeatAt: new Date() } })
@@ -190,6 +197,19 @@ export async function finalizeMove(moveId: string, sourceLeft = false): Promise<
   const warnings: MoveWarning[] = []
   if (sourceLeft) warnings.push({ code: 'SOURCE_LEFT' })
 
+  // Before the pool, which lets the tenant start the guest. The networks of a
+  // move are its author's choice (a provider may pick one outside the vDC):
+  // limited to what they give, never disconnected.
+  const networks = await getAllowedNetworksForTenant(move.tenantId, move.targetConnectionId)
+  const networkError = networks ? await limitGuestNics({
+    disconnect: false,
+    conn: targetConn, node: move.targetNode, networks, logTag: `[vdc-move:${moveId}]`,
+    configPath: `/nodes/${encodeURIComponent(move.targetNode)}/qemu/${move.targetVmid}/config`,
+  }) : undefined
+  if (networkError) {
+    await fail(moveId, `The VM landed on the target cluster but its network interfaces could not be limited, so it did not join the vDC: ${networkError}`)
+    return networkError
+  }
   try {
     await linkPool(targetConn, move, target)
   } catch (e: any) {
@@ -236,14 +256,18 @@ export async function followMove(moveId: string): Promise<void> {
   if (following.has(moveId)) return
   following.add(moveId)
   const holder = resolveInstanceId()
+  // Auto-HA must not start the guest before it is limited to its vDC.
+  let endHold: EndHold | null = null
   try {
     const move = await prisma.vdcMove.findUnique({ where: { id: moveId } })
     if (!move) return
     if (move.status === 'finalizing') {
-      await finalizeMove(moveId)
+      endHold = holdGuestNics(move.targetConnectionId, move.targetVmid)
+      endHold(await finalizeMove(moveId))
       return
     }
     if (move.status !== 'copying' || !move.upid) return
+    endHold = holdGuestNics(move.targetConnectionId, move.targetVmid)
 
     const sourceConn = await loadPveConnection(move.sourceConnectionId)
     const targetConn = await loadPveConnection(move.targetConnectionId)
@@ -270,11 +294,17 @@ export async function followMove(moveId: string): Promise<void> {
       },
     })
 
-    if (result.outcome === 'completed') await finalizeMove(moveId, move.deleteSource && result.sourceLeft)
-    else if (result.outcome === 'failed') await fail(moveId, `The copy failed (${result.exitstatus || 'unknown'}); the VM stays in its source vDC`)
+    if (result.outcome === 'completed') {
+      endHold(await finalizeMove(moveId, move.deleteSource && result.sourceLeft))
+      return
+    }
+    // Not followed any more, the copy may still land.
+    endHold(result.outcome === 'timeout' ? 'the copy did not finish in time' : undefined)
+    if (result.outcome === 'failed') await fail(moveId, `The copy failed (${result.exitstatus || 'unknown'}); the VM stays in its source vDC`)
     else if (result.outcome === 'timeout') await fail(moveId, 'The copy did not finish in time; check the migration task on the source cluster')
     else await fail(moveId, 'Invalid move')
   } catch (e: any) {
+    endHold?.('the move is no longer followed')
     console.error(`[vdc-move:${moveId}] follow failed:`, String(e?.message || e).replace(/[\r\n]/g, ' '))
     // Leave the row as it is: its heartbeat goes stale and the reconciler retries.
   } finally {

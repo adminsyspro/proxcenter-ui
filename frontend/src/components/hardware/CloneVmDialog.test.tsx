@@ -483,6 +483,28 @@ describe('CloneVmDialog - Full Clone toggle', () => {
     })
     expect(checkbox.checked).toBe(false)
   })
+
+  // Proxmox refuses a target storage or a format on a linked clone (roadmap#182).
+  it('unchecking Full Clone drops the target storage already picked', async () => {
+    const onClone = vi.fn().mockResolvedValue(undefined)
+    renderWithProviders(<CloneVmDialog {...makeProps({ onClone })} />)
+    await waitForDataLoad()
+    setVmid('150')
+
+    fireEvent.mouseDown(screen.getAllByRole('combobox')[1])
+    fireEvent.click(await screen.findByRole('option', { name: /local-zfs/ }))
+    await waitFor(() => expect(screen.getAllByRole('combobox')[1].textContent).toContain('local-zfs'))
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /full clone/i }))
+
+    const storageSelect = screen.getAllByRole('combobox')[1]
+    expect(storageSelect).toHaveAttribute('aria-disabled', 'true')
+    expect(storageSelect.textContent).toMatch(/same as source/i)
+
+    fireEvent.click(screen.getByRole('button', { name: /^clone$/i }))
+    await waitFor(() => expect(onClone).toHaveBeenCalledTimes(1))
+    expect(onClone.mock.calls[0][0]).toMatchObject({ full: false, targetStorage: undefined, format: undefined })
+  })
 })
 
 // ------------------------------------------------------------------ //
@@ -571,6 +593,17 @@ describe('CloneVmDialog - Clone error', () => {
 
     // onClose must NOT have been called after an error
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('shows the reason Proxmox gave, not its raw answer', async () => {
+    const onClone = vi.fn().mockRejectedValue(new Error('PVE 500 /nodes/pve1/qemu/100/clone: {"data":null,"message":"unable to create VM 150: config file already exists\\n"}'))
+    renderWithProviders(<CloneVmDialog {...makeProps({ onClone })} />)
+    await waitForDataLoad()
+    setVmid('150')
+
+    fireEvent.click(screen.getByRole('button', { name: /^clone$/i }))
+
+    expect(await screen.findByText('unable to create VM 150: config file already exists')).toBeInTheDocument()
   })
 })
 

@@ -9,6 +9,7 @@ import { Alert, Box, Button, LinearProgress, Typography } from '@mui/material'
 import { useSession } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
 
+import { useLicense } from '@/contexts/LicenseContext'
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useRBAC } from '@/contexts/RBACContext'
 
@@ -26,10 +27,12 @@ export default function ApiReferencePage() {
   const t = useTranslations('settings.apiTokens.reference')
   const router = useRouter()
   const { isAdmin, loading } = useRBAC()
+  // The tokens tab is an option of the Enterprise edition, hidden in Community.
+  const { isEnterprise, isLicensed, loading: licenseLoading } = useLicense()
   const { data: session } = useSession()
   const { setPageInfo } = usePageTitle()
 
-  // Same gate as the API tab this page hangs off (settings/page.jsx
+  // Same gate as the API tab this page hangs off (settings/page.tsx
   // `providerOnly`): super admin, inside the provider tenant. The reference is
   // documentation, so unlike token creation it is NOT gated on the API_ACCESS
   // option: the document is public anyway, and reading what the API offers is
@@ -60,14 +63,16 @@ export default function ApiReferencePage() {
           flexWrap: 'wrap',
         }}
       >
-        <Typography variant='body2' color='text.secondary'>{t('hint')}</Typography>
-        <Button
-          variant='outlined'
-          startIcon={<i className='ri-arrow-left-line' />}
-          onClick={() => router.push(API_TOKENS_TAB_HREF)}
-        >
-          {t('backToTokens')}
-        </Button>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('hint')}</Typography>
+        {((isEnterprise && isLicensed) || licenseLoading) && (
+          <Button
+            variant='outlined'
+            startIcon={<i className='ri-arrow-left-line' />}
+            onClick={() => router.push(API_TOKENS_TAB_HREF)}
+          >
+            {t('backToTokens')}
+          </Button>
+        )}
       </Box>
       {/* Try-it is wired to this instance (ApiReferenceViewer): a POST, PUT
           or DELETE sent from the reference is a real write. */}

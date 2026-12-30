@@ -59,7 +59,7 @@ describe("scanBlockChecksums", () => {
     const onData = () => {}
     await scanBlockChecksums("conn", "ip", "/dev/nbd3", B, 1, { inactivityMs: 1234, onData })
     expect(mockSSH).toHaveBeenCalledTimes(1)
-    expect(mockSSH.mock.calls[0][4]).toEqual({ inactivityMs: 1234, onData })
+    expect(mockSSH.mock.calls[0][4]).toEqual({ op: "migration.warm", inactivityMs: 1234, onData })
   })
   it("gives the scan a budget that grows with the disk (copy rate cap)", async () => {
     mockSSH.mockResolvedValue({ success: true, output: "aaa" })

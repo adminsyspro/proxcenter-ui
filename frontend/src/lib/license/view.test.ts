@@ -111,6 +111,20 @@ describe('option license rows', () => {
     expect(opt.capabilities).toEqual(['control_plane_ha'])
   })
 
+  it('carries the quantities of an option key (K8S nodes), {} when it has none', () => {
+    const rows = buildLicenseTableRows(status, [
+      { ...optionImport, id: 'row-k8s', capabilities: ['kubernetes'], quantities: { kubernetes: 20 } },
+      optionImport,
+    ])
+    expect(rows.find(r => r.rowId === 'row-k8s')!.quantities).toEqual({ kubernetes: 20 })
+    expect(rows.find(r => r.rowId === 'row-opt')!.quantities).toEqual({})
+  })
+
+  it('carries the series and issue date of a key, so a replaced key of a series can be told', () => {
+    const rows = buildLicenseTableRows(status, [{ ...optionImport, id: 'row-k8s', capabilities: ['kubernetes'], series: 'sub_1', issued_at: '2026-06-01T00:00:00Z' }])
+    expect(rows.find(r => r.rowId === 'row-k8s')).toMatchObject({ series: 'sub_1', issuedAt: '2026-06-01T00:00:00Z' })
+  })
+
   it('keeps a plain edition import (max_nodes > 0) as role=import', () => {
     const rows = buildLicenseTableRows(status, [
       { ...optionImport, id: 'row-ed', type: 'edition', capabilities: [], max_nodes: 5 },

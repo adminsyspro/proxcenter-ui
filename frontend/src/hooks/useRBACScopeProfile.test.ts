@@ -183,13 +183,49 @@ describe("useRBACScopeProfile", () => {
     expect([...result.allowedViewModes].sort()).toEqual([...ALL_VIEWS].sort())
   })
 
-  it("returns loading=true with every view while RBAC is loading", () => {
-    mockUseRBAC.mockReturnValue(makeRbac({ loading: true }))
+  it("offers no view while RBAC is loading, even to an admin", () => {
+    mockUseRBAC.mockReturnValue(makeRbac({ loading: true, isAdmin: true }))
     mockUseTenant.mockReturnValue(makeTenant())
 
     const result = useProfileUnderTest()
 
     expect(result.loading).toBe(true)
-    expect(result.defaultViewMode).toBe("tree")
+    expect([...result.allowedViewModes]).toEqual([])
+  })
+
+  it("offers no view while the tenant is loading", () => {
+    mockUseRBAC.mockReturnValue(makeRbac({ scopeTypes: ["global"] }))
+    mockUseTenant.mockReturnValue(makeTenant({ loading: true }))
+
+    const result = useProfileUnderTest()
+
+    expect(result.loading).toBe(true)
+    expect([...result.allowedViewModes]).toEqual([])
+  })
+
+  it("Kubernetes clusters only → the tree alone (Kubernetes inside), a vDC tenant included", () => {
+    mockUseRBAC.mockReturnValue(makeRbac({ scopeTypes: ["k8s_cluster"] }))
+    mockUseTenant.mockReturnValue(makeTenant())
+    expect(useProfileUnderTest().defaultViewMode).toBe("tree")
+    expect([...useProfileUnderTest().allowedViewModes]).toEqual(["tree"])
+    mockUseTenant.mockReturnValue(makeTenant({ currentTenant: { id: "t-vdc", operatingModel: "iaas" } }))
+    expect([...useProfileUnderTest().allowedViewModes]).toEqual(["tree"])
+  })
+
+  it("Kubernetes projects, alone or next to clusters → the tree alone as well", () => {
+    mockUseRBAC.mockReturnValue(makeRbac({ scopeTypes: ["k8s_project"] }))
+    mockUseTenant.mockReturnValue(makeTenant())
+    expect([...useProfileUnderTest().allowedViewModes]).toEqual(["tree"])
+    mockUseRBAC.mockReturnValue(makeRbac({ scopeTypes: ["k8s_project", "k8s_cluster"] }))
+    expect(useProfileUnderTest().defaultViewMode).toBe("tree")
+  })
+
+  it("a cluster scope next to guest scopes keeps the tree hidden (it would show their nodes)", () => {
+    mockUseRBAC.mockReturnValue(makeRbac({ scopeTypes: ["k8s_cluster", "vm"] }))
+    mockUseTenant.mockReturnValue(makeTenant())
+    const result = useProfileUnderTest()
+    expect(result.allowedViewModes.has("tree")).toBe(false)
+    expect(result.defaultViewMode).toBe("vms")
   })
 })
+

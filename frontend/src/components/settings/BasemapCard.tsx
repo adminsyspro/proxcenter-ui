@@ -156,11 +156,11 @@ export default function BasemapCard() {
   return (
     <Card variant='outlined' sx={{ mb: 3 }}>
       <CardContent>
-        <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
           <i className='ri-map-2-line' style={{ color: theme.palette.primary.main }} />
           {t('settings.basemap.title')}
         </Typography>
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 2 }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 2 }}>
           {t('settings.basemap.desc')}
         </Typography>
 

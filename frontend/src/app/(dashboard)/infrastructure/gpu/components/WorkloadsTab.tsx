@@ -41,7 +41,7 @@ function Meter({ pct, label, testId }: { pct: number; label: string; testId?: st
   return (
     <Box sx={{ minWidth: 0 }} data-testid={testId}>
       <GpuGauge pct={pct} label={label} />
-      <Typography variant='caption' color={gaugeTone(pct, 90)} sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{label}</Typography>
+      <Typography variant='caption' sx={{ color: gaugeTone(pct, 90), fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{label}</Typography>
     </Box>
   )
 }
@@ -96,7 +96,7 @@ function StateCell({ w }: { w: GpuWorkload }) {
       </Box>
     )
   }
-  return <Typography variant='body2' color='text.secondary'>-</Typography>
+  return <Typography variant='body2' sx={{ color: 'text.secondary' }}>-</Typography>
 }
 
 function WorkloadRow({
@@ -162,7 +162,7 @@ function WorkloadRow({
         <Box sx={{ minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
             <Typography variant='body2' sx={{ fontWeight: 600 }} noWrap>{w.vmName ?? `VM ${w.vmid}`}</Typography>
-            <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>#{w.vmid}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>#{w.vmid}</Typography>
           </Box>
         </Box>
       </Box>
@@ -170,7 +170,7 @@ function WorkloadRow({
         {gpus.slice(0, 2).map(a => (
           <GpuChip key={`${a.hostpci}:${a.deviceKey}`} a={a} profile={profileOf(a)} onOpen={onOpen ? () => onOpen(a) : undefined} />
         ))}
-        {gpus.length > 2 && <Typography variant='caption' color='text.secondary'>+{gpus.length - 2}</Typography>}
+        {gpus.length > 2 && <Typography variant='caption' sx={{ color: 'text.secondary' }}>+{gpus.length - 2}</Typography>}
       </Box>
       <StateCell w={w} />
       {/* One line: the node, then the pool of the VM when it has one. */}
@@ -180,15 +180,15 @@ function WorkloadRow({
         {w.pool && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, color: 'text.secondary' }}>
             <i className='ri-folder-2-line' style={{ fontSize: '0.9286rem', opacity: 0.8, flexShrink: 0 }} aria-hidden />
-            <Typography variant='body2' color='text.secondary' noWrap sx={{ minWidth: 0 }}>{w.pool}</Typography>
+            <Typography variant='body2' noWrap sx={{ color: 'text.secondary', minWidth: 0 }}>{w.pool}</Typography>
           </Box>
         )}
       </Box>
-      <Typography variant='body2' color='text.secondary'>{w.uptime ? formatUptime(w.uptime) : '-'}</Typography>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>{w.uptime ? formatUptime(w.uptime) : '-'}</Typography>
       {running && load ? (
         <Meter testId='gpu-workload-load' pct={load.util} label={`${Math.round(load.util)} %`} />
       ) : (
-        <Typography variant='caption' color='text.secondary' title={running ? t('gpu.page.notMeasuredHint') : undefined}>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }} title={running ? t('gpu.page.notMeasuredHint') : undefined}>
           {running ? t('gpu.page.notMeasured') : t('gpu.workloads.stopped')}
         </Typography>
       )}
@@ -347,7 +347,7 @@ export default function WorkloadsTab({ report, filter = NO_FILTER }: { report: G
     { testId: 'gpu-workloads-whole', icon: 'ri-cpu-line', color: theme.palette.mode === 'dark' ? '#8b7cf6' : '#6250d6', label: t('gpu.workloads.kpiWhole'), value: wholeCount, sub: t('gpu.workloads.kpiWholeSub') },
     { testId: 'gpu-workloads-measured', icon: 'ri-pulse-line', color: theme.palette.success.main, label: t('gpu.workloads.kpiMeasured'), value: measured, sub: t('gpu.workloads.kpiMeasuredSub', { count: running }) },
   ]
-  const head = { variant: 'caption' as const, color: 'text.secondary', sx: { fontWeight: 600 } }
+  const head = { variant: 'caption' as const, sx: { color: 'text.secondary', fontWeight: 600 } }
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid='gpu-workloads'>
@@ -357,12 +357,12 @@ export default function WorkloadsTab({ report, filter = NO_FILTER }: { report: G
             <KpiHead icon={k.icon} color={k.color} label={k.label} />
             <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75 }}>
               <Typography variant='h5' sx={{ fontWeight: 700 }}>{k.value}</Typography>
-              <Typography variant='caption' color='text.secondary'>{k.sub}</Typography>
+              <Typography variant='caption' sx={{ color: 'text.secondary' }}>{k.sub}</Typography>
             </Box>
           </KpiFrame>
         ))}
       </Box>
-      <Section title={t('gpu.page.tabs.workloads')} icon='ri-computer-line' right={<Typography variant='caption' color='text.secondary'>{rows.length}</Typography>}>
+      <Section title={t('gpu.page.tabs.workloads')} icon='ri-computer-line' right={<Typography variant='caption' sx={{ color: 'text.secondary' }}>{rows.length}</Typography>}>
         {rows.length ? (
           <Box>
             <Box sx={{ display: { xs: 'none', md: 'grid' }, gridTemplateColumns: COLUMNS, gap: 1.5, px: 1.5, py: 0.75, borderBottom: 1, borderColor: 'divider' }}>
@@ -385,7 +385,7 @@ export default function WorkloadsTab({ report, filter = NO_FILTER }: { report: G
             <Pager count={rows.length} pager={pagination} />
           </Box>
         ) : (
-          <Typography variant='body2' color='text.secondary' sx={{ px: 2, py: 3, textAlign: 'center' }}>
+          <Typography variant='body2' sx={{ color: 'text.secondary', px: 2, py: 3, textAlign: 'center' }}>
             {all.length ? t('gpu.page.noMatch') : report.scope === 'tenant' ? t('gpu.emptyTenant') : t('gpu.emptyAllocations')}
           </Typography>
         )}

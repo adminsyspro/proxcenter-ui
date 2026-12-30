@@ -21,7 +21,7 @@ export function useStepText() {
     // Not a copy any more: it was ready.
     if (build.step === 'deleting' && build.finishedAt) return t('pools.deleting')
     // A step this screen does not know yet is still something under way.
-    return t.has(`templates.steps.${build.step}` as any) ? t(`templates.steps.${build.step}` as any) : t('templates.inProgress')
+    return t.has(`templates.steps.${build.step}`) ? t(`templates.steps.${build.step}`) : t('templates.inProgress')
   }
 }
 

@@ -6,6 +6,7 @@
 // run against plain fakes in tests.
 
 import { isHostKeyMismatch } from '@/components/settings/hostKeyMismatch'
+import { trustVouchesForPem } from '@/lib/proxmox/tlsCapture'
 import { extractHostFromUrl, replaceHostInUrl } from '@/lib/proxmox/urlUtils'
 
 import {
@@ -214,7 +215,7 @@ export async function probeTls(ctx: CheckContext, deps: CheckDeps): Promise<Chec
     items.push(item('tls.certificate', 'fail', 'tls.notYetValid', { host, validFrom: isoDate(validFrom) }))
   } else if (Number.isFinite(days) && days <= CERT_EXPIRY_WARN_DAYS) {
     items.push(item('tls.certificate', 'warn', 'tls.expiringSoon', { host, days, validTo: isoDate(validTo) }))
-  } else if (cert.authorized) {
+  } else if (ctx.conn.tls && !ctx.conn.insecureDev ? trustVouchesForPem(ctx.conn.tls, cert.pem, host) : cert.authorized) {
     items.push(item('tls.certificate', 'ok', 'tls.ok', { host, days, validTo: isoDate(validTo) }))
   } else if (ctx.conn.insecureDev) {
     items.push(item('tls.certificate', 'ok', 'tls.okUntrusted', { host, days, validTo: isoDate(validTo) }))
@@ -348,7 +349,7 @@ export async function probeVersion(ctx: CheckContext, deps: CheckDeps, list: Nod
 
   for (const r of results) {
     const id = `version.${r.node}`
-    if ('error' in r) {
+    if (r.error !== undefined) {
       items.push(item(id, 'fail', 'version.unreadable', { node: r.node, error: r.error }))
       continue
     }
@@ -408,7 +409,7 @@ export async function probeClock(ctx: CheckContext, deps: CheckDeps, list: NodeL
   const items: CheckItem[] = []
   for (const r of results) {
     const id = `clock.${r.node}`
-    if ('error' in r) {
+    if (r.error !== undefined) {
       if (r.status === 403) items.push(item(id, 'skip', 'clock.forbidden', { node: r.node }))
       else items.push(item(id, 'fail', 'clock.unreadable', { node: r.node, error: r.error }))
       continue

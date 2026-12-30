@@ -1,18 +1,20 @@
 // .../spice/route.ts
 import { NextResponse } from "next/server"
 
+import { pveFetch } from "@/lib/proxmox/client"
 import { licenseExcludedResponse } from "@/lib/api/response"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
-import { readMultiUse } from "@/lib/console/session"
-import { openSpiceSession } from "@/lib/console/open"
+import { putMultiUse, readMultiUse } from "@/lib/console/session"
+import { parseSpiceConfig } from "@/lib/console/spiceConfig"
 import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { createConsoleGrant } from "@/lib/console/rightsCheck"
 
 export const runtime = "nodejs"
 
 async function handlePost(
-  _req: Request,
+  req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> }
 ) {
   const { id, type, node, vmid } = await ctx.params
@@ -38,14 +40,42 @@ async function handlePost(
   const scopeDenied = await guardSessionGuest({ connectionId: id, conn, type, node, vmid })
   if (scopeDenied) return scopeDenied
 
+  // One grant for every channel of the console, read again while it stays
+  // open (roadmap#298); no server-side session to check it against, no console.
+  const grant = await createConsoleGrant(req, { kind: "guest", connectionId: id, node, type: "qemu", vmid })
+  if (!grant) return NextResponse.json({ error: "Session not valid" }, { status: 401 })
+
   try {
-    const session = await openSpiceSession(conn, { node, vmid })
+    // Proxmox: POST .../spiceproxy -> remote-viewer config. We omit the
+    // `proxy` param so Proxmox fills it with the node address it serves
+    // 3128 on. The browser does the SPICE ticket auth client-side, so the
+    // password is returned; the proxyticket/ca/host-subject stay server-side.
+    const cfg = await pveFetch<any>(
+      conn,
+      `/nodes/${encodeURIComponent(node)}/qemu/${encodeURIComponent(vmid)}/spiceproxy`,
+      { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "" }
+    )
+
+    const parsed = parseSpiceConfig(cfg, conn.baseUrl)
+
+    const sessionId = putMultiUse({
+      proxyticket: parsed.proxyticket,
+      proxyHost: parsed.proxyHost,
+      proxyPort: parsed.proxyPort,
+      tlsPort: parsed.tlsPort,
+      ca: parsed.ca,
+      hostSubject: parsed.hostSubject,
+      insecure: conn.insecureDev,
+      node,
+      vmid,
+      grant,
+    })
 
     return NextResponse.json({
       data: {
-        sessionId: session.sessionId,
-        wsUrl: session.wsUrl,
-        password: session.password,
+        sessionId,
+        wsUrl: `/ws/spice/${sessionId}`,
+        password: parsed.password,
       },
     })
   } catch (e: any) {

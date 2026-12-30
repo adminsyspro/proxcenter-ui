@@ -253,7 +253,7 @@ export default function NotificationsTab({ connectionId }: Props) {
         <Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
             <i className="ri-notification-3-line" style={{ fontSize: 18, color: theme.palette.primary.main }} />
-            <Typography variant="subtitle1" fontWeight={700}>{t('notifTargetsTitle')}</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('notifTargetsTitle')}</Typography>
           </Box>
 
           <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
@@ -315,7 +315,7 @@ export default function NotificationsTab({ connectionId }: Props) {
         <Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
             <i className="ri-filter-3-line" style={{ fontSize: 18, color: theme.palette.primary.main }} />
-            <Typography variant="subtitle1" fontWeight={700}>{t('notifMatchersTitle')}</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('notifMatchersTitle')}</Typography>
           </Box>
 
           <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>

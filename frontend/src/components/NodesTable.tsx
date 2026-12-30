@@ -535,7 +535,7 @@ function NodesTable({
         >
           {/* Header */}
           <Box sx={{ px: 2, py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
-            <Typography variant="subtitle2" fontWeight={600}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
               {contextMenu?.node.name}
             </Typography>
             <Typography variant="caption" sx={{ opacity: 0.6 }}>

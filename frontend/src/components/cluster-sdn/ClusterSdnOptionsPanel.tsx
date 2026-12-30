@@ -77,7 +77,7 @@ export default function ClusterSdnOptionsPanel({ connId }: Props) {
 
   return (
     <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Stack direction="row" justifyContent="flex-end">
+      <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
         <Button
           variant="outlined"
           size="small"
@@ -104,7 +104,7 @@ export default function ClusterSdnOptionsPanel({ connId }: Props) {
               loading={state.loading}
               hideFooter
               slots={{
-                noRowsOverlay: () => <Stack alignItems="center" justifyContent="center" sx={{ height: '100%' }}><Typography color="text.secondary">{t('sdn.options.controllers.empty')}</Typography></Stack>,
+                noRowsOverlay: () => <Stack sx={{ alignItems: 'center', justifyContent: 'center', height: '100%' }}><Typography sx={{ color: 'text.secondary' }}>{t('sdn.options.controllers.empty')}</Typography></Stack>,
               }}
             />
           </Box>
@@ -122,7 +122,7 @@ export default function ClusterSdnOptionsPanel({ connId }: Props) {
               loading={state.loading}
               hideFooter
               slots={{
-                noRowsOverlay: () => <Stack alignItems="center" justifyContent="center" sx={{ height: '100%' }}><Typography color="text.secondary">{t('sdn.options.ipam.empty')}</Typography></Stack>,
+                noRowsOverlay: () => <Stack sx={{ alignItems: 'center', justifyContent: 'center', height: '100%' }}><Typography sx={{ color: 'text.secondary' }}>{t('sdn.options.ipam.empty')}</Typography></Stack>,
               }}
             />
           </Box>
@@ -140,7 +140,7 @@ export default function ClusterSdnOptionsPanel({ connId }: Props) {
               loading={state.loading}
               hideFooter
               slots={{
-                noRowsOverlay: () => <Stack alignItems="center" justifyContent="center" sx={{ height: '100%' }}><Typography color="text.secondary">{t('sdn.options.dns.empty')}</Typography></Stack>,
+                noRowsOverlay: () => <Stack sx={{ alignItems: 'center', justifyContent: 'center', height: '100%' }}><Typography sx={{ color: 'text.secondary' }}>{t('sdn.options.dns.empty')}</Typography></Stack>,
               }}
             />
           </Box>

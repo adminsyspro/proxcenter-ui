@@ -31,6 +31,7 @@ const getConnectionByIdMock = vi.fn<(id: string) => Promise<any>>()
 const pveFetchMock = vi.fn<(...args: any[]) => Promise<any>>()
 const resolveVdcForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
 const checkVdcQuotaMock = vi.fn<(...args: any[]) => Promise<any>>()
+const releaseMock = vi.fn()
 const getTenantInfrastructureScopeMock = vi.fn<(...args: any[]) => Promise<any>>()
 
 vi.mock('@/lib/rbac', () => ({
@@ -46,7 +47,8 @@ vi.mock('@/lib/tenant/infraScope', () => ({
 }))
 vi.mock('@/lib/vdc/quota', () => ({
   resolveVdcForTenant: resolveVdcForTenantMock,
-  checkVdcQuota: checkVdcQuotaMock,
+  // The real one also hands back what frees its reservation.
+  checkAndReserveVdcQuota: async (...a: any[]) => ({ release: releaseMock, ...(await checkVdcQuotaMock(...a)) }),
 }))
 vi.mock('@/lib/audit', () => ({ audit: vi.fn() }))
 
@@ -71,6 +73,7 @@ beforeEach(() => {
   getConnectionByIdMock.mockReset().mockResolvedValue({ id: 'conn-1' })
   resolveVdcForTenantMock.mockReset().mockResolvedValue(null)
   checkVdcQuotaMock.mockReset().mockResolvedValue({ allowed: true })
+  releaseMock.mockReset()
   getTenantInfrastructureScopeMock.mockReset().mockResolvedValue({ kind: 'provider' })
   pveFetchMock.mockReset().mockImplementation(async (_conn, _path, opts?: any) => {
     if (opts?.method === 'PUT') return 'UPID:resize:1'
@@ -84,7 +87,7 @@ describe('POST disk/resize: storage-tier scope (spec §6)', () => {
     getTenantInfrastructureScopeMock.mockResolvedValue(iaasScope(['ceph-nvme']))
     pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
       if (opts?.method === 'PUT' && String(path).endsWith('/resize')) return 'UPID:resize:1'
-      if (String(path).endsWith('/qemu/100/config')) return { scsi0: 'local-lvm:vm-100-disk-0,size=32G' }
+      if (String(path).endsWith('/qemu/100/config?current=1')) return { scsi0: 'local-lvm:vm-100-disk-0,size=32G' }
       return {}
     })
 
@@ -102,12 +105,27 @@ describe('POST disk/resize: storage-tier scope (spec §6)', () => {
     expect(resizeCall).toBeUndefined()
   })
 
+  it.each([
+    ['removed', {}],
+    ['replaced by a larger one', { scsi1: 'ceph-nvme:vm-100-disk-2,size=50G' }],
+  ])('meters the growth of the disk the guest runs with, when it waits to be %s', async (_what, next) => {
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-x', quota: null, storagePolicies: [] })
+    getTenantInfrastructureScopeMock.mockResolvedValue(iaasScope(['ceph-nvme']))
+    pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
+      if (opts?.method === 'PUT') return 'UPID:resize:1'
+      return String(path).endsWith('/config?current=1') ? { scsi1: 'ceph-nvme:vm-100-disk-1,size=10G' } : next
+    })
+    const res = await callRoute(await loadPost(), { params: baseParams, body: { disk: 'scsi1', size: '60G' } })
+    expect(res.status).toBe(200)
+    expect(checkVdcQuotaMock.mock.calls[0][3]).toMatchObject({ addStorageMb: 51200, addStorageMbByStorage: { 'ceph-nvme': 51200 } })
+  })
+
   it('200: disk on an in-scope storage passes the guard, quota metered per-tier', async () => {
     resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-x', quota: null, storagePolicies: [] })
     getTenantInfrastructureScopeMock.mockResolvedValue(iaasScope(['ceph-nvme']))
     pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
       if (opts?.method === 'PUT' && String(path).endsWith('/resize')) return 'UPID:resize:1'
-      if (String(path).endsWith('/qemu/100/config')) return { scsi0: 'ceph-nvme:vm-100-disk-0,size=32G' }
+      if (String(path).endsWith('/qemu/100/config?current=1')) return { scsi0: 'ceph-nvme:vm-100-disk-0,size=32G' }
       return {}
     })
 
@@ -137,7 +155,7 @@ describe('POST disk/resize: tier quota (spec §6)', () => {
     checkVdcQuotaMock.mockResolvedValue({ allowed: false, violations: ['Gold: 1024/1024 MB, +10240 MB exceeds tier quota'] })
     pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
       if (opts?.method === 'PUT' && String(path).endsWith('/resize')) return 'UPID:resize:1'
-      if (String(path).endsWith('/qemu/100/config')) return { scsi0: 'ceph-nvme:vm-100-disk-0,size=32G' }
+      if (String(path).endsWith('/qemu/100/config?current=1')) return { scsi0: 'ceph-nvme:vm-100-disk-0,size=32G' }
       return {}
     })
 
@@ -162,7 +180,7 @@ describe('POST disk/resize: provider tenant (unchanged)', () => {
     getTenantInfrastructureScopeMock.mockResolvedValue(iaasScope(['ceph-nvme']))
     pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
       if (opts?.method === 'PUT' && String(path).endsWith('/resize')) return 'UPID:resize:1'
-      if (String(path).endsWith('/qemu/100/config')) return { scsi0: 'ceph-nvme:vm-100-disk-0,size=32G' }
+      if (String(path).endsWith('/qemu/100/config?current=1')) return { scsi0: 'ceph-nvme:vm-100-disk-0,size=32G' }
       return {}
     })
 
@@ -178,7 +196,7 @@ describe('POST disk/resize: provider tenant (unchanged)', () => {
     getTenantInfrastructureScopeMock.mockResolvedValue({ kind: 'msp' })
     pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
       if (opts?.method === 'PUT' && String(path).endsWith('/resize')) return 'UPID:resize:1'
-      if (String(path).endsWith('/qemu/100/config')) return { scsi0: 'ceph-nvme:vm-100-disk-0,size=32G' }
+      if (String(path).endsWith('/qemu/100/config?current=1')) return { scsi0: 'ceph-nvme:vm-100-disk-0,size=32G' }
       return {}
     })
 

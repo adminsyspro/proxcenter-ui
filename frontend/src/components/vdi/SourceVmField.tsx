@@ -80,8 +80,9 @@ export default function SourceVmField({ choices, value: source, loading, failed,
         <TextField
           {...params} label={t('templates.source')} helperText={failed ? t('templates.vmsError') : sourceHelp}
           slotProps={{
+            ...params.slotProps,
             input: {
-              ...params.InputProps,
+              ...params.slotProps.input,
               startAdornment: source && (
                 <InputAdornment position='start' sx={{ gap: 1, ml: 0.5, mr: 0.5 }}>
                   <GuestGlyph status={source.status} dotBorder={theme.palette.background.paper} />

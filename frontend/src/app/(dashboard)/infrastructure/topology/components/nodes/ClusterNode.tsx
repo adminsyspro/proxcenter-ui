@@ -37,7 +37,7 @@ function ClusterNodeComponent({ data }: NodeProps) {
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
         <img src='/images/proxcenter-logo.svg' alt='' width={18} height={18} style={{ flexShrink: 0 }} />
-        <Typography variant='body2' fontWeight={700} noWrap sx={{ flex: 1 }}>
+        <Typography variant='body2' noWrap sx={{ fontWeight: 700, flex: 1 }}>
           {d.label}
         </Typography>
         <Box
@@ -52,17 +52,17 @@ function ClusterNodeComponent({ data }: NodeProps) {
       </Box>
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
-        <Typography variant='caption' color='text.secondary'>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>
           {d.nodeCount} nodes
         </Typography>
-        <Typography variant='caption' color='text.secondary'>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>
           {d.vmCount} VMs
         </Typography>
       </Box>
 
       <Box sx={{ mt: 0.5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.25 }}>
-          <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.65rem' }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.65rem' }}>
             CPU
           </Typography>
           <Typography variant='caption' sx={{ fontSize: '0.65rem', ml: 'auto' }}>
@@ -86,7 +86,7 @@ function ClusterNodeComponent({ data }: NodeProps) {
 
       <Box sx={{ mt: 0.25 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.25 }}>
-          <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.65rem' }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.65rem' }}>
             RAM
           </Typography>
           <Typography variant='caption' sx={{ fontSize: '0.65rem', ml: 'auto' }}>

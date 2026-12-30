@@ -178,15 +178,15 @@ export default function GpuMetricsSettingsDialog({ open, onClose, onSaved }: { o
                 slotProps={{ htmlInput: { min: 0, max: 365 } }}
                 sx={{ width: 260 }}
               />
-              <Typography variant='caption' color='text.secondary' sx={{ flex: 1, minWidth: 240 }}>{t('alertsHint')}</Typography>
+              <Typography variant='caption' sx={{ color: 'text.secondary', flex: 1, minWidth: 240 }}>{t('alertsHint')}</Typography>
             </Box>
 
             <Box>
               <Typography variant='subtitle2' sx={{ fontWeight: 700 }}>{t('guests')}</Typography>
-              <Typography variant='caption' color='text.secondary'>{t('guestsHint')}</Typography>
+              <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('guestsHint')}</Typography>
             </Box>
             <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2 }}>
-              {(data?.candidates.guests ?? []).length === 0 && <Typography variant='body2' color='text.secondary' sx={{ p: 2 }}>{t('noGuest')}</Typography>}
+              {(data?.candidates.guests ?? []).length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary', p: 2 }}>{t('noGuest')}</Typography>}
               {(data?.candidates.guests ?? []).map(c => {
                 const k = key(c.connectionId, c.vmid)
                 const p = probes[k]
@@ -196,28 +196,28 @@ export default function GpuMetricsSettingsDialog({ open, onClose, onSaved }: { o
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
                       <GuestGlyph status={c.vmStatus} dotBorder={theme.palette.background.paper} />
                       <Typography variant='body2' sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.vmName ?? `VM ${c.vmid}`}</Typography>
-                      <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>#{c.vmid}</Typography>
-                      <Typography variant='caption' color='text.secondary' sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.connectionName} · {c.gpus.join(', ')}</Typography>
+                      <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>#{c.vmid}</Typography>
+                      <Typography variant='caption' sx={{ color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.connectionName} · {c.gpus.join(', ')}</Typography>
                     </Box>
                     <Button size='small' variant='text' disabled={p === 'running' || c.vmStatus !== 'running'} onClick={() => probe(k, { connectionId: c.connectionId, vmid: c.vmid })} startIcon={p === 'running' ? <CircularProgress size={12} /> : <i className='ri-flask-line' />}>
                       {t('test')}
                     </Button>
                     <Box sx={{ minWidth: 0 }}>
-                      {c.vmStatus !== 'running' && !p && <Typography variant='caption' color='text.secondary'>{t('status.not_running')}</Typography>}
+                      {c.vmStatus !== 'running' && !p && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('status.not_running')}</Typography>}
                       {p && p !== 'running' && <ProbeChip p={p} />}
                     </Box>
                   </Box>
                 )
               })}
             </Box>
-            {orphans.length > 0 && <Typography variant='caption' color='text.secondary'>{t('orphans', { count: orphans.length })}</Typography>}
+            {orphans.length > 0 && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('orphans', { count: orphans.length })}</Typography>}
 
             <Box>
               <Typography variant='subtitle2' sx={{ fontWeight: 700 }}>{t('nodes')}</Typography>
-              <Typography variant='caption' color='text.secondary'>{t('nodesHint')}</Typography>
+              <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('nodesHint')}</Typography>
             </Box>
             <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2 }}>
-              {(data?.candidates.nodes ?? []).length === 0 && <Typography variant='body2' color='text.secondary' sx={{ p: 2 }}>{t('noNode')}</Typography>}
+              {(data?.candidates.nodes ?? []).length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary', p: 2 }}>{t('noNode')}</Typography>}
               {(data?.candidates.nodes ?? []).map(n => {
                 const k = nodeKey(n.connectionId, n.node)
                 const p = probes[k]
@@ -227,7 +227,7 @@ export default function GpuMetricsSettingsDialog({ open, onClose, onSaved }: { o
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
                       <i className='ri-server-line' style={{ fontSize: '0.9286rem', opacity: 0.8 }} />
                       <Typography variant='body2' sx={{ fontWeight: 600 }}>{n.node}</Typography>
-                      <Typography variant='caption' color='text.secondary' sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.connectionName}</Typography>
+                      <Typography variant='caption' sx={{ color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.connectionName}</Typography>
                     </Box>
                     <Button size='small' variant='text' disabled={p === 'running'} onClick={() => probe(k, { connectionId: n.connectionId, node: n.node })} startIcon={p === 'running' ? <CircularProgress size={12} /> : <i className='ri-flask-line' />}>
                       {t('test')}

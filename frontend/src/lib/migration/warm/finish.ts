@@ -137,7 +137,7 @@ export async function unmapTargetVolumes(connectionId: string, nodeIp: SshTarget
   if (!nodeIp) return
   for (const v of allocatedVolumes) {
     if (!v.rbdMapped || !v.devicePath) continue
-    const r = await executeSSH(connectionId, nodeIp, `rbd unmap ${shellEscape(v.devicePath)} 2>/dev/null`).catch(() => null)
+    const r = await executeSSH(connectionId, nodeIp, `rbd unmap ${shellEscape(v.devicePath)} 2>/dev/null`, undefined, { op: 'migration.warm' }).catch(() => null)
     if (r?.success) v.rbdMapped = false
   }
 }
@@ -158,7 +158,7 @@ export async function releaseTargetVolumes(a: {
   for (const v of volumesToFree(allocatedVolumes, { removeCopies })) {
     // A `saferemove` LVM storage zeroes the volume before removing it, which takes
     // far longer than the 30 s executeSSH default.
-    const r = await executeSSH(connectionId, nodeIp, `pvesm free ${shellEscape(v.volumeId)} 2>/dev/null`, PVESM_FREE_TIMEOUT_MS).catch((e: any) => ({ success: false, output: "", error: e?.message || String(e) }))
+    const r = await executeSSH(connectionId, nodeIp, `pvesm free ${shellEscape(v.volumeId)} 2>/dev/null`, PVESM_FREE_TIMEOUT_MS, { op: 'migration.warm' }).catch((e: any) => ({ success: false, output: "", error: e?.message || String(e) }))
     if (!v.copied) continue
     const line = r.success
       ? `Removed target volume ${v.volumeId}, as asked when cancelling`

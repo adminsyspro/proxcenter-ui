@@ -19,5 +19,5 @@ export async function sendPool(pool: VdiPoolRow | null, body: PoolBody): Promise
 export default function PoolWarnings({ warnings, onChange }: { warnings: string[]; onChange: (left: string[]) => void }) {
   const t = useTranslations('vdi')
 
-  return warnings.map(w => <Alert key={w} severity='warning' onClose={() => onChange(warnings.filter(x => x !== w))}>{t(w as any)}</Alert>)
+  return warnings.map(w => <Alert key={w} severity='warning' onClose={() => onChange(warnings.filter(x => x !== w))}>{t(w)}</Alert>)
 }

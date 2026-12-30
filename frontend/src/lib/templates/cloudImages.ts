@@ -80,6 +80,7 @@ export function customImageToCloudImage(ci: {
   sourceType: string
   downloadUrl: string | null
   checksumUrl: string | null
+  insecureTls?: boolean | null
   volumeId: string | null
   defaultDiskSize: string
   minMemory: number
@@ -91,7 +92,7 @@ export function customImageToCloudImage(ci: {
   isShared?: boolean | null
   sourceConnectionId?: string | null
   extraLocations?: unknown
-}): CloudImage & { sourceType: string; volumeId: string | null; isCustom: true; isShared?: boolean; connectionIds?: string[] } {
+}): CloudImage & { sourceType: string; volumeId: string | null; isCustom: true; isShared?: boolean; insecureTls: boolean; connectionIds?: string[] } {
   return {
     slug: ci.slug,
     name: ci.name,
@@ -113,6 +114,7 @@ export function customImageToCloudImage(ci: {
     volumeId: ci.volumeId,
     isCustom: true,
     isShared: !!ci.isShared,
+    insecureTls: !!ci.insecureTls,
     // A volume image only deploys on the clusters holding a copy (#44); the
     // wizard warns before the deploy route refuses. URL images go anywhere.
     ...(ci.sourceType === 'volume' && {

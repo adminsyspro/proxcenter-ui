@@ -7,6 +7,7 @@ import { isEnrollmentRequiredFor } from "@/lib/auth/enforce-2fa"
 import { clearUserTotp, verifyReauthCredentials } from "@/lib/auth/totp-admin"
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
+import { userLocked } from "@/lib/k8s/userAccess/hooks"
 
 export const runtime = "nodejs"
 
@@ -43,6 +44,8 @@ async function handlePost(req: Request) {
   await prisma.$transaction(async (tx) => {
     await clearUserTotp(tx, session.user.id)
   })
+  // A personal kubectl access needs a second factor: it goes with it.
+  await userLocked(session.user.id, "second factor removed")
 
   await audit({
     action: "2fa_disabled",

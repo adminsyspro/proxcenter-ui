@@ -51,7 +51,7 @@ function upstreamError(status: number, message: string) {
   return new Error(`Orchestrator ${status}: ${JSON.stringify({ error: message })}`)
 }
 
-function putJob(body: Record<string, unknown> = { schedule: '*/30 * * * *' }) {
+function putJob(body: Record<string, unknown> = { rpo_target: 1800 }) {
   return callRoute(route, { params: { id: 'job-1' }, method: 'PUT', body })
 }
 
@@ -74,7 +74,7 @@ describe('PUT /api/v1/orchestrator/replication/jobs/[id]', () => {
 
     expect(res.status).toBe(200)
     expect(await readJson(res)).toEqual({ ...fakeJob, schedule: '*/30 * * * *' })
-    expect(updateReplicationJobMock).toHaveBeenCalledWith('job-1', { schedule: '*/30 * * * *' })
+    expect(updateReplicationJobMock).toHaveBeenCalledWith('job-1', { rpo_target: 1800 })
   })
 
   it('answers with the orchestrator status and message when it refuses the edit', async () => {

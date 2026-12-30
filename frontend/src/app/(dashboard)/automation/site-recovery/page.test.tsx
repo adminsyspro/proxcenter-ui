@@ -10,8 +10,8 @@ const state = vi.hoisted(() => ({
   discovery: {} as Record<string, { data?: ReplicationStorages; error?: Error; isLoading?: boolean }>,
   jobs: [] as Array<{ id: string }>, plans: [] as Array<{ id: string; name?: string }>, jobsLoading: false,
   vms: [] as Array<Record<string, unknown>>,
-  startError: vi.fn(), stopError: vi.fn(), restorePoints: vi.fn(), restorePointsError: vi.fn(),
-  createOk: vi.fn(), createError: vi.fn(),
+  startDone: vi.fn(), startError: vi.fn(), stopError: vi.fn(), restorePoints: vi.fn(), restorePointsError: vi.fn(),
+  createDone: vi.fn(), createOk: vi.fn(), createError: vi.fn(),
   health: { engines: ['rbd', 'zfs'] }, mutate: vi.fn(), mutateVMs: vi.fn(), pageTitle: vi.fn(), swr: vi.fn(),
 }))
 
@@ -68,9 +68,10 @@ vi.mock('@/hooks/useSiteRecovery', () => ({
 // it: a prop that stops being passed makes the stub blow up or the text differ.
 type EmergencyTabProps = {
   vmStatesByConn: Record<string, Record<number, string>>
+  vmTypesByConn: Record<string, Record<number, 'qemu' | 'lxc'>>
   onGuestFailover: (vm: Record<string, unknown>) => void
   onGuestFailback: (vm: Record<string, unknown>) => void
-  onStartVM: (vmId: number, targetCluster: string, jobId: string, restorePoint?: string) => Promise<void>
+  onStartVM: (vmId: number, targetCluster: string, jobId: string, restorePoint?: string) => Promise<'started' | 'starting'>
   onStopVM: (vmId: number, targetCluster: string, jobId: string, resumeReplication: boolean) => Promise<void>
   loadRestorePoints: (jobId: string, vmId: number) => Promise<unknown>
 }
@@ -132,12 +133,13 @@ vi.mock('@/components/automation/site-recovery', () => ({
   RecoveryPlansTab: ({ onEditPlan }: { onEditPlan: (id: string) => void }) => (
     <div>Recovery plans content<button onClick={() => onEditPlan('plan-1')}>Edit plan</button></div>
   ),
-  EmergencyDRTab: ({ vmStatesByConn, onStartVM, onStopVM, loadRestorePoints, onGuestFailover, onGuestFailback }: EmergencyTabProps) => (
+  EmergencyDRTab: ({ vmStatesByConn, vmTypesByConn, onStartVM, onStopVM, loadRestorePoints, onGuestFailover, onGuestFailback }: EmergencyTabProps) => (
     <div>Emergency content
       <button onClick={() => onGuestFailover(GUEST_ROW)}>Row failover</button>
       <button onClick={() => onGuestFailback(GUEST_ROW)}>Row failback</button>
       <span data-testid='vm-states'>{JSON.stringify(vmStatesByConn)}</span>
-      <button onClick={() => onStartVM(100, 'dst', 'job').catch(state.startError)}>Start DR VM</button>
+      <span data-testid='vm-types'>{JSON.stringify(vmTypesByConn)}</span>
+      <button onClick={() => onStartVM(100, 'dst', 'job').then(state.startDone, state.startError)}>Start DR VM</button>
       <button onClick={() => onStartVM(9101, 'dst', 'job-1', 'mirror-0915').catch(state.startError)}>Start replica from restore point</button>
       <button onClick={() => onStopVM(9101, 'dst', 'job-1', true).catch(state.stopError)}>Stop replica and resume</button>
       <button onClick={() => onStopVM(9101, 'dst', 'job-1', false).catch(state.stopError)}>Stop replica and keep paused</button>
@@ -147,7 +149,11 @@ vi.mock('@/components/automation/site-recovery', () => ({
   SimulationTab: ({ connections }: { connections: Array<{ hasCeph: boolean }> }) => <div>Simulation: {String(connections.some(connection => connection.hasCeph))}</div>,
   CreateJobDialog: ({ open, onSubmit }: { open: boolean; onSubmit: (data: unknown) => Promise<void> | void }) => (
     <>
-      {open ? <div>Create job dialog</div> : null}
+      {open ? (
+        <div>Create job dialog
+          <button onClick={() => Promise.resolve(onSubmit({ name: 'ct job', vm_ids: [9922] })).then(state.createDone, state.createError)}>Submit job</button>
+        </div>
+      ) : null}
       <button onClick={() => Promise.resolve(onSubmit({ name: 'nightly' })).then(state.createOk, state.createError)}>Submit new job</button>
     </>
   ),
@@ -351,6 +357,16 @@ it('starts a replica with its guest, its cluster, its job and the chosen restore
   expect(state.startError).not.toHaveBeenCalled()
 })
 
+it('hands a start still going on in the background to the tab, and keeps refreshing the lists', async () => {
+  emergency.startDRVM.mockResolvedValueOnce('starting')
+  await openEmergencyTab()
+  await userEvent.click(screen.getByRole('button', { name: 'Start DR VM' }))
+
+  await waitFor(() => expect(state.startDone).toHaveBeenCalledWith('starting'))
+  expect(state.mutateVMs).toHaveBeenCalled()
+  expect(state.startError).not.toHaveBeenCalled()
+})
+
 it('lets a refused start reach the tab instead of swallowing it, and refreshes nothing', async () => {
   emergency.startDRVM.mockRejectedValueOnce(new Error('replica image is locked'))
   await openEmergencyTab()
@@ -489,6 +505,23 @@ it('opens the job dialog on the job the Protection tab picked, with the inventor
   expect(await screen.findByText('Edit job dialog for job with 4 guest(s) and 1 job(s)')).toBeInTheDocument()
 })
 
+// roadmap#9: the orchestrator refuses a container it cannot replicate with a
+// 400 and a message the operator must read. The page used to post, ignore the
+// answer and let the dialog close on a job that was never created.
+const BIND_REFUSAL = 'CT 9922 (r9lxc-bind) cannot be replicated: mp0 is a bind mount (/srv/r9bind). Only mount points on a Proxmox storage can be replicated; remove the bind or device mount points, or leave this container out of the job.'
+
+async function submitCreateJob(response: Response) {
+  state.discovery = { src: storage(['rbd']), dst: storage(['rbd']) }
+  const fetchMock = vi.fn().mockResolvedValue(response)
+  vi.stubGlobal('fetch', fetchMock)
+  renderWithProviders(<SiteRecoveryPage />)
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Create Replication Job' })).toBeEnabled())
+  await userEvent.click(screen.getByRole('button', { name: 'Create Replication Job' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Submit job' }))
+
+  return fetchMock
+}
+
 // ── Per-guest failover and failback (ui#943) ─────────────────────────
 
 function stubExecutionFetch(...answers: Array<{ id: string; status: string } | null>) {
@@ -502,6 +535,39 @@ function stubExecutionFetch(...answers: Array<{ id: string; status: string } | n
 
   return fetchMock
 }
+
+it('hands the create dialog the orchestrator refusal of a job instead of swallowing it', async () => {
+  const fetchMock = await submitCreateJob(new Response(JSON.stringify({ error: BIND_REFUSAL }), { status: 400 }))
+
+  await waitFor(() => expect(state.createError).toHaveBeenCalledWith(expect.objectContaining({ message: BIND_REFUSAL, status: 400 })))
+  expect(fetchMock).toHaveBeenCalledWith('/api/v1/orchestrator/replication/jobs', expect.objectContaining({ method: 'POST' }))
+  expect(state.createDone).not.toHaveBeenCalled()
+  expect(state.mutate).not.toHaveBeenCalled()
+  expect(screen.getByText('Create job dialog')).toBeInTheDocument()
+})
+
+it('refreshes the jobs once the orchestrator created the job', async () => {
+  await submitCreateJob(new Response(JSON.stringify({ id: 'job-2' }), { status: 200 }))
+
+  await waitFor(() => expect(state.createDone).toHaveBeenCalled())
+  expect(state.createError).not.toHaveBeenCalled()
+  expect(state.mutate).toHaveBeenCalled()
+})
+
+it('hands the tabs the kind of every guest keyed per connection', async () => {
+  state.vms = [
+    { vmid: '9101', name: 'db-dr', connId: 'dst', node: 'pve-dr-1', type: 'qemu' },
+    { vmid: '9200', name: 'app-ct-dr', connId: 'dst', node: 'pve-dr-1', type: 'lxc' },
+    { vmid: '200', name: 'app-ct', connId: 'src', node: 'pve-1', type: 'lxc' },
+    { vmid: '300', name: 'storage', connId: 'src', node: 'pve-1', type: 'storage' },
+  ]
+  await openEmergencyTab()
+
+  expect(JSON.parse(screen.getByTestId('vm-types').textContent ?? '')).toEqual({
+    dst: { 9101: 'qemu', 9200: 'lxc' },
+    src: { 200: 'lxc' },
+  })
+})
 
 async function openGuestRow(button: 'Row failover' | 'Row failback') {
   state.vms = inventory

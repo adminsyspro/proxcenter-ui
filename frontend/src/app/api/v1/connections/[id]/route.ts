@@ -21,8 +21,15 @@ import { updateConnectionSchema } from "@/lib/schemas"
 import { orchestratorFetch } from "@/lib/orchestrator/client"
 import { connectionUsage, isBlocked, type ConnectionUsage } from "@/lib/connections/connectionUsage"
 import { pveFetch } from "@/lib/proxmox/client"
+import { detectCeph } from "@/lib/ceph/cephNode"
 import { clearNodeIpCache } from "@/lib/ceph/exporter"
 import { discoverNodeIps } from "@/lib/proxmox/discoverNodeIps"
+import { TLS_TRUST_SELECT, tlsTrustColumns, tlsTrustFromRow, type TlsTrust } from "@/lib/proxmox/tlsTrust"
+import { TlsProbeError, connectionOrigin } from "@/lib/proxmox/tlsCapture"
+import { savedSecretDue } from "@/lib/connections/savedSecretDue"
+import { secretRetypeBody } from "@/lib/crypto/savedSecret"
+import { TlsConfirmationRequired, confirmationResponseBody, confirmingActor, establishTrust } from "@/lib/connections/tlsTrustService"
+import { getConnectionOwnerPrisma } from "@/lib/connections/ownerPrisma"
 import { xcpngSubTypeOf } from "@/lib/xcpng/source"
 import { normalizeXapiBaseUrl } from "@/lib/xcpng/xapi-client"
 import { hasServerFeature } from "@/lib/auth/requireEnterprise"
@@ -52,7 +59,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     // Read access spans the caller's own tenant connections AND any
     // provider-owned connection referenced by their vDC scope (PVE via
     // vdcs.connection_id, PBS via vdc_pbs_namespaces). Mutations stay
-    // tenant-scoped via getSessionPrisma() in PATCH/DELETE below.
+    // in the tenant that owns the connection (PATCH/DELETE below).
     // Object route (design ruling §5): full union — a deep link to another
     // vDC's resource must keep working in any view context. The scope is the
     // one of the tenant the principal carries (lib/tenant/iaasGuard).
@@ -82,7 +89,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       return NextResponse.json({ data: iaasConnectionView(connection as any) })
     }
 
-    const { sshKeyEnc, sshPassEnc, apiTokenEnc, ...rest } = connection as any
+    const { sshKeyEnc, sshPassEnc, apiTokenEnc, tlsTrustPem: _tlsTrustPem, ...rest } = connection as any
     // Ceph is a whole-cluster object: for an IaaS tenant (vDC slice of a
     // provider cluster) the connection reads as having no Ceph at all.
     if (!cephVisibleTo(infra)) {
@@ -105,7 +112,6 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 
 async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> | { id: string } }) {
   try {
-    const prisma = await getSessionPrisma()
     const params = await Promise.resolve(ctx.params)
     const id = (params as any)?.id
 
@@ -115,6 +121,8 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
     const denied = await checkPermission(PERMISSIONS.CONNECTION_MANAGE, "connection", id)
 
     if (denied) return denied
+
+    const prisma = await getConnectionOwnerPrisma(id, PERMISSIONS.CONNECTION_MANAGE)
 
     const rawBody = await req.json().catch(() => null)
 
@@ -284,6 +292,66 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
       }
     }
 
+    // Certificate trust of a PVE/PBS connection (roadmap#226). The stored
+    // token is bound to the address it was confirmed for: a new address, or
+    // turning verification off, never sends it unverified (F53). A verified
+    // connection that moves needs the new certificate confirmed; one that
+    // stays or becomes unverified needs the token typed again.
+    let tlsTrust: TlsTrust | null = null
+    const tlsRow = await prisma.connection.findUnique({
+      where: { id },
+      select: { type: true, baseUrl: true, insecureTLS: true, apiTokenEnc: true, sshAuthMethod: true, sshPassEnc: true, ...TLS_TRUST_SELECT },
+    })
+    if (tlsRow && typeof tlsRow.baseUrl === 'string') {
+      // The passphrase of a key does not become a password.
+      if (data.sshAuthMethod === 'password' && tlsRow.sshAuthMethod === 'key' && data.sshPassEnc === undefined) data.sshPassEnc = null
+      const due = savedSecretDue(tlsRow, data, !!(body.apiToken || body.vmwarePassword))
+      if (due) return NextResponse.json(secretRetypeBody(due), { status: 400 })
+    }
+    if (tlsRow && (tlsRow.type === 'pve' || tlsRow.type === 'pbs') && typeof tlsRow.baseUrl === 'string') {
+      tlsTrust = tlsTrustFromRow(tlsRow)
+      const nextBaseUrl = data.baseUrl ?? tlsRow.baseUrl
+      const nextInsecure = data.insecureTLS ?? tlsRow.insecureTLS
+      const addressChanged = connectionOrigin(nextBaseUrl) !== connectionOrigin(tlsRow.baseUrl)
+      const newToken = !!body.apiToken
+      if (nextInsecure) {
+        const turningInsecure = !tlsRow.insecureTLS
+        if ((addressChanged || turningInsecure) && !newToken) {
+          return NextResponse.json({
+            code: 'tls_token_required',
+            error: addressChanged
+              ? 'The address changed: type the API token again, or turn certificate verification on, so the stored token is not sent to an unverified server'
+              : 'Turning certificate verification off needs the API token typed again',
+          }, { status: 400 })
+        }
+        if (addressChanged || turningInsecure) {
+          Object.assign(data, tlsTrustColumns(null, null))
+          tlsTrust = null
+        }
+      } else if (addressChanged || tlsRow.insecureTLS || body.tlsConfirmFingerprint) {
+        const apiToken = body.apiToken || decryptSecret(tlsRow.apiTokenEnc!)
+        try {
+          tlsTrust = await establishTrust({
+            type: tlsRow.type,
+            baseUrl: nextBaseUrl,
+            apiToken,
+            confirmFingerprint: body.tlsConfirmFingerprint,
+            // Same address, unverified until now: the token already reaches
+            // this server, the window can show the cluster authority.
+            tokenAlreadyInUse: !addressChanged && tlsRow.insecureTLS,
+            previousFingerprint: tlsRow.tlsTrustFingerprint,
+          })
+        } catch (e) {
+          if (e instanceof TlsConfirmationRequired) return NextResponse.json(confirmationResponseBody(e), { status: 409 })
+          if (e instanceof TlsProbeError) return NextResponse.json({ error: e.message }, { status: 400 })
+          throw e
+        }
+        data.insecureTLS = false
+        Object.assign(data, tlsTrustColumns(tlsTrust, tlsTrust ? await confirmingActor() : null))
+        if (tlsRow.type === 'pbs' && tlsTrust?.kind === 'certificate') data.fingerprint = tlsTrust.fingerprint
+      }
+    }
+
     // Re-detect Ceph when connection details change (baseUrl, apiToken, insecureTLS)
     if (data.baseUrl !== undefined || data.apiTokenEnc !== undefined || data.insecureTLS !== undefined) {
       const existing = await prisma.connection.findUnique({
@@ -296,25 +364,15 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
         const apiToken = data.apiTokenEnc ? decryptSecret(data.apiTokenEnc) : decryptSecret(existing.apiTokenEnc!)
         const insecureTLS = data.insecureTLS ?? existing.insecureTLS
 
-        try {
-          const nodes = await pveFetch<any[]>({ baseUrl, apiToken, insecureDev: insecureTLS }, "/nodes")
-          const onlineNode = nodes?.find((n: any) => n.status === 'online') || nodes?.[0]
+        // On a node that has ceph-mon, not on a Ceph client node (ui#1617). If the
+        // nodes cannot be listed, or none can be asked, don't change hasCeph.
+        const ceph = await detectCeph({ baseUrl, apiToken, insecureDev: insecureTLS, tls: tlsTrust })
 
-          if (onlineNode) {
-            const cephStatus = await pveFetch<any>(
-              { baseUrl, apiToken, insecureDev: insecureTLS },
-              `/nodes/${encodeURIComponent(onlineNode.node)}/ceph/status`
-            ).catch(() => null)
-
-            data.hasCeph = !!(cephStatus?.health)
-          }
-        } catch {
-          // If probe fails, don't change hasCeph
-        }
+        if (ceph?.node) data.hasCeph = ceph.hasCeph
 
         // Re-discover node IPs for failover (non-blocking)
         discoverNodeIps(
-          { baseUrl, apiToken, insecureDev: insecureTLS, id },
+          { baseUrl, apiToken, insecureDev: insecureTLS, tls: tlsTrust, id },
           id
         ).catch(() => {})
       }
@@ -341,6 +399,9 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
       delete changes.apiTokenEnc
     }
 
+    // The trust anchor goes to the journal as its fingerprint, not its PEM.
+    if (changes.tlsTrustPem !== undefined) delete changes.tlsTrustPem
+
     if (changes.sshKeyEnc) {
       changes.sshKeyChanged = true
       delete changes.sshKeyEnc
@@ -365,7 +426,7 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
     orchestratorFetch('/connections/reload', { method: 'POST' }).catch(() => {})
 
     // Retourner sans les secrets
-    const { sshKeyEnc, sshPassEnc, apiTokenEnc, ...rest } = updated as any
+    const { sshKeyEnc, sshPassEnc, apiTokenEnc, tlsTrustPem: _tlsTrustPem, ...rest } = updated as any
 
     return NextResponse.json({
       data: {
@@ -376,6 +437,9 @@ async function handlePatch(req: Request, ctx: { params: Promise<{ id: string }> 
       }
     })
   } catch (e: any) {
+    // The tenant client's answer to a write on a row it does not own.
+    if (e?.message === "Record not found") return NextResponse.json({ error: "Connection not found" }, { status: 404 })
+
     return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
 }

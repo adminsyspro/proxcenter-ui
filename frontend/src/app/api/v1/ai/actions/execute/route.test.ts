@@ -59,6 +59,7 @@ vi.mock('@/lib/rbac', async io => {
 
   return {
     ...(await io<typeof import('@/lib/rbac')>()),
+    getCurrentRbacInfraScope: async () => null,
     checkPermission: async (permission: string, _type?: string, id?: string) =>
       h.denied.has(`${permission}|${id ?? '*'}`) ? NextResponse.json({ error: `Forbidden: missing ${permission}` }, { status: 403 }) : null,
   }
@@ -638,7 +639,7 @@ describe('POST /api/v1/ai/actions/execute', () => {
 
       expect(res.status).toBe(200)
       expect(res.body.result).toEqual({ node: 'pve2', connId: 'c1', message: 'Done: put pve2 in maintenance' })
-      expect(h.executeSSH).toHaveBeenCalledWith('c1', expect.anything(), asRoot('ha-manager crm-command node-maintenance enable pve2'))
+      expect(h.executeSSH).toHaveBeenCalledWith('c1', expect.anything(), asRoot('ha-manager crm-command node-maintenance enable pve2'), undefined, { op: 'node.ha-maintenance' })
 
       const [net] = await rows('maintenance')
 
@@ -662,7 +663,7 @@ describe('POST /api/v1/ai/actions/execute', () => {
       const res = await run(card('maintenance', HOST2, { mode: 'exit' }), { confirmed: true })
 
       expect(res.status).toBe(200)
-      expect(h.executeSSH).toHaveBeenCalledWith('c1', expect.anything(), asRoot('ha-manager crm-command node-maintenance disable pve2'))
+      expect(h.executeSSH).toHaveBeenCalledWith('c1', expect.anything(), asRoot('ha-manager crm-command node-maintenance disable pve2'), undefined, { op: 'node.ha-maintenance' })
       expect((await rows('maintenance'))[0].details).toMatchObject({ method: 'DELETE' })
     })
 

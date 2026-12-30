@@ -26,8 +26,8 @@ export default function ReportConnectionSelect({ value, onChange }: ReportConnec
       getOptionLabel={(o) => o.name}
       isOptionEqualToValue={(a, b) => a.id === b.id}
       onChange={(_, next) => onChange(next.map((o) => o.id))}
-      renderTags={(tags, getTagProps) =>
-        tags.map((o, i) => <Chip {...getTagProps({ index: i })} key={o.id} label={o.name} size="small" />)
+      renderValue={(tags, getItemProps) =>
+        tags.map((o, i) => <Chip {...getItemProps({ index: i })} key={o.id} label={o.name} size="small" />)
       }
       renderInput={(params) => (
         <TextField

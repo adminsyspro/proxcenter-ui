@@ -98,5 +98,5 @@ export function matchesEntry(entry: AllowlistEntry, pathname: string, method: st
 }
 
 export function isWriteEntry(entry: AllowlistEntry): boolean {
-  return entry.method !== "GET"
+  return entry.method !== "GET" && !entry.readOnly
 }

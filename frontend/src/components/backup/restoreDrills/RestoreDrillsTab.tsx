@@ -128,7 +128,7 @@ export default function RestoreDrillsTab({ pveConnections = [], pbsConnections =
 
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5, gap: 1 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-          <Typography variant='body2' color='text.secondary'>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>
             {t(`${P}.count`, { count: total })}
           </Typography>
           {scheduleFilter && (
@@ -166,7 +166,7 @@ export default function RestoreDrillsTab({ pveConnections = [], pbsConnections =
       {error && !data && <Alert severity='error'>{t(`${P}.loadError`)}</Alert>}
 
       {!error && !isLoading && drills.length === 0 && (
-        <Typography variant='body2' color='text.secondary' sx={{ py: 3, textAlign: 'center' }}>
+        <Typography variant='body2' sx={{ color: 'text.secondary', py: 3, textAlign: 'center' }}>
           {t(`${P}.empty`)}
         </Typography>
       )}
@@ -176,7 +176,7 @@ export default function RestoreDrillsTab({ pveConnections = [], pbsConnections =
           <Box sx={{ display: 'grid', gridTemplateColumns: ROW_COLUMNS, columnGap: 1.5, px: 1.5, pb: 0.5 }}>
             <span />
             {['colSource', 'colOrigin', 'colRestorePoint', 'colTarget', 'colDuration', 'colResult', 'colCleanup'].map(k => (
-              <Typography key={k} variant='caption' color='text.secondary' sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4 }}>
+              <Typography key={k} variant='caption' sx={{ color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4 }}>
                 {t(`${P}.${k}`)}
               </Typography>
             ))}
@@ -303,7 +303,7 @@ function DrillRow({ drill, clusterName, expanded, onToggle, canRestore, onChange
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
           <i className='ri-computer-line' style={{ fontSize: '0.9286rem', opacity: 0.8, flexShrink: 0 }} />
           <Typography variant='body2' sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{sourceName}</Typography>
-          <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>#{drill.source?.backup_id}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>#{drill.source?.backup_id}</Typography>
         </Box>
         {origin ? (
           <Tooltip title={`${t(`${P}.origin`)}: ${origin}`}>
@@ -313,7 +313,7 @@ function DrillRow({ drill, clusterName, expanded, onToggle, canRestore, onChange
             </Box>
           </Tooltip>
         ) : (
-          <Typography variant='body2' color='text.secondary' data-testid='drill-origin'>{t(`${P}.originManual`)}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }} data-testid='drill-origin'>{t(`${P}.originManual`)}</Typography>
         )}
         <Typography variant='body2' sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{backupDate}</Typography>
         <Typography variant='body2' sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{target}</Typography>
@@ -330,7 +330,7 @@ function DrillRow({ drill, clusterName, expanded, onToggle, canRestore, onChange
               sx={{ color: cleanup.color, fontSize: 18, display: 'flex', ...spinSx(cleanup.icon) }} />
           </Tooltip>
         ) : (
-          <Typography variant='body2' color='text.disabled'>-</Typography>
+          <Typography variant='body2' sx={{ color: 'text.disabled' }}>-</Typography>
         )}
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 0.25 }} onClick={e => e.stopPropagation()}>
           {canRestore && canCancel(drill) && (
@@ -396,8 +396,8 @@ function DrillDetail({ drill }: { drill: Drill }) {
               <Box component='i' className={look.icon} sx={{ color: look.color, fontSize: 18, display: 'flex', ...spinSx(look.icon) }} />
               <Typography variant='body2' sx={{ fontWeight: 600 }}>{t(stageLabelKey(stage.key))}</Typography>
               <Typography variant='body2' sx={{ color: look.color }}>{t(look.key)}</Typography>
-              <Typography variant='body2' color='text.secondary'>{formatDuration(stageDurationSec(stage))}</Typography>
-              <Typography variant='body2' color='text.secondary' sx={{ overflowWrap: 'anywhere' }}>{stage.detail || ''}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary' }}>{formatDuration(stageDurationSec(stage))}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>{stage.detail || ''}</Typography>
             </Box>
           )
         })}
@@ -425,7 +425,7 @@ function DrillDetail({ drill }: { drill: Drill }) {
 
       <Typography variant='subtitle2' sx={{ mb: 1 }}>{t(`${P}.detail.events`)}</Typography>
       {events.length === 0 ? (
-        <Typography variant='body2' color='text.secondary'>{t(`${P}.detail.noEvents`)}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t(`${P}.detail.noEvents`)}</Typography>
       ) : (
         <EventLog events={events} testId='drill-events' />
       )}

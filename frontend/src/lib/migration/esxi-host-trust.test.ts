@@ -9,7 +9,7 @@ vi.mock("@/lib/ssh/host-key-store", () => ({
 
 import {
   EsxiHostKeyNotTrustedError, esxiHostKeyFailure, esxiHostKeyProbeCommand, esxiSshHost, esxiStrictSshConfigLines, esxiStrictSshfsOptions, esxiStrictSshOptions,
-  knownHostsNames, loadEsxiHostTrust, qemuHostKeyCheck, qemuHostKeyCheckOption, stageEsxiKnownHosts,
+  knownHostsNames, loadEsxiHostTrust, stageEsxiKnownHosts,
 } from "./esxi-host-trust"
 
 const FILE = "/tmp/proxcenter-mig-job1-esxi.known_hosts"
@@ -53,16 +53,6 @@ describe("client options", () => {
     expect(esxiStrictSshOptions(FILE)).toBe(`-o StrictHostKeyChecking=yes -o UserKnownHostsFile=${FILE}`)
     expect(esxiStrictSshfsOptions(FILE)).toBe(`StrictHostKeyChecking=yes,UserKnownHostsFile=${FILE}`)
     expect(esxiStrictSshConfigLines(FILE)).toEqual(["    StrictHostKeyChecking yes", `    UserKnownHostsFile ${FILE}`])
-  })
-
-  it("gives QEMU the hash of the key libssh negotiates first", async () => {
-    const t = await loadEsxiHostTrust("esx1", 22, FILE)
-    expect(qemuHostKeyCheck(t)).toEqual({
-      "file.host-key-check.mode": "hash", "file.host-key-check.type": "sha256", "file.host-key-check.hash": "ec00",
-    })
-    expect(qemuHostKeyCheckOption({ ...t, keyTypes: ["ssh-rsa", "ssh-ed25519"], sha256Hex: ["rs00", "ed00"] }))
-      .toBe("file.host-key-check.mode=hash,file.host-key-check.type=sha256,file.host-key-check.hash=ed00")
-    expect(qemuHostKeyCheck({ ...t, keyTypes: ["x-unknown", "ssh-rsa"], sha256Hex: ["xx", "rs00"] })["file.host-key-check.hash"]).toBe("rs00")
   })
 
   it("names the endpoint as known_hosts does", () => {

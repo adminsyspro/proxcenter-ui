@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }))
+const { requestMock, secureMock } = vi.hoisted(() => ({ requestMock: vi.fn(), secureMock: vi.fn() }))
 
 vi.mock('undici', async (importOriginal) => ({
   ...(await importOriginal<typeof import('undici')>()),
@@ -11,6 +11,8 @@ vi.mock('@/lib/rbac', () => ({
   checkPermission: vi.fn(async () => null),
   PERMISSIONS: { BACKUP_VIEW: 'backup.view' },
 }))
+
+vi.mock('@/lib/secureNotes/access', () => ({ secureNotesAllowed: secureMock }))
 
 vi.mock('@/lib/vdc/scope', () => ({
   assertVdcPbsAccess: vi.fn(async () => ({ kind: 'admin' })),
@@ -37,6 +39,7 @@ function call(file = 'qemu-server.conf.blob') {
 describe('GET /api/v1/pbs/[id]/backups/[backupId]/download', () => {
   beforeEach(() => {
     requestMock.mockReset()
+    secureMock.mockReset().mockResolvedValue(false)
     getPbsConnectionByIdMock.mockResolvedValue({ baseUrl: 'https://pbs.local:8007/', apiToken: 'u@pbs!t:s', insecureDev: true })
     requestMock.mockResolvedValue({
       statusCode: 200,
@@ -66,7 +69,7 @@ describe('GET /api/v1/pbs/[id]/backups/[backupId]/download', () => {
   it('goes through the PBS agent, which bounds the handshake', async () => {
     await call()
 
-    expect(requestMock.mock.calls[0][1].dispatcher).toBe(getPbsAgent(true))
+    expect(requestMock.mock.calls[0][1].dispatcher).toBe(getPbsAgent({ insecureDev: true }))
   })
 
   it('passes a PBS refusal through with its status', async () => {
@@ -83,5 +86,33 @@ describe('GET /api/v1/pbs/[id]/backups/[backupId]/download', () => {
 
     expect(res.status).toBe(400)
     expect(requestMock).not.toHaveBeenCalled()
+  })
+
+  describe('the secure notes in a guest config', () => {
+    const BLOCK = '#<!-- pxc-secure%3Av1%3A0123456789abcdef%3AAAAAAAAAAAAAAAAAAAAAAA%3A600000%3ABBBBBBBBBBBBBBBB%3AQ2lwaGVy-dGV4dF9oZXJl -->'
+    const CONF = `#Public notes caf\xe9\n#\n${BLOCK}\nmemory: 2048\n`
+
+    beforeEach(() => {
+      requestMock.mockResolvedValue({
+        statusCode: 200,
+        headers: { 'content-length': String(CONF.length) },
+        body: new Response(Buffer.from(CONF, 'latin1')).body,
+      })
+    })
+
+    it('are left out for a caller who may not read them, every other byte kept', async () => {
+      const res = await call()
+      const bytes = Buffer.from(await res.arrayBuffer())
+
+      expect(bytes.toString('latin1')).toBe('#Public notes caf\xe9\n#\n#\nmemory: 2048\n')
+      expect(res.headers.get('Content-Length')).toBe(String(bytes.length))
+      expect(secureMock).toHaveBeenCalledWith('pbs-1', 'pbs')
+    })
+
+    it('are kept for a caller who may read them', async () => {
+      secureMock.mockResolvedValue(true)
+
+      expect(Buffer.from(await (await call()).arrayBuffer()).toString('latin1')).toBe(CONF)
+    })
   })
 })

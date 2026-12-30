@@ -90,6 +90,23 @@ describe('GET storages: storage-policy metadata decoration (Task 14)', () => {
     expect(silver.policy).toBeUndefined()
   })
 
+  it('iaas: the capacity of the provider storage is never sent', async () => {
+    pveFetchMock.mockImplementation((_conn: any, path: string) => {
+      if (path === '/storage') return Promise.resolve([])
+      return Promise.resolve(NODE_STORAGES.map(s => ({ ...s, total: 9, used: 4, avail: 5, used_fraction: 0.4 })))
+    })
+    maskingScopeMock.mockReturnValue({
+      storagesByConnection: new Map([['conn1', new Set(['ceph-gold', 'ceph-silver'])]]),
+      storagePoliciesByConnection: new Map([['conn1', new Map([['ceph-gold', GOLD_POLICY]])]]),
+    })
+
+    const body = await readJson<any>(await call())
+
+    for (const row of body.data) {
+      for (const k of ['total', 'used', 'avail', 'used_fraction']) expect(row).not.toHaveProperty(k)
+    }
+  })
+
   it('iaas: no policy assigned on any storage leaves entries undecorated', async () => {
     maskingScopeMock.mockReturnValue({
       storagesByConnection: new Map([['conn1', new Set(['ceph-gold', 'ceph-silver'])]]),

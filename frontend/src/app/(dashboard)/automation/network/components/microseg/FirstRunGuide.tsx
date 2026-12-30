@@ -28,14 +28,14 @@ export default function FirstRunGuide({ goToSubTab, onOpenPlan, onOpenPreflight 
     <Paper variant='outlined' sx={{ p: 3, mb: 2 }}>
       <Box sx={{ mb: 2 }}>
         <Typography variant='h6'>{t('title')}</Typography>
-        <Typography variant='body2' color='text.secondary'>{t('intro')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('intro')}</Typography>
       </Box>
       <Stepper orientation='vertical' activeStep={-1}>
         {steps.map(step => (
           <Step key={step.id} expanded>
             <StepLabel>{t(`${step.id}Title`)}</StepLabel>
             <StepContent>
-              <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }}>{t(`${step.id}Body`)}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary', mb: 1 }}>{t(`${step.id}Body`)}</Typography>
               <Button size='small' variant='outlined' startIcon={<i className={step.icon} />} onClick={step.action} disabled={!step.action}>
                 {t(`${step.id}Action`)}
               </Button>

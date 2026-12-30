@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { gatewayNameMap, gatewayZones, namedAddress } from './gatewayNames'
-import { gatewayCidr, gatewayServiceFlows, gatewayServicePorts, GATEWAY_SERVICES, typedServiceCandidates, typedServiceText, validateZoneForm, ZONE_COLORS } from './zoneForm'
+import { gatewayCidr, gatewayServiceFlows, gatewayServicePorts, GATEWAY_SERVICES, servicesAfterEnter, typedServiceCandidates, typedServiceText, validateZoneForm, ZONE_COLORS } from './zoneForm'
 
 const zones = [{ name: 'web', gateway: '10.30.0.1' }, { name: 'db', gateway: '10.30.0.1' }, { name: 'v6', gateway: '2001:db8::1' }, { name: 'none', gateway: '' }, { name: 'old' }]
 
@@ -45,6 +45,12 @@ describe('gateway flows', () => {
     expect(typedServiceCandidates('dn')).toEqual([])
     expect(typedServiceCandidates('any')).toEqual([])
     expect(gatewayServiceFlows('all', '10.30.0.1')).toEqual([{ proto: 'any', dport: '' }])
+  })
+
+  it('takes the first proposal on Enter, drops it when it is picked already, and keeps a text without proposal as typed', () => {
+    expect(servicesAfterEnter(['ssh'], '8443', ['tcp/8443', 'udp/8443'])).toEqual(['ssh', 'tcp/8443'])
+    expect(servicesAfterEnter(['ssh', 'dns'], 'ssh', ['ssh'])).toEqual(['dns'])
+    expect(servicesAfterEnter(['ssh'], 'gopher', [])).toEqual(['ssh', 'gopher'])
   })
 
   it('takes an empty gateway or a plain address, refuses a prefix or a name', () => {

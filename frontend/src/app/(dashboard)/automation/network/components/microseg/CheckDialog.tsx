@@ -97,7 +97,7 @@ function Running({ run, error }: { run: MicrosegRun; error: unknown }) {
       <OneLine text={text} />
       {!!error && <MicrosegErrorAlert error={error} />}
       <Stages running run={run} />
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{t('log')}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('log')}</Typography>
       <OneLine text={t('logLater')} />
     </Box>
   )
@@ -114,7 +114,7 @@ function Outcome({ check, connectionId, onOpenDrifts }: { check: MicrosegCheck; 
       <OneLine text={t('doneSummary', { seconds: seconds(run.duration_ms), calls: run.api_calls })} />
       {failed && <DialogErrorLine message={run.error ? t('failed', { error: run.error }) : t('failedNoError')} />}
       <CheckRowList rows={checkRows(run, check.companions)} guests={guests} onOpenDrifts={onOpenDrifts} />
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 1 }}>{t('log')}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>{t('log')}</Typography>
       <CheckLog steps={stepLog(run)} guests={guests} />
     </Box>
   )

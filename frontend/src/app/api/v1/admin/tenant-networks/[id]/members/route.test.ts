@@ -41,7 +41,7 @@ const SYNC = [{ vdcId: 'v1', vdcName: 'MSP-vDC', connectionId: 'c1', zoneName: '
 // DELETE reads req.nextUrl (NextRequest); callRoute builds a plain Request,
 // and withAudit() needs a real request (method, headers, url) in front of it.
 const nextReq = (url: string) => new NextRequest(url, { method: 'DELETE' })
-const ctx = (id?: string) => ({ params: Promise.resolve(id ? { id } : {}) })
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) })
 
 beforeEach(() => {
   vi.clearAllMocks()

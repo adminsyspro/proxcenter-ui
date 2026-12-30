@@ -187,11 +187,11 @@ function DetailsPanel({ node, crushFlags }: Readonly<{ node: CrushNode | null; c
   if (flags.length > 0) rows.push(['Flags', flags.join(' · ')])
   return (
     <Box>
-      <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>{node.name}</Typography>
+      <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>{node.name}</Typography>
       {rows.map(([k, v]) => (
         <Box key={k} sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 0.25, borderBottom: '1px dashed', borderColor: 'divider' }}>
-          <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{k}</Typography>
-          <Typography variant="caption" fontWeight={600} sx={{ textAlign: 'right' }}>{v}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', flexShrink: 0 }}>{k}</Typography>
+          <Typography variant="caption" sx={{ fontWeight: 600, textAlign: 'right' }}>{v}</Typography>
         </Box>
       ))}
     </Box>
@@ -263,7 +263,7 @@ export default function CephTopology({ connId }: Readonly<{ connId: string }>) {
     <Stack spacing={2}>
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1.6fr 1fr' }, gap: 2 }}>
         <Card variant="outlined"><CardContent>
-          <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>CRUSH tree</Typography>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>CRUSH tree</Typography>
           <Box sx={{ overflowX: 'auto' }}>
             <Box sx={{ minWidth: 'max-content' }}>
               {ioRefs.length > 0 && (
@@ -281,12 +281,12 @@ export default function CephTopology({ connId }: Readonly<{ connId: string }>) {
           </Box>
         </CardContent></Card>
         <Card variant="outlined"><CardContent>
-          <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>Details</Typography>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Details</Typography>
           <DetailsPanel node={selected} crushFlags={crushFlags} />
         </CardContent></Card>
       </Box>
       <Card variant="outlined"><CardContent>
-        <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>POOLS</Typography>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>POOLS</Typography>
         {poolRules.length > 0 ? (
           <TableContainer><Table size="small">
             <TableHead><TableRow>

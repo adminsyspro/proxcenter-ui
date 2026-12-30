@@ -6,6 +6,25 @@ import { DEFAULT_TENANT_ID, getCurrentTenantId, getTenantConnectionIds } from '@
 import { checkPermission, getCurrentRbacInfraScope, PERMISSIONS } from '@/lib/rbac'
 import { clearVisibleTenantAlerts } from '@/lib/alerts/clearVisible'
 import { withAudit } from '@/lib/audit/withAudit'
+import { inPerimeter, k8sClusterPerimeter, requireK8sPermission } from '@/lib/k8s/requireK8sPermission'
+
+/**
+ * The Kubernetes clusters with open alerts ("k8s:<clusterId>"): the provider
+ * sees them all with a global k8s.view, a cluster grant its cluster's; they
+ * belong to no Proxmox connection.
+ */
+async function openKubernetesConnections(): Promise<string[]> {
+  if ((await requireK8sPermission(PERMISSIONS.K8S_VIEW)) !== null) return []
+  // A cluster grant reaches that cluster's alerts only.
+  const perimeter = await k8sClusterPerimeter(PERMISSIONS.K8S_VIEW)
+  if ('response' in perimeter) return []
+  const res = await alertsApi.getActiveAlerts()
+  const ids = new Set<string>()
+  for (const a of (res?.data ?? []) as Array<{ connection_id?: string }>) {
+    if (a.connection_id?.startsWith('k8s:') && inPerimeter(perimeter, a.connection_id.slice(4))) ids.add(a.connection_id)
+  }
+  return [...ids]
+}
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -53,10 +72,11 @@ async function handleDelete(req: Request) {
     // (DELETE /alerts?connection_id=). It has no /alerts/clear route: that
     // path deleted an alert whose id is "clear" and left every alert open.
     if (!connectionId) {
-      for (const connId of tenantConnectionIds) {
+      const k8s = await openKubernetesConnections()
+      for (const connId of [...tenantConnectionIds, ...k8s]) {
         await alertsApi.clearAll(connId)
       }
-      return NextResponse.json({ cleared: tenantConnectionIds.size })
+      return NextResponse.json({ cleared: tenantConnectionIds.size + k8s.length })
     }
 
     const result = await alertsApi.clearAll(connectionId)

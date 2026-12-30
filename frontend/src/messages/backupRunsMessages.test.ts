@@ -6,6 +6,7 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
 type Messages = Record<string, any>
 
@@ -20,7 +21,7 @@ const KEYS = [
 const get = (obj: Messages, path: string) => path.split('.').reduce<any>((o, k) => o?.[k], obj)
 
 const locales: Array<[string, Messages]> = [
-  ['en', en], ['fr', fr], ['de', de], ['es', es], ['ko', ko], ['zh-CN', zhCN],
+  ['en', en], ['fr', fr], ['de', de], ['es', es], ['ko', ko], ['zh-CN', zhCN], ['zh-TW', zhTW],
 ]
 
 describe('backup run history message keys (#1003)', () => {

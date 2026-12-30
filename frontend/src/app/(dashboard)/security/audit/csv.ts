@@ -8,14 +8,10 @@
 // and a leading formula trigger neutralised with a quote prefix, which the
 // spreadsheet shows as text.
 
-/** First characters a spreadsheet interprets as the start of a formula. */
-const FORMULA_TRIGGERS = new Set(['=', '+', '-', '@', '\t', '\r'])
+import { spreadsheetText } from '@/lib/export/spreadsheet'
 
 export function csvCell(value: unknown): string {
-  const text = value === null || value === undefined ? '' : String(value)
-  const neutral = text.length > 0 && FORMULA_TRIGGERS.has(text[0]) ? `'${text}` : text
-
-  return `"${neutral.replaceAll('"', '""')}"`
+  return `"${spreadsheetText(value).replaceAll('"', '""')}"`
 }
 
 /** Rows (header first) to CSV text, one line per row, every cell quoted. */

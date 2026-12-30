@@ -1,9 +1,19 @@
 import { NextResponse } from "next/server"
 
 import { prisma as basePrisma } from "@/lib/db/prisma"
-import { getSessionPrisma, getCurrentTenantId } from "@/lib/tenant"
+import { DEFAULT_TENANT_ID, getCurrentTenantId, getTenantPrisma } from "@/lib/tenant"
 
 export const runtime = 'nodejs'
+
+/** The caller's tenant; a browser whose session has ended is a visitor here. */
+async function visitorTenantId(): Promise<string> {
+  try {
+    return await getCurrentTenantId()
+  } catch (error) {
+    if ((error as Error)?.name === "TenantAccessError") return DEFAULT_TENANT_ID
+    throw error
+  }
+}
 
 /**
  * GET /api/v1/app/status
@@ -16,8 +26,8 @@ export const runtime = 'nodejs'
  */
 export async function GET() {
   try {
-    const prisma = await getSessionPrisma()
-    const tenantId = await getCurrentTenantId()
+    const tenantId = await visitorTenantId()
+    const prisma = getTenantPrisma(tenantId)
 
     // Cross-tenant on purpose: the setup wizard is due only while NO user
     // exists, whichever tenant they belong to.

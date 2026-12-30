@@ -1,0 +1,225 @@
+{
+ "requests": {
+  "status": "success",
+  "data": {
+   "resultType": "vector",
+   "result": [
+    {
+     "metric": {
+      "connection_security_policy": "unknown",
+      "destination_service": "catalog.pxc-shop.svc.cluster.local",
+      "destination_workload": "catalog",
+      "destination_workload_namespace": "pxc-shop",
+      "reporter": "source",
+      "request_protocol": "http",
+      "response_code": "200",
+      "source_workload": "storefront",
+      "source_workload_namespace": "pxc-shop"
+     },
+     "value": [
+      1796028887.35,
+      "575.593220338983"
+     ]
+    },
+    {
+     "metric": {
+      "connection_security_policy": "unknown",
+      "destination_service": "catalog.pxc-shop.svc.cluster.local",
+      "destination_workload": "catalog",
+      "destination_workload_namespace": "pxc-shop",
+      "reporter": "source",
+      "request_protocol": "http",
+      "response_code": "200",
+      "source_workload": "scanner",
+      "source_workload_namespace": "pxc-intruder"
+     },
+     "value": [
+      1796028887.35,
+      "152.39989684414277"
+     ]
+    },
+    {
+     "metric": {
+      "connection_security_policy": "mutual_tls",
+      "destination_service": "catalog.pxc-shop.svc.cluster.local",
+      "destination_workload": "catalog",
+      "destination_workload_namespace": "pxc-shop",
+      "reporter": "destination",
+      "request_protocol": "http",
+      "response_code": "200",
+      "source_workload": "scanner",
+      "source_workload_namespace": "pxc-intruder"
+     },
+     "value": [
+      1796028887.35,
+      "153.5593220338983"
+     ]
+    },
+    {
+     "metric": {
+      "connection_security_policy": "mutual_tls",
+      "destination_service": "catalog.pxc-shop.svc.cluster.local",
+      "destination_workload": "catalog",
+      "destination_workload_namespace": "pxc-shop",
+      "reporter": "destination",
+      "request_protocol": "http",
+      "response_code": "200",
+      "source_workload": "storefront",
+      "source_workload_namespace": "pxc-shop"
+     },
+     "value": [
+      1796028887.35,
+      "576.6101694915254"
+     ]
+    },
+    {
+     "metric": {
+      "connection_security_policy": "none",
+      "destination_service": "catalog.pxc-shop.svc.cluster.local",
+      "destination_workload": "catalog",
+      "destination_workload_namespace": "pxc-shop",
+      "reporter": "destination",
+      "request_protocol": "http",
+      "response_code": "200",
+      "source_workload": "unknown",
+      "source_workload_namespace": "unknown"
+     },
+     "value": [
+      1796028887.35,
+      "0"
+     ]
+    }
+   ]
+  }
+ },
+ "latency": {
+  "status": "success",
+  "data": {
+   "resultType": "vector",
+   "result": [
+    {
+     "metric": {
+      "destination_service": "catalog.pxc-shop.svc.cluster.local",
+      "destination_workload": "catalog",
+      "destination_workload_namespace": "pxc-shop",
+      "source_workload": "unknown",
+      "source_workload_namespace": "unknown"
+     },
+     "value": [
+      1796028887.653,
+      "NaN"
+     ]
+    },
+    {
+     "metric": {
+      "destination_service": "catalog.pxc-shop.svc.cluster.local",
+      "destination_workload": "catalog",
+      "destination_workload_namespace": "pxc-shop",
+      "source_workload": "scanner",
+      "source_workload_namespace": "pxc-intruder"
+     },
+     "value": [
+      1796028887.653,
+      "0.7187499999999984"
+     ]
+    },
+    {
+     "metric": {
+      "destination_service": "catalog.pxc-shop.svc.cluster.local",
+      "destination_workload": "catalog",
+      "destination_workload_namespace": "pxc-shop",
+      "source_workload": "storefront",
+      "source_workload_namespace": "pxc-shop"
+     },
+     "value": [
+      1796028887.653,
+      "0.6763888888888896"
+     ]
+    }
+   ]
+  }
+ },
+ "tcp": {
+  "status": "success",
+  "data": {
+   "resultType": "vector",
+   "result": [
+    {
+     "metric": {
+      "connection_security_policy": "unknown",
+      "destination_service": "unknown",
+      "destination_workload": "unknown",
+      "destination_workload_namespace": "unknown",
+      "reporter": "source",
+      "source_workload": "storefront",
+      "source_workload_namespace": "pxc-shop"
+     },
+     "value": [
+      1796028887.95,
+      "1151.186440677966"
+     ]
+    },
+    {
+     "metric": {
+      "connection_security_policy": "none",
+      "destination_service": "cart.pxc-shop.svc.cluster.local",
+      "destination_workload": "cart",
+      "destination_workload_namespace": "pxc-shop",
+      "reporter": "destination",
+      "source_workload": "unknown",
+      "source_workload_namespace": "unknown"
+     },
+     "value": [
+      1796028887.95,
+      "0"
+     ]
+    },
+    {
+     "metric": {
+      "connection_security_policy": "mutual_tls",
+      "destination_service": "cart.pxc-shop.svc.cluster.local",
+      "destination_workload": "cart",
+      "destination_workload_namespace": "pxc-shop",
+      "reporter": "destination",
+      "source_workload": "storefront",
+      "source_workload_namespace": "pxc-shop"
+     },
+     "value": [
+      1796028887.95,
+      "23.389830508474574"
+     ]
+    },
+    {
+     "metric": {
+      "connection_security_policy": "unknown",
+      "destination_service": "cart.pxc-shop.svc.cluster.local",
+      "destination_workload": "cart",
+      "destination_workload_namespace": "pxc-shop",
+      "reporter": "source",
+      "source_workload": "storefront",
+      "source_workload_namespace": "pxc-shop"
+     },
+     "value": [
+      1796028887.95,
+      "23.389830508474574"
+     ]
+    },
+    {
+     "metric": {
+      "connection_security_policy": "unknown",
+      "destination_service": "cart.pxc-shop.svc.cluster.local",
+      "destination_workload": "cart",
+      "destination_workload_namespace": "pxc-shop",
+      "reporter": "source",
+      "source_workload": "scanner",
+      "source_workload_namespace": "pxc-intruder"
+     },
+     "value": [
+      1796028887.95,
+      "71.42314857142857"
+     ]
+    }
+   ]
+  }
+ }
+}

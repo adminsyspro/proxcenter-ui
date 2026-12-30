@@ -143,7 +143,7 @@ export default function PoolFormDialog({ open, mode, connId, pool, crushRules, o
             min={targetKind === 'ratio' ? 0 : 1}
             max={targetKind === 'ratio' ? 1 : undefined}
             step={targetKind === 'ratio' ? 0.05 : 1}
-            suffix={targetKind === 'size' ? <Typography variant='body2' color='text.secondary'>GiB</Typography> : undefined}
+            suffix={targetKind === 'size' ? <Typography variant='body2' sx={{ color: 'text.secondary' }}>GiB</Typography> : undefined}
           />
         )}
         {!edit && (
@@ -163,7 +163,7 @@ export default function PoolFormDialog({ open, mode, connId, pool, crushRules, o
                 />
               </FormRow>
             )}
-            <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 0.5 }}>{t('pool.pgNote')}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>{t('pool.pgNote')}</Typography>
           </>
         )}
         <Box sx={{ mt: 1 }}>

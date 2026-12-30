@@ -41,6 +41,13 @@ vi.mock("@/lib/orchestrator/client", () => ({ orchestratorFetch: vi.fn().mockRes
 vi.mock("@/lib/proxmox/discoverNodeIps", () => ({ discoverNodeIps: vi.fn().mockResolvedValue(undefined) }))
 vi.mock("@/lib/proxmox/pbsFingerprint", () => ({ captureFingerprint: vi.fn().mockResolvedValue(null) }))
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }))
+// Certificate trust (roadmap#226): the system authorities vouch, no handshake in a unit test.
+vi.mock("@/lib/connections/tlsTrustService", () => ({
+  establishTrust: vi.fn().mockResolvedValue(null),
+  TlsConfirmationRequired: class extends Error {},
+  confirmationResponseBody: vi.fn(),
+  confirmingActor: vi.fn().mockResolvedValue(null),
+}))
 
 import { POST } from "./route"
 

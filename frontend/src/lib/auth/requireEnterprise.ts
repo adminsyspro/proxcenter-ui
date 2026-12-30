@@ -16,6 +16,7 @@ const COMMUNITY_FALLBACK = {
   expired: false,
   features: [] as string[],
   options: [] as string[],
+  optionQuantities: {} as Record<string, number>,
   resolved: false,
 }
 
@@ -26,6 +27,8 @@ export type ServerLicense = {
   expired: boolean
   features: string[]
   options: string[]
+  /** Capability -> licensed quantity of the option keys (K8S: nodes); {} when none, never unlimited. */
+  optionQuantities?: Record<string, number>
 
   /**
    * True only when the orchestrator answered with a parseable payload. Absent or
@@ -33,6 +36,16 @@ export type ServerLicense = {
    * safe to GRANT a privilege on (issue #633 follow-up).
    */
   resolved?: boolean
+}
+
+/** The positive integer quantities of an option_quantities object; anything else is dropped. */
+function readQuantities(raw: Record<string, unknown> | undefined): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (!raw || typeof raw !== "object") return out
+  for (const [id, n] of Object.entries(raw)) {
+    if (typeof n === "number" && Number.isFinite(n) && n > 0) out[id] = Math.floor(n)
+  }
+  return out
 }
 
 /**
@@ -50,7 +63,7 @@ export async function getServerLicense(): Promise<ServerLicense> {
     })
 
     if (!res.ok) {
-      return { ...COMMUNITY_FALLBACK }
+      return { ...COMMUNITY_FALLBACK, optionQuantities: {} }
     }
 
     const data: {
@@ -59,6 +72,7 @@ export async function getServerLicense(): Promise<ServerLicense> {
       edition?: string
       features?: string[]
       options?: string[]
+      option_quantities?: Record<string, unknown>
     } = await res.json()
 
     const expired = data.expired === true
@@ -72,10 +86,11 @@ export async function getServerLicense(): Promise<ServerLicense> {
       expired,
       features: data.features ?? [],
       options: data.options ?? [],
+      optionQuantities: readQuantities(data.option_quantities),
       resolved: true,
     }
   } catch {
-    return { ...COMMUNITY_FALLBACK }
+    return { ...COMMUNITY_FALLBACK, optionQuantities: {} }
   }
 }
 

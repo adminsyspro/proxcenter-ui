@@ -20,6 +20,7 @@ vi.mock('@/lib/orchestrator/client', () => ({ orchestratorFetch: h.orchestratorF
 vi.mock('@/lib/changes/visibility', () => ({
   buildChangeVisibilityCtx: async () => ({}),
   isChangeVisibleToTenant: (c: unknown, ctx: unknown) => h.visible(c, ctx),
+  redactChangeForTenant: (c: Record<string, unknown>) => ({ ...c, user: `redacted ${c.user}` }),
 }))
 
 import { listChangesTool, listTasksTool, recordInSnapshot } from './activity'
@@ -75,6 +76,16 @@ describe('list_tasks', () => {
     user: 'root@pam',
     status: 'OK',
     ...over,
+  })
+
+  it('tells a restricted caller that host tasks are left out, so that no failure is not read as all clear', async () => {
+    h.fetchStoredTasks.mockResolvedValue({ truncated: false, tasks: [task({ status: 'job errors', guestId: null })] })
+
+    const restricted = (await listTasksTool.execute({}, ctx())) as any
+    expect(restricted).toMatchObject({ total: 0, note: expect.stringContaining('left out') })
+    const full = (await listTasksTool.execute({}, ctx(false))) as any
+    expect(full.total).toBe(1)
+    expect(full.note).toBeUndefined()
   })
 
   it('returns the failed tasks in scope with the end of their log', async () => {
@@ -133,7 +144,7 @@ describe('list_changes', () => {
 
     expect(h.orchestratorFetch.mock.calls[0][0]).toMatch(/^\/changes\?connectionId=c1&from=/)
     expect(res.changes).toHaveLength(1)
-    expect(res.changes[0]).toMatchObject({ resource: 'db-01', vmid: '101', user: 'admin@pve', fields: ['memory: 4096 -> 8192'] })
+    expect(res.changes[0]).toMatchObject({ resource: 'db-01', vmid: '101', user: 'redacted admin@pve', fields: ['memory: 4096 -> 8192'] })
   })
 
   it('applies the journal tenant rule on top of the snapshot', async () => {

@@ -113,8 +113,8 @@ describe("POST .../remote-migrate/handover", () => {
     await source.ssh("true")
     await target.ssh("tee x", { stdin: "memory: 1\n" })
 
-    expect(m.executeSSH).toHaveBeenCalledWith("conn-src", { host: "ip-pve1", port: 22 }, "true", 30_000, {})
-    expect(m.executeSSH).toHaveBeenCalledWith("conn-tgt", { host: "ip-pve1-dr", port: 22 }, "tee x", 30_000, { stdin: "memory: 1\n" })
+    expect(m.executeSSH).toHaveBeenCalledWith("conn-src", { host: "ip-pve1", port: 22 }, "true", 30_000, { op: "migration.common" })
+    expect(m.executeSSH).toHaveBeenCalledWith("conn-tgt", { host: "ip-pve1-dr", port: 22 }, "tee x", 30_000, { op: "migration.common", stdin: "memory: 1\n" })
   })
 
   it("leaves the guest stopped unless asked to start it", async () => {

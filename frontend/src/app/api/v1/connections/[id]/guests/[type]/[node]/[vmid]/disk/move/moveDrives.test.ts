@@ -43,6 +43,7 @@ const getConnectionByIdMock = vi.fn<(id: string) => Promise<any>>()
 const pveFetchMock = vi.fn<(...args: any[]) => Promise<any>>()
 const resolveVdcForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
 const checkVdcQuotaMock = vi.fn<(...args: any[]) => Promise<any>>()
+const releaseMock = vi.fn()
 const waitForTaskMock = vi.fn<(...args: any[]) => Promise<any>>()
 const getTenantInfrastructureScopeMock = vi.fn<(...args: any[]) => Promise<any>>()
 
@@ -59,7 +60,8 @@ vi.mock('@/lib/tenant/infraScope', () => ({
 }))
 vi.mock('@/lib/vdc/quota', () => ({
   resolveVdcForTenant: resolveVdcForTenantMock,
-  checkVdcQuota: checkVdcQuotaMock,
+  // The real one also hands back what frees its reservation.
+  checkAndReserveVdcQuota: async (...a: any[]) => ({ release: releaseMock, ...(await checkVdcQuotaMock(...a)) }),
 }))
 vi.mock('@/lib/proxmox/tasks', () => ({ waitForTask: waitForTaskMock }))
 vi.mock('@/lib/audit', () => ({ audit: vi.fn() }))
@@ -90,6 +92,7 @@ beforeEach(() => {
   getConnectionByIdMock.mockReset().mockResolvedValue({ id: 'conn-1' })
   resolveVdcForTenantMock.mockReset().mockResolvedValue(null)
   checkVdcQuotaMock.mockReset().mockResolvedValue({ allowed: true })
+  releaseMock.mockReset()
   waitForTaskMock.mockReset().mockResolvedValue(undefined)
   getTenantInfrastructureScopeMock.mockReset().mockResolvedValue({ kind: 'provider' })
   // Default: config reads return an empty config, move POST returns a UPID.
@@ -138,7 +141,7 @@ describe('POST disk/move: tier metering (spec §6)', () => {
     pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
       if (opts?.method === 'POST') return 'UPID:move:1'
       if (opts?.method === 'PUT') return null
-      if (String(path).endsWith('/qemu/100/config')) return liveConfig
+      if (String(path).endsWith('/qemu/100/config?current=1')) return liveConfig
       return {}
     })
 
@@ -155,13 +158,26 @@ describe('POST disk/move: tier metering (spec §6)', () => {
     expect(operation.addStorageMbByStorage).toEqual({ 'ceph-nvme': 32768 })
   })
 
+  it('meters a disk whose removal waits for the next start, at the size the guest runs with', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue(iaasScope(['ceph-nvme', 'ceph-hdd']))
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-x', quota: null, storagePolicies: [] })
+    pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
+      if (opts?.method === 'POST') return 'UPID:move:1'
+      if (String(path).endsWith('/qemu/100/config?current=1')) return { ...liveConfig, scsi1: 'ceph-hdd:vm-100-disk-1,size=10G' }
+      return liveConfig
+    })
+    const res = await callRoute(await loadPost(), { params: baseParams, body: { disk: 'scsi1', storage: 'ceph-nvme', deleteSource: false } })
+    expect(res.status).toBe(200)
+    expect(checkVdcQuotaMock.mock.calls[0][3]).toMatchObject({ addStorageMb: 10240, addStorageMbByStorage: { 'ceph-nvme': 10240 } })
+  })
+
   it('deleteSource false: addStorageMb equals the disk size (both copies briefly coexist)', async () => {
     getTenantInfrastructureScopeMock.mockResolvedValue(iaasScope(['ceph-nvme', 'ceph-hdd']))
     resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-x', quota: null, storagePolicies: [] })
     pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
       if (opts?.method === 'POST') return 'UPID:move:1'
       if (opts?.method === 'PUT') return null
-      if (String(path).endsWith('/qemu/100/config')) return liveConfig
+      if (String(path).endsWith('/qemu/100/config?current=1')) return liveConfig
       return {}
     })
 
@@ -184,7 +200,7 @@ describe('POST disk/move: tier metering (spec §6)', () => {
     pveFetchMock.mockImplementation(async (_conn, path: string, opts?: any) => {
       if (opts?.method === 'POST') return 'UPID:move:1'
       if (opts?.method === 'PUT') return null
-      if (String(path).endsWith('/qemu/100/config')) return liveConfig
+      if (String(path).endsWith('/qemu/100/config?current=1')) return liveConfig
       return {}
     })
 

@@ -38,6 +38,8 @@ export type OperatorSignalSnapshot = {
   cancelled: boolean
   /** An operator asked for the cutover to run now. */
   cutover: boolean
+  /** When they did, in epoch milliseconds: tells a new request from one the engine withdrew. */
+  cutoverRequestedAtMs: number | null
   /** An operator asked to stop waiting for a clean guest shutdown. */
   forcePowerOff: boolean
   /** Root filesystem an operator picked for a parked v2v conversion. */
@@ -68,6 +70,7 @@ export async function readOperatorSignals(prisma: any, jobId: string): Promise<O
   return {
     cancelled: row.status === "cancelled",
     cutover: row.cutoverRequestedAt != null,
+    cutoverRequestedAtMs: row.cutoverRequestedAt == null ? null : new Date(row.cutoverRequestedAt).getTime(),
     forcePowerOff: row.forcePowerOffRequestedAt != null,
     rootChoice: typeof row.rootChoice === "string" && row.rootChoice ? row.rootChoice : null,
     test: row.testRequest != null,

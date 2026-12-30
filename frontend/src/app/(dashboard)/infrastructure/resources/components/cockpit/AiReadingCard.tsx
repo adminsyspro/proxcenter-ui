@@ -52,7 +52,7 @@ export default function AiReadingCard({ icon, title, idleSubtitle, pendingTitle,
       title={title}
       subtitle={subtitle}
       action={(
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           {reading && extraAction}
           <Button size="small" variant="outlined" onClick={onRegenerate} disabled={loading} startIcon={<i className="ri-refresh-line" />}>
             {t('resources.aiReading.regenerate')}
@@ -76,7 +76,7 @@ export default function AiReadingCard({ icon, title, idleSubtitle, pendingTitle,
           )}
           {children}
           {!isBasic && (
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>{t('resources.aiReading.disclaimer')}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1.5 }}>{t('resources.aiReading.disclaimer')}</Typography>
           )}
         </Box>
       )}

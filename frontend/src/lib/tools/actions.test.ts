@@ -41,7 +41,7 @@ import { verifyCard } from '@/lib/ai/actions/token'
 import { ACTION_KINDS, normalizeAiActionsSettings, type ActionCard, type ActionPlan, type AiActionsSettings } from '@/lib/ai/actions/types'
 
 import { clearBackupJobsCache } from './backups'
-import { clearHostsCache } from './hosts'
+import { clearPveReads } from './pveReads'
 import { invokeTool } from './invoke'
 import { ACTION_TOOLS, actionToolsFor, proposeActionTool, proposeRemediationPlanTool } from './actions'
 import type { InventorySnapshot, SnapshotGuest, SnapshotNode } from './snapshot'
@@ -138,7 +138,7 @@ afterAll(() => {
 
 beforeEach(() => {
   clearBackupJobsCache()
-  clearHostsCache()
+  clearPveReads()
   clearStorageConfigCache()
   h.denied.clear()
   h.vdcPools = null

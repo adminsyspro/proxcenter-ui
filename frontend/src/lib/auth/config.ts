@@ -8,15 +8,16 @@ import { nanoid } from "nanoid"
 import { prisma } from "@/lib/db/prisma"
 import { verifyPassword, hashPassword, needsRehash, burnPasswordCheck } from "./password"
 import { auditKeptForLastSuperAdmin, isExternalProvider, isLastLocalSuperAdmin, localPasswordOnExternalSignIn } from "./localLogin"
+import { handOverAccount } from "./accountHandover"
 import { readGroupsClaim, isLdapGroupAllowed } from "./groupMapping"
-import { authenticateLdapDetailed, isLdapEnabled, getLdapConfig, resolveLdapRole, syncLdapRoleAssignment } from "./ldap"
+import { authenticateLdapDetailed, isLdapEnabled, getLdapConfig, syncLdapRoleAssignment } from "./ldap"
 import { getOidcConfig, holdsMappedGroup, oidcSeedRoleId, syncOidcRoleAssignment, type OidcConfig } from "./oidc"
 import { auditOidcLinkRefusal, auditOidcUnverifiedLink, holdsProtectedRole, isEmailVouched, oidcLinkRefusal, OIDC_GROUP_REQUIRED, OIDC_LINK_REFUSED } from "./oidcLinking"
 import { connectionIdFromProvider, getOidcConnection, isTenantConnection, listActiveOidcConnections, PROVIDER_CONNECTION_ID, providerIdFor } from "./oidcConnections"
 import { signInWithTenantConnection } from "./tenantOidcSignIn"
 import { bindConnectionHttpOptions, connectionHttpOptions, resolveOidcMetadata, type OidcMetadata } from "./oidcMetadata"
 import { isSessionTenantDisabled, loadJwtContext } from "./jwtContext"
-import { createSession, evaluateSession, revokeSession, touchSession } from "./sessions"
+import { createSession, credentialsUnchangedSince, evaluateSession, revokeSession, touchSession, type CredentialsUnchanged } from "./sessions"
 import { sessionDurations } from "./durations"
 import { beginLoginAttempt } from "./loginLockout"
 import { withTotpThrottle } from "./totpThrottle"
@@ -34,6 +35,8 @@ export interface AuthUser {
   tenantId: string
   /** Set only while the account still has to enroll in 2FA. */
   mustEnroll2fa?: boolean
+  /** From a local sign-in to the opening of its session only: never in the token. */
+  credentialsUnchanged?: CredentialsUnchanged
 }
 
 declare module "next-auth" {
@@ -46,8 +49,9 @@ declare module "next-auth" {
 declare module "next-auth/jwt" {
   interface JWT {
     id: string
-    email: string
-    name: string | null
+    /** As next-auth hands it at sign-in: its provider profile may carry neither. */
+    email?: string | null
+    name?: string | null
     // avatar is NOT stored in JWT to keep cookie size small
     role: UserRole
     authProvider: "credentials" | "ldap" | "oidc"
@@ -286,7 +290,7 @@ export const authOptions: NextAuthOptions = {
           }
           const { verifyTotpOrRecovery } = await import("@/lib/auth/verify-second-factor")
           // The floor in totpThrottle refuses the code outright after too many
-          // wrong ones, whatever the (default off) lockout policy says. Both
+          // wrong ones, whatever the lockout policy says. Both
           // outcomes get the wrong-code answer and count against the policy.
           const outcome = await withTotpThrottle(user.id, "login", () =>
             verifyTotpOrRecovery(user.id, credentials.totpCode, null),
@@ -300,13 +304,20 @@ export const authOptions: NextAuthOptions = {
         // Mettre à jour last_login_at, et passer un hash d'ancien format
         // (PBKDF2) ou d'anciens paramètres en argon2id courant.
         const loginNow = new Date()
-        await prisma.user.update({
-          where: { id: user.id },
+        const storedPassword = needsRehash(user.password) ? await hashPassword(credentials.password) : user.password
+        // On the password that was checked only: one changed or removed in
+        // between must not come back.
+        const refreshed = await prisma.user.updateMany({
+          where: { id: user.id, password: user.password },
           data: {
             lastLoginAt: loginNow,
-            ...(needsRehash(user.password) ? { password: await hashPassword(credentials.password) } : {}),
+            ...(storedPassword === user.password ? {} : { password: storedPassword }),
           },
         })
+        if (refreshed.count === 0) {
+          await logFailure("Credentials changed during the sign-in", "none")
+          throw new Error("Invalid credentials")
+        }
 
         // Safety net: ensure user has at least one tenant membership.
         // Only super admins (cross-tenant by design) get the auto-attach
@@ -350,6 +361,7 @@ export const authOptions: NextAuthOptions = {
           role: user.role as UserRole,
           authProvider: "credentials",
           tenantId: "default",
+          credentialsUnchanged: credentialsUnchangedSince(storedPassword),
         }
       },
     }),
@@ -414,7 +426,7 @@ export const authOptions: NextAuthOptions = {
         // Chercher ou créer l'utilisateur (Postgres)
         let user = await prisma.user.findUnique({
           where: { email },
-          select: { id: true, email: true, name: true, role: true, enabled: true, password: true, localLoginAllowed: true, oidcConnectionId: true },
+          select: { id: true, email: true, name: true, role: true, enabled: true, password: true, localLoginAllowed: true, oidcConnectionId: true, authProvider: true, totpEnabled: true },
         })
 
         // An account a tenant's own IdP provisioned belongs to that IdP
@@ -454,10 +466,32 @@ export const authOptions: NextAuthOptions = {
             create: { userId: id, tenantId: "default", isDefault: true, joinedAt: now },
           })
 
-          user = { id, email, name: ldapUser.name, role: "viewer", enabled: true, password: null, localLoginAllowed: false, oidcConnectionId: null }
+          user = { id, email, name: ldapUser.name, role: "viewer", enabled: true, password: null, localLoginAllowed: false, oidcConnectionId: null, authProvider: "ldap", totpEnabled: false }
         } else {
           if (!user.enabled) {
             throw new Error("Account disabled")
+          }
+
+          // The second factor comes before any write: until it is proven, the
+          // directory neither takes the account over nor gives it a role.
+          if (user.totpEnabled) {
+            // Before the second factor (see credentials above).
+            if (await isSessionTenantDisabled(user.id)) {
+              throw new Error("Tenant disabled")
+            }
+            if (!credentials.totpCode) {
+              throw new Error("TOTP_REQUIRED")
+            }
+            const accountId = user.id
+            const { verifyTotpOrRecovery } = await import("@/lib/auth/verify-second-factor")
+            // Same always-on floor as the credentials provider above.
+            const outcome = await withTotpThrottle(accountId, "login", () =>
+              verifyTotpOrRecovery(accountId, credentials.totpCode, null),
+            )
+            if (outcome !== "ok") {
+              await attempt.fail(true)
+              throw new Error("Invalid LDAP credentials")
+            }
           }
 
           // The directory now owns the account: it becomes an LDAP account and
@@ -465,18 +499,23 @@ export const authOptions: NextAuthOptions = {
           const localPassword = await localPasswordOnExternalSignIn(user, now)
 
           // Mettre à jour les infos LDAP, avatar et last_login_at
-          await prisma.user.update({
-            where: { id: user.id },
-            data: {
-              name: ldapUser.name,
-              avatar: ldapUser.avatar,
-              ldapDn: ldapUser.dn,
-              authProvider: "ldap",
-              lastLoginAt: now,
-              updatedAt: now,
-              ...localPassword.data,
-            },
-          })
+          const ldapData = {
+            name: ldapUser.name,
+            avatar: ldapUser.avatar,
+            ldapDn: ldapUser.dn,
+            authProvider: "ldap",
+            lastLoginAt: now,
+            updatedAt: now,
+            ...localPassword.data,
+          }
+          if (!isExternalProvider(user.authProvider) || "password" in localPassword.data) {
+            // First directory sign-in of a local account. A second factor that
+            // is on was proven just above, by the holder of the directory
+            // password: it stays.
+            await handOverAccount(user.id, ldapData, { dropSecondFactor: false })
+          } else {
+            await prisma.user.update({ where: { id: user.id }, data: ldapData })
+          }
           if (localPassword.kept === "last_super_admin" && !user.localLoginAllowed) {
             await auditKeptForLastSuperAdmin(user.email, "ldap")
           }
@@ -507,45 +546,30 @@ export const authOptions: NextAuthOptions = {
           }
         }
 
-        // Sync RBAC role from LDAP groups (Postgres / Prisma). The assignment
-        // is created with scopeType "inherit" so it follows the role's default
-        // scope automatically (issue #383); the helper keys its delete/replace
-        // on the ldap_ id prefix so manual assignments are never clobbered.
+        // Sync RBAC roles from LDAP groups (Postgres / Prisma). A row without a
+        // scope of its own follows the role's default scope (issue #383); the
+        // helper keys its delete/replace on the ldap_ id prefix so manual
+        // assignments are never clobbered.
         const ldapConfig = await getLdapConfig()
         if (ldapConfig) {
-          const resolvedRoleId = resolveLdapRole(ldapUser.groups, ldapConfig)
+          // Imported lazily for the same import cycle as the OIDC path below.
+          const { addUserToTenant, removeUserFromTenant } = await import("@/lib/tenant")
           await syncLdapRoleAssignment(prisma, {
             userId: user.id,
-            resolvedRoleId,
-            defaultRoleId: ldapConfig.defaultRole || "role_viewer",
+            groups: ldapUser.groups,
+            config: ldapConfig,
             now,
             newId: () => `ldap_${nanoid(12)}`,
+            membership: {
+              add: (userId, tenantId) => addUserToTenant(userId, tenantId),
+              remove: (userId, tenantId) => removeUserFromTenant(userId, tenantId),
+            },
           })
         }
 
-        // After the group sync (it can move the user between tenants), before
-        // the second factor (see credentials above).
+        // After the group sync: it can move the user between tenants.
         if (await isSessionTenantDisabled(user.id)) {
           throw new Error("Tenant disabled")
-        }
-
-        const localUser = await prisma.user.findUnique({
-          where: { id: user.id },
-          select: { totpEnabled: true },
-        })
-        if (localUser?.totpEnabled) {
-          if (!credentials.totpCode) {
-            throw new Error("TOTP_REQUIRED")
-          }
-          const { verifyTotpOrRecovery } = await import("@/lib/auth/verify-second-factor")
-          // Same always-on floor as the credentials provider above.
-          const outcome = await withTotpThrottle(user.id, "login", () =>
-            verifyTotpOrRecovery(user.id, credentials.totpCode, null),
-          )
-          if (outcome !== "ok") {
-            await attempt.fail(true)
-            throw new Error("Invalid LDAP credentials")
-          }
         }
 
         await attempt.succeed()
@@ -604,7 +628,7 @@ export const authOptions: NextAuthOptions = {
           // accounts always carry their tenant id.
           where: { oidcSub: sub, OR: [{ oidcConnectionId: PROVIDER_CONNECTION_ID }, { oidcConnectionId: null }] },
           orderBy: { oidcConnectionId: { sort: "asc", nulls: "last" } },
-          select: { id: true, email: true, name: true, role: true, enabled: true, oidcSub: true, password: true, localLoginAllowed: true },
+          select: { id: true, email: true, name: true, role: true, enabled: true, oidcSub: true, password: true, localLoginAllowed: true, authProvider: true },
         })
 
         const matchedByEmail = !existing
@@ -612,7 +636,7 @@ export const authOptions: NextAuthOptions = {
         if (!existing) {
           existing = await prisma.user.findUnique({
             where: { email },
-            select: { id: true, email: true, name: true, role: true, enabled: true, oidcSub: true, password: true, localLoginAllowed: true },
+            select: { id: true, email: true, name: true, role: true, enabled: true, oidcSub: true, password: true, localLoginAllowed: true, authProvider: true },
           })
         }
 
@@ -654,18 +678,24 @@ export const authOptions: NextAuthOptions = {
           // Update existing user. The legacy users.role column is left as-is
           // (mirrors LDAP); the authoritative RBAC assignment is re-synced from
           // the current groups below (issue #383).
-          await prisma.user.update({
-            where: { id: existing.id },
-            data: {
-              name,
-              oidcSub: sub,
-              oidcConnectionId: PROVIDER_CONNECTION_ID,
-              lastLoginAt: now,
-              updatedAt: now,
-              authProvider: "oidc",
-              ...localPassword.data,
-            },
-          })
+          const oidcData = {
+            name,
+            oidcSub: sub,
+            oidcConnectionId: PROVIDER_CONNECTION_ID,
+            lastLoginAt: now,
+            updatedAt: now,
+            authProvider: "oidc",
+            ...localPassword.data,
+          }
+          const wasLocal = !isExternalProvider(existing.authProvider) || "password" in localPassword.data
+          if (matchedByEmail || wasLocal) {
+            // First sign-in of this identity on the account. The second factor
+            // of a local account goes too, unless it guards a password kept as
+            // emergency access: this sign-in never asked for it.
+            await handOverAccount(existing.id, oidcData, { dropSecondFactor: wasLocal && !localPassword.kept })
+          } else {
+            await prisma.user.update({ where: { id: existing.id }, data: oidcData })
+          }
           if (localPassword.kept === "last_super_admin" && !existing.localLoginAllowed) {
             await auditKeptForLastSuperAdmin(existing.email, "oidc")
           }
@@ -819,6 +849,7 @@ export const authOptions: NextAuthOptions = {
             userId: user.id,
             ...origin,
             idToken: viaOidc ? (account?.id_token ?? null) : null,
+            ...(user.credentialsUnchanged ? { credentialsUnchanged: user.credentialsUnchanged } : {}),
           })
           token.authAt = Date.now()
         } catch (e: any) {

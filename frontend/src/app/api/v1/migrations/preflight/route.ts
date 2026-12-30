@@ -4,6 +4,7 @@ import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { authorizeMigrationNode } from "@/lib/migration/authorize"
 import { runV2vPreflight, installV2vPackages, installVirtV2vBackport, startVirtioWinDownload, checkVirtioWinProgress } from "@/lib/migration/v2v-preflight"
 import { runWarmNodePreflight } from "@/lib/migration/warm/vddk-preflight"
+import { resolveVddkLibdir } from "@/lib/migration/warm/vddk-library"
 import { runXcpngWarmNodePreflight } from "@/lib/migration/warm/xcpng-node-preflight"
 import { checkTargetStorageSpace } from "@/lib/migration/warm/target-space"
 import { MAX_DISKS } from "@/lib/migration/target-overrides"
@@ -55,6 +56,12 @@ export async function POST(req: Request) {
       { error: "Missing required fields: targetConnectionId, targetNode" },
       { status: 400 }
     )
+  }
+
+  try {
+    resolveVddkLibdir(vddkLibdir)
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message }, { status: 400 })
   }
 
   // The preflight runs commands on the target node and opens sessions on the

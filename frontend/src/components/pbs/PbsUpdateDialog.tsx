@@ -98,7 +98,7 @@ function Row({ icon, color, label, spin = false, children }: Readonly<{ icon: st
 }
 
 function Value({ children }: Readonly<{ children: ReactNode }>) {
-  return <Typography variant='body2' color='text.secondary' noWrap>{children}</Typography>
+  return <Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap>{children}</Typography>
 }
 
 function Panel({ children }: Readonly<{ children: ReactNode }>) {
@@ -315,7 +315,7 @@ export default function PbsUpdateDialog({ open, pbsId, pbsName, onClose, onFinis
           <Switch size='small' checked={readOnly} onChange={e => setReadOnly(e.target.checked)} slotProps={{ input: { 'aria-label': t('optReadOnly') } }} />
         </Row>
       </Panel>
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
         {readOnly ? t('readOnlyHint') : t('readOnlyOffHint')}
       </Typography>
     </>
@@ -326,7 +326,7 @@ export default function PbsUpdateDialog({ open, pbsId, pbsName, onClose, onFinis
       return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 4, justifyContent: 'center' }}>
           <CircularProgress size={18} />
-          <Typography variant='body2' color='text.secondary'>{t('checking')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('checking')}</Typography>
         </Box>
       )
     }
@@ -453,7 +453,7 @@ export default function PbsUpdateDialog({ open, pbsId, pbsName, onClose, onFinis
           {upgraded.map(p => (
             <Box key={p.name} sx={{ display: 'flex', gap: 2, px: 2, py: 0.5, '& + &': { borderTop: 1, borderColor: 'divider' } }}>
               <Typography variant='body2' sx={{ flex: 1, minWidth: 0 }} noWrap>{p.name}</Typography>
-              <Typography variant='body2' color='text.secondary' noWrap>{p.current_version} → {p.new_version}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap>{p.current_version} → {p.new_version}</Typography>
             </Box>
           ))}
         </Box>
@@ -492,7 +492,7 @@ export default function PbsUpdateDialog({ open, pbsId, pbsName, onClose, onFinis
           <Box>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
               <Typography variant='body2'>{t('runInProgress')}</Typography>
-              <Typography variant='body2' color='text.secondary'>{pkg ? tu(pkg.key as any, pkg.values) : ''}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary' }}>{pkg ? tu(pkg.key as any, pkg.values) : ''}</Typography>
             </Box>
             <LinearProgress variant='determinate' value={runPercent(run)} aria-label={t('runInProgress')} sx={{ height: 6, borderRadius: 1 }} />
           </Box>

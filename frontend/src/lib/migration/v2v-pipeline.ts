@@ -29,7 +29,7 @@ import { executeSSH, shellEscape } from "@/lib/ssh/exec"
 import { assertAbsPath } from "@/lib/ssh/validate"
 import { authorizedKeysDeployCommand, authorizedKeysRevokeCommand, curlConfigQuoted, detachedProcessGroupCommand, esxiKeyLoginProbeCommand, parseBackgroundPid, sshpassEsxiCommand, esxiPasswordStdin, stopProcessGroupCommand } from "./remote-commands"
 import { HyperVClient } from "@/lib/hyperv/client"
-import { resolveHypervDiskPaths } from "./hyperv-disks"
+import { assertHypervDiskPaths, hypervJobMountRoot, resolveHypervDiskPaths } from "./hyperv-disks"
 import { applySourceSizing, hypervSourceSizing, nutanixSourceSizing, type SourceSizing } from "./source-sizing"
 import { ntfsCompressionPluginCheckCommand, ntfsCompressionPluginInstallScript } from "./ntfs-compression-plugin"
 import { downloadProxyPrefix } from "./node-downloads"
@@ -37,12 +37,14 @@ import { readNodeDownloadProxy } from "./node-download-proxy"
 import { resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
 import { parseV2vLine, calculateOverallProgress } from "./v2v-progress"
 import { parseV2vXml, buildPveCreateParams } from "./v2vConfigMapper"
+import { toPveVmName } from "./pveVmName"
 import { describeOverrides, diskDriveOptions, buildNetValue, resolveNicTarget, targetNicMac, applyHardwareOverrides, planDiskTargets, planStorages, describeDiskPlan, type MigrationDiskMapping, type MigrationHardwareOverrides, type MigrationNicMapping, type MigrationNetworkMapEntry, type MigrationDiskOptions } from "./target-overrides"
 import { planV2vImports, v2vDiskSlot } from "./v2v-disk-targets"
 import type { V2vVmConfig } from "./v2vConfigMapper"
 import { allocateAndMapBlockVolume, nextFreeDiskName, type AllocatedVolume } from "./pvesm-alloc"
 import { adoptImportAndAttachFileVolume } from "./adopt-file-volume"
 import { convertDisksToQcow2 } from "./qcow2-convert"
+import { markConversionCommand, conversionSweepCommand } from "./conversion-sweep"
 import { startMigratedVm } from "./start-migrated-vm"
 import { runVcenterNfcExport } from "./nfc-export"
 import { resolveNfcConcurrency, serializeByKey } from "./nfc-progress"
@@ -75,10 +77,17 @@ import { formatSshEndpoint, type SshTarget } from '@/lib/ssh/node-endpoint-core'
 import { verifyDiskIntegrity, verifyConvertedImage, faultInjectionFromEnv } from "./integrity"
 import { resolveIntegritySettings } from "./integrity-target"
 import { tpmstate0Param, vtpmPreflightWarning, vtpmCreatedLine } from "./vtpm"
-import { efiDiskValue } from "./configMapper"
 import { el10InspectionWarning } from "./el10-check"
 import { esxiHostKeyFailure, esxiHostKeyProbeCommand, esxiStrictSshConfigLines, esxiStrictSshOptions, knownHostsNames, loadEsxiHostTrust, stageEsxiKnownHosts } from "./esxi-host-trust"
 import { windowsOnlineDisksCommand, windowsOnlineDisksFailed, windowsOnlineDisksScheduled } from "./windows-online-disks"
+import { stageUnconvertedDisks, unconvertedNicModel, unconvertedVmConfig } from "./unconverted-import"
+import { efiDiskValue, isWindowsVm as isWindowsSource } from "./configMapper"
+import { isInspectionFailure, runInspectionProbe } from "./inspection-probe"
+import { checkSystemDriveSpace, lowGuestSpaceCause } from "./guest-space"
+import { describeReportedDrive, reportedSystemDrive, type GuestDiskUsage } from "./guest-space-report"
+import { conversionTimeoutMs, diskCopyTimeoutMs } from "./disk-copy-timeout"
+import { freshVolumeReadsAsZero } from "./fresh-volume-zero"
+import { diskFormatOf, isStandaloneQcow2, isStandaloneVmdk, qcow2InfoCommand, vmdkInfoCommand } from "./disk-format"
 
 type MigrationStatus = "pending" | "preflight" | "creating_vm" | "transferring" | "configuring" | "converting_disks" | "completed" | "failed" | "cancelled"
 
@@ -87,6 +96,12 @@ export interface V2vMigrationConfig {
   sourceVmId: string
   sourceVmName: string
   sourceType: "vcenter" | "hyperv" | "nutanix" | "esxi-direct"
+  /**
+   * Guest conversion (#1575), vCenter source only: `false` imports the
+   * downloaded disks as they are, without virt-v2v, for a guest virt-v2v
+   * refuses (dirty NTFS) or that must not be modified. Absent means on.
+   */
+  convertGuest?: boolean
   targetConnectionId: string
   targetNode: string
   targetStorage: string
@@ -157,6 +172,8 @@ export interface V2vMigrationConfig {
    * `-i vmx -it ssh ssh://<user>@<host>/<vmxPath>`.
    */
   esxiHost?: string
+  /** esxi-direct: the guest's free space the dispatcher read from VMware Tools (discussion 1657). */
+  guestDisks?: GuestDiskUsage[]
   /**
    * User-supplied target VMID. When set, used directly instead of
    * `/cluster/nextid`; PVE rejects the create call if it's already taken.
@@ -419,15 +436,16 @@ function xmlEscape(s: string): string {
 }
 
 /**
- * Build a minimal libvirt domain XML describing the pre-downloaded VMDKs so
- * virt-v2v can ingest them as a single multi-disk VM via `-i libvirtxml`.
+ * Build a minimal libvirt domain XML describing disks that are on the node
+ * (downloaded VMDKs, Hyper-V disks of several formats) so virt-v2v can ingest
+ * them as a single multi-disk VM via `-i libvirtxml`.
  *
  * We include only the fields virt-v2v actually reads:
  *   - name / uuid: identify the domain
  *   - memory / vcpu: passed through to the output domain
  *   - os/type: tells virt-v2v to treat this as HVM (standard for vSphere VMs)
  *   - boot: "hd" so virt-v2v knows to look for a boot sector on the disks
- *   - disks: driver=qemu type=vmdk + source file + target dev=sd{a,b,c...}
+ *   - disks: driver=qemu type=<format> + source file + target dev=sd{a,b,c...}
  *
  * We deliberately don't include NICs, controllers, or graphics devices: they
  * wouldn't survive the conversion anyway (virt-v2v rewrites them based on
@@ -449,7 +467,7 @@ function buildSynthesizedLibvirtXml(
     const dev = `sd${String.fromCodePoint(0x61 + i)}` // 0x61 = 'a'
     return (
       `    <disk type='file' device='disk'>\n` +
-      `      <driver name='qemu' type='vmdk'/>\n` +
+      `      <driver name='qemu' type='${diskFormatOf(p)}'/>\n` +
       `      <source file='${xmlEscape(p)}'/>\n` +
       `      <target dev='${dev}' bus='scsi'/>\n` +
       `    </disk>`
@@ -520,7 +538,9 @@ async function runVirtV2vWithProgress(
    * the mkdir, the log/exit marker files and the du/df liveness probes all
    * follow the conversion to where it actually writes.
    */
-  outputDirOverride?: string,
+  outputDirOverride: string | undefined,
+  /** Size of all the source disks, 0 when unknown: how long the copy may take. */
+  sourceBytes: number,
 ): Promise<{ success: boolean; output: string; error?: string }> {
   // Request data that reaches node-side commands: only a plain absolute path passes.
   const tempBase = assertAbsPath(config.tempStorage || '/tmp')
@@ -533,7 +553,7 @@ async function runVirtV2vWithProgress(
   const mkdirResult = await executeSSH(
     config.targetConnectionId,
     nodeIp,
-    `mkdir -p ${shellEscape(outputDir)}`,
+    `mkdir -p ${shellEscape(outputDir)}`, undefined, { op: 'migration.v2v' },
   )
   if (!mkdirResult.success) {
     return { success: false, output: "", error: `Failed to create output dir: ${mkdirResult.error}` }
@@ -556,8 +576,9 @@ async function runVirtV2vWithProgress(
   //    roots (`--root ask` is its default); detached like this it would
   //    otherwise depend on when the SSH channel's stdin happens to close.
   //    See ./v2v-root-select and the automatic retry in the caller.
-  const innerCmd = `stdbuf -oL ${v2vCommand} < /dev/null > ${shellEscape(logFile)} 2>&1; echo $? > ${shellEscape(exitFile)}`
-  const launch = await executeSSH(config.targetConnectionId, nodeIp, detachedProcessGroupCommand(innerCmd))
+  //    virt-v2v's passt outlives it: marked before, swept after (./conversion-sweep).
+  const innerCmd = `${markConversionCommand(outputDir)}; stdbuf -oL ${v2vCommand} < /dev/null > ${shellEscape(logFile)} 2>&1; RC=$?; ${conversionSweepCommand(outputDir)}; echo $RC > ${shellEscape(exitFile)}`
+  const launch = await executeSSH(config.targetConnectionId, nodeIp, detachedProcessGroupCommand(innerCmd), undefined, { op: 'migration.v2v' })
   // The pid leads virt-v2v's process group and lands in the stop command below:
   // anything but digits is a failed launch.
   const pid = parseBackgroundPid(launch.output)
@@ -565,8 +586,11 @@ async function runVirtV2vWithProgress(
     return { success: false, output: "", error: `Failed to launch virt-v2v: ${launch.error || launch.output}` }
   }
   /** Stop virt-v2v and everything under it; the grace lets it remove its own temporary files. */
-  const stopV2v = () =>
-    executeSSH(config.targetConnectionId, nodeIp, stopProcessGroupCommand(pid), V2V_STOP_SSH_TIMEOUT_MS).catch(() => {})
+  const stopV2v = async () => {
+    await executeSSH(config.targetConnectionId, nodeIp, stopProcessGroupCommand(pid), V2V_STOP_SSH_TIMEOUT_MS, { op: 'migration.v2v' }).catch(() => {})
+    // passt runs in a session of its own, out of reach of the group's signal.
+    await executeSSH(config.targetConnectionId, nodeIp, conversionSweepCommand(outputDir), undefined, { op: 'migration.v2v' }).catch(() => {})
+  }
   await appendLog(jobId, `virt-v2v launched in background (PID ${pid}), streaming progress...`, "info")
 
   // 3. Poll loop: tail log for progress + check exit marker. We tail a small
@@ -583,7 +607,7 @@ async function runVirtV2vWithProgress(
   // stretch, v2v is stuck (most common cause: the underlying temp filesystem
   // filled up and writes are blocked). Without this, the poll loop runs
   // forever on a dead migration and ties up a worker slot in bulk flows.
-  const globalTimeoutMs = Number.parseInt(process.env.V2V_GLOBAL_TIMEOUT_MS || "", 10) || 8 * 60 * 60 * 1000
+  const globalTimeoutMs = Number.parseInt(process.env.V2V_GLOBAL_TIMEOUT_MS || "", 10) || conversionTimeoutMs(sourceBytes)
   const stallTimeoutMs = Number.parseInt(process.env.V2V_STALL_TIMEOUT_MS || "", 10) || 15 * 60 * 1000
   let lastActivitySignatureAt = Date.now()
   let lastActivitySignature = ""
@@ -611,7 +635,7 @@ async function runVirtV2vWithProgress(
     const exitCheck = await executeSSH(
       config.targetConnectionId,
       nodeIp,
-      `cat ${shellEscape(exitFile)} 2>/dev/null || echo RUNNING`,
+      `cat ${shellEscape(exitFile)} 2>/dev/null || echo RUNNING`, undefined, { op: 'migration.v2v' },
     )
     const exitOut = exitCheck.output?.trim() || "RUNNING"
 
@@ -619,7 +643,7 @@ async function runVirtV2vWithProgress(
     const tailResult = await executeSSH(
       config.targetConnectionId,
       nodeIp,
-      `tail -c 4000 ${shellEscape(logFile)} 2>/dev/null`,
+      `tail -c 4000 ${shellEscape(logFile)} 2>/dev/null`, undefined, { op: 'migration.v2v' },
     )
     if (tailResult.success && tailResult.output) {
       // processV2vOutput parses each line and updates migrationJob.progress
@@ -636,7 +660,7 @@ async function runVirtV2vWithProgress(
       const fullLog = await executeSSH(
         config.targetConnectionId,
         nodeIp,
-        `cat ${shellEscape(logFile)} 2>/dev/null`,
+        `cat ${shellEscape(logFile)} 2>/dev/null`, undefined, { op: 'migration.v2v' },
       )
       const output = fullLog.output || ""
       // Clean up the control files. We leave the outputDir itself for the
@@ -644,7 +668,7 @@ async function runVirtV2vWithProgress(
       await executeSSH(
         config.targetConnectionId,
         nodeIp,
-        `rm -f ${shellEscape(logFile)} ${shellEscape(exitFile)}`,
+        `rm -f ${shellEscape(logFile)} ${shellEscape(exitFile)}`, undefined, { op: 'migration.v2v' },
       ).catch(() => {})
 
       const elapsed = (Date.now() - startedAt) / 1000
@@ -670,11 +694,13 @@ async function runVirtV2vWithProgress(
     // dir as a secondary progress signal: even when no phase log is
     // emitted, virt-v2v writes to an overlay file in outputDir whose size
     // grows as data is downloaded. That way the user can tell the
-    // migration is *actually* doing work vs hung.
+    // migration is *actually* doing work vs hung. The space in use, not the
+    // apparent size: a sparse raw output has its final length from the start,
+    // and 1 % of a 5 TB disk outlasts the stall limit (discussion 1657).
     const duResult = await executeSSH(
       config.targetConnectionId,
       nodeIp,
-      `du -sb ${shellEscape(outputDir)} 2>/dev/null | awk '{print $1}'`,
+      `du -s --block-size=1 ${shellEscape(outputDir)} 2>/dev/null | awk '{print $1}'`, undefined, { op: 'migration.v2v' },
     )
     const bytesRaw = (duResult.output || "").trim()
     const bytes = Number.parseInt(bytesRaw, 10)
@@ -699,7 +725,7 @@ async function runVirtV2vWithProgress(
       const dfRes = await executeSSH(
         config.targetConnectionId,
         nodeIp,
-        `df -h ${shellEscape(outputDir)} 2>/dev/null | tail -n 1`,
+        `df -h ${shellEscape(outputDir)} 2>/dev/null | tail -n 1`, undefined, { op: 'migration.v2v' },
       ).catch(() => ({ output: "" }))
       const dfLine = (dfRes.output || "").trim()
       return {
@@ -725,6 +751,44 @@ async function runVirtV2vWithProgress(
       )
     }
   }
+}
+
+/** The way out of a guest without room for the conversion (discussion 1657). */
+const LOW_GUEST_SPACE_ADVICE =
+  "Free up a few GB there in the source VM, or extend that drive, shut the VM down cleanly, then migrate again. " +
+  "The Proxmox storages and the temporary storage are not the cause"
+
+/** Stop before anything is copied when VMware Tools reported a system drive virt-v2v will refuse. */
+async function checkReportedSpace(jobId: string, disks: GuestDiskUsage[] | undefined) {
+  const system = reportedSystemDrive(disks)
+  if (system?.room === "low") {
+    throw new Error(
+      `Nothing was copied. ${describeReportedDrive(system)}. Free up a few GB there in the source VM, or extend that drive, leave the VM running a few minutes ` +
+      "so that VMware Tools report it, shut it down cleanly, then migrate again. The Proxmox storages and the temporary storage are not the cause",
+    )
+  }
+  if (system?.room === "unsure") await appendLog(jobId, describeReportedDrive(system), "warn")
+}
+
+/** The format of the converted images: qcow2 when written straight onto a file-based storage, raw otherwise. */
+function v2vOutputFormat(directWriteDir: string | null | undefined): "qcow2" | "raw" {
+  return directWriteDir ? "qcow2" : "raw"
+}
+
+function haveSeveralFormats(paths: string[]): boolean {
+  return new Set(paths.map(diskFormatOf)).size > 1
+}
+
+/**
+ * virt-v2v's input for disk files on the node. `-if` names one format for all
+ * of them, so disks of several formats go through a domain XML instead, which
+ * the caller writes to `libvirtXmlPath` beforehand.
+ */
+function localDisksInput(paths: string[], libvirtXmlPath: string | undefined): string {
+  if (!haveSeveralFormats(paths)) return `-i disk -if ${diskFormatOf(paths[0])} ${paths.map(p => shellEscape(p)).join(" ")}`
+  if (!libvirtXmlPath) throw new Error("Disks of several formats require a pre-written libvirt domain XML at libvirtXmlPath")
+
+  return `-i libvirtxml ${shellEscape(libvirtXmlPath)}`
 }
 
 /**
@@ -767,9 +831,8 @@ function buildV2vCommand(
    * Phase 6 can adopt it by rename instead of paying a second full-disk copy
    * with `qm disk import`. Also switches the output to qcow2 (`-of qcow2`), the
    * format that storage wants — producing it here is what used to be `qm disk
-   * import --format qcow2`'s job. Without the override the command stays byte
-   * for byte the legacy one (raw output, no `-of`): the block-storage path
-   * feeds that raw image to `qemu-img convert -n`.
+   * import --format qcow2`'s job. Without the override the output is raw: the
+   * block-storage path feeds that image to `qemu-img convert -n -f raw`.
    */
   outputDirOverride?: string,
 ): string {
@@ -798,8 +861,9 @@ function buildV2vCommand(
   const rootOpt = safeRoot ? `--root ${shellEscape(safeRoot)} ` : ''
   // -of qcow2 ONLY in direct-write mode: the file-based storage wants qcow2 and
   // producing it here is what makes the qm-disk-import copy skippable (#292).
-  // The legacy raw output must not change otherwise — see outputDirOverride.
-  const outputFormatOpt = outputDirOverride ? '-of qcow2 ' : ''
+  // Raw otherwise, by name: without -of the output takes the format of the
+  // input, and every later step opens the file in the format asked for here.
+  const outputFormatOpt = `-of ${v2vOutputFormat(outputDirOverride)} `
   const v2vOpts = `${rootOpt}${blockDriverOpt}${outputFormatOpt}-o local -os ${shellEscape(outputDir)} --machine-readable`
 
   // Pre-downloaded local disks (NFC export path for vSAN). This bypasses the
@@ -810,7 +874,7 @@ function buildV2vCommand(
       // Single-disk fast path: virt-v2v -i disk works directly on one VMDK
       // without any extra metadata file. Simpler and battle-tested.
       const diskArg = shellEscape(preDownloadedDiskPaths[0])
-      const cmd = `virt-v2v -i disk ${diskArg} ${v2vOpts}`
+      const cmd = `virt-v2v -i disk -if ${diskFormatOf(preDownloadedDiskPaths[0])} ${diskArg} ${v2vOpts}`
       // Caller (runVirtV2vWithProgress) ensures outputDir exists before launching.
     return cmd
     }
@@ -875,8 +939,7 @@ function buildV2vCommand(
     case "hyperv": {
       if (config.diskPaths && config.diskPaths.length > 0) {
         // Disk-based mode: no credentials needed
-        const diskArgs = config.diskPaths.map(p => shellEscape(p)).join(" ")
-        v2vCmd = `virt-v2v -i disk ${diskArgs} ${v2vOpts}`
+        v2vCmd = `virt-v2v ${localDisksInput(config.diskPaths, libvirtXmlPath)} ${v2vOpts}`
       } else {
         // Network mode: connect to Hyper-V host. Same percent-encode rule as vpx above.
         const userEnc = encodeURIComponent(username)
@@ -890,8 +953,7 @@ function buildV2vCommand(
       if (!config.diskPaths || config.diskPaths.length === 0) {
         throw new Error("Nutanix migrations require diskPaths to be specified")
       }
-      const diskArgs = config.diskPaths.map(p => shellEscape(p)).join(" ")
-      v2vCmd = `virt-v2v -i disk ${diskArgs} ${v2vOpts}`
+      v2vCmd = `virt-v2v ${localDisksInput(config.diskPaths, libvirtXmlPath)} ${v2vOpts}`
       break
     }
     case "esxi-direct": {
@@ -1000,6 +1062,63 @@ async function nutanixClientForConnection(prisma: ReturnType<typeof getTenantPri
 }
 
 /**
+ * The node tools virt-v2v needs: virt-v2v itself (refused when missing), the
+ * ntfs-3g plugin for Compact OS guests (installed when missing) and the
+ * `--block-driver` probe. Returns whether `--block-driver` is supported.
+ */
+async function checkV2vTools(jobId: string, config: V2vMigrationConfig, nodeIp: SshTarget): Promise<boolean> {
+  // Verify virt-v2v is installed
+  const v2vCheck = await executeSSH(config.targetConnectionId, nodeIp, "which virt-v2v", undefined, { op: 'migration.v2v' })
+  if (!v2vCheck.success || !v2vCheck.output?.trim()) {
+    throw new Error("virt-v2v is not installed on the target node. Install it with: apt-get install virt-v2v")
+  }
+  await appendLog(jobId, "virt-v2v is available on target node", "success")
+
+  // Windows guests installed with "Compact OS" store their system files as
+  // WOF reparse points; libguestfs only sees them through the ntfs-3g
+  // system-compression plugin, which Debian does not ship. Nodes prepared
+  // before this check existed lack it, so make sure of it here rather than
+  // fail half an hour later with "No root device found".
+  const ntfsPluginCheck = await executeSSH(config.targetConnectionId, nodeIp, ntfsCompressionPluginCheckCommand(), undefined, { op: 'migration.v2v' })
+  if (!ntfsPluginCheck.output?.trim().endsWith("yes")) {
+    await appendLog(jobId, "Installing the ntfs-3g system-compression plugin for libguestfs (Compact OS Windows guests)...")
+    const pluginInstall = await executeSSH(
+      config.targetConnectionId,
+      nodeIp,
+      `bash -c ${shellEscape(downloadProxyPrefix(await readNodeDownloadProxy(config.targetConnectionId)) + ntfsCompressionPluginInstallScript())}`,
+      10 * 60 * 1000, { op: 'migration.v2v' },
+    )
+    if (pluginInstall.success) {
+      await appendLog(jobId, "ntfs-3g system-compression plugin installed", "success")
+    } else {
+      await appendLog(
+        jobId,
+        `Could not install the ntfs-3g system-compression plugin (${(pluginInstall.error || pluginInstall.output || "unknown error").trim().slice(0, 300)}). ` +
+        `A Windows guest using Compact OS will not be recognised; run 'compact /compactos:never' in the guest or install the plugin manually.`,
+        "warn",
+      )
+    }
+  }
+
+  // Probe virt-v2v capability for --block-driver (introduced in 2.2.0).
+  // Debian 12 Bookworm (PVE 8 base) ships virt-v2v 2.0.x which lacks this flag.
+  const blockDriverProbe = await executeSSH(
+    config.targetConnectionId,
+    nodeIp,
+    "virt-v2v --help 2>&1 | grep -q -- '--block-driver' && echo yes || echo no", undefined, { op: 'migration.v2v' },
+  )
+  const supportsBlockDriver = blockDriverProbe.output?.trim() === "yes"
+  if (!supportsBlockDriver) {
+    await appendLog(
+      jobId,
+      "virt-v2v on this node does not support --block-driver. Falling back to virtio-blk: Windows data disks will be attached on virtio0 (matching the injected viostor.sys driver) instead of scsi0.",
+      "warn",
+    )
+  }
+  return supportsBlockDriver
+}
+
+/**
  * Main virt-v2v migration pipeline
  */
 export async function runV2vMigrationPipeline(
@@ -1051,6 +1170,7 @@ export async function runV2vMigrationPipeline(
   let directWriteDir: string | null = null
   const pwFile = `${tempBase}/v2v-pwfile-${jobId}`
   let nutanixImageUuids: string[] = []  // Track Nutanix images for cleanup
+  const hypervMount = hypervJobMountRoot(jobId)
   let hypervMounted = false  // Track CIFS mount for cleanup
   // When the esxi-direct path bootstrapped a one-shot SSH key onto the source
   // ESXi host (because the connection was configured with password auth only),
@@ -1087,7 +1207,7 @@ export async function runV2vMigrationPipeline(
       if (pubFingerprint) {
         const esxiSshOpts = `${esxiStrictSshOptions(knownHostsFile)} -o LogLevel=ERROR -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PreferredAuthentications=keyboard-interactive,password`
         const revokeCmd = sshpassEsxiCommand(esxiSshOpts, eport, euser, ehost, authorizedKeysRevokeCommand(euser, pubFingerprint, "REVOKED"))
-        const revokeResult = await executeSSH(config.targetConnectionId, nodeIp, revokeCmd, timeoutMs, { stdin: esxiPasswordStdin(esxiPass) })
+        const revokeResult = await executeSSH(config.targetConnectionId, nodeIp, revokeCmd, timeoutMs, { op: 'migration.v2v', stdin: esxiPasswordStdin(esxiPass) })
         if (!revokeResult.output?.includes("REVOKED")) {
           failed.push(`esxi-authorized-keys revoke: ${revokeResult.error || revokeResult.output?.substring(0, 150) || "unknown"}`)
         }
@@ -1096,7 +1216,7 @@ export async function runV2vMigrationPipeline(
     // esxi-direct staged its SSH key under a per-job HOME; remove it whether we
     // took that branch or not — rm -rf on a non-existent path succeeds silently.
     const esxiHomeDir = `${tempBase}/v2v-home-${jobId}`
-    const rmHome = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(esxiHomeDir)}`, timeoutMs)
+    const rmHome = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(esxiHomeDir)}`, timeoutMs, { op: 'migration.v2v' })
     if (!rmHome.success) failed.push(`${esxiHomeDir}: ${rmHome.error || "unknown"}`)
     // Kill the per-job ssh-agent and remove its socket/pidfile. Each step is a
     // single-prefix executeSSH call (cat ', kill , rm -f 'v2v-agent-...') so it
@@ -1104,13 +1224,13 @@ export async function runV2vMigrationPipeline(
     if (esxiSshAgent) {
       const agent = esxiSshAgent
       esxiSshAgent = null
-      const readPid = await executeSSH(config.targetConnectionId, nodeIp, `cat ${shellEscape(agent.pidPath)}`, timeoutMs)
+      const readPid = await executeSSH(config.targetConnectionId, nodeIp, `cat ${shellEscape(agent.pidPath)}`, timeoutMs, { op: 'migration.v2v' })
       const rawPid = readPid.output?.trim() || ""
       if (/^\d+$/.test(rawPid)) {
-        const killRes = await executeSSH(config.targetConnectionId, nodeIp, `kill ${rawPid}`, timeoutMs)
+        const killRes = await executeSSH(config.targetConnectionId, nodeIp, `kill ${rawPid}`, timeoutMs, { op: 'migration.v2v' })
         if (!killRes.success) failed.push(`kill ssh-agent ${rawPid}: ${killRes.error || killRes.output?.substring(0, 150) || "unknown"}`)
       }
-      const rmSock = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(agent.sockPath)} ${shellEscape(agent.pidPath)}`, timeoutMs)
+      const rmSock = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(agent.sockPath)} ${shellEscape(agent.pidPath)}`, timeoutMs, { op: 'migration.v2v' })
       if (!rmSock.success) failed.push(`ssh-agent files: ${rmSock.error || rmSock.output?.substring(0, 150) || "unknown"}`)
     }
     // If we seeded /root/.ssh/known_hosts for libssh, strip the entries we added,
@@ -1121,7 +1241,7 @@ export async function runV2vMigrationPipeline(
       esxiKnownHostsSeeded = null
       for (const name of knownHostsNames(seeded.esxiHost, seeded.esxiPort)) {
         await executeSSH(config.targetConnectionId, nodeIp,
-          `ssh-keygen -R ${shellEscape(name)} -f /root/.ssh/known_hosts`, timeoutMs).catch(() => {})
+          `ssh-keygen -R ${shellEscape(name)} -f /root/.ssh/known_hosts`, timeoutMs, { op: 'migration.v2v' }).catch(() => {})
       }
     }
 
@@ -1138,6 +1258,7 @@ export async function runV2vMigrationPipeline(
   // We capture the parsed source config at vSAN detection time and use it later
   // in Phase 5 to override the sparse defaults virt-v2v would otherwise emit.
   let sourceVmwareConfig: EsxiVmConfig | null = null
+  let nutanixDiskBytes = 0
   // Same gap for the other -i disk sources: the Hyper-V host (WinRM) or Prism
   // Central knows the real CPU count, memory and NICs with their MACs, where
   // virt-v2v writes 1 vCPU / 2 GB and a single NIC with no MAC.
@@ -1155,6 +1276,15 @@ export async function runV2vMigrationPipeline(
   const stopHeartbeat = startJobHeartbeat({ jobId, prisma })
 
   try {
+    // Guest conversion (#1575): only the vCenter path can import without it;
+    // every other source keeps virt-v2v, whatever the config says.
+    const convertGuest = !(config.convertGuest === false && config.sourceType === "vcenter")
+
+    // The request may name disk files, which the node opens as root: those of
+    // the Hyper-V share only. The disks of the other sources are never named by it.
+    if (config.sourceType !== "hyperv") config.diskPaths = undefined
+    else if (config.diskPaths) assertHypervDiskPaths(config.diskPaths)
+
     // ── PHASE 1: Preflight ──
     await updateJob(jobId, "preflight")
     await appendLog(jobId, "Starting virt-v2v pre-flight checks...")
@@ -1164,53 +1294,20 @@ export async function runV2vMigrationPipeline(
     const nodeIp = await resolveNodeSshEndpoint(pveConn, config.targetNode)
     await appendLog(jobId, `Target node: ${config.targetNode} (${formatSshEndpoint(nodeIp)})`)
 
-    // Verify virt-v2v is installed
-    const v2vCheck = await executeSSH(config.targetConnectionId, nodeIp, "which virt-v2v")
-    if (!v2vCheck.success || !v2vCheck.output?.trim()) {
-      throw new Error("virt-v2v is not installed on the target node. Install it with: apt-get install virt-v2v")
-    }
-    await appendLog(jobId, "virt-v2v is available on target node", "success")
+    // The first command on the node, as in the other pipelines: an account
+    // without the migrations sudo profile is told so here, not later as a
+    // missing tool.
+    const sshTest = await executeSSH(config.targetConnectionId, nodeIp, "echo ok", undefined, { op: 'migration.v2v' })
+    if (!sshTest.success) throw new Error(`SSH to Proxmox node failed: ${sshTest.error}`)
 
-    // Windows guests installed with "Compact OS" store their system files as
-    // WOF reparse points; libguestfs only sees them through the ntfs-3g
-    // system-compression plugin, which Debian does not ship. Nodes prepared
-    // before this check existed lack it, so make sure of it here rather than
-    // fail half an hour later with "No root device found".
-    const ntfsPluginCheck = await executeSSH(config.targetConnectionId, nodeIp, ntfsCompressionPluginCheckCommand())
-    if (!ntfsPluginCheck.output?.trim().endsWith("yes")) {
-      await appendLog(jobId, "Installing the ntfs-3g system-compression plugin for libguestfs (Compact OS Windows guests)...")
-      const pluginInstall = await executeSSH(
-        config.targetConnectionId,
-        nodeIp,
-        `bash -c ${shellEscape(downloadProxyPrefix(await readNodeDownloadProxy(config.targetConnectionId)) + ntfsCompressionPluginInstallScript())}`,
-        10 * 60 * 1000,
-      )
-      if (pluginInstall.success) {
-        await appendLog(jobId, "ntfs-3g system-compression plugin installed", "success")
-      } else {
-        await appendLog(
-          jobId,
-          `Could not install the ntfs-3g system-compression plugin (${(pluginInstall.error || pluginInstall.output || "unknown error").trim().slice(0, 300)}). ` +
-          `A Windows guest using Compact OS will not be recognised; run 'compact /compactos:never' in the guest or install the plugin manually.`,
-          "warn",
-        )
-      }
-    }
-
-    // Probe virt-v2v capability for --block-driver (introduced in 2.2.0).
-    // Debian 12 Bookworm (PVE 8 base) ships virt-v2v 2.0.x which lacks this flag.
-    const blockDriverProbe = await executeSSH(
-      config.targetConnectionId,
-      nodeIp,
-      "virt-v2v --help 2>&1 | grep -q -- '--block-driver' && echo yes || echo no",
-    )
-    const supportsBlockDriver = blockDriverProbe.output?.trim() === "yes"
-    if (!supportsBlockDriver) {
-      await appendLog(
-        jobId,
-        "virt-v2v on this node does not support --block-driver. Falling back to virtio-blk: Windows data disks will be attached on virtio0 (matching the injected viostor.sys driver) instead of scsi0.",
-        "warn",
-      )
+    // Guest conversion off (#1575, vCenter only): virt-v2v never runs, so the
+    // node does not need it, and Phase 6 keeps the boot disk of a Windows
+    // guest on SATA (supportsBlockDriver only matters to converted guests).
+    const supportsBlockDriver = convertGuest
+      ? await checkV2vTools(jobId, config, nodeIp)
+      : true
+    if (!convertGuest) {
+      await appendLog(jobId, "Guest conversion is off: the disks are imported as they are, virt-v2v is not used", "info")
     }
 
     // Resolve the target storage ONCE, before the conversion (#292). Phase 6
@@ -1244,7 +1341,7 @@ export async function runV2vMigrationPipeline(
         await appendLog(
           jobId,
           `Target storage "${config.targetStorage}" (${storageType}) is file-based: ` +
-          `virt-v2v will convert straight into ${directWriteDir}, so the disks can be ` +
+          `${convertGuest ? "virt-v2v will convert" : "the disks are written"} straight into ${directWriteDir}, so the disks can be ` +
           `adopted in place instead of paying a second full copy through qm disk import.`,
           "info",
         )
@@ -1319,8 +1416,8 @@ export async function runV2vMigrationPipeline(
         const smbPass = colonIdx > 0 ? creds.substring(colonIdx + 1) : creds
         const smbHost = (sourceConn.baseUrl || "").replace(/^https?:\/\//, "").replace(/:\d+\/?$/, "").split("/")[0]
         const shareName = (sourceConn as any).hypervShareName || "VMs"
-        // Disks attached to the VM as the host reports them, mapped under the
-        // mount. null when WinRM could not be read.
+        // Disks attached to the VM as the host reports them, mapped as in
+        // the dialog. null when WinRM could not be read.
         let attachedDisks: string[] | null = null
 
         // The offline path copies the disk files as they are: the VM must be
@@ -1365,29 +1462,27 @@ export async function runV2vMigrationPipeline(
           await appendLog(jobId, `Could not verify the source VM state over WinRM: ${msg}`, "warn")
         }
 
-        // Check if already mounted
-        const mountCheck = await executeSSH(config.targetConnectionId, nodeIp, "mountpoint -q /mnt/hyperv && echo mounted || echo not_mounted")
-        if (mountCheck.output?.trim() !== "mounted") {
-          await appendLog(jobId, `Mounting Hyper-V SMB share //${smbHost}/${shareName}...`)
+        await appendLog(jobId, `Mounting Hyper-V SMB share //${smbHost}/${shareName}...`)
 
-          // Ensure cifs-utils is installed
-          const cifsCheck = await executeSSH(config.targetConnectionId, nodeIp, "which mount.cifs")
-          if (!cifsCheck.success || !cifsCheck.output?.trim()) {
-            await appendLog(jobId, "Installing cifs-utils...")
-            await executeSSH(config.targetConnectionId, nodeIp, "apt-get update -qq || true; apt-get install -y cifs-utils")
-          }
-
-          // Mount the share
-          const mountCmd = `mkdir -p /mnt/hyperv && mount -t cifs //${shellEscape(smbHost)}/${shellEscape(shareName)} /mnt/hyperv -o username=${shellEscape(smbUser)},password=${shellEscape(smbPass)},file_mode=0777,dir_mode=0777`
-          const mountResult = await executeSSH(config.targetConnectionId, nodeIp, mountCmd)
-          if (!mountResult.success) {
-            throw new Error(`Failed to mount Hyper-V share: ${mountResult.error || mountResult.output}`)
-          }
-          hypervMounted = true
-          await appendLog(jobId, "Hyper-V SMB share mounted at /mnt/hyperv", "success")
-        } else {
-          await appendLog(jobId, "Hyper-V SMB share already mounted at /mnt/hyperv")
+        // Ensure cifs-utils is installed
+        const cifsCheck = await executeSSH(config.targetConnectionId, nodeIp, "which mount.cifs", undefined, { op: 'migration.v2v' })
+        if (!cifsCheck.success || !cifsCheck.output?.trim()) {
+          await appendLog(jobId, "Installing cifs-utils...")
+          await executeSSH(config.targetConnectionId, nodeIp, "apt-get update -qq || true; apt-get install -y cifs-utils", undefined, { op: 'migration.v2v' })
         }
+
+        // Mount the share, for this job only
+        const mountCmd = `mkdir -p ${hypervMount} && mount -t cifs //${shellEscape(smbHost)}/${shellEscape(shareName)} ${hypervMount} -o username=${shellEscape(smbUser)},password=${shellEscape(smbPass)},file_mode=0777,dir_mode=0777`
+          // The host serves the links, the kernel of the node follows them among
+          // its own files. Best effort: an older node lacks nosymfollow, and each
+          // path is resolved below anyway.
+          + ` && { mount -o remount,bind,nosuid,nodev,noexec,nosymfollow ${hypervMount} 2>/dev/null || true; }`
+        const mountResult = await executeSSH(config.targetConnectionId, nodeIp, mountCmd, undefined, { op: 'migration.v2v' })
+        if (!mountResult.success) {
+          throw new Error(`Failed to mount Hyper-V share: ${mountResult.error || mountResult.output}`)
+        }
+        hypervMounted = true
+        await appendLog(jobId, "Hyper-V SMB share mounted", "success")
 
         // Without paths from the dialog (bulk migration, or a host that
         // reported none) the job takes the disks attached to the VM, read over
@@ -1411,7 +1506,8 @@ export async function runV2vMigrationPipeline(
         // it is unambiguous.
         const resolution = await resolveHypervDiskPaths(
           requestedDisks,
-          (cmd) => executeSSH(config.targetConnectionId, nodeIp, cmd),
+          (cmd) => executeSSH(config.targetConnectionId, nodeIp, cmd, undefined, { op: 'migration.v2v' }),
+          hypervMount,
         )
         // appendLog queues per job, so the notes land in order.
         await Promise.all(resolution.notes.map(note => appendLog(jobId, note, "warn")))
@@ -1425,8 +1521,11 @@ export async function runV2vMigrationPipeline(
     let username = ""
     let host = ""
 
-    const needsCredentials = config.sourceType === "vcenter" ||
-      (config.sourceType === "hyperv" && (!config.diskPaths || config.diskPaths.length === 0))
+    // The password file is virt-v2v's input only: with the conversion off
+    // (#1575) it is never written, so no secret stays on the node (the NFC
+    // export opens its own SOAP session).
+    const needsCredentials = convertGuest && (config.sourceType === "vcenter" ||
+      (config.sourceType === "hyperv" && (!config.diskPaths || config.diskPaths.length === 0)))
 
     if (needsCredentials) {
       await appendLog(jobId, "Preparing source connection credentials...")
@@ -1458,7 +1557,7 @@ export async function runV2vMigrationPipeline(
 
       // Write password file on the target node
       const writeCmd = `printf '%s' ${shellEscape(password)} > ${shellEscape(pwFile)} && chmod 600 ${shellEscape(pwFile)}`
-      const writeResult = await executeSSH(config.targetConnectionId, nodeIp, writeCmd)
+      const writeResult = await executeSSH(config.targetConnectionId, nodeIp, writeCmd, undefined, { op: 'migration.v2v' })
       if (!writeResult.success) {
         throw new Error(`Failed to write password file: ${writeResult.error}`)
       }
@@ -1471,6 +1570,7 @@ export async function runV2vMigrationPipeline(
     // the same lookup the dispatcher made to route the job here; a failure is
     // fatal because the choices cannot be honoured by guessing. Without choices
     // nothing changes.
+    if (config.sourceType === "esxi-direct" && !config.v2vRoot) await checkReportedSpace(jobId, config.guestDisks)
     if (config.sourceType === "esxi-direct" && hasDiskMappings) {
       const esxiConn = await prisma.connection.findUnique({
         where: { id: config.sourceConnectionId },
@@ -1540,12 +1640,12 @@ export async function runV2vMigrationPipeline(
 
       // mkdir + chmod the per-job .ssh directory
       const mkResult = await executeSSH(config.targetConnectionId, nodeIp,
-        `mkdir -p ${shellEscape(sshDir)} && chmod 700 ${shellEscape(sshDir)}`)
+        `mkdir -p ${shellEscape(sshDir)} && chmod 700 ${shellEscape(sshDir)}`, undefined, { op: 'migration.v2v' })
       if (!mkResult.success) throw new Error(`Failed to create ssh dir: ${mkResult.error || mkResult.output}`)
       const khStage = stageEsxiKnownHosts(esxiTrust)
-      const khWrite = await executeSSH(config.targetConnectionId, nodeIp, khStage.command, 30_000, { stdin: khStage.stdin })
+      const khWrite = await executeSSH(config.targetConnectionId, nodeIp, khStage.command, 30_000, { op: 'migration.v2v', stdin: khStage.stdin })
       if (!khWrite.success) throw new Error(`Failed to write the ESXi host keys: ${khWrite.error || khWrite.output}`)
-      const khProbe = await executeSSH(config.targetConnectionId, nodeIp, esxiHostKeyProbeCommand(perJobKnownHosts, username, host, esxiSshPort))
+      const khProbe = await executeSSH(config.targetConnectionId, nodeIp, esxiHostKeyProbeCommand(perJobKnownHosts, username, host, esxiSshPort), undefined, { op: 'migration.v2v' })
       const khRefusal = esxiHostKeyFailure(esxiTrust.endpoint, khProbe.output, khProbe.error)
       if (khRefusal) throw new Error(khRefusal)
       await appendLog(jobId, `ESXi host key checked against ProxCenter: ${esxiTrust.keyTypes.join(", ")} of ${esxiTrust.endpoint}`, "info")
@@ -1555,21 +1655,22 @@ export async function runV2vMigrationPipeline(
         const esxiKey = decryptSecret(sourceConn.sshKeyEnc!)
         const keyEscaped = esxiKey.replaceAll("'", String.raw`'\''`)
         const keyWrite = await executeSSH(config.targetConnectionId, nodeIp,
-          `printf '%s' '${keyEscaped}' > ${shellEscape(keyPath)} && chmod 600 ${shellEscape(keyPath)}`)
+          `printf '%s' '${keyEscaped}' > ${shellEscape(keyPath)} && chmod 600 ${shellEscape(keyPath)}`, undefined, { op: 'migration.v2v' })
         if (!keyWrite.success) throw new Error(`Failed to write SSH key: ${keyWrite.error || keyWrite.output}`)
         await appendLog(jobId, "Using stored ESXi SSH key for virt-v2v", "info")
       } else {
         // Path B: only password auth stored → generate a one-shot keypair on the PVE
         // node, deploy the pubkey to ESXi via sshpass, then point virt-v2v at the
-        // private key. Matches the SSHFS Boot bootstrap in pipeline.ts so admins who
+        // private key. Admins who
         // configured password SSH don't need to switch to key auth just for v2v.
         await appendLog(jobId, "No SSH key stored — generating a one-shot keypair and deploying to ESXi...", "info")
+        const keyComment = `proxcenter-v2v-${jobId}`
         const genResult = await executeSSH(config.targetConnectionId, nodeIp,
-          `ssh-keygen -t rsa -b 4096 -f ${shellEscape(keyPath)} -N '' -q -C ${shellEscape(`proxcenter-v2v-${jobId}`)} 2>&1 && echo KEYGEN_OK`)
+          `ssh-keygen -t rsa -b 4096 -f ${shellEscape(keyPath)} -N '' -q -C ${shellEscape(keyComment)} 2>&1 && echo KEYGEN_OK`, undefined, { op: 'migration.v2v' })
         if (!genResult.success || !genResult.output?.includes("KEYGEN_OK")) {
           throw new Error(`Failed to generate temp SSH key: ${genResult.error || genResult.output}`)
         }
-        const pubKeyResult = await executeSSH(config.targetConnectionId, nodeIp, `cat ${shellEscape(keyPath + ".pub")}`)
+        const pubKeyResult = await executeSSH(config.targetConnectionId, nodeIp, `cat ${shellEscape(keyPath + ".pub")}`, undefined, { op: 'migration.v2v' })
         const pubKey = pubKeyResult.output?.trim()
         if (!pubKey) throw new Error("Failed to read generated public key")
 
@@ -1581,13 +1682,13 @@ export async function runV2vMigrationPipeline(
         // try both so we don't fail on non-default layouts. The login and the remote
         // command are escaped for both shells (the user and host come from the record).
         const deployCmd = sshpassEsxiCommand(esxiSshOpts, esxiSshPort, username, host, authorizedKeysDeployCommand(username, pubKey, "etc"))
-        const deployResult = await executeSSH(config.targetConnectionId, nodeIp, deployCmd, undefined, { stdin: esxiPasswordStdin(esxiPass) })
+        const deployResult = await executeSSH(config.targetConnectionId, nodeIp, deployCmd, undefined, { op: 'migration.v2v', stdin: esxiPasswordStdin(esxiPass) })
         let deployed = !!deployResult.output?.includes("DEPLOYED")
         const deployRefusal = esxiHostKeyFailure(esxiTrust.endpoint, deployResult.output, deployResult.error)
         if (deployRefusal) throw new Error(deployRefusal)
         if (!deployed) {
           const deployCmd2 = sshpassEsxiCommand(esxiSshOpts, esxiSshPort, username, host, authorizedKeysDeployCommand(username, pubKey, "home"))
-          const deployResult2 = await executeSSH(config.targetConnectionId, nodeIp, deployCmd2, undefined, { stdin: esxiPasswordStdin(esxiPass) })
+          const deployResult2 = await executeSSH(config.targetConnectionId, nodeIp, deployCmd2, undefined, { op: 'migration.v2v', stdin: esxiPasswordStdin(esxiPass) })
           deployed = !!deployResult2.output?.includes("DEPLOYED")
         }
         if (!deployed) {
@@ -1596,7 +1697,7 @@ export async function runV2vMigrationPipeline(
 
         // Verify the new key actually logs in before we hand off to virt-v2v.
         const verifyResult = await executeSSH(config.targetConnectionId, nodeIp,
-          esxiKeyLoginProbeCommand(keyPath, `${esxiStrictSshOptions(perJobKnownHosts)} -o BatchMode=yes -o ConnectTimeout=10 -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PubkeyAcceptedAlgorithms=+ssh-rsa,ssh-ed25519`, esxiSshPort, username, host))
+          esxiKeyLoginProbeCommand(keyPath, `${esxiStrictSshOptions(perJobKnownHosts)} -o BatchMode=yes -o ConnectTimeout=10 -o HostKeyAlgorithms=+ssh-rsa,ssh-ed25519 -o KexAlgorithms=+diffie-hellman-group14-sha1,diffie-hellman-group14-sha256 -o PubkeyAcceptedAlgorithms=+ssh-rsa,ssh-ed25519`, esxiSshPort, username, host), undefined, { op: 'migration.v2v' })
         if (!verifyResult.output?.includes("KEYOK")) {
           const probeRefusal = esxiHostKeyFailure(esxiTrust.endpoint, verifyResult.output, verifyResult.error)
           if (probeRefusal) throw new Error(probeRefusal)
@@ -1622,7 +1723,7 @@ export async function runV2vMigrationPipeline(
       ].join('\n')
       const configEscaped = sshConfig.replaceAll("'", String.raw`'\''`)
       const configWrite = await executeSSH(config.targetConnectionId, nodeIp,
-        `printf '%s' '${configEscaped}' > ${shellEscape(configPath)} && chmod 600 ${shellEscape(configPath)}`)
+        `printf '%s' '${configEscaped}' > ${shellEscape(configPath)} && chmod 600 ${shellEscape(configPath)}`, undefined, { op: 'migration.v2v' })
       if (!configWrite.success) throw new Error(`Failed to write ssh config: ${configWrite.error || configWrite.output}`)
 
       // virt-v2v reads the VMDK disks through `nbdkit ssh` which uses libssh, NOT the
@@ -1634,13 +1735,13 @@ export async function runV2vMigrationPipeline(
       // Each step below is kept as a single-prefix executeSSH call so each command
       // matches a prefix in the orchestrator SSH allowlist (ssh_allowlist.go). Long
       // `;`-chained one-liners get 403'd when the first non-matching prefix hits.
-      await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p /root/.ssh && chmod 700 /root/.ssh`)
+      await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p /root/.ssh && chmod 700 /root/.ssh`, undefined, { op: 'migration.v2v' })
       for (const name of knownHostsNames(host, esxiSshPort)) {
         await executeSSH(config.targetConnectionId, nodeIp,
-          `ssh-keygen -R ${shellEscape(name)} -f /root/.ssh/known_hosts`).catch(() => undefined)
+          `ssh-keygen -R ${shellEscape(name)} -f /root/.ssh/known_hosts`, undefined, { op: 'migration.v2v' }).catch(() => undefined)
       }
       const seedRoot = await executeSSH(config.targetConnectionId, nodeIp,
-        `umask 077; cat >> /root/.ssh/known_hosts`, 30_000, { stdin: khStage.stdin })
+        `umask 077; cat >> /root/.ssh/known_hosts`, 30_000, { op: 'migration.v2v', stdin: khStage.stdin })
       if (!seedRoot.success) {
         throw new Error(`Failed to seed /root/.ssh/known_hosts: ${seedRoot.error || seedRoot.output?.substring(0, 200)}. Required for nbdkit (virt-v2v's SSH disk transport) to verify the remote host.`)
       }
@@ -1656,7 +1757,7 @@ export async function runV2vMigrationPipeline(
       const agentSock = `${tempBase}/v2v-agent-${jobId}.sock`
       const agentPidFile = `${tempBase}/v2v-agent-${jobId}.pid`
       const agentStart = await executeSSH(config.targetConnectionId, nodeIp,
-        `ssh-agent -a ${shellEscape(agentSock)}`)
+        `ssh-agent -a ${shellEscape(agentSock)}`, undefined, { op: 'migration.v2v' })
       if (!agentStart.success) {
         throw new Error(`Failed to start ssh-agent: ${agentStart.error || agentStart.output?.substring(0, 200)}`)
       }
@@ -1666,10 +1767,10 @@ export async function runV2vMigrationPipeline(
       }
       const agentPid = agentPidMatch[1]
       await executeSSH(config.targetConnectionId, nodeIp,
-        `printf '%s' ${shellEscape(agentPid)} > ${shellEscape(agentPidFile)}`)
+        `printf '%s' ${shellEscape(agentPid)} > ${shellEscape(agentPidFile)}`, undefined, { op: 'migration.v2v' })
 
       const addKey = await executeSSH(config.targetConnectionId, nodeIp,
-        `SSH_AUTH_SOCK=${shellEscape(agentSock)} ssh-add ${shellEscape(keyPath)}`)
+        `SSH_AUTH_SOCK=${shellEscape(agentSock)} ssh-add ${shellEscape(keyPath)}`, undefined, { op: 'migration.v2v' })
       if (!addKey.success) {
         throw new Error(`Failed to load key into ssh-agent: ${addKey.error || addKey.output?.substring(0, 200)}`)
       }
@@ -1704,11 +1805,12 @@ export async function runV2vMigrationPipeline(
       if (disks.length === 0) {
         throw new Error("No disks found on Nutanix VM")
       }
+      nutanixDiskBytes = disks.reduce((sum, d) => sum + d.sizeBytes, 0)
       await appendLog(jobId, `Found ${disks.length} disk(s) to download: ${disks.map(d => `${d.uuid} (${d.volumeGroupUuid ? 'VG' : 'direct'}, ${(d.sizeBytes / 1073741824).toFixed(1)} GB)`).join(', ')}`)
 
       // Prepare download directory on target node
       const downloadDir = `${tempBase}/nutanix-${jobId}`
-      await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p ${shellEscape(downloadDir)}`)
+      await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p ${shellEscape(downloadDir)}`, undefined, { op: 'migration.v2v' })
 
       const diskPaths: string[] = []
 
@@ -1750,7 +1852,7 @@ export async function runV2vMigrationPipeline(
         // Prism must not add a directive (an `output` elsewhere is a root file write).
         const cfgContent = `header = ${curlConfigQuoted(`Authorization: ${authHeader}`)}\noutput = ${curlConfigQuoted(diskPath)}\nurl = ${curlConfigQuoted(downloadUrl)}\nsilent\n${insecureTLS ? "insecure" : ""}`
         const writeCfg = await executeSSH(config.targetConnectionId, nodeIp,
-          `printf '%s' ${shellEscape(cfgContent)} > ${shellEscape(curlCfg)} && chmod 600 ${shellEscape(curlCfg)}`)
+          `printf '%s' ${shellEscape(cfgContent)} > ${shellEscape(curlCfg)} && chmod 600 ${shellEscape(curlCfg)}`, undefined, { op: 'migration.v2v' })
         if (!writeCfg.success) {
           throw new Error(`Failed to write curl config: ${writeCfg.error}`)
         }
@@ -1761,13 +1863,13 @@ export async function runV2vMigrationPipeline(
         const downloadInner = `curl -K ${shellEscape(curlCfg)} && rm -f ${shellEscape(curlCfg)} && echo done > ${shellEscape(`${diskPath}.complete`)}`
         // In a process group of its own, so a cancel or a stall stops curl
         // instead of leaving it downloading into a removed directory (roadmap#217).
-        const launchResult = await executeSSH(config.targetConnectionId, nodeIp, detachedProcessGroupCommand(downloadInner))
+        const launchResult = await executeSSH(config.targetConnectionId, nodeIp, detachedProcessGroupCommand(downloadInner), undefined, { op: 'migration.v2v' })
         const curlPid = parseBackgroundPid(launchResult.output)
         if (!launchResult.success || !curlPid) {
           throw new Error(`Failed to start disk ${i + 1} download: ${launchResult.error || launchResult.output}`)
         }
         const stopDownload = () =>
-          executeSSH(config.targetConnectionId, nodeIp, stopProcessGroupCommand(curlPid, 5), V2V_STOP_SSH_TIMEOUT_MS).catch(() => {})
+          executeSSH(config.targetConnectionId, nodeIp, stopProcessGroupCommand(curlPid, 5), V2V_STOP_SSH_TIMEOUT_MS, { op: 'migration.v2v' }).catch(() => {})
 
         // Poll download progress until complete
         const expectedSize = disk.sizeBytes
@@ -1784,12 +1886,12 @@ export async function runV2vMigrationPipeline(
 
           // Check if download completed
           const completeCheck = await executeSSH(config.targetConnectionId, nodeIp,
-            `test -f ${shellEscape(diskPath)}.complete && echo yes || echo no`)
+            `test -f ${shellEscape(diskPath)}.complete && echo yes || echo no`, undefined, { op: 'migration.v2v' })
           if (completeCheck.output?.trim() === "yes") break
 
           // Check file size progress
           const statResult = await executeSSH(config.targetConnectionId, nodeIp,
-            `stat -c '%s' ${shellEscape(diskPath)} 2>/dev/null || echo 0`)
+            `stat -c '%s' ${shellEscape(diskPath)} 2>/dev/null || echo 0`, undefined, { op: 'migration.v2v' })
           const currentSize = Number(statResult.output?.trim() || "0")
 
           // Detect stalled download
@@ -1820,7 +1922,7 @@ export async function runV2vMigrationPipeline(
         }
 
         // Verify file size
-        const statResult = await executeSSH(config.targetConnectionId, nodeIp, `stat -c '%s' ${shellEscape(diskPath)}`)
+        const statResult = await executeSSH(config.targetConnectionId, nodeIp, `stat -c '%s' ${shellEscape(diskPath)}`, undefined, { op: 'migration.v2v' })
         if (!statResult.success || !statResult.output?.trim() || statResult.output.trim() === "0") {
           throw new Error(`Downloaded disk file is empty or missing: ${diskPath}`)
         }
@@ -1829,7 +1931,21 @@ export async function runV2vMigrationPipeline(
 
         // complete marker cleaned up with the nutanix download dir at end of pipeline
 
-        diskPaths.push(diskPath)
+        // Prism serves the raw content of the disk. A file smaller than the
+        // disk is not that content: taken as qcow2 when it is one that stands
+        // alone, and named so, since the name gives the format from here on.
+        let sourceFile = diskPath
+        if (fileSize < disk.sizeBytes) {
+          const info = await executeSSH(config.targetConnectionId, nodeIp, qcow2InfoCommand(diskPath), undefined, { op: 'migration.v2v' })
+          if (isStandaloneQcow2(info.output)) {
+            sourceFile = `${downloadDir}/disk-${i}.qcow2`
+            const renamed = await executeSSH(config.targetConnectionId, nodeIp, `mv -f ${shellEscape(diskPath)} ${shellEscape(sourceFile)}`, undefined, { op: 'migration.v2v' })
+            if (!renamed.success) throw new Error(`Could not rename ${diskPath}: ${renamed.error || renamed.output}`)
+          } else {
+            await appendLog(jobId, `Disk ${i + 1}: the file downloaded (${fileSize} bytes) is smaller than the disk (${disk.sizeBytes} bytes); read as raw`, "warn")
+          }
+        }
+        diskPaths.push(sourceFile)
       }
 
       // Set diskPaths on config for the virt-v2v step
@@ -1871,6 +1987,7 @@ export async function runV2vMigrationPipeline(
 
       const vmConfigXml = await soapGetVmConfig(vmwareSession, config.sourceVmId)
       sourceVmwareConfig = parseVmConfig(vmConfigXml)
+      if (convertGuest && !config.v2vRoot) await checkReportedSpace(jobId, sourceVmwareConfig.guestDisks)
       // Port group names of distributed-switch NICs, for the bulk network table (ui#1333).
       await soapNameDistributedNics(vmwareSession, sourceVmwareConfig.nics)
       const datastoreNames = sourceVmwareConfig.disks.map(d => d.datastoreName).filter(Boolean)
@@ -1896,7 +2013,7 @@ export async function runV2vMigrationPipeline(
       const depsCheck = await executeSSH(
         config.targetConnectionId,
         nodeIp,
-        "which nbdkit >/dev/null 2>&1 && which nbdcopy >/dev/null 2>&1 && echo ok || echo missing",
+        "which nbdkit >/dev/null 2>&1 && which nbdcopy >/dev/null 2>&1 && echo ok || echo missing", undefined, { op: 'migration.v2v' },
       )
       if (depsCheck.output?.trim() !== "ok") {
         await appendLog(
@@ -1909,7 +2026,7 @@ export async function runV2vMigrationPipeline(
           nodeIp,
           // `|| true`: the enterprise-repo 401 of an unsubscribed node must not
           // block a package that lives in Debian main.
-          "apt-get update -qq || true; apt-get install -y nbdkit libnbd-bin",
+          "apt-get update -qq || true; apt-get install -y nbdkit libnbd-bin", undefined, { op: 'migration.v2v' },
         )
         if (!install.success) {
           throw new Error(
@@ -2039,6 +2156,30 @@ export async function runV2vMigrationPipeline(
 
       // Reset to the transferring phase since NFC download is the bulk of the work.
       await updateJob(jobId, "transferring", { progress: 0 })
+      const onNode = (cmd: string) => executeSSH(config.targetConnectionId, nodeIp, cmd, undefined, { op: 'migration.v2v' })
+      // qemu-img and virt-v2v follow the parent and the extents a VMDK names:
+      // a download that names another file would be filled with one of the node.
+      // A disk decoded to raw names nothing, and is only ever opened as raw.
+      const refuseForeignVmdk = async (path: string) => {
+        if (diskFormatOf(path) !== "vmdk") return
+        const info = await onNode(vmdkInfoCommand(path))
+        if (!isStandaloneVmdk(info.output, path)) {
+          throw new Error(`The disk downloaded as ${path} cannot be read, or names another file: ${(info.output ?? "").slice(0, 300)}`)
+        }
+      }
+      // Without a sure figure from VMware Tools, virt-v2v would refuse a nearly full
+      // system drive only once every disk is there: look as soon as the first
+      // one is (discussion 1657). A pinned root may live on another disk, and a
+      // single-disk VM goes straight to virt-v2v.
+      const checkSystemDisk = async ({ index, total, path }: { index: number; total: number; path: string }) => {
+        if (index !== 0 || total < 2) return
+        await refuseForeignVmdk(path)
+        const space = await checkSystemDriveSpace(onNode, tempDir, path)
+        if (space?.ok === false) throw new Error(`Stopped without waiting for the other disks: ${space.cause}. ${LOW_GUEST_SPACE_ADVICE}`)
+        await appendLog(jobId, space
+          ? `Free space on the guest's system drive checked: ${(space.freeMb / 1024).toFixed(1)} GB, enough for the conversion`
+          : "The free space inside the guest could not be read from its first disk; virt-v2v checks it before the conversion")
+      }
       nfcDownloadedDisks = await runVcenterNfcExport({
         jobId,
         targetConnectionId: config.targetConnectionId,
@@ -2055,7 +2196,9 @@ export async function runV2vMigrationPipeline(
         // for the virt-v2v conversion and the import.
         band: { offset: 0, scale: 50 },
         concurrency: resolveNfcConcurrency(config.nfcConcurrency),
+        onDiskReady: convertGuest && !config.v2vRoot && reportedSystemDrive(sourceVmwareConfig.guestDisks)?.room !== "enough" ? checkSystemDisk : undefined,
       }, { appendLog, updateJob, isCancelled })
+      for (const path of nfcDownloadedDisks) await refuseForeignVmdk(path)
 
       // Live migration cutover: all disks are on the PVE node now, so we can
       // power off the source (downtime starts HERE, not at migration start)
@@ -2121,318 +2264,368 @@ export async function runV2vMigrationPipeline(
     if (isCancelled(jobId)) throw new Error("Migration cancelled")
 
     // ── PHASE 4: Execute virt-v2v ──
-    // Don't reset progress for Nutanix or vSAN-NFC (download phase already at 50%).
-    const hasDownloadPhase = config.sourceType === "nutanix" || nfcDownloadedDisks.length > 0
-    if (!hasDownloadPhase) {
-      await updateJob(jobId, "transferring", { progress: 0 })
-    }
-    await appendLog(jobId, `Starting virt-v2v conversion (source: ${config.sourceType}, VM: "${config.sourceVmName}"${nfcDownloadedDisks.length > 0 ? ", transport: NFC" : ""})...`)
-
-    // Multi-disk NFC path: synthesize a libvirt domain XML before we ask
-    // virt-v2v to consume the downloaded VMDKs. virt-v2v's -i disk can only
-    // ingest one disk, so for 2+ disks we switch to -i libvirtxml pointing at
-    // an XML we write ourselves using the source VM's metadata from SOAP.
-    let libvirtXmlPath: string | undefined
-    if (nfcDownloadedDisks.length > 1) {
-      // In the temp dir (which the NFC export already created), NOT in the
-      // conversion output dir: Phase 5 does `cat <outputDir>/*.xml` and must
-      // only ever see virt-v2v's own output XML (#292).
-      libvirtXmlPath = `${tempDir}/vm.xml`
-      const xml = buildSynthesizedLibvirtXml(
-        config.sourceVmName,
-        sourceVmwareConfig?.memoryMB || 1024,
-        sourceVmwareConfig?.numCPU || 1,
-        nfcDownloadedDisks,
-      )
-      await appendLog(jobId, `Multi-disk NFC path: writing synthesized libvirt domain XML for ${nfcDownloadedDisks.length} disks to ${libvirtXmlPath}`, "info")
-      const writeXml = await executeSSH(
-        config.targetConnectionId,
-        nodeIp,
-        `printf '%s' ${shellEscape(xml)} > ${shellEscape(libvirtXmlPath)}`,
-      )
-      if (!writeXml.success) {
-        throw new Error(`Failed to write synthesized libvirt XML on target node: ${writeXml.error || writeXml.output}`)
-      }
-    }
-
-    // Root filesystem pinned by the user in the migration dialog, for the
-    // guests our automatic selection cannot resolve (genuine multi-boot).
-    // Rejected loudly rather than silently ignored: a typo here would send the
-    // job back into the interactive prompt it is meant to avoid.
-    const pinnedRoot = sanitizeV2vRoot(config.v2vRoot)
-    if (config.v2vRoot && !pinnedRoot) {
-      throw new Error(
-        `Invalid root filesystem "${config.v2vRoot}". Expected a device or subvolume name ` +
-        `exactly as printed by virt-v2v, for example /dev/system/root or ` +
-        `btrfsvol:/dev/system/root/@/.snapshots/328/snapshot.`,
-      )
-    }
-    if (pinnedRoot) {
-      await appendLog(jobId, `Converting the root filesystem pinned in the migration options: ${pinnedRoot}`)
-    }
-
-    const v2vCommand = buildV2vCommand(
-      jobId,
-      config,
-      username,
-      host,
-      supportsBlockDriver,
-      // When NFC export ran, virt-v2v consumes the local VMDK files instead of
-      // talking to vCenter. Empty array (the default) keeps the legacy vpx://
-      // path for non-vSAN vCenter VMs and for hyperv/nutanix sources.
-      nfcDownloadedDisks.length > 0 ? nfcDownloadedDisks : undefined,
-      libvirtXmlPath,
-      pinnedRoot || undefined,
-      directWriteDir || undefined,
-    )
-    await appendLog(jobId, `Running virt-v2v on ${config.targetNode}...`)
-
-    // virt-v2v is launched in the background via runVirtV2vWithProgress so we
-    // don't hit the 30s SSH timeout and get live progress updates parsed from
-    // --machine-readable events. Any arbitrary timeout we'd pick here (1h? 4h?)
-    // would be wrong for some real-world VM size/link combination; background
-    // execution with an exit marker removes the cap entirely.
-    const v2vProgressOffset = hasDownloadPhase ? 50 : 0
-    const v2vProgressScale = hasDownloadPhase ? 50 : 100
-    let v2vResult = await runVirtV2vWithProgress(
-      jobId,
-      config,
-      nodeIp,
-      v2vCommand,
-      v2vProgressOffset,
-      v2vProgressScale,
-      directWriteDir || undefined,
-    )
-
-    // Parse progress from output
-    if (v2vResult.output) {
-      await processV2vOutput(jobId, v2vResult.output, hasDownloadPhase ? 50 : 0, hasDownloadPhase ? 50 : 100)
-    }
-
-    // ── Multi-boot recovery (#738) ──
-    // virt-v2v's default is `--root ask`: when guest inspection finds more than
-    // one bootable root it prints a numbered list and waits on stdin, so a
-    // detached run dies with `exception: End_of_file` right after inspection.
-    // Every SLES/openSUSE guest using btrfs snapper snapshots hits this without
-    // being multi-boot at all, because each snapshot subvolume inspects as its
-    // own operating system.
-    //
-    // Two outcomes, both ending in a single retry with an explicit `--root`:
-    // either the list leaves exactly one plausible system and we pick it
-    // ourselves, or several remain and the job parks until an operator chooses.
-    // Cheap on every input path: the prompt comes during inspection, before any
-    // data is copied, and on the NFC path the source VMDKs are already on the
-    // node so nothing is ever downloaded twice.
-    let multiBootHint = ""
-    {
-      const rootPlan = planV2vRootRetry({
-        failed: !v2vResult.success,
-        output: v2vResult.output || "",
-        pinnedRoot,
+    // Guest conversion off (#1575): the downloaded disks are written as they
+    // are where Phase 6 expects the converted images, and the VM gets hardware
+    // the untouched guest has drivers for (Phase 5 and 6).
+    let isWindowsVm = false
+    if (!convertGuest) {
+      if (nfcDownloadedDisks.length === 0) throw new Error("No downloaded disk to import")
+      isWindowsVm = sourceVmwareConfig ? isWindowsSource(sourceVmwareConfig) : false
+      await stageUnconvertedDisks({
+        downloadedDisks: nfcDownloadedDisks,
+        largestDiskBytes: Math.max(0, ...(sourceVmwareConfig?.disks ?? []).map(d => d.capacityBytes)),
+        outputDir,
+        format: v2vOutputFormat(directWriteDir),
+        exec: (cmd, timeoutMs) => executeSSH(config.targetConnectionId, nodeIp, cmd, timeoutMs, { op: 'migration.v2v' }),
+        log: (m, level) => appendLog(jobId, m, level),
       })
-      if (rootPlan.action !== "none") {
-        for (const line of rootPlan.logs) {
-          await appendLog(jobId, line, "warn")
+      if (isWindowsVm) {
+        await appendLog(jobId, "Windows guest: boot disk on SATA and e1000 NICs, whose drivers are built into Windows. Install the VirtIO drivers from the virtio-win ISO afterwards for better disk and network performance and to bring up any VirtIO SCSI data disks.", "warn")
+      }
+    } else {
+      // Don't reset progress for Nutanix or vSAN-NFC (download phase already at 50%).
+      const hasDownloadPhase = config.sourceType === "nutanix" || nfcDownloadedDisks.length > 0
+      if (!hasDownloadPhase) {
+        await updateJob(jobId, "transferring", { progress: 0 })
+      }
+      await appendLog(jobId, `Starting virt-v2v conversion (source: ${config.sourceType}, VM: "${config.sourceVmName}"${nfcDownloadedDisks.length > 0 ? ", transport: NFC" : ""})...`)
+
+      // Multi-disk NFC path: synthesize a libvirt domain XML before we ask
+      // virt-v2v to consume the downloaded VMDKs. virt-v2v's -i disk can only
+      // ingest one disk, so for 2+ disks we switch to -i libvirtxml pointing at
+      // an XML we write ourselves using the source VM's metadata from SOAP.
+      let libvirtXmlPath: string | undefined
+      const sourceFiles = nfcDownloadedDisks.length > 0
+        ? nfcDownloadedDisks
+        : (config.sourceType === "hyperv" || config.sourceType === "nutanix") ? config.diskPaths ?? [] : []
+      if (nfcDownloadedDisks.length > 1 || haveSeveralFormats(sourceFiles)) {
+        // In the temp dir (the NFC export already created it), NOT in the
+        // conversion output dir: Phase 5 does `cat <outputDir>/*.xml` and must
+        // only ever see virt-v2v's own output XML (#292).
+        libvirtXmlPath = `${tempDir}/vm.xml`
+        const xml = buildSynthesizedLibvirtXml(
+          config.sourceVmName,
+          sourceVmwareConfig?.memoryMB || 1024,
+          sourceVmwareConfig?.numCPU || 1,
+          sourceFiles,
+        )
+        if (nfcDownloadedDisks.length === 0) {
+          await executeSSH(config.targetConnectionId, nodeIp, `mkdir -p ${shellEscape(tempDir)}`, undefined, { op: 'migration.v2v' })
         }
-      }
-      let retryRoot: string | null = null
-      if (rootPlan.action === "retry") {
-        retryRoot = rootPlan.device
-      } else if (rootPlan.action === "hint") {
-        // Several plausible systems: converting the wrong one would produce a VM
-        // that does not boot, so the operator decides. Kept as the error hint too,
-        // in case nobody answers before the gate expires.
-        multiBootHint = rootPlan.hint
-        retryRoot = await awaitOperatorRootChoice(jobId, rootPlan.candidates)
-      }
-      if (retryRoot) {
-        // Drop the partial converted disks of the failed attempt: Phase 6 lists
-        // everything in outputDir that is not a .xml/.vmdk and would otherwise
-        // attach a truncated leftover as an extra disk. Since #292 the NFC
-        // source VMDKs and the synthesized vm.xml live in the temp directory,
-        // but the narrow `*-sd?` pattern (virt-v2v's -o local naming) is kept:
-        // in non-direct-write mode outputDir IS the temp directory and those
-        // inputs must survive the retry.
-        await executeSSH(
+        await appendLog(jobId, `${nfcDownloadedDisks.length > 0 ? "Multi-disk NFC path" : "Source disks of several formats"}: writing synthesized libvirt domain XML for ${sourceFiles.length} disks to ${libvirtXmlPath}`, "info")
+        const writeXml = await executeSSH(
           config.targetConnectionId,
           nodeIp,
-          `find ${shellEscape(outputDir)} -maxdepth 1 -name '*-sd?' -type f -delete`,
-        ).catch(() => {})
-        const retryCommand = buildV2vCommand(
-          jobId,
-          config,
-          username,
-          host,
-          supportsBlockDriver,
-          nfcDownloadedDisks.length > 0 ? nfcDownloadedDisks : undefined,
-          libvirtXmlPath,
-          retryRoot,
-          directWriteDir || undefined,
+          `printf '%s' ${shellEscape(xml)} > ${shellEscape(libvirtXmlPath)}`, undefined, { op: 'migration.v2v' },
         )
-        v2vResult = await runVirtV2vWithProgress(
-          jobId,
-          config,
-          nodeIp,
-          retryCommand,
-          v2vProgressOffset,
-          v2vProgressScale,
-          directWriteDir || undefined,
-        )
-        if (v2vResult.output) {
-          await processV2vOutput(jobId, v2vResult.output, v2vProgressOffset, v2vProgressScale)
+        if (!writeXml.success) {
+          throw new Error(`Failed to write synthesized libvirt XML on target node: ${writeXml.error || writeXml.output}`)
         }
       }
-    }
 
-    // NTFS dirty-flag detection is kept only for the error-hint logic below:
-    // if virt-v2v fails with this pattern, we enrich the thrown error with a
-    // clear actionable message. We intentionally do NOT try to preprocess the
-    // disk (ntfsfix / qemu-nbd / ntfs-3g force mount chain) here anymore:
-    // libguestfs refuses dirty-NTFS RW mounts by design (safety against data
-    // loss) and our pre-processing attempts proved unreliable across different
-    // guest Windows versions and tool stacks. The correct fix lives on the
-    // source side: a clean Windows shutdown (powercfg /h off + shutdown /s /f)
-    // for the Offline path, or running VMware Tools in the guest so VSS can
-    // quiesce the snapshot for the Live path.
-    const isNtfsError = !v2vResult.success && v2vResult.output &&
-      /read.only|not cleanly unmounted|ntfs.*dirty|mounted read.only|windows hibernat|Fast Restart/i.test(v2vResult.output)
-
-    // Clean up password file regardless of result
-    if (needsCredentials) {
-      await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(pwFile)}`).catch(() => {})
-    }
-
-    // EL10 on a CPU type below x86-64-v3 does not boot (#1000): the inspection
-    // names the guest's version, whatever the source hypervisor said.
-    const el10Warning = v2vResult.success ? el10InspectionWarning(v2vResult.output || "", config.cpuType) : null
-    if (el10Warning) await appendLog(jobId, el10Warning, "warn")
-    if (!v2vResult.success) {
-      const rawError = v2vResult.error || v2vResult.output?.substring(0, 500) || ""
-      const fullOutput = v2vResult.output || ""
-      // Source-VM errors virt-v2v cannot work around: the package database is
-      // corrupted (typically because the guest filesystem is mounted read-only
-      // or crashed mid-install). virt-v2v needs dpkg/rpm to inject virtio
-      // drivers and update initramfs, so it fails hard. No retry possible on
-      // our side: the user has to repair the source guest first.
-      const hasDpkgCorruption = /dpkg:\s+unrecoverable fatal error/i.test(fullOutput)
-      const hasRpmCorruption = /rpm:\s+error:\s+rpmdb|error:\s+rpmdbNextIterator/i.test(fullOutput)
-      let hint = ""
-      if (hasDpkgCorruption || hasRpmCorruption) {
-        hint = "\n\nHint: the source VM's package database appears corrupted (often caused by a read-only root filesystem or a crash during a package install). Boot the VM at the source, repair the dpkg/rpm state (e.g. fsck the root FS, fix any truncated files under /var/lib/dpkg/info/, or run 'rpm --rebuilddb'), then retry the migration."
-      } else if (isNtfsError) {
-        // Two distinct root causes, with distinct fixes. Tell the user both
-        // and let them pick based on whether they used Live or Offline.
-        hint = "\n\nHint: Windows NTFS was captured with the 'dirty' flag set (\"not cleanly unmounted\" / \"Fast Restart\" / \"Windows Hibernation\"). virt-v2v needs to mount the filesystem read-write to inject virtio drivers, and libguestfs refuses a dirty NTFS by design to avoid data corruption. Two root causes and fixes:\n" +
-          "  • OFFLINE migration: Windows was shut down with Fast Startup enabled (default on Windows 10/11/Server 2022+), which is really a hybrid hibernation. Inside the guest run `powercfg /h off` then `shutdown /s /f /t 0` for a full cold shutdown, then retry.\n" +
-          "  • LIVE migration: VSS quiesce did not actually run in the guest (VMware Tools absent, stopped, or VSS writers broken), so the snapshot is crash-consistent with Windows mid-write. Install / repair VMware Tools in the guest (Tools must be in the guestToolsRunning state) and retry, or fall back to Offline with the clean shutdown above."
-      } else if (multiBootHint) {
-        // Guest inspection found several plausible systems and the automatic
-        // selection refused to guess. The hint lists the exact values to use.
-        hint = multiBootHint
-      } else if (/Enter a number between 1 and \d+/.test(fullOutput)) {
-        // virt-v2v asked again even though we pinned a root (or retried with
-        // one): the pinned value does not match any inspected root.
-        hint = "\n\nHint: virt-v2v stopped to ask which root filesystem to convert, which means " +
-          "the root filesystem it was given does not match any root found by guest inspection. " +
-          "Use one of the values listed just above the question in this log, exactly as printed, " +
-          "in the \"Root filesystem (advanced)\" field of the migration dialog."
+      // Root filesystem pinned by the user in the migration dialog, for the
+      // guests our automatic selection cannot resolve (genuine multi-boot).
+      // Rejected loudly rather than silently ignored: a typo here would send the
+      // job back into the interactive prompt it is meant to avoid.
+      const pinnedRoot = sanitizeV2vRoot(config.v2vRoot)
+      if (config.v2vRoot && !pinnedRoot) {
+        throw new Error(
+          `Invalid root filesystem "${config.v2vRoot}". Expected a device or subvolume name ` +
+          `exactly as printed by virt-v2v, for example /dev/system/root or ` +
+          `btrfsvol:/dev/system/root/@/.snapshots/328/snapshot.`,
+        )
       }
-      throw new Error(`virt-v2v failed: ${rawError}${hint}`)
-    }
-    await appendLog(jobId, "virt-v2v conversion completed", "success")
-
-    // Cleanup the NFC-downloaded source VMDKs now that virt-v2v has produced
-    // its converted outputs (named <basename>-sda, -sdb, ... under outputDir).
-    // Leaving them around would cause Phase 6 ("Listing converted disk files")
-    // to pick them up and attach them as extra disks on the Proxmox VM (seen
-    // in real migrations as a duplicate scsi1 alongside the correct scsi0).
-    // We also free the temp-storage space here, not in the finally block, so
-    // subsequent phases have room to breathe if Proxmox storage is the same
-    // mount as the temp output dir.
-    if (nfcDownloadedDisks.length > 0) {
-      for (const p of nfcDownloadedDisks) {
-        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(p)}`).catch(() => {})
+      if (pinnedRoot) {
+        await appendLog(jobId, `Converting the root filesystem pinned in the migration options: ${pinnedRoot}`)
       }
-      await appendLog(jobId, `Cleaned up ${nfcDownloadedDisks.length} NFC source VMDK(s) from ${tempDir}`, "info")
-      // Clear the array so the finally-block doesn't try to rm them again.
-      nfcDownloadedDisks = []
-    }
-    // Same treatment for our synthesized input XML in multi-disk mode: Phase 5
-    // does `cat ${outputDir}/*.xml` and would concat our input XML with the
-    // output domain XML that virt-v2v wrote — leading to a duplicated disk list
-    // and garbled VM metadata. Remove the input XML now that virt-v2v no longer
-    // needs it.
-    if (libvirtXmlPath) {
-      await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(libvirtXmlPath)}`).catch(() => {})
-    }
 
-    if (isCancelled(jobId)) throw new Error("Migration cancelled")
+      const v2vCommand = buildV2vCommand(
+        jobId,
+        config,
+        username,
+        host,
+        supportsBlockDriver,
+        // When NFC export ran, virt-v2v consumes the local VMDK files instead of
+        // talking to vCenter. Empty array (the default) keeps the legacy vpx://
+        // path for non-vSAN vCenter VMs and for hyperv/nutanix sources.
+        nfcDownloadedDisks.length > 0 ? nfcDownloadedDisks : undefined,
+        libvirtXmlPath,
+        pinnedRoot || undefined,
+        directWriteDir || undefined,
+      )
+      await appendLog(jobId, `Running virt-v2v on ${config.targetNode}...`)
 
-    // ── PHASE 4.5: Inject virtio-win-guest-tools for Windows VMs ──
-    // Detect Windows from virt-v2v output (looks for "Windows" in inspection output)
-    const isWindowsVm = v2vResult.output && /windows/i.test(v2vResult.output)
+      // virt-v2v is launched in the background via runVirtV2vWithProgress so we
+      // don't hit the 30s SSH timeout and get live progress updates parsed from
+      // --machine-readable events. Any arbitrary timeout we'd pick here (1h? 4h?)
+      // would be wrong for some real-world VM size/link combination; background
+      // execution with an exit marker removes the cap entirely.
+      const v2vProgressOffset = hasDownloadPhase ? 50 : 0
+      const v2vProgressScale = hasDownloadPhase ? 50 : 100
+      const sourceDiskBytes = nutanixDiskBytes ||
+        (sourceVmwareConfig?.disks ?? []).reduce((sum, d) => sum + d.capacityBytes, 0)
+      let v2vResult = await runVirtV2vWithProgress(
+        jobId,
+        config,
+        nodeIp,
+        v2vCommand,
+        v2vProgressOffset,
+        v2vProgressScale,
+        directWriteDir || undefined,
+        sourceDiskBytes,
+      )
 
-    if (isWindowsVm) {
-      await appendLog(jobId, "Windows VM detected, checking for guest tools injection...")
+      // Parse progress from output
+      if (v2vResult.output) {
+        await processV2vOutput(jobId, v2vResult.output, hasDownloadPhase ? 50 : 0, hasDownloadPhase ? 50 : 100)
+      }
 
-      // Find the converted disk (the main -sda file)
-      const findDiskResult = await executeSSH(config.targetConnectionId, nodeIp,
-        `find ${shellEscape(outputDir)} -name "*-sda" -type f | head -1`)
-      const convertedDisk = findDiskResult.output?.trim()
-
-      if (convertedDisk) {
-        // Check virt-customize + virtio-win ISO availability
-        const toolsCheck = await executeSSH(config.targetConnectionId, nodeIp,
-          `which virt-customize && test -f /usr/share/virtio-win/virtio-win.iso && echo ok`)
-
-        if (toolsCheck.success && toolsCheck.output?.trim().endsWith("ok")) {
-          await appendLog(jobId, "Injecting virtio-win-guest-tools.exe for firstboot installation...")
-
-          // Mount ISO, extract guest tools, inject with virt-customize
-          const mountDir = `${tempBase}/virtio-mount-${jobId}`
-          const injectCmd = [
-            `mkdir -p ${shellEscape(mountDir)}`,
-            `mount -o loop,ro /usr/share/virtio-win/virtio-win.iso ${shellEscape(mountDir)}`,
-            // Check if guest tools exe exists on the ISO
-            `test -f ${shellEscape(mountDir)}/virtio-win-guest-tools.exe`,
-            // Inject the exe into the disk and schedule silent install at firstboot
-            `virt-customize -a ${shellEscape(convertedDisk)}` +
-              ` --copy-in ${shellEscape(mountDir)}/virtio-win-guest-tools.exe:/Windows/Temp/` +
-              String.raw` --firstboot-command 'C:\Windows\Temp\virtio-win-guest-tools.exe /S /v"/qn REBOOT=ReallySuppress"'`,
-            `umount ${shellEscape(mountDir)}`,
-            `rmdir ${shellEscape(mountDir)}`,
-          ].join(" && ")
-
-          const injectResult = await executeSSH(config.targetConnectionId, nodeIp, injectCmd)
-          if (injectResult.success) {
-            await appendLog(jobId, "Guest tools injected (will install silently on first boot)", "success")
-          } else {
-            // Non-blocking: clean up mount and continue
-            await executeSSH(config.targetConnectionId, nodeIp, `umount ${shellEscape(mountDir)} 2>/dev/null; rmdir ${shellEscape(mountDir)} 2>/dev/null`).catch(() => {})
-            await appendLog(jobId, `Guest tools injection failed (non-blocking): ${injectResult.error || injectResult.output?.substring(0, 200)}`, "warn")
+      // ── Multi-boot recovery (#738) ──
+      // virt-v2v's default is `--root ask`: when guest inspection finds more than
+      // one bootable root it prints a numbered list and waits on stdin, so a
+      // detached run dies with `exception: End_of_file` right after inspection.
+      // Every SLES/openSUSE guest using btrfs snapper snapshots hits this without
+      // being multi-boot at all, because each snapshot subvolume inspects as its
+      // own operating system.
+      //
+      // Two outcomes, both ending in a single retry with an explicit `--root`:
+      // either the list leaves exactly one plausible system and we pick it
+      // ourselves, or several remain and the job parks until an operator chooses.
+      // Cheap on every input path: the prompt comes during inspection, before any
+      // data is copied, and on the NFC path the source VMDKs are already on the
+      // node so nothing is ever downloaded twice.
+      let multiBootHint = ""
+      {
+        const rootPlan = planV2vRootRetry({
+          failed: !v2vResult.success,
+          output: v2vResult.output || "",
+          pinnedRoot,
+        })
+        if (rootPlan.action !== "none") {
+          for (const line of rootPlan.logs) {
+            await appendLog(jobId, line, "warn")
           }
-        } else {
-          await appendLog(jobId, "virt-customize or virtio-win ISO not available, skipping guest tools injection", "warn")
+        }
+        let retryRoot: string | null = null
+        if (rootPlan.action === "retry") {
+          retryRoot = rootPlan.device
+        } else if (rootPlan.action === "hint") {
+          // Several plausible systems: converting the wrong one would produce a VM
+          // that does not boot, so the operator decides. Kept as the error hint too,
+          // in case nobody answers before the gate expires.
+          multiBootHint = rootPlan.hint
+          retryRoot = await awaitOperatorRootChoice(jobId, rootPlan.candidates)
+        }
+        if (retryRoot) {
+          // Drop the partial converted disks of the failed attempt: Phase 6 lists
+          // everything in outputDir that is not a .xml/.vmdk and would otherwise
+          // attach a truncated leftover as an extra disk. Since #292 the NFC
+          // source VMDKs and the synthesized vm.xml live in the temp directory,
+          // but the narrow `*-sd?` pattern (virt-v2v's -o local naming) is kept:
+          // in non-direct-write mode outputDir IS the temp directory and those
+          // inputs must survive the retry.
+          await executeSSH(
+            config.targetConnectionId,
+            nodeIp,
+            `find ${shellEscape(outputDir)} -maxdepth 1 -name '*-sd?' -type f -delete`, undefined, { op: 'migration.v2v' },
+          ).catch(() => {})
+          const retryCommand = buildV2vCommand(
+            jobId,
+            config,
+            username,
+            host,
+            supportsBlockDriver,
+            nfcDownloadedDisks.length > 0 ? nfcDownloadedDisks : undefined,
+            libvirtXmlPath,
+            retryRoot,
+            directWriteDir || undefined,
+          )
+          v2vResult = await runVirtV2vWithProgress(
+            jobId,
+            config,
+            nodeIp,
+            retryCommand,
+            v2vProgressOffset,
+            v2vProgressScale,
+            directWriteDir || undefined,
+            sourceDiskBytes,
+          )
+          if (v2vResult.output) {
+            await processV2vOutput(jobId, v2vResult.output, v2vProgressOffset, v2vProgressScale)
+          }
         }
       }
 
-      // Windows Server keeps the data disks offline on their new controller,
-      // and virt-v2v's own first-boot script misses vioscsi disks
-      // (windows-online-disks.ts). The script's files stay out of outputDir:
-      // Phase 6 attaches whatever it finds there.
-      const listed = await executeSSH(config.targetConnectionId, nodeIp,
-        `find ${shellEscape(outputDir)} -maxdepth 1 -type f -name "*-sd*" | sort`)
-      const converted = (listed.output || "").split("\n").map(f => f.trim()).filter(Boolean)
-      const bootDisk = converted.find(f => f.endsWith("-sda"))
-      if (bootDisk && converted.length > 1) {
-        const ps1 = `${tempBase}/online-disks-${jobId}.ps1`
-        const log = `${tempBase}/online-disks-${jobId}.log`
-        const r = await executeSSH(config.targetConnectionId, nodeIp,
-          `${windowsOnlineDisksCommand({ disk: shellEscape(bootDisk), disks: converted.length, localPath: shellEscape(ps1), logPath: shellEscape(log) })}\n`
-            + `RC=$?; tail -n 3 ${shellEscape(log)}; rm -f ${shellEscape(ps1)} ${shellEscape(log)}; exit $RC`,
-          V2V_CUSTOMIZE_TIMEOUT_MS)
-        if (r.success) await appendLog(jobId, windowsOnlineDisksScheduled(converted.length - 1), "success")
-        else await appendLog(jobId, windowsOnlineDisksFailed((r.output || r.error || "").replaceAll(/\s+/g, " ").trim().substring(0, 200)), "warn")
+      // NTFS dirty-flag detection is kept only for the error-hint logic below:
+      // if virt-v2v fails with this pattern, we enrich the thrown error with a
+      // clear actionable message. We intentionally do NOT try to preprocess the
+      // disk (ntfsfix / qemu-nbd / ntfs-3g force mount chain) here anymore:
+      // libguestfs refuses dirty-NTFS RW mounts by design (safety against data
+      // loss) and our pre-processing attempts proved unreliable across different
+      // guest Windows versions and tool stacks. The correct fix lives on the
+      // source side: a clean Windows shutdown (powercfg /h off + shutdown /s /f)
+      // for the Offline path, or running VMware Tools in the guest so VSS can
+      // quiesce the snapshot for the Live path.
+      const isNtfsError = !v2vResult.success && v2vResult.output &&
+        /read.only|not cleanly unmounted|ntfs.*dirty|mounted read.only|windows hibernat|Fast Restart/i.test(v2vResult.output)
+
+      // Clean up password file regardless of result
+      if (needsCredentials) {
+        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(pwFile)}`, undefined, { op: 'migration.v2v' }).catch(() => {})
+      }
+
+      // EL10 on a CPU type below x86-64-v3 does not boot (#1000): the inspection
+      // names the guest's version, whatever the source hypervisor said.
+      const el10Warning = v2vResult.success ? el10InspectionWarning(v2vResult.output || "", config.cpuType) : null
+      if (el10Warning) await appendLog(jobId, el10Warning, "warn")
+      if (!v2vResult.success) {
+        const rawError = v2vResult.error || v2vResult.output?.substring(0, 500) || ""
+        const fullOutput = v2vResult.output || ""
+        // Source-VM errors virt-v2v cannot work around: the package database is
+        // corrupted (typically because the guest filesystem is mounted read-only
+        // or crashed mid-install). virt-v2v needs dpkg/rpm to inject virtio
+        // drivers and update initramfs, so it fails hard. No retry possible on
+        // our side: the user has to repair the source guest first.
+        const hasDpkgCorruption = /dpkg:\s+unrecoverable fatal error/i.test(fullOutput)
+        const hasRpmCorruption = /rpm:\s+error:\s+rpmdb|error:\s+rpmdbNextIterator/i.test(fullOutput)
+        const lowSpace = lowGuestSpaceCause(fullOutput)
+        let hint = ""
+        if (lowSpace) {
+          hint = `\n\nHint: ${lowSpace}. ${LOW_GUEST_SPACE_ADVICE}`
+        } else if (hasDpkgCorruption || hasRpmCorruption) {
+          hint = "\n\nHint: the source VM's package database appears corrupted (often caused by a read-only root filesystem or a crash during a package install). Boot the VM at the source, repair the dpkg/rpm state (e.g. fsck the root FS, fix any truncated files under /var/lib/dpkg/info/, or run 'rpm --rebuilddb'), then retry the migration."
+        } else if (isNtfsError) {
+          // Two distinct root causes, with distinct fixes. Tell the user both
+          // and let them pick based on whether they used Live or Offline.
+          hint = "\n\nHint: Windows NTFS was captured with the 'dirty' flag set (\"not cleanly unmounted\" / \"Fast Restart\" / \"Windows Hibernation\"). virt-v2v needs to mount the filesystem read-write to inject virtio drivers, and libguestfs refuses a dirty NTFS by design to avoid data corruption. Two root causes and fixes:\n" +
+            "  • OFFLINE migration: Windows was shut down with Fast Startup enabled (default on Windows 10/11/Server 2022+), which is really a hybrid hibernation. Inside the guest run `powercfg /h off` then `shutdown /s /f /t 0` for a full cold shutdown, then retry.\n" +
+            "  • LIVE migration: VSS quiesce did not actually run in the guest (VMware Tools absent, stopped, or VSS writers broken), so the snapshot is crash-consistent with Windows mid-write. Install / repair VMware Tools in the guest (Tools must be in the guestToolsRunning state) and retry, or fall back to Offline with the clean shutdown above."
+        } else if (multiBootHint) {
+          // Guest inspection found several plausible systems and the automatic
+          // selection refused to guess. The hint lists the exact values to use.
+          hint = multiBootHint
+        } else if (/Enter a number between 1 and \d+/.test(fullOutput)) {
+          // virt-v2v asked again even though we pinned a root (or retried with
+          // one): the pinned value does not match any inspected root.
+          hint = "\n\nHint: virt-v2v stopped to ask which root filesystem to convert, which means " +
+            "the root filesystem it was given does not match any root found by guest inspection. " +
+            "Use one of the values listed just above the question in this log, exactly as printed, " +
+            "in the \"Root filesystem (advanced)\" field of the migration dialog."
+        }
+        // No operating system found (#1602): say why when virt-v2v read disks
+        // that are on the node, read-only and only now that it has failed.
+        if (!hint && isInspectionFailure(fullOutput)) {
+          const localDisks = nfcDownloadedDisks.length > 0
+            ? nfcDownloadedDisks
+            : (config.sourceType === "hyperv" || config.sourceType === "nutanix") ? config.diskPaths ?? [] : []
+          const diagnosis = localDisks.length > 0
+            ? await runInspectionProbe(cmd => executeSSH(config.targetConnectionId, nodeIp, cmd, undefined, { op: 'migration.v2v' }), tempDir, localDisks)
+            : null
+          if (diagnosis) {
+            await appendLog(jobId, diagnosis, "warn")
+            hint = `\n\nHint: ${diagnosis}`
+          } else if (localDisks.length === 0) {
+            hint = "\n\nHint: guest inspection found no operating system on the disks virt-v2v read from the source, and ProxCenter only examines disks copied to the node. A warm migration with guest conversion, or its migration test, says why without touching the source."
+          }
+        }
+        throw new Error(`virt-v2v failed: ${rawError}${hint}`)
+      }
+      await appendLog(jobId, "virt-v2v conversion completed", "success")
+
+      // Cleanup the NFC-downloaded source VMDKs now that virt-v2v has produced
+      // its converted outputs (named <basename>-sda, -sdb, ... under outputDir).
+      // Leaving them around would cause Phase 6 ("Listing converted disk files")
+      // to pick them up and attach them as extra disks on the Proxmox VM (seen
+      // in real migrations as a duplicate scsi1 alongside the correct scsi0).
+      // We also free the temp-storage space here, not in the finally block, so
+      // subsequent phases have room to breathe if Proxmox storage is the same
+      // mount as the temp output dir.
+      if (nfcDownloadedDisks.length > 0) {
+        for (const p of nfcDownloadedDisks) {
+          await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(p)}`, undefined, { op: 'migration.v2v' }).catch(() => {})
+        }
+        await appendLog(jobId, `Cleaned up ${nfcDownloadedDisks.length} NFC source VMDK(s) from ${tempDir}`, "info")
+        // Clear the array so the finally-block doesn't try to rm them again.
+        nfcDownloadedDisks = []
+      }
+      // Same treatment for our synthesized input XML in multi-disk mode: Phase 5
+      // does `cat ${outputDir}/*.xml` and would concat our input XML with the
+      // output domain XML that virt-v2v wrote — leading to a duplicated disk list
+      // and garbled VM metadata. Remove the input XML now that virt-v2v no longer
+      // needs it.
+      if (libvirtXmlPath) {
+        await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(libvirtXmlPath)}`, undefined, { op: 'migration.v2v' }).catch(() => {})
+      }
+
+      if (isCancelled(jobId)) throw new Error("Migration cancelled")
+
+      // ── PHASE 4.5: Inject virtio-win-guest-tools for Windows VMs ──
+      // Detect Windows from virt-v2v output (looks for "Windows" in inspection output)
+      isWindowsVm = !!v2vResult.output && /windows/i.test(v2vResult.output)
+      const convertedFormat = v2vOutputFormat(directWriteDir)
+
+      if (isWindowsVm) {
+        await appendLog(jobId, "Windows VM detected, checking for guest tools injection...")
+
+        // Find the converted disk (the main -sda file)
+        const findDiskResult = await executeSSH(config.targetConnectionId, nodeIp,
+          `find ${shellEscape(outputDir)} -name "*-sda" -type f | head -1`, undefined, { op: 'migration.v2v' })
+        const convertedDisk = findDiskResult.output?.trim()
+
+        if (convertedDisk) {
+          // Check virt-customize + virtio-win ISO availability
+          const toolsCheck = await executeSSH(config.targetConnectionId, nodeIp,
+            `which virt-customize && test -f /usr/share/virtio-win/virtio-win.iso && echo ok`, undefined, { op: 'migration.v2v' })
+
+          if (toolsCheck.success && toolsCheck.output?.trim().endsWith("ok")) {
+            await appendLog(jobId, "Injecting virtio-win-guest-tools.exe for firstboot installation...")
+
+            // Mount ISO, extract guest tools, inject with virt-customize
+            const mountDir = `${tempBase}/virtio-mount-${jobId}`
+            const injectCmd = [
+              `mkdir -p ${shellEscape(mountDir)}`,
+              `mount -o loop,ro /usr/share/virtio-win/virtio-win.iso ${shellEscape(mountDir)}`,
+              // Check if guest tools exe exists on the ISO
+              `test -f ${shellEscape(mountDir)}/virtio-win-guest-tools.exe`,
+              // Inject the exe into the disk and schedule silent install at firstboot
+              `virt-customize --format ${convertedFormat} -a ${shellEscape(convertedDisk)}` +
+                ` --copy-in ${shellEscape(mountDir)}/virtio-win-guest-tools.exe:/Windows/Temp/` +
+                String.raw` --firstboot-command 'C:\Windows\Temp\virtio-win-guest-tools.exe /S /v"/qn REBOOT=ReallySuppress"'`,
+              `umount ${shellEscape(mountDir)}`,
+              `rmdir ${shellEscape(mountDir)}`,
+            ].join(" && ")
+
+            const injectResult = await executeSSH(config.targetConnectionId, nodeIp, injectCmd, undefined, { op: 'migration.v2v' })
+            if (injectResult.success) {
+              await appendLog(jobId, "Guest tools injected (will install silently on first boot)", "success")
+            } else {
+              // Non-blocking: clean up mount and continue
+              await executeSSH(config.targetConnectionId, nodeIp, `umount ${shellEscape(mountDir)} 2>/dev/null; rmdir ${shellEscape(mountDir)} 2>/dev/null`, undefined, { op: 'migration.v2v' }).catch(() => {})
+              await appendLog(jobId, `Guest tools injection failed (non-blocking): ${injectResult.error || injectResult.output?.substring(0, 200)}`, "warn")
+            }
+          } else {
+            await appendLog(jobId, "virt-customize or virtio-win ISO not available, skipping guest tools injection", "warn")
+          }
+        }
+
+        // Windows Server keeps the data disks offline on their new controller,
+        // and virt-v2v's own first-boot script misses vioscsi disks
+        // (windows-online-disks.ts). The script's files stay out of outputDir:
+        // Phase 6 attaches whatever it finds there.
+        const listed = await executeSSH(config.targetConnectionId, nodeIp,
+          `find ${shellEscape(outputDir)} -maxdepth 1 -type f -name "*-sd*" | sort`, undefined, { op: 'migration.v2v' })
+        const converted = (listed.output || "").split("\n").map(f => f.trim()).filter(Boolean)
+        const bootDisk = converted.find(f => f.endsWith("-sda"))
+        if (bootDisk && converted.length > 1) {
+          const ps1 = `${tempBase}/online-disks-${jobId}.ps1`
+          const log = `${tempBase}/online-disks-${jobId}.log`
+          const r = await executeSSH(config.targetConnectionId, nodeIp,
+            `${windowsOnlineDisksCommand({ disk: shellEscape(bootDisk), disks: converted.length, localPath: shellEscape(ps1), logPath: shellEscape(log), format: convertedFormat })}\n`
+              + `RC=$?; tail -n 3 ${shellEscape(log)}; rm -f ${shellEscape(ps1)} ${shellEscape(log)}; exit $RC`,
+            V2V_CUSTOMIZE_TIMEOUT_MS, { op: 'migration.v2v' })
+          if (r.success) await appendLog(jobId, windowsOnlineDisksScheduled(converted.length - 1), "success")
+          else await appendLog(jobId, windowsOnlineDisksFailed((r.output || r.error || "").replaceAll(/\s+/g, " ").trim().substring(0, 200)), "warn")
+        }
       }
     }
 
@@ -2440,16 +2633,19 @@ export async function runV2vMigrationPipeline(
 
     // ── PHASE 5: Configure VM from XML ──
     await updateJob(jobId, "configuring")
-    await appendLog(jobId, "Reading virt-v2v output XML for VM configuration...")
+    // Guest conversion off (#1575): there is no virt-v2v XML, the vCenter
+    // inspection describes the VM and the source merge below completes it.
+    const unconvertedConfig = !convertGuest && sourceVmwareConfig ? unconvertedVmConfig(config.sourceVmName, sourceVmwareConfig) : null
+    await appendLog(jobId, unconvertedConfig ? "Taking the VM configuration from the vCenter source..." : "Reading virt-v2v output XML for VM configuration...")
 
-    let vmConfig: V2vVmConfig | null = null
+    let vmConfig: V2vVmConfig | null = unconvertedConfig
 
-    const xmlResult = await executeSSH(
+    const xmlResult = unconvertedConfig ? null : await executeSSH(
       config.targetConnectionId, nodeIp,
-      `cat ${shellEscape(outputDir)}/*.xml 2>/dev/null`
+      `cat ${shellEscape(outputDir)}/*.xml 2>/dev/null`, undefined, { op: 'migration.v2v' }
     )
 
-    if (xmlResult.success && xmlResult.output?.trim() && xmlResult.output.includes("<domain")) {
+    if (xmlResult?.success && xmlResult.output?.trim() && xmlResult.output.includes("<domain")) {
       try {
         vmConfig = parseV2vXml(xmlResult.output)
         await appendLog(jobId,
@@ -2460,7 +2656,7 @@ export async function runV2vMigrationPipeline(
       } catch (parseErr: any) {
         await appendLog(jobId, `Failed to parse XML: ${parseErr.message}. Using fallback config.`, "warn")
       }
-    } else {
+    } else if (xmlResult) {
       await appendLog(jobId, "No XML output found from virt-v2v. Using fallback config.", "warn")
     }
 
@@ -2472,7 +2668,11 @@ export async function runV2vMigrationPipeline(
     // Result: the VM boots straight to PXE. Fix: mount the ESP on each
     // converted disk and copy bootmgfw.efi to the fallback location. This is
     // the same workaround most commercial migration tools apply.
-    if (vmConfig && vmConfig.firmware === "efi" && vmConfig.ostype.startsWith("win")) {
+    // Guest conversion off (#1575): nothing is written into the guest, this
+    // fix included. Windows Setup normally installs the fallback loader too.
+    if (!convertGuest && vmConfig?.firmware === "efi" && vmConfig.ostype.startsWith("win")) {
+      await appendLog(jobId, String.raw`UEFI Windows guest imported unchanged: no boot loader is copied. If the VM does not find one at first boot, pick \EFI\Microsoft\Boot\bootmgfw.efi once in the firmware (Boot Maintenance Manager > Boot From File).`, "info")
+    } else if (vmConfig && vmConfig.firmware === "efi" && vmConfig.ostype.startsWith("win")) {
       await appendLog(jobId, "Windows UEFI guest detected: applying EFI boot fallback fix on converted disks...")
       // Check guestfish availability once upfront; skip quietly if unavailable
       // (virt-customize is pulled in by virt-v2v's deps but guestfish may be
@@ -2481,7 +2681,7 @@ export async function runV2vMigrationPipeline(
       const gfCheck = await executeSSH(
         config.targetConnectionId,
         nodeIp,
-        "which guestfish >/dev/null 2>&1 && which virt-filesystems >/dev/null 2>&1 && echo ok || echo missing",
+        "which guestfish >/dev/null 2>&1 && which virt-filesystems >/dev/null 2>&1 && echo ok || echo missing", undefined, { op: 'migration.v2v' },
       )
       if (gfCheck.output?.trim() !== "ok") {
         await appendLog(
@@ -2500,14 +2700,15 @@ export async function runV2vMigrationPipeline(
         const fixScript = [
           "set -u",
           `OUTPUT_DIR=${shellEscape(outputDir)}`,
+          `FORMAT=${v2vOutputFormat(directWriteDir)}`,
           'FIXED=""',
           'for DISK in "$OUTPUT_DIR"/*-sda "$OUTPUT_DIR"/*-sdb "$OUTPUT_DIR"/*-sdc "$OUTPUT_DIR"/*-sdd; do',
           '  [ -f "$DISK" ] || continue',
           '  # Parse partition list; virt-filesystems returns /dev/sda1 etc. line-separated',
-          '  for PART in $(virt-filesystems -a "$DISK" --partitions 2>/dev/null); do',
-          '    HAS_BOOT=$(guestfish --ro -a "$DISK" -m "$PART" -- ls /EFI/Microsoft/Boot 2>/dev/null | grep -i "^bootmgfw.efi$" || true)',
+          '  for PART in $(virt-filesystems --format="$FORMAT" -a "$DISK" --partitions 2>/dev/null); do',
+          '    HAS_BOOT=$(guestfish --ro --format="$FORMAT" -a "$DISK" -m "$PART" -- ls /EFI/Microsoft/Boot 2>/dev/null | grep -i "^bootmgfw.efi$" || true)',
           '    if [ -n "$HAS_BOOT" ]; then',
-          '      guestfish --rw -a "$DISK" -m "$PART" <<GFEOF || { echo "GUESTFISH_COPY_FAILED:$DISK:$PART"; continue; }',
+          '      guestfish --rw --format="$FORMAT" -a "$DISK" -m "$PART" <<GFEOF || { echo "GUESTFISH_COPY_FAILED:$DISK:$PART"; continue; }',
           '-mkdir-p /EFI/Boot',
           'cp /EFI/Microsoft/Boot/bootmgfw.efi /EFI/Boot/BOOTX64.EFI',
           'GFEOF',
@@ -2527,7 +2728,7 @@ export async function runV2vMigrationPipeline(
           `bash -c ${shellEscape(fixScript)}`,
           // guestfish spin-up + copy is fast but can take up to ~30s per
           // partition checked on slow storage; give it 3 min headroom.
-          180_000,
+          180_000, { op: 'migration.v2v' },
         )
         const fixOut = (fixResult.output || "").trim()
         if (fixOut.includes("EFI_FALLBACK_FIXED:")) {
@@ -2561,7 +2762,7 @@ export async function runV2vMigrationPipeline(
 
     if (vmConfig) {
       // Override name from source VM (virt-v2v may use disk filename as name in -i disk mode)
-      vmConfig.name = config.sourceVmName.replaceAll(/[^a-zA-Z0-9.\-]/g, "-").replaceAll(/-{2,}/g, "-").replaceAll(/^-|-$/g, "").substring(0, 63) || vmConfig.name
+      vmConfig.name = toPveVmName(config.sourceVmName, vmConfig.name)
 
       // NFC transport path (vSAN): virt-v2v -i disk doesn't see the source VMX/OVF
       // so its generated XML carries placeholder defaults (1 vCPU, 1 GB RAM, no NICs).
@@ -2569,7 +2770,10 @@ export async function runV2vMigrationPipeline(
       // them in so the Proxmox VM matches the source. Without this, every vSAN
       // migration would land on PVE with wrong sizing and require manual fixup.
       if (sourceVmwareConfig) {
-        const realCpu = sourceVmwareConfig.numCPU || vmConfig.cores
+        // Proxmox counts cores PER SOCKET (vCPUs = cores x sockets), vSphere's
+        // numCPU is the total: copying numCPU next to the socket count doubled
+        // a 2-socket VM's vCPUs (lab 15/12, #1575). Same rule as configMapper.
+        const realCpu = sourceVmwareConfig.numCoresPerSocket || sourceVmwareConfig.numCPU || vmConfig.cores
         const realSockets = sourceVmwareConfig.sockets || vmConfig.sockets
         const realMemMB = sourceVmwareConfig.memoryMB || vmConfig.memory
         const realFirmware: 'bios' | 'efi' = sourceVmwareConfig.firmware === "efi" ? "efi" : "bios"
@@ -2591,7 +2795,7 @@ export async function runV2vMigrationPipeline(
 
         await appendLog(
           jobId,
-          `Overriding virt-v2v defaults with vCenter source values: ` +
+          `Overriding ${convertGuest ? "virt-v2v defaults" : "the defaults"} with vCenter source values: ` +
           `cores ${vmConfig.cores}->${realCpu}, sockets ${vmConfig.sockets}->${realSockets}, ` +
           `memory ${vmConfig.memory}MB->${realMemMB}MB, firmware ${vmConfig.firmware}->${realFirmware}, ` +
           `ostype ${vmConfig.ostype}->${realOstype}, ` +
@@ -2611,9 +2815,12 @@ export async function runV2vMigrationPipeline(
         // NIC to a virtio device on the chosen Proxmox bridge; complex bridge-to-
         // network mapping is a future improvement (would need vSphere network ->
         // PVE bridge configuration in the connection).
+        // Guest conversion off (#1575): no VirtIO driver was installed, so a
+        // Windows guest gets the e1000 its in-box driver handles.
+        const nicModel = convertGuest ? "virtio" : unconvertedNicModel(sourceVmwareConfig)
         if (sourceVmwareConfig.nics.length > 0) {
           vmConfig.nics = sourceVmwareConfig.nics.map(n => ({
-            model: "virtio",
+            model: nicModel,
             mac: n.macAddress || undefined,
             network: n.network || undefined,
           }))
@@ -2631,7 +2838,7 @@ export async function runV2vMigrationPipeline(
       const fallbackNic = resolveNicTarget(0, overrides.nics, { bridge: config.networkBridge, vlanTag: config.vlanTag })
       createParams = applyHardwareOverrides({
         vmid: targetVmid,
-        name: config.sourceVmName.replaceAll(/[^a-zA-Z0-9.\-]/g, "-").substring(0, 63) || "vm",
+        name: toPveVmName(config.sourceVmName),
         ostype: "l26",
         cores: 2,
         sockets: 1,
@@ -2735,18 +2942,19 @@ export async function runV2vMigrationPipeline(
     if (isCancelled(jobId)) throw new Error("Migration cancelled")
 
     // ── PHASE 6: Import disks ──
-    await appendLog(jobId, "Listing converted disk files...")
+    await appendLog(jobId, convertGuest ? "Listing converted disk files..." : "Listing the disk files to import...")
 
     // Grep excludes:
     //   - .xml   : virt-v2v's libvirt domain descriptor (parsed separately above)
     //   - .vmdk  : NFC-downloaded source VMDKs that the previous step should have
     //              cleaned up already; belt-and-braces so a leftover source file
     //              can't be wrongly attached to the PVE VM as an extra disk.
+    //   - .nfcraw: the same downloads, decoded to raw (discussion 1657).
     //   - .ctrl* : stray control files from NFC download (.pid, .exit, .err, .curlcfg);
     //              same defensive reason, the helper removes them on both paths.
     const lsResult = await executeSSH(
       config.targetConnectionId, nodeIp,
-      `ls -1 ${shellEscape(outputDir)} | grep -vE '\\.(xml|vmdk|pid|exit|err|curlcfg)$' | sort`
+      String.raw`ls -1 ${shellEscape(outputDir)} | grep -vE '\.(xml|vmdk|nfcraw|pid|exit|err|curlcfg)$' | sort`, undefined, { op: 'migration.v2v' }
     )
 
     const diskFiles = (lsResult.output || "")
@@ -2867,7 +3075,7 @@ export async function runV2vMigrationPipeline(
         // volume (#317, lot 2); one bound for another file-based storage is
         // copied there by the converting `qm disk import`, which validates it.
         // The helper's same-filesystem check makes that call on the node.
-        const stagedFormat = directWriteDir ? "qcow2" : "raw"
+        const stagedFormat = v2vOutputFormat(directWriteDir)
         const stagedOnTarget = directWriteDir !== null && disk.storage === config.targetStorage
         if (stagedOnTarget) {
           // The qcow2 virt-v2v wrote IS the future volume (adopted by rename):
@@ -2892,6 +3100,7 @@ export async function runV2vMigrationPipeline(
           targetVmid: targetVmid!,
           format: "qcow2",
           sourceFormat: stagedFormat,
+          sizeBytes: disk.capacityBytes,
           slot: diskSlot,
           driveOpts: diskDriveOpts(disk, diskSlot, target.type),
           diskLabel,
@@ -2903,7 +3112,7 @@ export async function runV2vMigrationPipeline(
         // Block storage: stat size -> pvesm alloc -> pvesm path -> qemu-img convert
         const statResult = await executeSSH(
           config.targetConnectionId, nodeIp,
-          `stat -c %s ${shellEscape(diskPath)}`
+          `stat -c %s ${shellEscape(diskPath)}`, undefined, { op: 'migration.v2v' }
         )
         if (!statResult.success || !statResult.output?.trim()) {
           throw new Error(`Failed to get file size for ${diskFile}: ${statResult.error}`)
@@ -2944,10 +3153,11 @@ export async function runV2vMigrationPipeline(
         //    skips zero-runs ≥ 4 KB, shrinking the cutover phase from
         //    ~5 min to ~1 min on typical Windows migrations.
         //
-        // 2. Unified behaviour across storage types: qemu-img handles raw
-        //    AND qcow2 source formats natively, and writes correctly to zvol,
-        //    rbd, LVM, and file-based targets. No code-path branching on
-        //    output format.
+        // 2. Unified behaviour across storage types: qemu-img writes correctly
+        //    to zvol, rbd, LVM, and file-based targets.
+        //
+        // -f is the format the conversion was asked for, never guessed: the
+        // content of a raw image belongs to the guest.
         //
         // `-n` keeps the target as-is (PVE already allocated the zvol/rbd/file
         // via pvesm alloc above) instead of recreating it. `-p` emits text
@@ -2955,15 +3165,20 @@ export async function runV2vMigrationPipeline(
         // PVE block target: zvol, rbd-mapped, LVM, even qcow2 file targets
         // accept raw writes when the file is pre-allocated.
         //
+        // -S alone still writes those zeros to the target, which allocates them
+        // on LVM-thin: --target-is-zero skips them when the new volume already
+        // reads as zero.
+        //
         // executeSSH defaults to a 30s timeout which is far too short for a
-        // multi-GB write; we pass a 4h cap (same as the old dd path) for large
-        // data disks on slow storage.
+        // multi-GB write; diskCopyTimeoutMs allows for the size of the disk.
         await appendLog(jobId, `${diskTag} Importing to block device ${devicePath} (sparse-aware)...`)
-        const FOUR_HOURS_MS = 14_400_000
+        const targetIsZero = await freshVolumeReadsAsZero({
+          connectionId: config.targetConnectionId, nodeIp, storageType: target.type, devicePath,
+        })
         const importResult = await executeSSH(
           config.targetConnectionId, nodeIp,
-          `qemu-img convert -n -p -S 4K -O raw ${shellEscape(diskPath)} ${shellEscape(devicePath)} 2>&1`,
-          FOUR_HOURS_MS,
+          `qemu-img convert -n${targetIsZero ? " --target-is-zero" : ""} -p -S 4K -f ${v2vOutputFormat(directWriteDir)} -O raw ${shellEscape(diskPath)} ${shellEscape(devicePath)} 2>&1`,
+          diskCopyTimeoutMs(sizeBytes), { op: 'migration.v2v' },
         )
         if (!importResult.success) {
           throw new Error(`Block write failed for ${diskFile}: ${importResult.error || importResult.output}`)
@@ -2971,17 +3186,17 @@ export async function runV2vMigrationPipeline(
 
         // The copy that was just made (converted image -> block device) is the
         // one handed over: sample it on both sides before the attach (roadmap#1).
-        // virt-v2v's output is raw here (qcow2 only in direct-write mode), but
-        // the format is read from the image rather than assumed.
+        // virt-v2v's output is raw here (qcow2 only in direct-write mode).
         await verifyConvertedImage({
           connectionId: config.targetConnectionId, nodeIp, diskIndex: disk.sourceIndex, imagePath: diskPath, devicePath,
+          format: v2vOutputFormat(directWriteDir),
           fallbackSizeBytes: sizeBytes, sourceCapacityBytes: disk.capacityBytes,
           settings: integrity, fault, log: (m, l) => appendLog(jobId, m, l),
         })
 
         // Unmap RBD if we mapped it
         if (rbdMapped) {
-          await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap ${shellEscape(devicePath)}`).catch(() => {})
+          await executeSSH(config.targetConnectionId, nodeIp, `rbd unmap ${shellEscape(devicePath)}`, undefined, { op: 'migration.v2v' }).catch(() => {})
         }
 
         // Attach disk via PVE API
@@ -3012,7 +3227,7 @@ export async function runV2vMigrationPipeline(
 
     // ── PHASE 7: Finish ──
     await appendLog(jobId, "Cleaning up temporary files...")
-    await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(outputDir)}`).catch(() => {})
+    await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(outputDir)}`, undefined, { op: 'migration.v2v' }).catch(() => {})
     if (config.sourceType === "esxi-direct") {
       const left = await cleanupEsxiDirectAccess(nodeIp, 120_000)
       if (left.length > 0) await appendLog(jobId, `ESXi access cleanup incomplete: ${left.join("; ")}`, "warn")
@@ -3021,13 +3236,13 @@ export async function runV2vMigrationPipeline(
       // Direct-write mode (#292): the rm above removed the staging dir on the
       // target storage; the temp dir (NFC downloads, synthesized XML) is a
       // separate path there and needs its own removal.
-      await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(tempDir)}`).catch(() => {})
+      await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(tempDir)}`, undefined, { op: 'migration.v2v' }).catch(() => {})
     }
 
     // Unmount Hyper-V share if we mounted it
     if (hypervMounted) {
       await appendLog(jobId, "Unmounting Hyper-V SMB share...")
-      await executeSSH(config.targetConnectionId, nodeIp, "umount /mnt/hyperv").catch(() => {})
+      await executeSSH(config.targetConnectionId, nodeIp, `umount ${hypervMount} && rmdir ${hypervMount}`, undefined, { op: 'migration.v2v' }).catch(() => {})
     }
 
     if (config.startAfterMigration) {
@@ -3099,7 +3314,7 @@ export async function runV2vMigrationPipeline(
       const pveConn = await getConnectionById(config.targetConnectionId)
       const nodeIp = await resolveNodeSshEndpoint(pveConn, config.targetNode)
       const nutanixDownloadDir = `${tempBase}/nutanix-${jobId}`
-      await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(nutanixDownloadDir)}`).catch(() => {})
+      await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(nutanixDownloadDir)}`, undefined, { op: 'migration.v2v' }).catch(() => {})
     } catch { /* best effort */ }
   } catch (err: any) {
     const errorMsg = err?.message || String(err)
@@ -3144,25 +3359,25 @@ export async function runV2vMigrationPipeline(
     try {
       const pveConn = await getConnectionById(config.targetConnectionId)
       const nodeIp = await resolveNodeSshEndpoint(pveConn, config.targetNode)
-      const rmOutput = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(outputDir)}`, CLEANUP_TIMEOUT_MS)
+      const rmOutput = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(outputDir)}`, CLEANUP_TIMEOUT_MS, { op: 'migration.v2v' })
       if (!rmOutput.success) failedCleanups.push(`${outputDir}: ${rmOutput.error || "unknown"}`)
       if (directWriteDir) {
         // Direct-write mode (#292): the rm above covered the staging dir on the
         // PRODUCTION storage — leftovers there are worse than leftovers on /tmp,
         // so this path runs on every failure and cancellation. The temp dir is
         // a distinct path in this mode and needs its own removal.
-        const rmTemp = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(tempDir)}`, CLEANUP_TIMEOUT_MS)
+        const rmTemp = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(tempDir)}`, CLEANUP_TIMEOUT_MS, { op: 'migration.v2v' })
         if (!rmTemp.success) failedCleanups.push(`${tempDir}: ${rmTemp.error || "unknown"}`)
       }
-      const rmPw = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(pwFile)}`, CLEANUP_TIMEOUT_MS)
+      const rmPw = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(pwFile)}`, CLEANUP_TIMEOUT_MS, { op: 'migration.v2v' })
       if (!rmPw.success) failedCleanups.push(`${pwFile}: ${rmPw.error || "unknown"}`)
       failedCleanups.push(...await cleanupEsxiDirectAccess(nodeIp, CLEANUP_TIMEOUT_MS))
       const nutanixDownloadDir = `${tempBase}/nutanix-${jobId}`
-      const rmNut = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(nutanixDownloadDir)}`, CLEANUP_TIMEOUT_MS)
+      const rmNut = await executeSSH(config.targetConnectionId, nodeIp, `rm -rf ${shellEscape(nutanixDownloadDir)}`, CLEANUP_TIMEOUT_MS, { op: 'migration.v2v' })
       if (!rmNut.success) failedCleanups.push(`${nutanixDownloadDir}: ${rmNut.error || "unknown"}`)
       if (hypervMounted) {
-        const umountRes = await executeSSH(config.targetConnectionId, nodeIp, "umount /mnt/hyperv", CLEANUP_TIMEOUT_MS)
-        if (!umountRes.success) failedCleanups.push(`umount /mnt/hyperv: ${umountRes.error || "unknown"}`)
+        const umountRes = await executeSSH(config.targetConnectionId, nodeIp, `umount ${hypervMount} && rmdir ${hypervMount}`, CLEANUP_TIMEOUT_MS, { op: 'migration.v2v' })
+        if (!umountRes.success) failedCleanups.push(`umount ${hypervMount}: ${umountRes.error || "unknown"}`)
       }
     } catch (cleanupErr: any) {
       failedCleanups.push(`cleanup setup: ${cleanupErr?.message || String(cleanupErr)}`)
@@ -3254,7 +3469,7 @@ export async function runV2vMigrationPipeline(
         const pveConn = await getConnectionById(config.targetConnectionId)
         const nodeIp = await resolveNodeSshEndpoint(pveConn, config.targetNode)
         for (const p of nfcDownloadedDisks) {
-          const rmRes = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(p)}`, 120_000)
+          const rmRes = await executeSSH(config.targetConnectionId, nodeIp, `rm -f ${shellEscape(p)}`, 120_000, { op: 'migration.v2v' })
           if (!rmRes.success) nfcFailed.push(`${p}: ${rmRes.error || "unknown"}`)
         }
       } catch (e: any) {

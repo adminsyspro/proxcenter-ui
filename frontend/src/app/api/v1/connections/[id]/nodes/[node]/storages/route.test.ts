@@ -38,7 +38,7 @@ vi.mock('@/lib/vdc/providerTarget', () => ({
 
 import { GET } from './route'
 import { resolveScopeTenant, scopeTenantInfrastructure } from '@/lib/vdc/providerTarget'
-import { checkPermission, getRequestGuestScopePerimeter, getRequestStorageGrantPerimeter } from '@/lib/rbac'
+import { checkPermission, getRequestGuestScopePerimeter, getRequestStorageGrantPerimeter, type GuestScopePerimeter } from '@/lib/rbac'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { pveFetch } from '@/lib/proxmox/client'
 import { getCurrentTenantId } from '@/lib/tenant'
@@ -75,7 +75,7 @@ beforeEach(() => {
   getCurrentTenantIdMock.mockResolvedValue('t1')
   getTenantInfrastructureScopeMock.mockResolvedValue(null)
   maskingScopeMock.mockReturnValue(null)
-  vi.mocked(resolveScopeTenant).mockReset().mockImplementation(async (_req: any, _id: any, current: () => Promise<string>) => ({ ok: true, tenantId: await current(), target: null }))
+  vi.mocked(resolveScopeTenant).mockReset().mockImplementation(async (_req, _id, current) => ({ ok: true, tenantId: await current(), target: null, response: null }))
   vi.mocked(scopeTenantInfrastructure).mockReset().mockImplementation(async (st: any) => getTenantInfrastructureScopeMock(st.tenantId))
 })
 
@@ -195,7 +195,7 @@ describe('GET storages: ISO picker permission and perimeter', () => {
     expect(pveFetchMock).not.toHaveBeenCalled()
   })
 
-  it.each([
+  it.each<GuestScopePerimeter | null>([
     null,
     { restricted: true, holdsPermission: false, hasVisibleGuests: true, nodes: new Set(['pve1']), pools: new Set() },
     { restricted: true, holdsPermission: true, hasVisibleGuests: false, nodes: new Set(), pools: new Set() },

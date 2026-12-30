@@ -35,6 +35,7 @@ function makeConfig(mapping: Record<string, string> | GroupRoleEntry[]): LdapCon
     caCert: null,
     groupAttribute: 'memberOf',
     groupRoleMapping: entries,
+    groupMappingStrategy: 'first_match',
     defaultRole: 'role_viewer',
     requireGroup: false,
     allowedGroups: [],
@@ -264,17 +265,17 @@ describe('bindPasswordOrSaved', () => {
 
   it('keeps the typed password', async () => {
     const { bindPasswordOrSaved } = await import('./ldap')
-    expect(await bindPasswordOrSaved('cn=svc', 'typed')).toBe('typed')
+    expect(await bindPasswordOrSaved({ url: 'ldap://dc', bind_dn: 'cn=svc', bind_password: 'typed' })).toBe('typed')
     expect(findUniqueMock).not.toHaveBeenCalled()
   })
 
   it('falls back to the saved one only with a bind DN', async () => {
-    findUniqueMock.mockResolvedValue({ bindPasswordEnc: 'enc:saved' })
+    findUniqueMock.mockResolvedValue({ url: 'ldap://dc', bindPasswordEnc: 'enc:saved' })
     const { bindPasswordOrSaved } = await import('./ldap')
-    expect(await bindPasswordOrSaved('cn=svc', '')).toBe('saved')
-    expect(await bindPasswordOrSaved('', '')).toBeUndefined()
+    expect(await bindPasswordOrSaved({ url: 'ldap://dc', bind_dn: 'cn=svc' })).toBe('saved')
+    expect(await bindPasswordOrSaved({ url: 'ldap://dc', bind_dn: '' })).toBeUndefined()
     findUniqueMock.mockRejectedValue(new Error('db down'))
-    expect(await bindPasswordOrSaved('cn=svc', '')).toBeUndefined()
+    expect(await bindPasswordOrSaved({ url: 'ldap://dc', bind_dn: 'cn=svc' })).toBeUndefined()
   })
 })
 

@@ -30,7 +30,7 @@ import {
   soapNfcLeaseAbort,
 } from "@/lib/vmware/soap"
 import type { EsxiVmConfig, SoapSession } from "@/lib/vmware/soap"
-import { runVcenterNfcExport, nfcNoConnectionMessage, type NfcJobIo } from "./nfc-export"
+import { runVcenterNfcExport, nfcNoConnectionMessage, type NfcExportParams, type NfcJobIo } from "./nfc-export"
 
 const GiB = 1073741824
 const OUT = "/tmp/v2v-job1"
@@ -64,6 +64,10 @@ let peakRunning: number
 let removed: string[]
 let launchOrder: string[]
 let curlStats: string
+/** Whether the node's perl has the zlib module the stream decoder needs. */
+let decoderReady: boolean
+let curlStderr: string
+let scripts: string[]
 
 function ok(output = "") {
   return { success: true as const, output }
@@ -121,16 +125,23 @@ async function sshRouter(_connId: string, _host: string, command: string) {
       if (step) {
         d.size = step.size
         d.position = step.position
+        d.eos = step.eos ?? false
         if (step.exit !== undefined) {
           d.exit = step.exit
-          d.eos = step.eos ?? false
           running--
         }
       }
     }
     return ok(d.exit === null ? "RUNNING" : String(d.exit))
   }
-  if (nodeDownAfterExit && anyExited() && /^(perl|stat|head) /.test(command)) return TIMEOUT
+  if (command.startsWith("perl -MCompress::Raw::Zlib ")) return ok(decoderReady ? "ok" : "Can't locate Compress/Raw/Zlib.pm in @INC")
+  if (nodeDownAfterExit && anyExited() && (/^(perl|stat|head) /.test(command) || command.includes(".ctrl.status"))) return TIMEOUT
+  if (command.startsWith("cat ") && command.includes(".ctrl.status")) {
+    const file = unq(command.slice(4).split(" 2>")[0]).replace(/\.ctrl\.status$/, "")
+    const d = downloads.get(file)!
+    if (d.size === 0) return ok("")
+    return ok(`size=${d.size} pos=${d.size} position=${d.position} capacity=${capacities.get(file)} eos=${d.eos ? 1 : 0}`)
+  }
   if (command.startsWith("perl ")) {
     if (probeTimeouts > 0) {
       probeTimeouts--
@@ -147,7 +158,8 @@ async function sshRouter(_connId: string, _host: string, command: string) {
     return ok(String(d?.size ?? 0))
   }
   if (command.startsWith("head -c 4 ")) return ok("KDMV")
-  if (command.startsWith("tail -c 1000 ")) return ok("")
+  if (command.startsWith("tail -c 1000 ")) return ok(curlStderr)
+  if (command.startsWith("printf '%s' ")) scripts.push(command)
   if (command.startsWith("cat ") && command.includes(".ctrl.stats")) return ok(curlStats)
   if (command.startsWith("pkill ") || command.startsWith("kill ")) {
     // curl runs under a `bash -c` wrapper whose pid is what nohup echoed: a
@@ -192,24 +204,27 @@ function vmConfig(capacityList: number[]): EsxiVmConfig {
 }
 
 function setupDisks(capacityList: number[]) {
-  capacityList.forEach((c, i) => capacities.set(`${OUT}/disk-${i}.vmdk`, c))
+  capacityList.forEach((c, i) => {
+    capacities.set(`${OUT}/disk-${i}.vmdk`, c)
+    capacities.set(`${OUT}/disk-${i}.nfcraw`, c)
+  })
   vi.mocked(soapWaitForNfcLease).mockResolvedValue(
     capacityList.map((_c, i) => ({ key: `d${i}`, url: `https://vc.example/nfc/disk-${i}.vmdk`, fileSize: 0, disk: true, targetId: `disk-${i}.vmdk` })),
   )
   return vmConfig(capacityList)
 }
 
-async function runToEnd<T>(p: Promise<T>): Promise<T> {
+async function runToEnd<T>(p: Promise<T>, seconds = 400): Promise<T> {
   let settled = false
   const guarded = p.finally(() => { settled = true })
   // Attach a handler now: a rejection landing mid-loop must not surface as unhandled.
   guarded.catch(() => {})
-  for (let i = 0; i < 400 && !settled; i++) await vi.advanceTimersByTimeAsync(1000)
+  for (let i = 0; i < seconds && !settled; i++) await vi.advanceTimersByTimeAsync(1000)
   if (!settled) throw new Error("export did not settle within the fake-time budget")
   return guarded
 }
 
-function exportWith(io: NfcJobIo, config: EsxiVmConfig | null, concurrency: number) {
+function exportWith(io: NfcJobIo, config: EsxiVmConfig | null, concurrency: number, onDiskReady?: NfcExportParams["onDiskReady"]) {
   return runVcenterNfcExport({
     jobId: "job1",
     targetConnectionId: "conn-target",
@@ -221,6 +236,7 @@ function exportWith(io: NfcJobIo, config: EsxiVmConfig | null, concurrency: numb
     snapshotMor: null,
     band: { offset: 0, scale: 50 },
     concurrency,
+    onDiskReady,
   }, io)
 }
 
@@ -239,6 +255,9 @@ beforeEach(() => {
   removed = []
   launchOrder = []
   curlStats = "http_code=200\nsize_download=1"
+  curlStderr = ""
+  decoderReady = true
+  scripts = []
   let leases = 0
   vi.mocked(executeSSH).mockImplementation(sshRouter as any)
   vi.mocked(soapExportVm).mockImplementation(async () => `lease-${++leases}`)
@@ -375,7 +394,7 @@ describe("runVcenterNfcExport", () => {
 
   it("keeps a finished download whose header was valid when the node stops answering afterwards (#1021)", async () => {
     const { io, logs } = makeIo()
-    const config = setupDisks([5000 * GiB])
+    const config = setupDisks([1900 * GiB])
     nodeDownAfterExit = true
 
     const paths = await runToEnd(exportWith(io, config, 1))
@@ -465,6 +484,114 @@ describe("runVcenterNfcExport", () => {
     const err = (await runToEnd(exportWith(io, config, 1)).then(() => new Error("no failure"), e => e)) as Error
     expect(err.message).toMatch(/^The Proxmox node target could not connect to vc\.example:443 \(curl exit 28, no connection made\)/)
     expect(err.message).not.toContain("Common causes")
+  })
+})
+
+describe("runVcenterNfcExport with a disk past what a VMDK can address (discussion 1657)", () => {
+  const TB5 = 5000 * GiB
+  const raw = (i: number) => `${OUT}/disk-${i}.nfcraw`
+  const launches = () => vi.mocked(executeSSH).mock.calls.map(c => String(c[2])).filter(c => c.startsWith("nohup bash -c "))
+
+  it("decodes every disk of the VM while it downloads and returns raw files", async () => {
+    const { io, logs, updates } = makeIo()
+    const config = setupDisks([60 * GiB, TB5])
+
+    const paths = await runToEnd(exportWith(io, config, 2))
+
+    expect(paths).toEqual([raw(0), raw(1)])
+    expect(launches()).toHaveLength(2)
+    expect(launches()[0]).toContain(`${OUT}/nfc-decode.pl`)
+    // curl hands the stream to the decoder instead of writing the VMDK.
+    const cfg = scripts.find(c => c.includes("disk-1.nfcraw.ctrl.curlcfg"))!
+    expect(cfg).toContain('output = "/dev/fd/3"')
+    expect(cfg).not.toContain("disk-1.vmdk\"\noutput")
+    expect(logs.some(l => l.level === "info" && l.msg.includes("decoded to raw while they download"))).toBe(true)
+    expect(logs.some(l => l.level === "warn")).toBe(false)
+    expect(updates.at(-1)!.progress).toBe(50)
+    // Neither script stays on the node.
+    expect(removed).toEqual(expect.arrayContaining([`${OUT}/nfc-decode.pl`, `${OUT}/nfc-probe.pl`]))
+  })
+
+  it("reads progress from the decoder", async () => {
+    const { io, logs } = makeIo()
+    const config = setupDisks([TB5])
+    await runToEnd(exportWith(io, config, 1))
+    expect(logs.some(l => l.msg.includes("[NFC disk 1/1] 50% (2500.0 GB of 5000.0 GB, 500.0 GB on the wire"))).toBe(true)
+    expect(logs.some(l => l.level === "success" && l.msg.includes("1000.0 GB on the wire for a 5000.0 GB disk"))).toBe(true)
+  })
+
+  it("keeps the plain VMDK download for the VMs under the limit", async () => {
+    const { io } = makeIo()
+    await runToEnd(exportWith(io, setupDisks([1000 * GiB]), 1))
+    expect(launches()[0]).not.toContain("nfc-decode.pl")
+  })
+
+  it("stops before any download when the node cannot run the decoder", async () => {
+    decoderReady = false
+    const { io } = makeIo()
+    await expect(runToEnd(exportWith(io, setupDisks([TB5]), 1))).rejects.toThrow(/cannot decode the disk stream.*Can't locate Compress/)
+    expect(launchOrder).toEqual([])
+  })
+
+  it("names a full temporary storage and removes the partial disk", async () => {
+    curlStderr = "cannot write /tmp/v2v-job1/disk-0.nfcraw: No space left on device"
+    const { io } = makeIo()
+    const config = setupDisks([TB5])
+    plans.set(raw(0), [{ size: GiB, position: GiB, exit: 1004 }])
+    await expect(runToEnd(exportWith(io, config, 1))).rejects.toThrow(/temporary storage of the node.*No space left on device/)
+    expect(removed).toContain(raw(0))
+  })
+
+  it("keeps a disk decoded to its end when the node stops answering afterwards", async () => {
+    nodeDownAfterExit = true
+    const { io, logs } = makeIo()
+    const paths = await runToEnd(exportWith(io, setupDisks([TB5]), 1))
+    expect(paths).toEqual([raw(0)])
+    expect(removed).not.toContain(raw(0))
+    expect(logs.some(l => l.level === "warn")).toBe(false)
+  })
+
+  it("waits for a slow storage to flush once the whole stream has arrived", async () => {
+    const { io } = makeIo()
+    const config = setupDisks([TB5])
+    const flushing = { size: 900 * GiB, position: TB5, eos: true }
+    // 8 minutes without a byte more, past the 5 minutes that stop a stalled download.
+    plans.set(raw(0), [...Array.from({ length: 96 }, () => flushing), { ...flushing, exit: 0 }])
+    await expect(runToEnd(exportWith(io, config, 1), 900)).resolves.toEqual([raw(0)])
+  })
+
+  it("still stops a download that stalls before its end", async () => {
+    const { io } = makeIo()
+    const config = setupDisks([TB5])
+    plans.set(raw(0), Array.from({ length: 100 }, () => ({ size: 10 * GiB, position: 20 * GiB })))
+    await expect(runToEnd(exportWith(io, config, 1), 900)).rejects.toThrow(/stalled: no progress for 5 min/)
+    expect(removed).toContain(raw(0))
+  })
+})
+
+describe("runVcenterNfcExport and the caller's look at each disk (discussion 1657)", () => {
+  it("hands over each disk once it is on the node, before the next one starts", async () => {
+    const { io } = makeIo()
+    const seen: Array<{ index: number; total: number; path: string; launched: number }> = []
+
+    await runToEnd(exportWith(io, setupDisks([GiB, GiB]), 1, async d => { seen.push({ ...d, launched: launchOrder.length }) }))
+
+    expect(seen).toEqual([
+      { index: 0, total: 2, path: `${OUT}/disk-0.vmdk`, launched: 1 },
+      { index: 1, total: 2, path: `${OUT}/disk-1.vmdk`, launched: 2 },
+    ])
+  })
+
+  it("stops the other downloads and removes every file when the caller refuses a disk", async () => {
+    const { io } = makeIo()
+    const config = setupDisks([GiB, 1000 * GiB, GiB])
+    plans.set(`${OUT}/disk-1.vmdk`, Array.from({ length: 300 }, (_, i) => ({ size: (i + 1) * 1000000, position: (i + 1) * 1000000 })))
+
+    await expect(runToEnd(exportWith(io, config, 2, async d => { if (d.index === 0) throw new Error("C: is full") }))).rejects.toThrow("C: is full")
+
+    expect(launchOrder).toEqual([`${OUT}/disk-0.vmdk`, `${OUT}/disk-1.vmdk`])
+    expect(downloads.get(`${OUT}/disk-1.vmdk`)!.killed).toBe(true)
+    expect(removed).toEqual(expect.arrayContaining([0, 1, 2].map(i => `${OUT}/disk-${i}.vmdk`)))
   })
 })
 

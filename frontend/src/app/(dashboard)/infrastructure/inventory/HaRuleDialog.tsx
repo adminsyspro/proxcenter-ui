@@ -387,8 +387,7 @@ return
                     <ListItemText
                       primary={info.name || res.sid}
                       secondary={res.sid}
-                      primaryTypographyProps={{ variant: 'body2', fontWeight: 500 }}
-                      secondaryTypographyProps={{ variant: 'caption', sx: { opacity: 0.5, fontFamily: 'monospace', fontSize: 10 } }}
+                      slotProps={{ primary: { variant: 'body2', sx: { fontWeight: 500 } }, secondary: { variant: 'caption', sx: { opacity: 0.5, fontFamily: 'monospace', fontSize: 10 } } }}
                     />
                   </ListItemButton>
                 )
@@ -439,7 +438,7 @@ return
                       </Box>
                       <ListItemText
                         primary={nodeName}
-                        primaryTypographyProps={{ variant: 'body2', fontWeight: 500 }}
+                        slotProps={{ primary: { variant: 'body2', sx: { fontWeight: 500 } } }}
                       />
                     </ListItemButton>
                   )

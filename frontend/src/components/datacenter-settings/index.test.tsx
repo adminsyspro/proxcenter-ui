@@ -15,6 +15,10 @@ vi.mock('@/contexts/ToastContext', () => ({
 
 import DatacenterSettingsTab from './index'
 
+const refreshConnection = vi.fn()
+
+vi.mock('@/contexts/TagColorContext', () => ({ useTagColors: () => ({ refreshConnection }) }))
+
 afterEach(cleanup)
 
 describe('DatacenterSettingsTab', () => {
@@ -77,6 +81,8 @@ describe('DatacenterSettingsTab save (#1207)', () => {
 
     await waitFor(() => expect(puts).toHaveLength(1))
     expect(puts[0]['registered-tags']).toBe('ha-on;virt-ct')
+    // The tag colours shown elsewhere follow the save without a reload (#1630).
+    await waitFor(() => expect(refreshConnection).toHaveBeenCalledWith('conn-1'))
     expect(puts[0].crs).toBe('ha=dynamic,ha-auto-rebalance=1,ha-rebalance-on-start=1')
     expect(puts[0]['user-tag-access']).toBe('user-allow=list,user-allow-list=ok-1;ok-2')
   })

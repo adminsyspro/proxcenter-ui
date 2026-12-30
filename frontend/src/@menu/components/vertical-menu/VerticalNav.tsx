@@ -164,6 +164,8 @@ const VerticalNav = (props: VerticalNavProps) => {
         },
         className
       )}
+      // Off screen below the breakpoint until toggled: keep its links out of the tab order and the accessibility tree.
+      inert={breakpointReached && !isToggledContext ? true : undefined}
       {...rest}
     >
       {/* VerticalNav Container for hover effect when verticalNav is collapsed */}
@@ -188,7 +190,6 @@ const VerticalNav = (props: VerticalNavProps) => {
 
         {/* Display verticalNav background image if provided by user through props */}
         {backgroundImage && (
-          // eslint-disable-next-line lines-around-comment
           /* VerticalNav Background Image */
           <img
             className={classnames(verticalNavClasses.image, styles.root)}
@@ -200,7 +201,6 @@ const VerticalNav = (props: VerticalNavProps) => {
 
       {/* When verticalNav is toggled on smaller screen, show/hide verticalNav backdrop */}
       {isToggledContext && breakpointReached && (
-        // eslint-disable-next-line lines-around-comment
         /* VerticalNav Backdrop */
         <StyledBackdrop
           role='button'

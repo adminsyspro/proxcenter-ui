@@ -601,10 +601,10 @@ export default function SecurityGroupsPanel({
           <TextField
             size="small" placeholder={t('networkPage.searchPolicies')} value={search}
             onChange={e => setSearch(e.target.value)}
-            InputProps={{
+            slotProps={{ input: {
               startAdornment: <i className="ri-search-line" style={{ marginRight: 6, fontSize: 16, color: theme.palette.text.disabled }} />,
               sx: { fontSize: 13 }
-            }}
+            } }}
             sx={{ width: 240 }}
           />
           <Button size="small" variant="outlined" onClick={expandAll}>{t('common.expandAll')}</Button>
@@ -758,7 +758,7 @@ export default function SecurityGroupsPanel({
         </DialogTitle>
         <DialogContent>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            {t('networkPage.deleteClusterRuleWarning', { pos: deleteConfirm?.pos })}
+            {t('networkPage.deleteClusterRuleWarning', { pos: deleteConfirm?.pos ?? '' })}
           </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>

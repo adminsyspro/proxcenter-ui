@@ -1,6 +1,7 @@
 import useSWR from 'swr'
 import { useSWRFetch } from './useSWRFetch'
 import { useRefreshInterval } from './useRefreshInterval'
+import { usePermittedUrl } from './usePermittedUrl'
 
 export function useActiveAlerts(isEnterprise: boolean) {
   const refreshInterval = useRefreshInterval(30000)
@@ -26,26 +27,7 @@ export function useVersionCheck(refreshInterval = 3600000, enabled = true) {
  */
 export function useActiveDeployments() {
   const refreshInterval = useRefreshInterval(5000)
-  return useSWRFetch('/api/v1/templates/deployments?activeOnly=true', { refreshInterval })
-}
-
-// Custom fetcher for orchestrator health that handles syncing state
-const healthFetcher = async (url: string) => {
-  const res = await fetch(url)
-  if (res.ok) {
-    const json = await res.json()
-    return { status: json.status || 'healthy', components: json.components || null }
-  }
-  return { status: 'error', components: null }
-}
-
-export function useOrchestratorHealth(isEnterprise: boolean) {
-  const refreshInterval = useRefreshInterval(30000)
-  return useSWR(
-    isEnterprise ? '/api/v1/orchestrator/health' : null,
-    healthFetcher,
-    { refreshInterval }
-  )
+  return useSWRFetch(usePermittedUrl('/api/v1/templates/deployments?activeOnly=true', 'vm.view'), { refreshInterval })
 }
 
 const haClusterFetcher = async (url: string) => {

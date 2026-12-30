@@ -14,6 +14,7 @@ import { NextResponse } from 'next/server'
 import { aggregateStorage, normalizeStorageEntry } from '@/lib/proxmox/storage'
 import { applyRrdWindow, presetRangeMeta, resolveRrdRequest } from '@/lib/metrics/rrdRange'
 
+import { ruleForecastReading, rulePlan } from '@/lib/resources/ruleReadings'
 import { buildClusterCapacity, buildNodeCapacities, buildStoragePools, computeStoppedAllocation, storageEntryKey, type ConnectionSnapshot } from '@/lib/resources/capacity'
 
 import { demoAvailabilityResponse, demoSettings } from './availabilityDemo'
@@ -23,6 +24,7 @@ import mockDataJson from './mock-data.json'
 import { domainMock, resolveDomainMock } from './mocks'
 import { demoGpuExtraResources, demoGpuGuestConfig } from './mocks/gpu'
 import { microsegGuestOverlay } from './mocks/microseg'
+import { demoTemplates } from './mocks/templates'
 import cloudImagesJson from '@/data/cloudImages.json'
 
 // ---------------------------------------------------------------------------
@@ -374,6 +376,20 @@ function generateRrdData(
  * history and its gauge agree.
  */
 function generateRrdForPath(connId: string, path: string, timeframe: string): any[] {
+  // A guest first: its path (/nodes/<pve>/qemu/<vmid>) also names the node it
+  // runs on, and was answered with that node's history before.
+  const guestMatch = path.match(/\/(qemu|lxc)\/(\d+)/)
+  if (guestMatch) {
+    const vmid = Number(guestMatch[2])
+    const resources = demoResources(connId)
+    const g = resources.find(x => Number(x.vmid) === vmid)
+    const rows = g
+      ? generateRrdData(timeframe, { cpu: g.cpu, mem: g.mem, memTotal: g.maxmem }, `${connId}:${guestMatch[1]}:${vmid}`)
+      : generateRrdData(timeframe, undefined, `${connId}:${guestMatch[1]}:${vmid}`)
+    // PVE answers a guest's memory as mem / maxmem, and its cores as maxcpu.
+    return rows.map(r => ({ ...r, mem: r.memused, maxmem: r.memtotal, maxcpu: g?.maxcpu ?? r.maxcpu }))
+  }
+
   const nodeMatch = path.match(/\/nodes\/([^/]+)/)
   if (nodeMatch) {
     const nodes = demoNodes(connId)
@@ -382,17 +398,6 @@ function generateRrdForPath(connId: string, path: string, timeframe: string): an
       return generateRrdData(timeframe, { cpu: n.cpu, mem: n.mem, memTotal: n.maxmem }, `${connId}:${nodeMatch[1]}`)
     }
     return generateRrdData(timeframe, undefined, `${connId}:${nodeMatch[1]}`)
-  }
-
-  const guestMatch = path.match(/\/(qemu|lxc)\/(\d+)/)
-  if (guestMatch) {
-    const vmid = Number(guestMatch[2])
-    const resources = demoResources(connId)
-    const g = resources.find(x => Number(x.vmid) === vmid)
-    if (g) {
-      return generateRrdData(timeframe, { cpu: g.cpu, mem: g.mem, memTotal: g.maxmem }, `${connId}:${guestMatch[1]}:${vmid}`)
-    }
-    return generateRrdData(timeframe, undefined, `${connId}:${guestMatch[1]}:${vmid}`)
   }
 
   return generateRrdData(timeframe, undefined, `${connId}:${path}`)
@@ -1825,7 +1830,9 @@ export const EXTRA_MOCKS: MockDataMap = {
         'sla_monitoring',
         'gpu_management',
       ],
-      options: ['control_plane_ha'],
+      // The Kubernetes add-on, licensed per node: the demo fleet runs on it.
+      options: ['control_plane_ha', 'kubernetes'],
+      option_quantities: { kubernetes: 50 },
     },
   },
 
@@ -1836,7 +1843,8 @@ export const EXTRA_MOCKS: MockDataMap = {
     edition: 'enterprise',
     plan: 'enterprise',
     expiresAt: '2027-12-31T23:59:59.000Z',
-    options: ['control_plane_ha'],
+    options: ['control_plane_ha', 'kubernetes'],
+    option_quantities: { kubernetes: 50 },
   },
 
   // --- User / RBAC ---
@@ -1965,6 +1973,7 @@ export const EXTRA_MOCKS: MockDataMap = {
         format: 'rfc5424',
         framing: 'octet-counting',
         facility: 13,
+        hostname: '',
         categories: [],
         tls: { verify: true, ca: '', serverName: '' },
       },
@@ -1978,6 +1987,7 @@ export const EXTRA_MOCKS: MockDataMap = {
         format: 'cef',
         framing: 'newline',
         facility: 13,
+        hostname: '',
         categories: ['auth', 'security', 'users'],
         tls: { verify: true, ca: '', serverName: '' },
       },
@@ -2003,6 +2013,7 @@ export const EXTRA_MOCKS: MockDataMap = {
       },
     },
     limits: { maxDestinations: 20 },
+    defaultHostname: 'proxcenter.demo.local',
   },
 
   // --- Notification settings ---
@@ -2110,6 +2121,7 @@ export const EXTRA_MOCKS: MockDataMap = {
     osd_latency_critical: 250,
     ceph_noout_max_hours: 8,
     ceph_noout_orphan_minutes: 30,
+    ceph_stretch_alerts: 1,
     // Same story for the guest disk latency check (#881): the demo has a
     // "Disk I/O latency" alert above, so its card shows the check enabled.
     disk_latency_warning: 30,
@@ -2245,25 +2257,6 @@ export const EXTRA_MOCKS: MockDataMap = {
     releaseNotes: null,
     releaseDate: null,
     error: null,
-  },
-
-  get 'GET:/api/v1/orchestrator/health'() {
-    return {
-      status: 'ok',
-      time: new Date().toISOString(),
-      version: DEMO_APP_VERSION,
-      components: {
-        drs: { enabled: true, mode: 'manual', active_migrations: 0 },
-        connections: {
-          total: 2,
-          connected: 2,
-          details: [
-            { id: 'demo-pve-cluster-001', name: 'Production Cluster', connected: true, last_seen: new Date().toISOString() },
-            { id: 'demo-pve-dr-001', name: 'DR Cluster (GRA)', connected: true, last_seen: new Date().toISOString() },
-          ],
-        },
-      },
-    }
   },
 
   // No rolling update in flight. The route returns a bare array, so the
@@ -2592,6 +2585,7 @@ export const EXTRA_MOCKS: MockDataMap = {
       else if (idx === 30) { memOverride = maxmem * 0.92 } // RAM critical
 
       return {
+        id: `demo-pve-cluster-001-${v.node}-${v.vmid}`,
         vmid: v.vmid, name: v.name, node: v.node, type: 'qemu',
         status, template: v.template || false,
         connId: 'demo-pve-cluster-001',
@@ -2603,6 +2597,7 @@ export const EXTRA_MOCKS: MockDataMap = {
     })
 
     const lxcList = lxcs.map((v: any) => ({
+      id: `demo-pve-cluster-001-${v.node}-${v.vmid}`,
       vmid: v.vmid, name: v.name, node: v.node, type: 'lxc',
       status: v.status, template: v.template || false,
       connId: 'demo-pve-cluster-001',
@@ -2825,6 +2820,16 @@ export const EXTRA_MOCKS: MockDataMap = {
     }
 
     return { data, stats, connections: pveConns.map((c: any) => ({ id: c.id, name: c.name })) }
+  },
+
+  // --- Resources readings ---
+  // The page's two readings, rule-based from the demo's own overview: without
+  // them the fallback { data: [] } broke the capacity and AI tabs.
+  get 'GET:/api/v1/resources/forecast-insights'() {
+    return { data: ruleForecastReading((this as any)['GET:/api/v1/resources/overview'].data, 'ProxCenter Demo') }
+  },
+  get 'GET:/api/v1/resources/optimization-plan'() {
+    return { data: rulePlan((this as any)['GET:/api/v1/resources/overview'].data) }
   },
 
   // --- Resources overview ---
@@ -4275,6 +4280,11 @@ export function demoResponse(req: Request): NextResponse | Response | Promise<Ne
     const allVdcs = ((MOCK_DATA['/api/v1/vdcs'] as any)?.data || []) as any[]
     const scoped = allVdcs.filter(v => v.tenantId === currentDemoTenantId)
     return NextResponse.json({ data: scoped }, { headers: demoHeaders })
+  }
+
+  // --- Proxmox Templates tab: the templates alone, scoped to the active demo tenant ---
+  if (cleanPath === '/api/v1/vms' && urlObj.searchParams.get('templates') === '1') {
+    return NextResponse.json(demoTemplates(currentDemoTenantId, demoResources('demo-pve-cluster-001')), { headers: demoHeaders })
   }
 
   // --- PBS backups/trends ---

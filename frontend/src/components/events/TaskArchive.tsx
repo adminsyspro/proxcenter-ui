@@ -25,6 +25,7 @@ import TaskDetailDialog from '@/components/TaskDetailDialog'
 import TaskHistoryRetention from '@/components/events/TaskHistoryRetention'
 import { DonutStatCard, DonutTotalCard } from '@/components/charts/DonutStatCards'
 import { GuestGlyph, NodeGlyph } from '@/components/ui/glyphs'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { useSWRFetch } from '@/hooks/useSWRFetch'
 import { formatDate, formatTime } from '@/lib/i18n/date'
 import {
@@ -66,6 +67,9 @@ const ALL = 'all'
 // status. The text columns share the width in proportion, so the row spans the
 // whole card on a wide screen instead of leaving a gap before the duration.
 const ROW_COLUMNS = '64px minmax(140px, 1.3fr) minmax(150px, 1.6fr) minmax(90px, 1fr) minmax(90px, 1fr) minmax(110px, 1.3fr) 72px 24px'
+// A vDC tenant neither chooses nor reads its hosts: the node column shrinks to
+// the mark of a task read from ProxCenter's copy.
+const ROW_COLUMNS_VDC = '64px minmax(140px, 1.3fr) minmax(150px, 1.6fr) 16px minmax(90px, 1fr) minmax(110px, 1.3fr) 72px 24px'
 
 // Same height for selects and text fields on one line.
 const SMALL_SELECT_SX = { '& .MuiInputBase-input.MuiSelect-select': { minHeight: '1.4375em', lineHeight: '1.4375em' } }
@@ -125,6 +129,8 @@ function dayKey(iso: string): string {
  */
 export default function TaskArchive({ refreshedAt }: Readonly<{ refreshedAt: number }>) {
   const t = useTranslations()
+  const isVdcTenant = useIsVdcTenant()
+  const searchLabel = isVdcTenant ? 'eventsPage.archive.searchVdc' : 'eventsPage.archive.search'
   const locale = useLocale()
   const theme = useTheme()
   const dark = theme.palette.mode === 'dark'
@@ -389,7 +395,7 @@ export default function TaskArchive({ refreshedAt }: Readonly<{ refreshedAt: num
               </TextField>
             )}
 
-            <TextField
+            {!isVdcTenant && <TextField
               select
               size='small'
               label={t('eventsPage.archive.node')}
@@ -404,7 +410,7 @@ export default function TaskArchive({ refreshedAt }: Readonly<{ refreshedAt: num
                   {n}
                 </MenuItem>
               ))}
-            </TextField>
+            </TextField>}
 
             <TextField
               select
@@ -461,10 +467,10 @@ export default function TaskArchive({ refreshedAt }: Readonly<{ refreshedAt: num
               size='small'
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder={t('eventsPage.archive.search')}
+              placeholder={t(searchLabel)}
               sx={{ minWidth: 220, flex: 1 }}
               slotProps={{
-                htmlInput: { 'aria-label': t('eventsPage.archive.search') },
+                htmlInput: { 'aria-label': t(searchLabel) },
                 input: {
                   startAdornment: (
                     <InputAdornment position='start'>
@@ -483,9 +489,11 @@ export default function TaskArchive({ refreshedAt }: Readonly<{ refreshedAt: num
               {unavailable.length > 0 && (
                 <Typography variant='caption' sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'warning.main' }}>
                   <i className='ri-error-warning-line' style={{ fontSize: 14 }} />
-                  {t(meta?.history ? 'eventsPage.archive.unavailableHistory' : 'eventsPage.archive.unavailable', {
-                    nodes: unavailable.map(u => (u.node ? `${u.node} (${u.connectionName})` : u.connectionName)).join(', ')
-                  })}
+                  {isVdcTenant
+                    ? t('eventsPage.archive.unavailableVdc')
+                    : t(meta?.history ? 'eventsPage.archive.unavailableHistory' : 'eventsPage.archive.unavailable', {
+                      nodes: unavailable.map(u => (u.node ? `${u.node} (${u.connectionName})` : u.connectionName)).join(', ')
+                    })}
                 </Typography>
               )}
               {meta?.truncated && (
@@ -542,7 +550,7 @@ export default function TaskArchive({ refreshedAt }: Readonly<{ refreshedAt: num
                             }}
                             sx={{
                               display: 'grid',
-                              gridTemplateColumns: ROW_COLUMNS,
+                              gridTemplateColumns: isVdcTenant ? ROW_COLUMNS_VDC : ROW_COLUMNS,
                               columnGap: 2,
                               alignItems: 'center',
                               py: 0.75,
@@ -570,10 +578,12 @@ export default function TaskArchive({ refreshedAt }: Readonly<{ refreshedAt: num
                             {targetCell(row)}
 
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-                              <NodeGlyph status={row.nodeStatus ?? undefined} dark={dark} dotBorder={dotBorder} />
-                              <Typography sx={{ fontSize: '0.8125rem', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                {row.node}
-                              </Typography>
+                              {!isVdcTenant && <>
+                                <NodeGlyph status={row.nodeStatus ?? undefined} dark={dark} dotBorder={dotBorder} />
+                                <Typography sx={{ fontSize: '0.8125rem', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  {row.node}
+                                </Typography>
+                              </>}
                               {row.fromHistory && (
                                 <Tooltip title={t('eventsPage.archive.fromHistory')} arrow>
                                   <Box component='span' role='img' aria-label={t('eventsPage.archive.fromHistory')} sx={{ display: 'inline-flex', flexShrink: 0 }}>

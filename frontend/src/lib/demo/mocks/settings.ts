@@ -844,6 +844,7 @@ export const SETTINGS_MOCKS: DemoMockMap = {
   },
   'GET:/api/v1/orchestrator/notifications/retention': { retentionDays: 30, maxRetentionDays: 365 },
   // Per-user appearance lives in the cookie: nothing stored server side for the demo visitor.
+  'GET:/api/v1/admin/vdcs/open-nics': { data: { nics: [], unread: [] } },
   'GET:/api/v1/settings/appearance': { data: {}, stored: false },
   get 'GET:/api/v1/settings/broadcast'() {
     return { data: broadcasts() }
@@ -875,6 +876,21 @@ export const SETTINGS_MOCKS: DemoMockMap = {
     urlCoherence: { ok: true, issues: [] },
   },
   'GET:/api/v1/settings/tls/certificates': { certificates: TLS_CERTS },
+  // EncryptionCard, on the same tab: one data key in use, every secret under it.
+  get 'GET:/api/v1/settings/encryption'() {
+    const since = isoDaysAgo(41)
+    const seenAt = new Date(Date.now() - 20_000).toISOString()
+    return {
+      data: {
+        provider: { kind: 'appsecret', ref: 'appsecret:v1', source: 'config' }, kekForm: null, kekChange: null,
+        activeKid: '7c1e94ab', firstKeyFrom: null,
+        keys: [{ kid: '7c1e94ab', state: 'active', createdAt: since, activatedAt: since, createdBy: null }],
+        remaining: { '7c1e94ab': 24 },
+        holders: ['frontend', 'orchestrator'].map(role => ({ role, node: 'proxcenter', seenAt, kids: ['7c1e94ab'], writesV2: true })),
+        recoveryKey: true, rewrapBlocked: null,
+      },
+    }
+  },
   'GET:/api/v1/ssh/allowlist': SSH_ALLOWLIST,
   'GET:/api/v1/ssh/sudo-rules': { rules: FRONTEND_SUDO_RULES, orchestratorAvailable: true },
   'GET:/api/v1/ssh/host-keys': SSH_HOST_KEYS,
@@ -908,13 +924,18 @@ export const SETTINGS_MOCKS: DemoMockMap = {
       { timeline: 3, lsn: '0/6F0000A0', newLeader: 'pxc-ha-02', timestamp: '2026-07-03T21:44:05Z', reason: 'leader node rebooted' },
     ],
   },
-  // LicenseTab reads `imports`: the HA option of /license/status plus the DR cluster's own license.
+  // LicenseTab reads `imports`: the HA and Kubernetes options of /license/status plus the DR cluster's own license.
   'GET:/api/v1/license/imports': {
     imports: [
       {
         id: 'demo-import-ha', license_id: 'PXC-OPT-HA-2026-0042', edition: 'enterprise', max_nodes: 0, cluster_uuid: null,
         expires_at: '2027-12-31T23:59:59.000Z', state: 'active', connection_ids: [], customer: 'ProxCenter Demo MSP',
         type: 'option', capabilities: ['control_plane_ha'],
+      },
+      {
+        id: 'demo-import-k8s', license_id: 'PXC-OPT-K8S-2026-0051', edition: 'enterprise', max_nodes: 0, cluster_uuid: null,
+        expires_at: '2027-12-31T23:59:59.000Z', state: 'active', connection_ids: [], customer: 'ProxCenter Demo MSP',
+        type: 'option', capabilities: ['kubernetes'], quantities: { kubernetes: 50 }, series: 'demo-k8s-series',
       },
       {
         id: 'demo-import-dr', license_id: 'PXC-ENT-DR-2026-0117', edition: 'enterprise', max_nodes: 4, cluster_uuid: '3f9c1d2e-7a4b-4c8e-9b0d-5e6f7a8b9c0d',

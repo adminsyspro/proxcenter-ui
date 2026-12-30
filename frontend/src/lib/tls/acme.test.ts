@@ -123,7 +123,7 @@ describe('orderCertificate over DNS-01', () => {
     const records = new Map<string, string[]>()
     const dns = {
       create: vi.fn(async (domain: string, value: string) => void records.set(domain, [...(records.get(domain) ?? []), value])),
-      remove: vi.fn(async () => {}),
+      remove: vi.fn(async (_domain: string, _value: string) => {}),
     }
 
     await order(strictCa({}, records), { domains: ['*.pcx.lab', 'pcx.lab'], challenge: 'dns-01', dns })

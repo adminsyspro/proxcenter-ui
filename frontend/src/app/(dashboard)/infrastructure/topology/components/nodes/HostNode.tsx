@@ -48,17 +48,17 @@ function HostNodeComponent({ data }: NodeProps) {
             flexShrink: 0,
           }}
         />
-        <Typography variant='body2' fontWeight={600} noWrap sx={{ flex: 1, fontSize: '0.8rem' }}>
+        <Typography variant='body2' noWrap sx={{ fontWeight: 600, flex: 1, fontSize: '0.8rem' }}>
           {d.label}
         </Typography>
-        <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.65rem' }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.65rem' }}>
           {d.vmCount} VMs
         </Typography>
       </Box>
 
       <Box sx={{ display: 'flex', gap: 1, mt: 0.5 }}>
         <Box sx={{ flex: 1 }}>
-          <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.6rem' }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.6rem' }}>
             CPU {(d.cpuUsage * 100).toFixed(0)}%
           </Typography>
           <LinearProgress
@@ -76,7 +76,7 @@ function HostNodeComponent({ data }: NodeProps) {
           />
         </Box>
         <Box sx={{ flex: 1 }}>
-          <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.6rem' }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.6rem' }}>
             RAM {(d.ramUsage * 100).toFixed(0)}%
           </Typography>
           <LinearProgress

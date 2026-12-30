@@ -1,6 +1,6 @@
 /**
  * The Dashboard tab of /automation/network and the rules read on demand (networkPage.dashboard and
- * networkPage.rulesOnDemand, UA44): the same keys and ICU placeholders in the 6 served locales, no empty string, no
+ * networkPage.rulesOnDemand, UA44): the same keys and ICU placeholders in the 7 served locales, no empty string, no
  * em dash.
  */
 
@@ -12,15 +12,16 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 const placeholders = (s: string) => [...new Set([...s.matchAll(/\{(\w+)\s*[,}]/g)].map(m => m[1]))].sort().join(',')
 
 for (const namespace of ['dashboard', 'rulesOnDemand', 'vmPager'] as const) {
   const reference: Record<string, string> = (en.networkPage as any)[namespace]
 
-  describe(`networkPage.${namespace} i18n parity across the 6 served locales`, () => {
+  describe(`networkPage.${namespace} i18n parity across the 7 served locales`, () => {
     for (const [locale, messages] of Object.entries(locales)) {
       const flat: Record<string, string> = messages.networkPage[namespace]
 

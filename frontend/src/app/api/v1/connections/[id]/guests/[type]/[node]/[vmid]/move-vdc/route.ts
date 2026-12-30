@@ -2,6 +2,8 @@ import { NextResponse } from "next/server"
 
 import { withAudit } from "@/lib/audit/withAudit"
 import { getPrincipal } from "@/lib/auth/principal"
+import { isZoneTag, splitTags } from "@/lib/proxmox/tagAccess"
+import { reservedZonePrefix } from "@/lib/microseg/zoneTags"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
 import { getCurrentTenantId } from "@/lib/tenant"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
@@ -110,6 +112,16 @@ async function handlePost(req: Request, ctx: Ctx) {
       online: body.online !== false,
     })
     if (!plan) return NextResponse.json({ error: "The move is blocked", code: "MOVE_BLOCKED", blockers }, { status: 409 })
+
+    // A tag free to use on this cluster may set a zone on the target one.
+    const tags = splitTags(plan.source.config?.tags)
+    if (!g.actor.isProvider && tags.length > 0 && plan.target.connectionId !== g.connectionId) {
+      const [here, there] = await Promise.all([reservedZonePrefix(g.connectionId), reservedZonePrefix(plan.target.connectionId)])
+      const tag = there && tags.find(name => isZoneTag(name, there) && !(here && isZoneTag(name, here)))
+      if (tag) {
+        return NextResponse.json({ error: `Tag '${tag}' sets a micro-segmentation zone on the target cluster: remove it first`, code: "ZONE_TAG_DENIED", tag }, { status: 409 })
+      }
+    }
 
     const tenantId = plan.source.vdc.tenantId
     const { moveId, stopping } = await startMove(plan, g.actor, g.actor.isProvider ? "provider" : "tenant", (id) => followMoveInBackground(id, tenantId))

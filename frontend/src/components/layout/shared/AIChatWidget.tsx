@@ -259,7 +259,7 @@ const WaitingLine = ({ message, t }: { message: ChatMessage; t: Translate }) => 
 
 const Sources = ({ trace, t }: { trace: ToolCall[]; t: Translate }) => (
   <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
-    <Typography variant='caption' color='text.secondary' sx={{ mr: 0.5 }}>
+    <Typography variant='caption' sx={{ color: 'text.secondary', mr: 0.5 }}>
       {t('ai.sources')}
     </Typography>
     {toolSources(trace).map(({ name, failed }) => (
@@ -362,7 +362,7 @@ const AssistantMessage = ({
           <AIChoiceList choices={message.choices!} disabled={!choicesActive} onSelect={onChoose} t={t} />
         )}
         {message.stopped && (
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 2, fontStyle: 'italic' }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 2, fontStyle: 'italic' }}>
             {t('ai.stopped')}
           </Typography>
         )}
@@ -392,8 +392,7 @@ const SuggestionGrid = ({ title, children }: { title: string; children: React.Re
   <>
     <Typography
       variant='overline'
-      color='text.secondary'
-      sx={{ display: 'block', mb: 2, lineHeight: 1.5, letterSpacing: 0.8 }}
+      sx={{ color: 'text.secondary', display: 'block', mb: 2, lineHeight: 1.5, letterSpacing: 0.8 }}
     >
       {title}
     </Typography>
@@ -449,8 +448,7 @@ const Welcome = ({ onSelect, onPrefill, disabled, actionsEnabled, actionKinds, t
       </Typography>
       <Typography
         variant='body2'
-        color='text.secondary'
-        sx={{ maxWidth: 360 }}
+        sx={{ color: 'text.secondary', maxWidth: 360 }}
         dangerouslySetInnerHTML={{ __html: t('ai.welcomeMessage') }}
       />
     </Box>
@@ -473,7 +471,7 @@ const Welcome = ({ onSelect, onPrefill, disabled, actionsEnabled, actionKinds, t
         <Typography variant='body2' sx={{ fontWeight: 600 }}>
           {t(actionsEnabled ? 'ai.actionsMode' : 'ai.readOnly')}
         </Typography>
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block', lineHeight: 1.5 }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', lineHeight: 1.5 }}>
           {t(actionsEnabled ? 'ai.actionsScope' : 'ai.readOnlyScope')}
         </Typography>
       </Box>
@@ -864,7 +862,7 @@ export default function AIChatWidget({ available }: { available: boolean }) {
                   {t('ai.title')}
                 </Typography>
                   {aiSettings && (
-                    <Typography variant="caption" color="text.secondary" noWrap sx={{ minWidth: 0 }}>
+                    <Typography variant="caption" noWrap sx={{ color: 'text.secondary', minWidth: 0 }}>
                       {getModelDisplayName()}
                     </Typography>
                   )}
@@ -872,9 +870,8 @@ export default function AIChatWidget({ available }: { available: boolean }) {
                     <Tooltip title={t(aiSettings?.actionsEnabled ? 'ai.actionsScope' : 'ai.readOnlyScope')}>
                       <Typography
                         variant="caption"
-                        color="text.secondary"
                         noWrap
-                        sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, flexShrink: 0 }}
+                        sx={{ color: 'text.secondary', display: 'inline-flex', alignItems: 'center', gap: 1, flexShrink: 0 }}
                       >
                         {aiSettings && <Box component="span" aria-hidden sx={{ opacity: 0.5 }}>·</Box>}
                         <Box
@@ -1034,7 +1031,7 @@ export default function AIChatWidget({ available }: { available: boolean }) {
               )}
             </Paper>
 
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, textAlign: 'center', opacity: 0.8 }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 2, textAlign: 'center', opacity: 0.8 }}>
               {t('ai.disclaimer')}
             </Typography>
           </Box>

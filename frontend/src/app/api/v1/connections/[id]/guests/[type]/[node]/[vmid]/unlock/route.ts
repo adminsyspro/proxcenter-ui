@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
-import { asRoot, resolveSudo } from "@/lib/ssh/sudo"
+import { resolveSudo } from "@/lib/ssh/sudo"
+import { guestUnlockCommand } from "@/lib/ssh/nodeCommands"
 
 import { licenseExcludedResponse } from "@/lib/api/response"
 import { pveFetch } from "@/lib/proxmox/client"
@@ -72,8 +73,8 @@ async function postHandler(
 
     // Get node IP and execute unlock via SSH
     const nodeIp = await resolveNodeSshEndpoint(conn, node)
-    const unlockCmd = asRoot(type === 'qemu' ? `qm unlock ${safeVmid}` : `pct unlock ${safeVmid}`)
-    const sshResult = await executeSSH(id, nodeIp, unlockCmd)
+    const unlockCmd = guestUnlockCommand(type === 'qemu' ? 'qemu' : 'lxc', safeVmid)
+    const sshResult = await executeSSH(id, nodeIp, unlockCmd, undefined, { op: "guest.unlock" })
 
     if (sshResult.success) {
       return NextResponse.json({

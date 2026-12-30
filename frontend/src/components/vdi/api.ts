@@ -5,6 +5,8 @@
 /** An application server has 30 s to answer, and ProxCenter some more to say so. */
 export const SERVER_LIMIT_MS = 60_000
 
+// Each caller knows the shape of its own answer.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function vdiSend(url: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', body?: unknown, limitMs?: number): Promise<{ ok: true; data: any } | { ok: false; code: string; violations?: string[]; pools?: string[]; fields?: string[] }> {
   const limit = limitMs === undefined ? undefined : AbortSignal.timeout(limitMs)
   try {

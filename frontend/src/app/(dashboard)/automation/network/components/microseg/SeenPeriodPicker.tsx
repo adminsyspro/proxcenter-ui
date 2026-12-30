@@ -42,7 +42,7 @@ export default function SeenPeriodPicker({ period, onPeriod }: Props) {
             <Typography variant='body2' noWrap>{t(`period.${p}`)}</Typography>
           </MenuItem>
         ))}
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block', px: 2, py: 0.5, maxWidth: 320 }}>{t('note')}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', px: 2, py: 0.5, maxWidth: 320 }}>{t('note')}</Typography>
       </Menu>
     </>
   )

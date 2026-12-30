@@ -70,7 +70,7 @@ export default function ClusterSdnFabricsPanel({ connId }: Props) {
 
   return (
     <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
         <Typography variant="h6">{t('sdn.fabricsPanel.title')}</Typography>
         <Button
           variant="outlined"
@@ -94,8 +94,8 @@ export default function ClusterSdnFabricsPanel({ connId }: Props) {
           initialState={{ pagination: { paginationModel: { pageSize: 10 } } }}
           slots={{
             noRowsOverlay: () => (
-              <Stack alignItems="center" justifyContent="center" sx={{ height: '100%' }}>
-                <Typography color="text.secondary">{t('sdn.fabricsPanel.empty')}</Typography>
+              <Stack sx={{ alignItems: 'center', justifyContent: 'center', height: '100%' }}>
+                <Typography sx={{ color: 'text.secondary' }}>{t('sdn.fabricsPanel.empty')}</Typography>
               </Stack>
             ),
           }}

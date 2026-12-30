@@ -6,6 +6,8 @@ import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { putSingleUse, takeSingleUse } from "@/lib/console/session"
 import { withAudit } from "@/lib/audit/withAudit"
 import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
+import { createConsoleGrant, type ConsoleGrant } from "@/lib/console/rightsCheck"
+import { tlsSessionFields, type TlsTrust } from "@/lib/proxmox/tlsTrust"
 
 export const runtime = "nodejs"
 
@@ -27,12 +29,17 @@ type TerminalSession = {
   // whether to enable certificate verification on the PVE WebSocket
   // hop. False means strict TLS (matches H7 backend behaviour).
   insecure: boolean
+  // The confirmed certificate trust of the connection (roadmap#226), rebuilt
+  // into TLS options by ws-proxy (tlsOptionsForSession).
+  tls: TlsTrust | null
   node: string
   port: number
   ticket: string
   user: string
   upid: string
   expiresAt: number
+  /** Who opened the shell, on what: ws-proxy has it checked again while it stays open (roadmap#298). */
+  grant: ConsoleGrant
 }
 
 /**
@@ -46,7 +53,7 @@ type TerminalSession = {
  * receiving the underlying PVE API token.
  */
 async function handlePost(
-  _req: Request,
+  req: Request,
   ctx: { params: Promise<{ id: string; node: string }> }
 ) {
   const iaasDenied = await denyIaasTenant()
@@ -61,6 +68,13 @@ async function handlePost(
     const conn = await getConnectionById(id)
     if (!conn) {
       return NextResponse.json({ error: "Connection not found" }, { status: 404 })
+    }
+
+    // The rights are read again while the shell stays open: a caller with no
+    // server-side session to check them against gets no shell.
+    const grant = await createConsoleGrant(req, { kind: "node", connectionId: id, node })
+    if (!grant) {
+      return NextResponse.json({ error: "Session not valid" }, { status: 401 })
     }
 
     let host = ''
@@ -106,13 +120,14 @@ async function handlePost(
       host,
       pvePort,
       apiToken: conn.apiToken,
-      insecure: conn.insecureDev,
+      ...tlsSessionFields(conn),
       node,
       port: Number(termproxy.port),
       ticket: termproxy.ticket,
       user: termproxy.user,
       upid: termproxy.upid,
       expiresAt,
+      grant,
     } as TerminalSession)
 
     return NextResponse.json({

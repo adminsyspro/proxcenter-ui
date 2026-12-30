@@ -22,7 +22,7 @@ const {
   requireSuperAdminCallerMock: vi.fn(),
   sessionFindUniqueMock: vi.fn(),
   revokeSessionMock: vi.fn(),
-  auditMock: vi.fn(async () => "audit-id"),
+  auditMock: vi.fn<typeof import("@/lib/audit").audit>(async () => "audit-id"),
 }))
 
 vi.mock("next-auth", () => ({ getServerSession: getServerSessionMock }))
@@ -35,7 +35,7 @@ vi.mock("@/lib/audit", async () => {
   // audit() flips the request's audit scope so withAudit() adds no row of its
   // own (#1105); the stand-in must do the same or every explicit row doubles.
   const { markAuditExplicit } = await vi.importActual<typeof import("@/lib/audit/scope")>("@/lib/audit/scope")
-  return { audit: (...a: unknown[]) => { markAuditExplicit(); return auditMock(...a) } }
+  return { audit: (...a: Parameters<typeof import("@/lib/audit").audit>) => { markAuditExplicit(); return auditMock(...a) } }
 })
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {

@@ -27,7 +27,7 @@ function DetailLine({ row }: Readonly<{ row: RunDetailRow }>) {
 
   return (
     <Box data-testid='run-detail-line' sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 2, minWidth: 0 }}>
-      <Typography variant='body2' color='text.secondary' noWrap sx={{ flexShrink: 0 }}>{t(`rows.${row.key}`)}</Typography>
+      <Typography variant='body2' noWrap sx={{ color: 'text.secondary', flexShrink: 0 }}>{t(`rows.${row.key}`)}</Typography>
       <TruncatedText text={value} variant='body2' fontWeight={500} color={warn ? 'warning.main' : 'text.primary'} sx={{ minWidth: 0, fontVariantNumeric: 'tabular-nums' }} />
     </Box>
   )

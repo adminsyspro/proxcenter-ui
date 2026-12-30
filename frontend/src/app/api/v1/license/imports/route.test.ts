@@ -30,7 +30,7 @@ describe('GET /api/v1/license/imports', () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ imports: [{ id: 'i1' }] }) })
     const res = await callRoute(await importGET(), {})
     expect(res.status).toBe(200)
-    expect((await readJson(res)).imports).toHaveLength(1)
+    expect((await readJson(res) as { imports: unknown[] }).imports).toHaveLength(1)
   })
   it('passes through a 404 when the feature is off (route not registered)', async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 404, json: async () => { throw new Error('not json') } })
@@ -41,6 +41,6 @@ describe('GET /api/v1/license/imports', () => {
     fetchMock.mockRejectedValue(new Error('fetch failed: ECONNREFUSED'))
     const res = await callRoute(await importGET(), {})
     expect(res.status).toBe(503)
-    expect((await readJson(res)).code).toBe('ORCHESTRATOR_UNAVAILABLE')
+    expect((await readJson(res) as { code: string }).code).toBe('ORCHESTRATOR_UNAVAILABLE')
   })
 })

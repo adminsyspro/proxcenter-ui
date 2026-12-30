@@ -8,6 +8,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { useSWRFetch } from '@/hooks/useSWRFetch'
 import { formatDurationSec, guestStatusChip, runStatusChip, runTaskDetailUrl, selectRunId, type StatusChip } from '@/lib/backups/runDisplay'
 import type { ParsedVzdumpLog } from '@/lib/backups/vzdumpLog'
@@ -33,6 +34,8 @@ interface RunTaskDetailResponse {
 function RunTaskDetail({ connectionId, task, days }: { connectionId: string; task: RunTask; days: number }) {
   const t = useTranslations()
   const locale = useLocale()
+  // A vDC tenant neither chooses nor reads its hosts.
+  const isVdcTenant = useIsVdcTenant()
   const url = task.logUnavailable ? null : runTaskDetailUrl(connectionId, task, days)
   const { data, error, isLoading } = useSWRFetch<RunTaskDetailResponse>(url, {
     refreshInterval: task.status === 'running' ? 5000 : 0,
@@ -40,7 +43,7 @@ function RunTaskDetail({ connectionId, task, days }: { connectionId: string; tas
   })
   const detail = data?.data
 
-  if (task.logUnavailable) return <Alert severity="info">{task.node}: {t('backups.runs.logUnavailable')}</Alert>
+  if (task.logUnavailable) return <Alert severity="info">{isVdcTenant ? '' : `${task.node}: `}{t('backups.runs.logUnavailable')}</Alert>
   if (error) return <Alert severity="error">{t('backups.runs.logLoadError')}</Alert>
   if (isLoading || !detail) return <LinearProgress />
 
@@ -50,7 +53,7 @@ function RunTaskDetail({ connectionId, task, days }: { connectionId: string; tas
         <TableHead>
           <TableRow>
             <TableCell>{t('backups.runs.guest')}</TableCell>
-            <TableCell>{t('backups.runs.node')}</TableCell>
+            {!isVdcTenant && <TableCell>{t('backups.runs.node')}</TableCell>}
             <TableCell>{t('backups.runs.start')}</TableCell>
             <TableCell>{t('backups.runs.colDuration')}</TableCell>
             <TableCell>{t('backups.runs.transferred')}</TableCell>
@@ -64,7 +67,7 @@ function RunTaskDetail({ connectionId, task, days }: { connectionId: string; tas
               <TableCell>
                 <Tooltip title={g.archive || ''}><span>{g.vmid}{g.name ? ` · ${g.name}` : ''}</span></Tooltip>
               </TableCell>
-              <TableCell>{task.node}</TableCell>
+              {!isVdcTenant && <TableCell>{task.node}</TableCell>}
               <TableCell>{dt(g.start, locale)}</TableCell>
               <TableCell>{formatDurationSec(g.durationSec)}</TableCell>
               <TableCell>{g.transferredBytes !== null ? formatBytes(g.transferredBytes) : '—'}</TableCell>
@@ -111,16 +114,16 @@ export default function BackupJobRunsDrawer({
   }
 
   return (
-    <Drawer anchor="right" open={open} onClose={close} PaperProps={{ sx: { width: { xs: '100%', md: 960 }, p: 3 } }}>
-      <Stack direction="row" alignItems="center" sx={{ mb: 1 }}>
+    <Drawer anchor="right" open={open} onClose={close} slotProps={{ paper: { sx: { width: { xs: '100%', md: 960 }, p: 3 } } }}>
+      <Stack direction="row" sx={{ alignItems: 'center', mb: 1 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography variant="h6" noWrap>{t('backups.runs.drawerTitle', { job: title ?? '' })}</Typography>
-          {subtitle && <Typography variant="body2" color="text.secondary" noWrap>{subtitle}</Typography>}
+          {subtitle && <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>{subtitle}</Typography>}
         </Box>
         <IconButton aria-label="close" onClick={close}><i className="ri-close-line" /></IconButton>
       </Stack>
 
-      <Typography variant="caption" color="text.secondary">{t('backups.runs.window', { days })}</Typography>
+      <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('backups.runs.window', { days })}</Typography>
       {unreachableNodes.length > 0 && (
         <Alert severity="warning" sx={{ mt: 1 }}>{t('backups.runs.unreachable', { nodes: unreachableNodes.join(', ') })}</Alert>
       )}
@@ -130,12 +133,12 @@ export default function BackupJobRunsDrawer({
 
       <Typography variant="subtitle2" sx={{ mt: 2 }}>{t('backups.runs.runsTitle')}</Typography>
       {runs.length === 0 ? (
-        <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>{t('backups.runs.noRuns', { days })}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary', py: 2 }}>{t('backups.runs.noRuns', { days })}</Typography>
       ) : (
         <List dense sx={{ maxHeight: 260, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
           {runs.map(r => (
             <ListItemButton key={r.id} selected={r.id === selectedId} onClick={() => setUserChoice(r.id)}>
-              <Stack direction="row" spacing={2} alignItems="center" sx={{ width: '100%' }}>
+              <Stack direction="row" spacing={2} sx={{ alignItems: 'center', width: '100%' }}>
                 <Typography variant="body2" sx={{ minWidth: 300 }}>
                   {dt(r.start, locale)} → {r.end ? dt(r.end, locale) : '…'}
                 </Typography>
@@ -157,7 +160,7 @@ export default function BackupJobRunsDrawer({
       {selected ? (
         selected.tasks.map(task => <RunTaskDetail key={task.upid} connectionId={connectionId} task={task} days={days} />)
       ) : (
-        runs.length > 0 && <Typography variant="body2" color="text.secondary">{t('backups.runs.selectRun')}</Typography>
+        runs.length > 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('backups.runs.selectRun')}</Typography>
       )}
     </Drawer>
   )

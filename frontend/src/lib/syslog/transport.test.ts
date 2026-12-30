@@ -24,6 +24,7 @@ function dest(overrides: Partial<SyslogDestination> = {}): SyslogDestination {
     format: 'rfc5424',
     framing: 'newline',
     facility: 13,
+    hostname: '',
     categories: [],
     tls: { verify: true, ca: '', serverName: '' },
     ...overrides,

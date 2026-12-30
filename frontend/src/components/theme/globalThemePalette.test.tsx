@@ -79,3 +79,37 @@ describe('global theme palette in the provider', () => {
     expect(probe()?.[2]).toBe('#E57000')
   })
 })
+
+describe('global CSS of each theme', () => {
+  const css = () => Array.from(document.querySelectorAll('style')).map(s => [s.textContent, ...Array.from(s.sheet?.cssRules ?? []).map(r => r.cssText)].join('\n')).join('\n')
+
+  it.each([
+    ['glassmorphism', 'blur(20px)'], ['neumorphism', '--neu-card-shadow'], ['terminal', 'pc-cursor-blink'], ['cyberpunk', 'clip-path'],
+    ['proxmoxClassic', '.MuiCardHeader-root'], ['minimal', '.MuiChip-root'], ['highContrast', 'focus-visible']
+  ])('%s brings its own effects, in both modes', (globalTheme, marker) => {
+    for (const mode of ['light', 'dark']) {
+      h.settings = { ...h.settings, mode, globalTheme, blurIntensity: 20, customBorderRadius: 5, uiScale: 110 }
+      renderProbe()
+
+      expect(css()).toContain(marker)
+      expect(css()).toMatch(/--proxcenter-card-radius: ?5px/)
+      cleanup()
+    }
+  })
+
+  it('tints the ProxCenter surfaces in light mode only', () => {
+    h.settings = { ...h.settings, globalTheme: 'default' }
+    renderProbe()
+    expect(css()).toContain('--light-bg-body')
+    cleanup()
+
+    h.settings = { ...h.settings, mode: 'system' }
+    renderProbe()
+    expect(css()).toContain('--light-bg-body')
+    cleanup()
+
+    h.settings = { ...h.settings, mode: 'dark' }
+    renderProbe()
+    expect(css()).not.toContain('--light-bg-body')
+  })
+})

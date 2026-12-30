@@ -115,9 +115,9 @@ export default function TopConversations({ phase, rows, total, zones, guestName,
       </Box>
     )
   } else if (phase === 'unavailable') {
-    body = <Typography variant='body2' color='text.secondary'>{t('postureTrafficUnavailable')}</Typography>
+    body = <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('postureTrafficUnavailable')}</Typography>
   } else if (rows.length === 0) {
-    body = <Typography variant='body2' color='text.secondary' data-testid='conversations-empty'>{t('postureNoConversations')}</Typography>
+    body = <Typography variant='body2' sx={{ color: 'text.secondary' }} data-testid='conversations-empty'>{t('postureNoConversations')}</Typography>
   } else {
     body = (
       <Box sx={{ overflowX: 'auto' }}>
@@ -173,7 +173,7 @@ export default function TopConversations({ phase, rows, total, zones, guestName,
                     )}
                   </TableCell>
                   <TableCell>
-                    <Tooltip title={services}><Typography variant='body2' color='text.secondary' sx={ONE_LINE} data-testid='conversation-services'>{services}</Typography></Tooltip>
+                    <Tooltip title={services}><Typography variant='body2' sx={{ color: 'text.secondary', ...ONE_LINE }} data-testid='conversation-services'>{services}</Typography></Tooltip>
                   </TableCell>
                   <TableCell align='right'>{format.number(c.flows)}</TableCell>
                   <TableCell align='right'>{format.number(c.hits)}</TableCell>
@@ -189,7 +189,7 @@ export default function TopConversations({ phase, rows, total, zones, guestName,
           </TableBody>
         </Table>
         <Box data-testid='conversations-footer' sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1, pt: 1.25 }}>
-          {total > rows.length && <Typography variant='caption' color='text.secondary'>{t('postureConversationsShown', { shown: rows.length, total })}</Typography>}
+          {total > rows.length && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('postureConversationsShown', { shown: rows.length, total })}</Typography>}
           {onOpenAll && (
             <Link component='button' type='button' variant='caption' underline='hover' onClick={onOpenAll} data-testid='conversations-all' sx={{ ml: 'auto', display: 'inline-flex', alignItems: 'center', gap: 0.5, fontWeight: 600 }}>
               {t('postureServicesAll')}

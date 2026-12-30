@@ -309,7 +309,12 @@ export async function xapiDescribeSnapshot(s: XapiSession, ref: string): Promise
   for (const vbdRef of rec.VBDs as string[]) {
     const vbd = await xapiCall<any>(s, "VBD.get_record", vbdRef)
     if (vbd.type !== "Disk" || vbd.empty || !vbd.VDI || vbd.VDI === XAPI_NULL_REF) continue
-    const vdi = await xapiCall<any>(s, "VDI.get_record", vbd.VDI)
+    const vdi = await xapiCall<any>(s, "VDI.get_record", vbd.VDI).catch((e: unknown) => {
+      // A disk destroyed already, by an earlier try that another disk stopped.
+      if (e instanceof XapiError && e.code === "HANDLE_INVALID") return null
+      throw e
+    })
+    if (!vdi) continue
     disks.push({ position: Number.parseInt(vbd.userdevice, 10) || 0, vdiRef: vbd.VDI, vdiUuid: vdi.uuid, snapshotOfRef: vdi.snapshot_of, sizeBytes: Number(vdi.virtual_size) || 0 })
   }
   disks.sort((a, b) => a.position - b.position)
@@ -345,8 +350,17 @@ export async function xapiDetachFromControlDomain(s: XapiSession, vdiRef: string
 const VDI_DESTROY_RETRIES = 5
 const VDI_DESTROY_RETRY_MS = 2000
 
-/** Destroy a snapshot VM and its disks. Retries VDI_IN_USE after detaching the VDI from dom0. */
-export async function xapiDestroySnapshot(s: XapiSession, snapshotRef: string): Promise<void> {
+/**
+ * Destroy a snapshot VM and its disks. Retries VDI_IN_USE after detaching the VDI from dom0.
+ *
+ * A disk read over NBD by a client that vanished in a network cut stays in use
+ * until the host notices, minutes later or, for an idle connection, after two
+ * hours of TCP keepalive; forcing the unplug does not free it (XenServer 8.4,
+ * roadmap#315). The snapshot VM is then kept: its name is how the disk is found
+ * again. `attempts: 1` only looks whether the disk is free by now.
+ */
+export async function xapiDestroySnapshot(s: XapiSession, snapshotRef: string, opts: { attempts?: number } = {}): Promise<void> {
+  const attempts = opts.attempts ?? VDI_DESTROY_RETRIES
   let snap: XapiSnapshot
   try {
     snap = await xapiDescribeSnapshot(s, snapshotRef)
@@ -361,18 +375,20 @@ export async function xapiDestroySnapshot(s: XapiSession, snapshotRef: string): 
     for (let attempt = 1; ; attempt++) {
       try { await xapiCall(s, "VDI.destroy", d.vdiRef); break } catch (e) {
         if (e instanceof XapiError && e.code === "HANDLE_INVALID") break
-        if (!(e instanceof XapiError && e.code === "VDI_IN_USE") || attempt >= VDI_DESTROY_RETRIES) {
-          // Best effort: one stuck disk must not strand the others or the snapshot VM.
+        if (!(e instanceof XapiError && e.code === "VDI_IN_USE") || attempt >= attempts) {
+          // Best effort: one stuck disk must not strand the others.
           failures.push(`${d.vdiUuid || d.vdiRef}: ${e instanceof Error ? e.message : String(e)}`)
           break
         }
-        await xapiDetachFromControlDomain(s, d.vdiRef).catch(() => {})
+        // Once: on a dead connection the unplug hangs until the call times out, its
+        // task stays pending on the pool, and more of them only delay the destroy.
+        if (attempt === 1) await xapiDetachFromControlDomain(s, d.vdiRef).catch(() => {})
         await new Promise(r => setTimeout(r, VDI_DESTROY_RETRY_MS))
       }
     }
   }
-  await xapiCall(s, "VM.destroy", snapshotRef).catch((e: any) => { if (!(e instanceof XapiError && e.code === "HANDLE_INVALID")) throw e })
   if (failures.length) throw new Error(`snapshot ${snapshotRef} partially destroyed: ${failures.join("; ")}`)
+  await xapiCall(s, "VM.destroy", snapshotRef).catch((e: any) => { if (!(e instanceof XapiError && e.code === "HANDLE_INVALID")) throw e })
 }
 
 export async function xapiFindSnapshotsByPrefix(s: XapiSession, vmRef: string, prefix: string): Promise<string[]> {

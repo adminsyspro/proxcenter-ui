@@ -335,7 +335,7 @@ export default function TenantNetworksSection({ tenants, vdcs, connections }: Pr
     <>
       <Card>
         <CardContent>
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
             <i className="ri-git-branch-line" style={{ opacity: 0.6, fontSize: 18 }} />
             <Typography variant="h6">{t('vdc.tenantNetworksTitle')}</Typography>
             <Chip label={networks.length} size="small" sx={{ height: 20, fontSize: 11 }} />
@@ -348,7 +348,7 @@ export default function TenantNetworksSection({ tenants, vdcs, connections }: Pr
               </span>
             </Tooltip>
           </Stack>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 2 }}>
             {t('vdc.tenantNetworksHint')}
           </Typography>
 
@@ -358,7 +358,7 @@ export default function TenantNetworksSection({ tenants, vdcs, connections }: Pr
           {loading && networks.length === 0 ? (
             <LinearProgress />
           ) : networks.length === 0 ? (
-            <Stack alignItems="center" sx={{ py: 4, opacity: 0.55, gap: 0.5 }}>
+            <Stack sx={{ alignItems: 'center', py: 4, opacity: 0.55, gap: 0.5 }}>
               <i className="ri-git-branch-line" style={{ fontSize: 28 }} />
               <Typography variant="body2">{t('vdc.tenantNetworkEmpty')}</Typography>
             </Stack>
@@ -385,14 +385,14 @@ export default function TenantNetworksSection({ tenants, vdcs, connections }: Pr
                       return (
                         <TableRow key={n.id} sx={{ '&:last-child td': { border: 0 } }}>
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                            <Stack direction="row" spacing={0.75} alignItems="center">
+                            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                               <i className="ri-building-line" style={{ opacity: 0.7 }} />
                               <span>{n.tenantName}</span>
                             </Stack>
                           </TableCell>
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>
                             <Tooltip title={n.description ?? ''} arrow placement="top">
-                              <Typography variant="body2" fontWeight={600}>{n.name}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }}>{n.name}</Typography>
                             </Tooltip>
                           </TableCell>
                           <TableCell align="right">{n.vni}</TableCell>
@@ -402,7 +402,7 @@ export default function TenantNetworksSection({ tenants, vdcs, connections }: Pr
                           </TableCell>
                           <TableCell align="right">{n.mtu === null ? t('vdc.tenantNetworkMtuDefault') : n.mtu}</TableCell>
                           <TableCell>
-                            <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap alignItems="center">
+                            <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', alignItems: 'center' }} useFlexGap>
                               {n.members.length === 0 && (
                                 <Typography variant="caption" sx={{ fontStyle: 'italic' }}>{t('vdc.tenantNetworkNoMembers')}</Typography>
                               )}
@@ -435,7 +435,7 @@ export default function TenantNetworksSection({ tenants, vdcs, connections }: Pr
                             {busy ? (
                               <CircularProgress size={18} sx={{ mr: 1, verticalAlign: 'middle' }} />
                             ) : (
-                              <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                              <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
                                 <Tooltip title={n.members.length < 2 ? t('vdc.tenantNetworkReachabilityNeedsTwo') : t('vdc.tenantNetworkReachability')} arrow>
                                   <span>
                                     <IconButton size="small" aria-label={t('vdc.tenantNetworkReachability')} disabled={n.members.length < 2} onClick={() => void testReachability(n)}>
@@ -496,7 +496,7 @@ export default function TenantNetworksSection({ tenants, vdcs, connections }: Pr
       <Menu open={!!memberMenu} anchorEl={memberMenu?.anchor ?? null} onClose={() => setMemberMenu(null)}>
         {memberMenu && candidateVdcs(memberMenu.network).map((v) => (
           <MenuItem key={v.id} onClick={() => void addMember(memberMenu.network, v)}>
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <i className="ri-server-line" style={{ opacity: 0.7 }} />
               <span>{connectionName(v.connectionId)} · {v.name}</span>
             </Stack>
@@ -594,7 +594,7 @@ export default function TenantNetworksSection({ tenants, vdcs, connections }: Pr
           <>
             <DialogTitle>{t('vdc.tenantNetworkReachabilityTitle', { name: reach.network.name })}</DialogTitle>
             <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-              <Typography variant="caption" color="text.secondary">{t('vdc.tenantNetworkReachabilityHint')}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('vdc.tenantNetworkReachabilityHint')}</Typography>
               {reach.loading && <LinearProgress />}
               {reach.error && <Alert severity="error">{reach.error}</Alert>}
               {!reach.loading && !reach.error && reach.results.length === 0 && (
@@ -630,20 +630,20 @@ export default function TenantNetworksSection({ tenants, vdcs, connections }: Pr
                           {[...rows.values()].map((row) => (
                             <TableRow key={`${row.vdcName}|${row.node}`} sx={{ '&:last-child td': { border: 0 } }}>
                               <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                                <Stack direction="row" spacing={0.75} alignItems="center">
+                                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                                   <i className="ri-server-line" style={{ opacity: 0.7 }} />
                                   <span>{row.connectionName} · {row.vdcName}</span>
                                 </Stack>
                               </TableCell>
                               <TableCell sx={{ whiteSpace: 'nowrap' }}>
                                 {/* A node answered SSH when at least one check ran; otherwise it stayed out of reach. */}
-                                <Stack direction="row" spacing={0.75} alignItems="center">
+                                <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                                   <NodeIcon status={row.peers.some(r => r.state !== 'unavailable') ? 'online' : 'unknown'} size={16} />
                                   <span>{row.node}</span>
                                 </Stack>
                               </TableCell>
                               <TableCell>
-                                <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+                                <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap' }} useFlexGap>
                                   {row.peers.map((r) => (
                                     <Tooltip key={r.peer} title={r.message ?? t(`vdc.tenantNetwork${r.state === 'reachable' ? 'Reachable' : r.state === 'unreachable' ? 'Unreachable' : 'Unavailable'}`)} arrow>
                                       <Chip

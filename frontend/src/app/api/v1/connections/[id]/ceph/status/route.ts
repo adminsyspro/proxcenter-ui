@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 
 import { pveFetch } from "@/lib/proxmox/client"
 import { osdUpInList } from "@/lib/ceph/osdList"
+import { onCephNode, readCephNodeOrder } from "@/lib/ceph/cephNode"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { denyIaasTenantCeph } from "@/lib/ceph/tenantGuard"
@@ -24,22 +25,21 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> |
 
     const conn = await getConnectionById(id)
 
-    // Récupérer d'abord la liste des nodes pour trouver un node avec Ceph
-    const nodes = await pveFetch<any[]>(conn, "/nodes")
-    const firstNode = nodes[0]?.node
+    // The online nodes that have ceph-mon, in the order to read them: a Ceph
+    // client node refuses every Ceph read (ui#1617).
+    const { order } = await readCephNodeOrder(conn)
 
-    if (!firstNode) {
+    if (order.length === 0) {
       return NextResponse.json({ error: "No nodes found" }, { status: 404 })
     }
 
-    // Essayer de récupérer le status Ceph depuis le premier node
     try {
-      const [status, osdTree] = await Promise.all([
-        pveFetch<any>(conn, `/nodes/${encodeURIComponent(firstNode)}/ceph/status`),
+      const { node: cephNode, value: [status, osdTree] } = await onCephNode(order, node => Promise.all([
+        pveFetch<any>(conn, `/nodes/${encodeURIComponent(node)}/ceph/status`),
         // Per-OSD up/in flags for the OSD grid; the grid falls back to the
         // health details when this read fails.
-        pveFetch<any>(conn, `/nodes/${encodeURIComponent(firstNode)}/ceph/osd`).catch(() => null),
-      ])
+        pveFetch<any>(conn, `/nodes/${encodeURIComponent(node)}/ceph/osd`).catch(() => null),
+      ]))
       
       // Récupérer aussi la version Ceph
       let version = null
@@ -102,7 +102,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> |
 
       // 4. Essayer aussi de récupérer la liste des MDS depuis l'API dédiée
       try {
-        const mdsData = await pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(firstNode)}/ceph/mds`)
+        const mdsData = await pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(cephNode)}/ceph/mds`)
         if (mdsData && Array.isArray(mdsData)) {
           for (const mds of mdsData) {
             if (!mdsServers.find(m => m.name === mds.name)) {

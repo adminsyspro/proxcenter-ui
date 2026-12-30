@@ -29,7 +29,7 @@ export function FormRow({ label, htmlFor, labelId, children, testId }: Readonly<
 }>) {
   return (
     <Box data-testid={testId} sx={{ display: 'grid', gridTemplateColumns: `${FORM_LABEL_COLUMN}px minmax(0, 1fr)`, alignItems: 'center', columnGap: 2, minHeight: 40 }}>
-      <Typography component='label' id={labelId} htmlFor={htmlFor} variant='body2' color='text.secondary' noWrap>
+      <Typography component='label' id={labelId} htmlFor={htmlFor} variant='body2' sx={{ color: 'text.secondary' }} noWrap>
         {label}
       </Typography>
       <Box sx={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 1 }}>{children}</Box>
@@ -146,8 +146,8 @@ export function PveGlyph({ status }: Readonly<{ status: 'online' | 'offline' | '
 export function StepIntro({ title, children }: Readonly<{ title: string; children?: ReactNode }>) {
   return (
     <Box>
-      <Typography component='h3' variant='subtitle1' color='text.primary' fontWeight={700} sx={{ lineHeight: 1.4 }}>{title}</Typography>
-      {children && <Typography variant='body2' color='text.secondary' sx={{ mt: 0.25 }}>{children}</Typography>}
+      <Typography component='h3' variant='subtitle1' sx={{ color: 'text.primary', fontWeight: 700, lineHeight: 1.4 }}>{title}</Typography>
+      {children && <Typography variant='body2' sx={{ color: 'text.secondary', mt: 0.25 }}>{children}</Typography>}
     </Box>
   )
 }

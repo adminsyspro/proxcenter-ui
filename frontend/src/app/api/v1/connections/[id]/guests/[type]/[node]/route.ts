@@ -6,7 +6,8 @@ import { hostpciEntries } from "@/lib/gpu/quota"
 import { gpuAddRefusal, tenantAddsGpu } from "@/lib/gpu/vdcGuard"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { refreshCachedGuests } from "@/lib/cache/guestSetRefresh"
-import { checkPermission, getRequestGuestScopePerimeter, PERMISSIONS } from "@/lib/rbac"
+import { checkPermission } from "@/lib/rbac"
+import { guestCreationAccess, guestCreationPool } from "@/lib/rbac/guestCreation"
 import { enforceGuestTagAccess } from "@/lib/proxmox/tagAccessServer"
 import { sensitiveNicPermissions, NicConfigError } from "@/lib/rbac/nicPermissions"
 import { getCurrentTenantId } from "@/lib/tenant"
@@ -15,13 +16,19 @@ import { releaseWhenTaskStops } from "@/lib/gpu/vdcPending"
 import { validateCpuAgainstPolicy, pickPolicyDefaultModel } from "@/lib/vdc/computePolicy"
 import { getAllowedNetworksForTenant, validateNetAgainstScope, resolveSubnetForBridge, parseBridgeFromNet } from "@/lib/vdc/vnets"
 import { generatePveMacAddress } from "@/lib/vdc/sdn"
-import { allocateIpTracked, releaseIp, IpamExhaustedError } from "@/lib/vdc/ipam"
+import { pinVdcNicFirewall } from "@/lib/vdc/nicFirewall"
+import { limitWrittenNics, readBridgeFacts } from "@/lib/vdc/nativeVlan"
+import { allocateIpTracked, releaseIp, IpamExhaustedError, IpamHintUnavailableError } from "@/lib/vdc/ipam"
+import { parseIpconfigLine, scanUsedIpsForSubnet, scannedToIntSet } from "@/lib/vdc/ipamScan"
 import { parseCidr } from "@/lib/vdc/network"
 import { checkVmidAgainstTenantRange } from "@/lib/tenant/vmidRange"
 import { enforceTenantDrives, meterImportRefs, DriveScopeError } from "@/lib/vdc/driveGuard"
 import { cicustomRefusal, foreignVolumeRefusal } from "@/lib/proxmox/volumeOwnership"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
+import { computeDemand, GuestDemandError } from "@/lib/vdc/guestDemand"
+import { vdcPlacementRefusal } from "@/lib/vdc/placement"
 
 export const runtime = "nodejs"
 
@@ -107,10 +114,8 @@ async function handler(
     // dropdowns were populated (issue #262). They come in through the
     // guest-derived perimeter, and the pool guard below keeps their new guest
     // inside their own scope.
-    const denied = await checkPermission(PERMISSIONS.VM_CREATE, "connection", id)
-    const perimeter = denied ? await getRequestGuestScopePerimeter(id, PERMISSIONS.VM_CREATE) : null
-
-    if (denied && !(perimeter?.holdsPermission && perimeter.hasVisibleGuests)) return denied
+    const creation = await guestCreationAccess(id)
+    if (creation.denied) return creation.denied
 
     const conn = await getConnectionById(id)
     const body = await req.json()
@@ -128,18 +133,10 @@ async function handler(
     // Pool containment for flat-scoped creators: a guest created outside their
     // pools would be invisible to them the moment it exists. A single
     // accessible pool is applied implicitly, mirroring the vDC forcing below.
-    if (perimeter?.restricted) {
-      const requestedPool = typeof body.pool === 'string' ? body.pool.trim() : ''
-
-      if (requestedPool) {
-        if (!perimeter.pools.has(requestedPool)) {
-          return NextResponse.json({ error: "Resource pool outside your scope" }, { status: 403 })
-        }
-      } else if (perimeter.pools.size === 1) {
-        body.pool = [...perimeter.pools][0]
-      } else {
-        return NextResponse.json({ error: "A resource pool within your scope is required" }, { status: 400 })
-      }
+    if (creation.perimeter?.restricted) {
+      const pooled = guestCreationPool(creation.perimeter, typeof body.pool === 'string' ? body.pool.trim() : '')
+      if (pooled.refused) return pooled.refused
+      body.pool = pooled.pool
     }
 
     // PVE's create call also restores: a VM from `archive`, a container from
@@ -187,10 +184,18 @@ async function handler(
     }
 
     let drives: Awaited<ReturnType<typeof enforceTenantDrives>> = null
+    // A GPU is refused with its own answer (the GPU section of the vDC), any
+    // other device of the host by the option list below.
+    if (type === 'qemu' && Object.keys(hostpciEntries(body)).length > 0) {
+      const vdc = await resolveVdcForTenant(tenantId, id, node).catch(() => null)
+      const gpuRefused = vdc && gpuAddRefusal(await tenantAddsGpu(id, node, hostpciEntries(body), {}))
+      if (gpuRefused) return gpuRefused
+    }
+
     try {
-      drives = await enforceTenantDrives({ tenantId, connectionId: id, type, body, targetVmid: String(body.vmid ?? '') })
+      drives = await enforceTenantDrives({ tenantId, connectionId: id, conn, node, type, body, targetVmid: String(body.vmid ?? ''), create: true })
     } catch (e: any) {
-      if (e instanceof DriveScopeError) return NextResponse.json({ error: e.message }, { status: 403 })
+      if (e instanceof DriveScopeError) return NextResponse.json({ error: e.message }, { status: e.status })
       throw e
     }
 
@@ -263,15 +268,23 @@ async function handler(
           if (gpuRefused) return gpuRefused
         }
 
+        // A vDC tenant does not choose its host (lib/vdc/placement): the node
+        // it sends must still be able to take the guest. Checked before the
+        // quota reserves anything.
+        const placementDenied = await vdcPlacementRefusal(conn, node)
+        if (placementDenied) return placementDenied
+
         // Estimate resources from body
-        const vcpus = Number.parseInt(body.cores || '1') * Number.parseInt(body.sockets || '1')
-        const ramMb = Number.parseInt(body.memory || '512')
+        const demand = computeDemand(type, body)
+        // Without a CPU count a container may use every CPU of its host: it
+        // gets the one it is counted for.
+        if (demand.vcpus === null && vdcInfo.quota?.maxVcpus != null) body.cores = 1
         const storageMb = drives ? drives.totalAddMb : sumNewDiskStorageMb(body)
 
         const quotaCheck = await checkAndReserveVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, {
           type: 'create',
-          addVcpus: vcpus,
-          addRamMb: ramMb,
+          addVcpus: demand.vcpus ?? 1,
+          addRamMb: demand.ramMb,
           addStorageMb: storageMb,
           addStorageMbByStorage: drives?.addStorageMbByStorage,
           addVms: 1,
@@ -288,8 +301,16 @@ async function handler(
 
         // Force pool assignment - inject into body before PVE call
         body.pool = vdcInfo.poolName
+
+        // Every NIC of a vDC guest starts filtered: the flag is the
+        // provider's, its policy applies through it (#1539).
+        pinVdcNicFirewall(body, {})
       }
     } catch (e: any) {
+      if (e instanceof GuestDemandError) return NextResponse.json({ error: e.message }, { status: 400 })
+      if (e instanceof DriveScopeError) return NextResponse.json({ error: e.message }, { status: e.status })
+      const unverifiable = quotaUnverifiableResponse(e)
+      if (unverifiable) return unverifiable
       if (e?.message === 'NODE_NOT_AUTHORIZED') {
         return NextResponse.json({ error: 'This node is not authorized for your vDC' }, { status: 403 })
       }
@@ -304,6 +325,9 @@ async function handler(
         const verdict = validateNetAgainstScope(String(body[key] || ""), allowedNetworks)
         if (verdict.ok === false) return NextResponse.json({ error: verdict.error }, { status: 403 })
       }
+      // A NIC without a tag gets the native VLAN of a shared bridge, not all of them.
+      const nicError = limitWrittenNics(body, allowedNetworks, await readBridgeFacts(conn, node, [body], allowedNetworks))
+      if (nicError) return NextResponse.json({ error: nicError }, { status: 403 })
     }
 
     // IPAM auto-allocation: for each NIC bound to a SDN VNet that has a
@@ -324,10 +348,12 @@ async function handler(
         if (!m) continue
         const idx = m[1]
         const ipconfigKey = `ipconfig${idx}`
-        if (typeof body[ipconfigKey] === 'string' && body[ipconfigKey].trim()) {
-          // User-provided ipconfigN — respect their choice (manual IP, dhcp, …).
-          continue
-        }
+        // A caller-provided ipconfigN is kept as is. Its static IPv4 is the
+        // address the guest takes: reserve that one in the IPAM. DHCP or a
+        // value without an IPv4 address reserves nothing.
+        const callerIpconfig = typeof body[ipconfigKey] === 'string' ? body[ipconfigKey].trim() : ''
+        const callerStaticIp = callerIpconfig ? parseIpconfigLine(callerIpconfig).ip : null
+        if (callerIpconfig && !callerStaticIp) continue
         const netStr = String(body[key] || '')
         const bridge = parseBridgeFromNet(netStr)
         if (!bridge) continue
@@ -354,6 +380,16 @@ async function handler(
 
         try {
           const vmidNum = body.vmid != null ? Number(body.vmid) : null
+          // Addresses the guests of the vDC pool already use without an IPAM
+          // row (created outside ProxCenter, restored): never hand one out
+          // again. Same scan as the template deploy, cached 60 s per subnet.
+          const externalIps = scannedToIntSet(await scanUsedIpsForSubnet({
+            conn,
+            vdcPoolName: subnet.pvePoolName,
+            vnetPveName: subnet.pveName,
+            subnetId: subnet.subnetId,
+            connectionId: id,
+          }))
           const { allocation: allocated, created } = await allocateIpTracked({
             vdcId: subnet.vdcId,
             subnetId: subnet.subnetId,
@@ -362,14 +398,17 @@ async function handler(
             mac,
             vmid: Number.isFinite(vmidNum) ? vmidNum : null,
             hostname: body.name || `vm-${body.vmid}`,
+            externalIps,
+            ...(callerStaticIp ? { hint: callerStaticIp } : {}),
           })
-          const cidrInfo = parseCidr(subnet.cidr)
-          const prefix = cidrInfo?.prefix
-          const ipconfig = [
-            `ip=${allocated.ip}${prefix !== undefined ? `/${prefix}` : ''}`,
-            `gw=${subnet.gateway}`,
-          ].join(',')
-          body[ipconfigKey] = ipconfig
+          if (!callerStaticIp) {
+            const cidrInfo = parseCidr(subnet.cidr)
+            const prefix = cidrInfo?.prefix
+            body[ipconfigKey] = [
+              `ip=${allocated.ip}${prefix !== undefined ? `/${prefix}` : ''}`,
+              `gw=${subnet.gateway}`,
+            ].join(',')
+          }
           // Only what this request inserted is rolled back on failure: a MAC
           // the caller pinned may already hold its reservation (re-create of
           // the same guest), and releasing that row would drop it.
@@ -386,6 +425,12 @@ async function handler(
           // so we don't leave dangling reservations on a partial failure.
           for (const a of allocations) {
             try { await releaseIp({ subnetId: a.subnetId, ip: a.ip }) } catch { /* tolerate */ }
+          }
+          if (e instanceof IpamHintUnavailableError) {
+            return NextResponse.json(
+              { error: `IP ${e.hint} of ${ipconfigKey} cannot be reserved in subnet ${subnet.cidr}: outside the subnet, the gateway, or already in use` },
+              { status: 409 },
+            )
           }
           const msg = e instanceof IpamExhaustedError
             ? `Subnet ${subnet.cidr} is full — no free IP available`

@@ -6,7 +6,8 @@ import { NextResponse } from 'next/server'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { requireEnterprise } from '@/lib/auth/requireEnterprise'
-import { verifyConnectionOwnership, getSessionPrisma, getCurrentTenantId } from '@/lib/tenant'
+import { getConnectionOwnerPrisma } from '@/lib/connections/ownerPrisma'
+import { verifyConnectionOwnership, getCurrentTenantId } from '@/lib/tenant'
 import { denyIaasTenant } from '@/lib/tenant/iaasGuard'
 import { getHardeningData } from '@/lib/compliance/collectionCache'
 import { runAllChecks } from '@/lib/compliance/hardening'
@@ -50,7 +51,7 @@ export async function GET(req: Request) {
     }
 
     // Look up SSH setting (mirrors hardening route lines 45-48)
-    const prisma = await getSessionPrisma()
+    const prisma = await getConnectionOwnerPrisma(connectionId, PERMISSIONS.ADMIN_COMPLIANCE)
     const connectionRecord = await prisma.connection.findUnique({
       where: { id: connectionId },
       select: { sshEnabled: true },

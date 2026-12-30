@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 
-import { getCurrentTenantId, getSessionPrisma } from "@/lib/tenant"
+import { getCurrentTenantId } from "@/lib/tenant"
 import { PERMISSIONS } from "@/lib/rbac"
 import { canMigrateConnections, getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
@@ -8,6 +8,7 @@ import { DrainConfigError, sanitizeDrainConfig } from "@/lib/hostDrain/config"
 import { drainCluster, DrainTargetDenied, restrictDrainTargets } from "@/lib/hostDrain/access"
 import { checkScopePermission, parseDrainScope, scopeError, scopeNode, scopeNodes } from "@/lib/hostDrain/scope"
 import { isConnectionNotFoundError } from "@/lib/connections/getConnection"
+import { getConnectionOwnerPrisma } from "@/lib/connections/ownerPrisma"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
 export const runtime = "nodejs"
@@ -36,7 +37,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Connection not found" }, { status: 404 })
     }
 
-    const prisma = await getSessionPrisma()
+    const prisma = await getConnectionOwnerPrisma(connectionId, PERMISSIONS.CONNECTION_VIEW)
     const connection = await prisma.connection.findUnique({ where: { id: connectionId }, select: { id: true } })
     if (!connection) return NextResponse.json({ error: "Connection not found" }, { status: 404 })
 

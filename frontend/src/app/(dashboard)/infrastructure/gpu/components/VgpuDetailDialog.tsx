@@ -37,9 +37,9 @@ export type VgpuDetail = { device: GpuReportDevice; allocation: GpuReportAllocat
 function Stat({ label, value, sub, testId }: { label: string; value: string; sub?: string; testId: string }) {
   return (
     <Box data-testid={testId} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, px: 1.5, py: 1, minWidth: 0 }}>
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{label}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{label}</Typography>
       <Typography variant='h6' sx={{ fontWeight: 700 }} noWrap>{value}</Typography>
-      {sub && <Typography variant='caption' color='text.secondary' noWrap sx={{ display: 'block' }}>{sub}</Typography>}
+      {sub && <Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block' }}>{sub}</Typography>}
     </Box>
   )
 }
@@ -94,9 +94,9 @@ export default function VgpuDetailDialog({
         {/* One line, the rule of the modals: the VM, then its profile and card. */}
         <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }}>
           <Typography variant='h6' sx={{ fontWeight: 700, lineHeight: 1.2, flexShrink: 0 }}>
-            {a.vmName} <Typography component='span' variant='body2' color='text.secondary'>#{a.vmid}</Typography>
+            {a.vmName} <Typography component='span' variant='body2' sx={{ color: 'text.secondary' }}>#{a.vmid}</Typography>
           </Typography>
-          <Typography variant='body2' color='text.secondary' noWrap title={`${profile} · ${shortModel(device)} · ${device.connectionName} · ${device.node}`}>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap title={`${profile} · ${shortModel(device)} · ${device.connectionName} · ${device.node}`}>
             {profile} · {shortModel(device)} · {device.connectionName} · {device.node}
           </Typography>
         </Box>
@@ -108,7 +108,7 @@ export default function VgpuDetailDialog({
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
           <GuestGlyph status={a.vmStatus} dotBorder={theme.palette.background.paper} />
           <Typography variant='body2'>{a.vmStatus === 'running' ? t('detail.vm.running') : t('detail.vm.stopped')}</Typography>
-          <Typography variant='caption' color='text.secondary' noWrap sx={{ minWidth: 0 }}>· {a.hostpci} · {a.mapping}</Typography>
+          <Typography variant='caption' noWrap sx={{ color: 'text.secondary', minWidth: 0 }}>· {a.hostpci} · {a.mapping}</Typography>
           <Box sx={{ flex: 1 }} />
           {v && (
             <Chip
@@ -133,7 +133,7 @@ export default function VgpuDetailDialog({
           <Stat testId='gpu-vgpu-detail-driver' label={t('vgpu.guestDriver')} value={v?.guestDriver || '-'} />
         </Box>
         {!v && (
-          <Typography variant='body2' color='text.secondary'>{a.vmStatus === 'running' ? t('vgpu.notRead') : t('vgpu.stoppedHint')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{a.vmStatus === 'running' ? t('vgpu.notRead') : t('vgpu.stoppedHint')}</Typography>
         )}
 
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -151,7 +151,7 @@ export default function VgpuDetailDialog({
             <GpuLineChart color={primary} title={t('load.chartMemory')} unit='%' data={charts.memory} domain={[0, 100]} threshold={{ value: thresholds.memory_pct, label: t('load.thresholdShort') }} withDate={withDate} />
           </Box>
         ) : (
-          !history.loading && <Typography variant='body2' color='text.secondary' sx={{ py: 2, textAlign: 'center' }}>{t('vgpu.noHistory')}</Typography>
+          !history.loading && <Typography variant='body2' sx={{ color: 'text.secondary', py: 2, textAlign: 'center' }}>{t('vgpu.noHistory')}</Typography>
         )}
       </DialogContent>
       <DialogActions>

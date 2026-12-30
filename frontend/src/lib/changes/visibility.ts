@@ -28,13 +28,16 @@
  *
  * A record that survives may still name, as its author, a ProxCenter account
  * of another tenant (the provider's staff acting on a vDC guest):
- * redactChangeForTenant shows that account as ProxCenter.
+ * redactChangeForTenant shows that account as ProxCenter. It also leaves the
+ * encrypted secure notes out of the old and new values, for every caller: they
+ * are read on the notes route, under their own permission.
  */
 
 import { getCurrentTenantId, getTenantConnectionIds } from "@/lib/tenant"
 import { getTenantInfrastructureScope, maskingScope } from "@/lib/tenant/infraScope"
 import { getCurrentRbacInfraScope, PERMISSIONS } from "@/lib/rbac"
 import { isFlatRecordVisible, type RbacInfraScope } from "@/lib/rbac/infraScope"
+import { withoutSecureBlocks } from "@/lib/secureNotes/block"
 import type { ChangeActor } from "@/lib/changes/attribution"
 
 export type { ChangeActor } from "@/lib/changes/attribution"
@@ -103,12 +106,27 @@ export function isChangeVisibleToTenant(c: any, ctx: ChangeVisibilityCtx): boole
 /** What a ProxCenter account of another tenant is shown as. */
 export const MASKED_ACTOR = "ProxCenter"
 
+/** What stands for the encrypted secure notes in an old or new value. */
+const SECURE_NOTES_MARK = "[pxc-secure]"
+
+type FieldValues = { oldValue?: unknown; newValue?: unknown }
+
+const publicValue = <V>(v: V) => (typeof v === "string" ? withoutSecureBlocks(v, SECURE_NOTES_MARK) as V : v)
+
+function withPublicValues<T>(c: T): T {
+  const fields = (c as { fields?: unknown }).fields
+  if (!Array.isArray(fields)) return c
+
+  return { ...c, fields: fields.map((f: FieldValues) => ({ ...f, oldValue: publicValue(f?.oldValue), newValue: publicValue(f?.newValue) })) }
+}
+
 /**
  * The record as the caller's tenant may read it. The provider sees every
  * author. Any other tenant sees the ProxCenter accounts of its own tenant by
  * their address and those of another as ProxCenter, and no tenant IDs.
  */
-export function redactChangeForTenant<T extends { user?: string; actors?: ChangeActor[] }>(c: T, ctx: ChangeVisibilityCtx): T {
+export function redactChangeForTenant<T extends { user?: string; actors?: ChangeActor[] }>(record: T, ctx: ChangeVisibilityCtx): T {
+  const c = withPublicValues(record)
   if (ctx.infraKind === "provider" || !Array.isArray(c.actors) || c.actors.length === 0) return c
 
   const hidden = new Set<string>()

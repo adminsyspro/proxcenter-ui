@@ -10,6 +10,8 @@ import { resolveVdcForTenant, checkVdcQuota } from "@/lib/vdc/quota"
 import { guardSessionGuest, parseGuestKey, type GuestTarget } from "@/lib/vdc/guestGuard"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
+import { zoneTagsBusy, zoneTagsHeld } from "@/lib/microseg/zoneTags"
 
 export const runtime = "nodejs"
 
@@ -17,7 +19,10 @@ type Params = {
   vmid: string // Format: connId:type:node:vmid
 }
 
-/** Every segment of the PVE snapshot path is encoded: validated or not, nothing reshapes the URL. */
+// What the creation accepts, asked of a deletion too.
+const SNAPNAME_RE = /^[a-zA-Z0-9_-]+$/
+
+/** Every segment is encoded, which leaves "." and ".." as they are: a name is checked against SNAPNAME_RE first. */
 function snapshotPath({ type, node, vmid }: GuestTarget, snapname?: string) {
   const base = `/nodes/${encodeURIComponent(node)}/${encodeURIComponent(type)}/${encodeURIComponent(vmid)}/snapshot`
   return snapname === undefined ? base : `${base}/${encodeURIComponent(snapname)}`
@@ -112,7 +117,7 @@ async function postHandler(
       return NextResponse.json({ error: "Snapshot name is required" }, { status: 400 })
     }
 
-    if (!/^[a-zA-Z0-9_-]+$/.test(name)) {
+    if (!SNAPNAME_RE.test(name)) {
       return NextResponse.json({
         error: "Invalid snapshot name. Use only letters, numbers, dashes and underscores."
       }, { status: 400 })
@@ -126,6 +131,9 @@ async function postHandler(
 
     const scopeDenied = await guardSessionGuest({ connectionId: connId, conn, type, node, vmid })
     if (scopeDenied) return scopeDenied
+
+    // Its tags are not its own yet, and the snapshot would lock it.
+    if (zoneTagsHeld(connId, vmid)) return zoneTagsBusy()
 
     // ── vDC quota: enforce maxSnapshots across the tenant's pool ──
     const tenantId = await getCurrentTenantId()
@@ -144,6 +152,8 @@ async function postHandler(
         }
       }
     } catch (e: any) {
+      const unverifiable = quotaUnverifiableResponse(e)
+      if (unverifiable) return unverifiable
       if (e?.message === 'NODE_NOT_AUTHORIZED') {
         return NextResponse.json({ error: 'This node is not authorized for your vDC' }, { status: 403 })
       }
@@ -217,6 +227,10 @@ async function deleteHandler(
 
     if (!snapname) {
       return NextResponse.json({ error: "Snapshot name is required" }, { status: 400 })
+    }
+
+    if (!SNAPNAME_RE.test(snapname)) {
+      return NextResponse.json({ error: "Invalid snapshot name" }, { status: 400 })
     }
 
     const conn = await getConnectionByIdOrNull(connId)

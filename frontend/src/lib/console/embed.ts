@@ -1,7 +1,7 @@
 /**
  * How a console page (public/novnc/console.html, public/spice/console.html)
  * talks to the dashboard window that frames it (the task bar consoles). The
- * pages reach it through window.ConsoleUI.createEmbedBridge (bundle-console.js).
+ * pages reach it through window.ConsoleUI.createEmbedBridge (bundle-console.mts).
  *
  * A page is embedded only when it is framed AND its address asks for it
  * (embedded=1): a page opened in its own tab or popup keeps its old behavior.

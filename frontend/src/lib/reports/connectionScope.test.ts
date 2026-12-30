@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   globalFindMany: vi.fn(),
   // getTenantInfrastructureScope returns the infra object
   getTenantInfrastructureScope: vi.fn(),
+  rbacScope: vi.fn(),
 }))
 
 vi.mock('@/lib/reports/tenantScope', () => ({
@@ -31,6 +32,8 @@ vi.mock('@/lib/db/prisma', () => ({
   prisma: { connection: { findMany: mocks.globalFindMany } },
 }))
 
+vi.mock('@/lib/rbac', () => ({ PERMISSIONS: { REPORTS_MANAGE: 'reports.manage' }, getCurrentRbacInfraScope: mocks.rbacScope }))
+
 import { resolveReportConnectionScope, applyReportRequestScope, getTenantPveConnectionIds } from './connectionScope'
 
 // Helper to make a VdcScope-like object for iaas tests.
@@ -40,6 +43,7 @@ function makeVdcScope(connIds: string[]): any {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.rbacScope.mockResolvedValue(null)
   mocks.getCurrentTenantId.mockResolvedValue('default')
   mocks.buildScopePayloadForCurrentTenant.mockResolvedValue(null)
   mocks.assertReportTypeAllowed.mockResolvedValue(null)
@@ -140,6 +144,12 @@ describe('resolveReportConnectionScope', () => {
         kind: 'iaas',
         vdcScope: makeVdcScope(['pve-9']),
       })
+      mocks.buildScopePayloadForCurrentTenant.mockResolvedValue({ node_filter: { 'pve-9': ['node1'] }, vmid_filter: { 'pve-9': [-1] }, storage_filter: {} })
+    })
+
+    it('is refused when its scope cannot be resolved', async () => {
+      mocks.buildScopePayloadForCurrentTenant.mockResolvedValue(null)
+      expect((await resolveReportConnectionScope({ type: 'inventory' }))?.status).toBe(422)
     })
 
     it('is forced to its PVE slice, ignoring requested ids', async () => {
@@ -272,5 +282,43 @@ describe('applyReportRequestScope', () => {
     const body: any = { type: 'backup' }
     expect(await applyReportRequestScope(body)).toBeNull()
     expect(body.connection_ids).toEqual(['msp-pve-1'])
+  })
+})
+
+describe('reports.manage held on some clusters only', () => {
+  const limitedTo = (...ids: string[]) =>
+    mocks.rbacScope.mockResolvedValue({ fullConnections: new Set(ids), nodesByConnection: new Map(), guestDerived: false })
+
+  beforeEach(() => {
+    mocks.getTenantInfrastructureScope.mockResolvedValue({ kind: 'provider' })
+    mocks.globalFindMany.mockResolvedValue([{ id: 'pve-1' }, { id: 'pve-2' }])
+    limitedTo('pve-1')
+  })
+
+  it('names its clusters when none is selected: an empty list would be the whole fleet', async () => {
+    const body: any = { type: 'backup' }
+    expect(await resolveReportConnectionScope(body)).toBeNull()
+    expect(body.connection_ids).toEqual(['pve-1'])
+  })
+
+  it('refuses a cluster outside them, keeps one inside', async () => {
+    expect(await resolveReportConnectionScope({ type: 'backup', connection_ids: ['pve-2'] })).not.toBeNull()
+    const body: any = { type: 'backup', connection_ids: ['pve-1'] }
+    expect(await resolveReportConnectionScope(body)).toBeNull()
+    expect(body.connection_ids).toEqual(['pve-1'])
+  })
+
+  it('refuses a report bound to no cluster, and any report without one cluster', async () => {
+    expect((await resolveReportConnectionScope({ type: 'vdc' }))?.status).toBe(403)
+    limitedTo()
+    expect((await resolveReportConnectionScope({ type: 'backup' }))?.status).toBe(403)
+  })
+
+  it('holds an MSP tenant to the granted ones of its own clusters', async () => {
+    mocks.getTenantInfrastructureScope.mockResolvedValue({ kind: 'msp', connectionIds: new Set(['pve-1', 'pve-2']) })
+    mocks.sessionFindMany.mockResolvedValue([{ id: 'pve-1' }, { id: 'pve-2' }])
+    const body: any = { type: 'backup' }
+    expect(await resolveReportConnectionScope(body)).toBeNull()
+    expect(body.connection_ids).toEqual(['pve-1'])
   })
 })

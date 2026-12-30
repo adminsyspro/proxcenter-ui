@@ -85,13 +85,13 @@ export default function MyGreenCard({ vdcId }: Props) {
   if (!resp || !resp.configured || !resp.data) {
     return (
       <Paper variant="outlined" sx={{ p: 2, background: `linear-gradient(135deg, ${alpha(greenColor, 0.04)} 0%, transparent 100%)` }}>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
           <i className="ri-leaf-line" style={{ color: greenColor }} />
           <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
             {t('myVdc.cockpit.greenTitle')}
           </Typography>
         </Stack>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
           {t('myVdc.cockpit.greenNotConfigured')}
         </Typography>
       </Paper>
@@ -113,31 +113,31 @@ export default function MyGreenCard({ vdcId }: Props) {
     >
       <Box sx={{ position: 'absolute', top: -30, right: -30, width: 150, height: 150, borderRadius: '50%', background: `radial-gradient(circle, ${alpha(greenColor, 0.08)} 0%, transparent 70%)`, pointerEvents: 'none' }} />
 
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2, position: 'relative' }}>
-        <Stack direction="row" alignItems="center" spacing={1.5}>
+      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 2, position: 'relative' }}>
+        <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1.5}>
           <Box sx={{ p: 0.75, borderRadius: 1.5, bgcolor: alpha(greenColor, 0.1), color: greenColor, display: 'flex' }}>
             <i className="ri-leaf-line" style={{ fontSize: 20 }} />
           </Box>
           <Box>
-            <Typography variant="subtitle1" fontWeight={700}>{t('myVdc.cockpit.greenTitle')}</Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('myVdc.cockpit.greenTitle')}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               {t('myVdc.cockpit.greenSubtitle')}
             </Typography>
           </Box>
         </Stack>
-        <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
           <Box sx={{ position: 'relative', display: 'inline-flex' }}>
             <CircularProgress variant="determinate" value={100} size={48} thickness={4} sx={{ color: alpha(scoreColor, 0.15) }} />
             <CircularProgress variant="determinate" value={efficiency.score} size={48} thickness={4} sx={{ color: scoreColor, position: 'absolute', left: 0 }} />
             <Box sx={{ top: 0, left: 0, bottom: 0, right: 0, position: 'absolute', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Typography variant="caption" fontWeight={800} sx={{ color: scoreColor, fontSize: 13 }}>{efficiency.score}</Typography>
+              <Typography variant="caption" sx={{ fontWeight: 800, color: scoreColor, fontSize: 13 }}>{efficiency.score}</Typography>
             </Box>
           </Box>
           <Box>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.2 }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', lineHeight: 1.2 }}>
               {t('myVdc.cockpit.greenScore')}
             </Typography>
-            <Typography variant="caption" fontWeight={700} sx={{ color: scoreColor }}>
+            <Typography variant="caption" sx={{ fontWeight: 700, color: scoreColor }}>
               {efficiency.score >= 70 ? t('myVdc.cockpit.greenLabel') : efficiency.score >= 50 ? t('myVdc.cockpit.greenLabelMid') : t('myVdc.cockpit.greenLabelLow')}
             </Typography>
           </Box>
@@ -146,64 +146,64 @@ export default function MyGreenCard({ vdcId }: Props) {
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ position: 'relative' }}>
         <Paper variant="outlined" sx={{ flex: 1, p: 1.5, bgcolor: alpha(warningColor, 0.04), borderColor: alpha(warningColor, 0.2) }}>
-          <Stack direction="row" alignItems="center" spacing={0.75} sx={{ mb: 0.75 }}>
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 0.75 }}>
             <i className="ri-flashlight-line" style={{ fontSize: 16, color: warningColor }} />
-            <Typography variant="caption" fontWeight={600} color="text.secondary">
+            <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary' }}>
               {t('myVdc.cockpit.greenConsumption')}
             </Typography>
           </Stack>
-          <Typography variant="h6" fontWeight={800} sx={{ color: warningColor, lineHeight: 1.1 }}>
+          <Typography variant="h6" sx={{ fontWeight: 800, color: warningColor, lineHeight: 1.1 }}>
             {power.current.toLocaleString()} W
           </Typography>
           <Stack direction="row" spacing={2} sx={{ mt: 0.75 }}>
             <Box>
-              <Typography variant="caption" color="text.secondary">{t('myVdc.cockpit.greenMonthly')}</Typography>
-              <Typography variant="body2" fontWeight={600}>{power.monthly.toLocaleString()} kWh</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('myVdc.cockpit.greenMonthly')}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>{power.monthly.toLocaleString()} kWh</Typography>
             </Box>
             <Box>
-              <Typography variant="caption" color="text.secondary">{t('myVdc.cockpit.greenYearly')}</Typography>
-              <Typography variant="body2" fontWeight={600}>{power.yearly.toLocaleString()} kWh</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('myVdc.cockpit.greenYearly')}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>{power.yearly.toLocaleString()} kWh</Typography>
             </Box>
           </Stack>
         </Paper>
 
         <Paper variant="outlined" sx={{ flex: 1, p: 1.5, bgcolor: alpha(co2Color, 0.04), borderColor: alpha(co2Color, 0.2) }}>
-          <Stack direction="row" alignItems="center" spacing={0.75} sx={{ mb: 0.75 }}>
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 0.75 }}>
             <i className="ri-cloud-line" style={{ fontSize: 16, color: co2Color }} />
-            <Typography variant="caption" fontWeight={600} color="text.secondary">
+            <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary' }}>
               {t('myVdc.cockpit.greenCo2')}
             </Typography>
           </Stack>
-          <Typography variant="h6" fontWeight={800} sx={{ color: co2Color, lineHeight: 1.1 }}>
+          <Typography variant="h6" sx={{ fontWeight: 800, color: co2Color, lineHeight: 1.1 }}>
             {co2.yearly.toLocaleString()} kg/{t('myVdc.cockpit.greenYear')}
           </Typography>
           <Stack direction="row" spacing={2} sx={{ mt: 0.75 }}>
             <Box>
-              <Typography variant="caption" color="text.secondary">{t('myVdc.cockpit.greenPerDay')}</Typography>
-              <Typography variant="body2" fontWeight={600}>{co2.daily} kg</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('myVdc.cockpit.greenPerDay')}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>{co2.daily} kg</Typography>
             </Box>
             <Box>
-              <Typography variant="caption" color="text.secondary">{t('myVdc.cockpit.greenFactor')}</Typography>
-              <Typography variant="body2" fontWeight={600}>{co2.factor} kg/kWh</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('myVdc.cockpit.greenFactor')}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>{co2.factor} kg/kWh</Typography>
             </Box>
           </Stack>
         </Paper>
 
         <Paper variant="outlined" sx={{ flex: 1, p: 1.5, bgcolor: alpha(greenColor, 0.04), borderColor: alpha(greenColor, 0.2) }}>
-          <Stack direction="row" alignItems="center" spacing={0.75} sx={{ mb: 0.75 }}>
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 0.75 }}>
             <i className="ri-plant-line" style={{ fontSize: 16, color: greenColor }} />
-            <Typography variant="caption" fontWeight={600} color="text.secondary">
+            <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary' }}>
               {t('myVdc.cockpit.greenEquivalents')}
             </Typography>
           </Stack>
           <Stack spacing={0.5} sx={{ mt: 0.5 }}>
-            <Stack direction="row" alignItems="center" spacing={0.75}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
               <i className="ri-car-line" style={{ fontSize: 14, opacity: 0.6 }} />
               <Typography variant="body2">
                 <strong>{co2.equivalentKmCar.toLocaleString()}</strong> {t('myVdc.cockpit.greenKmCar')}
               </Typography>
             </Stack>
-            <Stack direction="row" alignItems="center" spacing={0.75}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
               <i className="ri-plant-fill" style={{ fontSize: 14, opacity: 0.6, color: greenColor }} />
               <Typography variant="body2">
                 <strong>{co2.equivalentTrees}</strong> {t('myVdc.cockpit.greenTreesYear')}

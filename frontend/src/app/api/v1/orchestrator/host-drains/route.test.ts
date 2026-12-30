@@ -16,6 +16,8 @@ const { connFindUniqueMock, hostFindManyMock, checkPermissionMock, tenantConnect
   infraMock: vi.fn(),
 }))
 
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock("@/lib/connections/ownerPrisma", async () => ({ getConnectionOwnerPrisma: (await import("@/lib/tenant")).getSessionPrisma }))
 vi.mock("@/lib/tenant", () => ({
   getCurrentTenantId: vi.fn(async () => "default"),
   getTenantConnectionIds: (...a: any[]) => tenantConnectionIdsMock(...a),

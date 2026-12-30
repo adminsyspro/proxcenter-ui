@@ -71,7 +71,11 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
-  await truncate(["migration_jobs", "migration_batches"])
+  // Batches first, like the pump: its transaction locks the batch row, then
+  // reads the jobs. A pump the previous test left in flight (launched in the
+  // background, never awaited) and a TRUNCATE taking the two tables the other
+  // way round wait for each other, and Postgres ends it with a deadlock.
+  await truncate(["migration_batches", "migration_jobs"])
   start.mockReset().mockResolvedValue(undefined)
   lease.held = true
   rights.migrate = true

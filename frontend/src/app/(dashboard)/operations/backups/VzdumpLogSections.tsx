@@ -34,7 +34,7 @@ export default function VzdumpLogSections({ log, node }: { log: ParsedVzdumpLog;
 
   return (
     <Box>
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
         <FormControlLabel control={<Switch size="small" checked={raw} onChange={e => setRaw(e.target.checked)} />} label={t('backups.runs.rawLog')} />
         <FormControlLabel control={<Switch size="small" checked={showProgress} onChange={e => setShowProgress(e.target.checked)} />} label={t('backups.runs.showProgress')} />
         <Box sx={{ flex: 1 }} />
@@ -52,7 +52,7 @@ export default function VzdumpLogSections({ log, node }: { log: ParsedVzdumpLog;
             return (
               <Accordion key={`${node}-${g.vmid}-${g.lines[0]?.n ?? 0}`} defaultExpanded={open} disableGutters>
                 <AccordionSummary expandIcon={<i className="ri-arrow-down-s-line" />}>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{g.vmid}{g.name ? ` · ${g.name}` : ''}</Typography>
                     <Chip size="small" color={chip.color} label={t(chip.key)} />
                   </Stack>

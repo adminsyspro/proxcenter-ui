@@ -127,11 +127,11 @@ export default function HostKeysCard() {
   return (
     <Card variant='outlined'>
       <CardContent>
-        <Typography variant='subtitle1' fontWeight={600} gutterBottom>
+        <Typography variant='subtitle1' sx={{ fontWeight: 600 }} gutterBottom>
           {t('settings.sshHostKeys.heading')}
         </Typography>
 
-        <Typography variant='body2' color='text.secondary' sx={{ mb: 2 }}>
+        <Typography variant='body2' sx={{ color: 'text.secondary', mb: 2 }}>
           {t('settings.sshHostKeys.description')}
         </Typography>
 
@@ -147,7 +147,7 @@ export default function HostKeysCard() {
         )}
 
         {!isLoading && !error && keys.length === 0 && (
-          <Typography variant='body2' color='text.secondary'>{t('settings.sshHostKeys.empty')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('settings.sshHostKeys.empty')}</Typography>
         )}
 
         {!isLoading && !error && keys.length > 0 && (
@@ -248,7 +248,7 @@ export default function HostKeysCard() {
           <Typography variant='body2' sx={{ mb: 1 }}>
             {t('settings.sshHostKeys.trustFingerprint', { keyType: trustTarget?.keyType || '', fingerprint: trustTarget?.trust || '' })}
           </Typography>
-          <Typography variant='body2' color='text.secondary'>{t('settings.sshHostKeys.trustHow')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('settings.sshHostKeys.trustHow')}</Typography>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setTrustTarget(null)} disabled={busy}>{t('settings.sshHostKeys.cancel')}</Button>
@@ -261,7 +261,7 @@ export default function HostKeysCard() {
       <Dialog open={!!forgetTarget} onClose={() => !busy && setForgetTarget(null)} maxWidth='sm' fullWidth>
         <DialogTitle>{t('settings.sshHostKeys.forgetTitle', { host: forgetTarget?.host || '' })}</DialogTitle>
         <DialogContent>
-          <Typography variant='body2' color='text.secondary'>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>
             {t('settings.sshHostKeys.forgetWarning', { host: forgetTarget?.host || '' })}
           </Typography>
         </DialogContent>

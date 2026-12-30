@@ -17,6 +17,10 @@
  *   job counters are kept in those logical bytes so the task bar's ETA is
  *   right on thin disks. The wire figures stay in the log lines.
  *
+ * A VM with a disk near or past 2 TiB cannot keep its VMDKs: nothing reads them
+ * back beyond 2 TiB of compressed data. Its disks are decoded to sparse raw
+ * files while they download (./nfc-stream-decode, discussion 1657).
+ *
  * The downloads run as detached curl processes on the Proxmox node, polled
  * over SSH every 5 s: exit status, stream position, stall detection and a
  * keep-alive to vCenter (a lease dies after about 5 min of silence).
@@ -34,6 +38,10 @@ import {
 import type { SoapSession, NfcLeaseDeviceUrl, EsxiVmConfig } from "@/lib/vmware/soap"
 import { NfcProgressTracker, runWithConcurrency } from "./nfc-progress"
 import { NFC_STREAM_PROBE_SCRIPT, probeCommand, parseNfcStreamProbe, type NfcStreamProbe } from "./nfc-stream-probe"
+import {
+  DECODED_DISK_EXTENSION, DECODER_CHECK_COMMAND, DECODE_CURL_OUTPUT, NFC_DECODE_SCRIPT_NAME, NFC_STREAM_DECODE_SCRIPT,
+  decodeDownloadCommand, decodeFailureMessage, needsStreamDecode,
+} from "./nfc-stream-decode"
 import { type SshTarget } from "@/lib/ssh/node-endpoint-core"
 import { nfcEndpointsOf, probeNfcEndpoints, describeColdUnreachable } from "./cold-source-reach"
 
@@ -54,7 +62,7 @@ export interface NfcExportParams {
   /** Name of the target node, for the operator-facing messages. */
   nodeName?: string
   session: SoapSession
-  /** Staging directory on the node; disks land there as disk-<n>.vmdk. */
+  /** Staging directory on the node; disks land there as disk-<n>.vmdk, or disk-<n>.nfcraw once decoded. */
   outputDir: string
   /** Source VM inspection, used for the disk capacities before the stream header confirms them. */
   sourceVmwareConfig: EsxiVmConfig | null
@@ -68,6 +76,8 @@ export interface NfcExportParams {
   band: { offset: number; scale: number }
   /** Disks downloading at once, the job's slider value already resolved and clamped. */
   concurrency: number
+  /** Called with each disk once it is on the node, while others may still download; throwing stops the export. */
+  onDiskReady?: (disk: { index: number; total: number; path: string }) => Promise<void>
 }
 
 const GB = 1073741824
@@ -76,6 +86,9 @@ const gb = (n: number) => (n / GB).toFixed(1)
 const wire = (n: number) => (n < GB / 20 ? `${(n / 1048576).toFixed(1)} MB` : `${gb(n)} GB`)
 const POLL_MS = 5000
 const MAX_STALL_POLLS = 60 // 60 * 5 s = 5 min without growth = stalled
+// Every byte is in, the node's storage is still writing them: stopping there
+// would throw away days of download, so a slow flush gets an hour.
+const MAX_FLUSH_POLLS = 720
 const KEEPALIVE_MS = 30_000
 const MIN_STREAM_BYTES = 65536
 // Once curl exits, the node can stay unresponsive for a while: closing a
@@ -94,7 +107,7 @@ export const NFC_PROBE_SCRIPT_NAME = "nfc-probe.pl"
  */
 export async function runVcenterNfcExport(p: NfcExportParams, io: NfcJobIo): Promise<string[]> {
   const { jobId, session, outputDir, band } = p
-  const ssh = (cmd: string) => executeSSH(p.targetConnectionId, p.nodeIp, cmd)
+  const ssh = (cmd: string) => executeSSH(p.targetConnectionId, p.nodeIp, cmd, undefined, { op: 'migration.common' })
 
   await io.appendLog(jobId, "Opening NFC export lease via vCenter (HttpNfcLease)...", "info")
   await ssh(`mkdir -p ${shellEscape(outputDir)}`)
@@ -157,8 +170,10 @@ export async function runVcenterNfcExport(p: NfcExportParams, io: NfcJobIo): Pro
     transferSpeed: null,
   })
 
-  const localPath = (i: number) => `${outputDir}/disk-${i}.vmdk`
+  const decodeScriptPath = needsStreamDecode(capacities) ? `${outputDir}/${NFC_DECODE_SCRIPT_NAME}` : null
+  const localPath = (i: number) => `${outputDir}/disk-${i}.${decodeScriptPath ? DECODED_DISK_EXTENSION : "vmdk"}`
   try {
+    if (decodeScriptPath) await installStreamDecoder(ssh, decodeScriptPath, nodeLabel, m => io.appendLog(jobId, m, "info"))
     const paths = await runWithConcurrency(diskCount, limit, async (i, abort) => {
       if (io.isCancelled(jobId)) throw new Error("Migration cancelled")
       const tag = `[NFC disk ${i + 1}/${diskCount}]`
@@ -196,6 +211,7 @@ export async function runVcenterNfcExport(p: NfcExportParams, io: NfcJobIo): Pro
           totalDisks: diskCount,
           capacityHint: capacities[i],
           probeScriptPath,
+          decodeScriptPath,
           tracker,
           abort,
           io,
@@ -204,6 +220,7 @@ export async function runVcenterNfcExport(p: NfcExportParams, io: NfcJobIo): Pro
         // helper: the disk is on the node, that is what matters.
         await soapNfcLeaseComplete(session, leaseMor)
         leaseFinalised = true
+        await p.onDiskReady?.({ index: i, total: diskCount, path: localPath(i) })
         return localPath(i)
       } catch (err) {
         if (!leaseFinalised) {
@@ -227,8 +244,31 @@ export async function runVcenterNfcExport(p: NfcExportParams, io: NfcJobIo): Pro
     await ssh(`rm -f ${files}`).catch(() => {})
     throw err
   } finally {
-    await ssh(`rm -f ${shellEscape(probeScript)}`).catch(() => {})
+    await ssh(`rm -f ${[probeScript, ...(decodeScriptPath ? [decodeScriptPath] : [])].map(shellEscape).join(" ")}`).catch(() => {})
   }
+}
+
+/** Put the stream decoder on the node, or fail before anything is downloaded. */
+async function installStreamDecoder(
+  ssh: (cmd: string) => Promise<{ success: boolean; output?: string; error?: string }>,
+  scriptPath: string,
+  node: string,
+  log: (msg: string) => Promise<void>,
+): Promise<void> {
+  const check = await ssh(DECODER_CHECK_COMMAND)
+  const written = check.output?.trim() === "ok"
+    ? await ssh(`printf '%s' ${shellEscape(NFC_STREAM_DECODE_SCRIPT)} > ${shellEscape(scriptPath)}`)
+    : { ...check, success: false }
+  if (!written.success) {
+    throw new Error(
+      `The Proxmox node ${node} cannot decode the disk stream of a VM this large: ` +
+      `${(written.output || written.error || "no output").trim().slice(0, 300)}`,
+    )
+  }
+  await log(
+    "This VM has a disk near or above 2 TiB, more than the compressed VMDK vCenter exports can address: " +
+    "its disks are decoded to raw while they download. They take the space of the data they hold, uncompressed, on the temporary storage",
+  )
 }
 
 interface DiskDownload {
@@ -245,6 +285,8 @@ interface DiskDownload {
   /** Capacity from the source VM inspection, 0 when unknown; the stream header overrides it. */
   capacityHint: number
   probeScriptPath: string | null
+  /** Set when the stream is decoded to a raw file on the fly instead of being kept as a VMDK. */
+  decodeScriptPath: string | null
   tracker: NfcProgressTracker
   abort: { aborted: boolean }
   io: NfcJobIo
@@ -269,7 +311,7 @@ interface Observation {
 async function downloadDiskViaNfc(d: DiskDownload): Promise<void> {
   const { jobId, io, tracker, diskIndex, session, device, localPath } = d
   const tag = `[NFC disk ${diskIndex + 1}/${d.totalDisks}]`
-  const ssh = (cmd: string) => executeSSH(d.targetConnectionId, d.nodeIp, cmd)
+  const ssh = (cmd: string) => executeSSH(d.targetConnectionId, d.nodeIp, cmd, undefined, { op: 'migration.common' })
 
   let capacity = d.capacityHint > 0 ? d.capacityHint : Math.max(0, device.fileSize)
   const diskLabel = () => (capacity > 0 ? `${gb(capacity)} GB` : "unknown size")
@@ -289,14 +331,16 @@ async function downloadDiskViaNfc(d: DiskDownload): Promise<void> {
   const errFile = `${ctrlPrefix}.err`
   const statsFile = `${ctrlPrefix}.stats`
   const curlCfg = `${ctrlPrefix}.curlcfg`
-  const ctrlFiles = [pidFile, exitFile, errFile, statsFile].map(shellEscape).join(" ")
+  const statusFile = `${ctrlPrefix}.status`
+  const decoderFiles = d.decodeScriptPath ? [statusFile, `${statusFile}.tmp`] : []
+  const ctrlFiles = [pidFile, exitFile, errFile, statsFile, ...decoderFiles].map(shellEscape).join(" ")
 
   // write-out captures the HTTP code, final body size and timing so a
   // silently truncated stream (HTTP 200 with a tiny chunked body) can be
   // diagnosed from the job log.
   const cfgContent = [
     `header = ${cookieEsc}`,
-    `output = ${curlConfigQuoted(localPath)}`,
+    `output = ${curlConfigQuoted(d.decodeScriptPath ? DECODE_CURL_OUTPUT : localPath)}`,
     `url = ${curlConfigQuoted(device.url)}`,
     String.raw`write-out = "http_code=%{http_code}\nresponse_code=%{response_code}\nsize_download=%{size_download}\ntime_total=%{time_total}\ncontent_type=%{content_type}\nnum_connects=%{num_connects}\nspeed_download=%{speed_download}\n"`,
     "silent",
@@ -312,8 +356,9 @@ async function downloadDiskViaNfc(d: DiskDownload): Promise<void> {
 
   // The inner command is one argument to bash: inside "..." the node's shell would
   // still expand `$(...)` found in the (request-supplied) temp path.
-  const launchCmd = backgroundBashCommand(
-    `curl -K ${shellEscape(curlCfg)} >${shellEscape(statsFile)} 2>${shellEscape(errFile)}; ` +
+  const launchCmd = backgroundBashCommand(d.decodeScriptPath
+    ? decodeDownloadCommand({ curlCfg, statsFile, errFile, exitFile, script: d.decodeScriptPath, localPath, statusFile })
+    : `curl -K ${shellEscape(curlCfg)} >${shellEscape(statsFile)} 2>${shellEscape(errFile)}; ` +
     `echo $? > ${shellEscape(exitFile)}; ` +
     `rm -f ${shellEscape(curlCfg)}`,
   )
@@ -340,6 +385,12 @@ async function downloadDiskViaNfc(d: DiskDownload): Promise<void> {
   const headerSeen = () => (probe?.capacity ?? 0) > 0
   /** Null when the node did not answer: nothing is learnt, nothing is disabled. */
   const observe = async (run: typeof ssh = ssh): Promise<Observation | null> => {
+    if (d.decodeScriptPath) {
+      const res = await run(`cat ${shellEscape(statusFile)} 2>/dev/null || true`)
+      const parsed = parseNfcStreamProbe(res.output || "")
+      if (parsed) capacity = parsed.capacity
+      return parsed ?? (res.success ? { size: 0, position: null, eos: false } : null)
+    }
     if (probeUsable) {
       const res = await run(probeCommand(d.probeScriptPath!, localPath, probe?.pos ?? 0, probe?.position ?? 0))
       const parsed = parseNfcStreamProbe(res.output || "")
@@ -361,7 +412,7 @@ async function downloadDiskViaNfc(d: DiskDownload): Promise<void> {
     if (!stat.success) return null
     return { size: Number.parseInt(stat.output?.trim() || "0", 10), position: null, eos: false }
   }
-  const sshFinal = (cmd: string) => executeSSH(d.targetConnectionId, d.nodeIp, cmd, FINAL_CHECK_TIMEOUT_MS)
+  const sshFinal = (cmd: string) => executeSSH(d.targetConnectionId, d.nodeIp, cmd, FINAL_CHECK_TIMEOUT_MS, { op: 'migration.common' })
   const withRetries = async <T>(attempt: () => Promise<T | null>): Promise<T | null> => {
     for (let i = 0; i < FINAL_CHECK_ATTEMPTS; i++) {
       if (i > 0) await new Promise(r => setTimeout(r, FINAL_CHECK_RETRY_MS))
@@ -415,6 +466,8 @@ async function downloadDiskViaNfc(d: DiskDownload): Promise<void> {
 
       if (exitCode !== 0) {
         await ssh(`rm -f ${shellEscape(localPath)} ${ctrlFiles}`).catch(() => {})
+        const decodeFailure = decodeFailureMessage(exitCode, curlStderr)
+        if (decodeFailure) throw new Error(`${tag} ${decodeFailure}`)
         const noConnection = nfcNoConnectionMessage(d.nodeName, device.url, exitCode, curlStats, curlStderr)
         if (noConnection) throw new Error(noConnection)
         throw new Error(
@@ -431,6 +484,29 @@ async function downloadDiskViaNfc(d: DiskDownload): Promise<void> {
         await io.appendLog(jobId, `${tag} curl: ${curlStats.replaceAll("\n", " ")}`, "info")
       }
       const cleanupCtrl = () => ssh(`rm -f ${ctrlFiles}`).catch(() => {})
+      const finish = async (wireBytes: number, position: number | null) => {
+        await cleanupCtrl()
+        tracker.update(diskIndex, {
+          positionBytes: capacity > 0 ? capacity : position,
+          wireBytes,
+          capacityBytes: capacity > 0 ? capacity : undefined,
+          done: true,
+        })
+        await flush()
+        const elapsed = (Date.now() - startedAt) / 1000
+        await io.appendLog(
+          jobId,
+          `${tag} Download complete in ${elapsed.toFixed(0)}s: ${wire(wireBytes)} on the wire for a ${diskLabel()} disk`,
+          "success",
+        )
+      }
+      if (d.decodeScriptPath) {
+        // Exit 0 already says it all: the decoder read the stream to its end
+        // marker and wrote every grain. The last status only gives the figures.
+        const end = await withRetries(() => observe(sshFinal))
+        await finish(end?.size ?? lastSize, null)
+        return
+      }
 
       // curl --fail catches HTTP >= 400 but not a truncated chunked body, and
       // vCenter does occasionally end a stream early. Three checks: a minimum
@@ -504,20 +580,7 @@ async function downloadDiskViaNfc(d: DiskDownload): Promise<void> {
         )
       }
 
-      await cleanupCtrl()
-      tracker.update(diskIndex, {
-        positionBytes: capacity > 0 ? capacity : (final?.position ?? null),
-        wireBytes: got,
-        capacityBytes: capacity > 0 ? capacity : undefined,
-        done: true,
-      })
-      await flush()
-      const elapsed = (Date.now() - startedAt) / 1000
-      await io.appendLog(
-        jobId,
-        `${tag} Download complete in ${elapsed.toFixed(0)}s: ${wire(got)} on the wire for a ${diskLabel()} disk`,
-        "success",
-      )
+      await finish(got, final?.position ?? null)
       return
     }
 
@@ -527,10 +590,11 @@ async function downloadDiskViaNfc(d: DiskDownload): Promise<void> {
     if (obs) {
       if (obs.size === lastSize) {
         stallCounter++
-        if (stallCounter >= MAX_STALL_POLLS) {
+        const maxPolls = obs.eos ? MAX_FLUSH_POLLS : MAX_STALL_POLLS
+        if (stallCounter >= maxPolls) {
           await killAndClean()
           throw new Error(
-            `NFC disk download stalled: no progress for ${(MAX_STALL_POLLS * POLL_MS / 60000).toFixed(0)} min ` +
+            `NFC disk download stalled: no progress for ${(maxPolls * POLL_MS / 60000).toFixed(0)} min ` +
             `at ${gb(obs.size)} GB on the wire (disk ${diskLabel()})`,
           )
         }

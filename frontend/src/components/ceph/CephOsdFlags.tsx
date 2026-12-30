@@ -240,7 +240,7 @@ function FlagSwitches({ definitions, flags, loading, toggling, togglingKey, onTo
                 <Typography variant='body2' sx={{ fontWeight: 600, fontSize: 12 }}>
                   {t(labelKey as any)}
                 </Typography>
-                <Typography variant='caption' color='text.secondary'>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>
                   {t(descKey as any)}
                 </Typography>
               </Box>
@@ -256,7 +256,7 @@ function FlagSwitches({ definitions, flags, loading, toggling, togglingKey, onTo
 /** Le titre d'une section quand la carte ou la modale en a deux. */
 function SectionTitle({ children }: { children: string }) {
   return (
-    <Typography variant='caption' fontWeight={700} sx={{ display: 'block', textTransform: 'uppercase', letterSpacing: 0.5, mb: 0.5 }}>
+    <Typography variant='caption' sx={{ fontWeight: 700, display: 'block', textTransform: 'uppercase', letterSpacing: 0.5, mb: 0.5 }}>
       {children}
     </Typography>
   )
@@ -283,7 +283,7 @@ function HostFlagsSection({ host, state, readOnly }: HostSectionProps) {
   return (
     <Box data-testid='ceph-flags-host' sx={SECTION_SX}>
       <SectionTitle>{t('ceph.flagsThisHost', { host })}</SectionTitle>
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 1.5 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
         {t('ceph.hostFlagsDescription')}
       </Typography>
       <FlagSwitches
@@ -318,14 +318,14 @@ export function CephOsdFlagsPanel({ connId, enabled = true, readOnly = false, ho
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-flag-line' style={{ fontSize: 18 }} />
-            <Typography variant='subtitle2' fontWeight={700}>{t('ceph.osdFlags')}</Typography>
+            <Typography variant='subtitle2' sx={{ fontWeight: 700 }}>{t('ceph.osdFlags')}</Typography>
           </Box>
           {loading && <CircularProgress size={16} />}
         </Box>
 
         <Box data-testid='ceph-flags-cluster'>
           {host && <SectionTitle>{t('ceph.flagsClusterWide')}</SectionTitle>}
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 1.5 }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
             {t('ceph.osdFlagsDescription')}
           </Typography>
 
@@ -385,7 +385,7 @@ export function CephOsdFlagsDialog({
       </AppDialogTitle>
       <DialogContent dividers>
         {hasScoped && <SectionTitle>{t('ceph.flagsClusterWide')}</SectionTitle>}
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 2 }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 2 }}>
           {t('ceph.osdFlagsDescription')}
         </Typography>
         <FlagSwitches definitions={KNOWN_OSD_FLAGS} flags={flags} loading={loading} toggling={toggling} onToggle={onToggle} readOnly={readOnly} />
@@ -393,7 +393,7 @@ export function CephOsdFlagsDialog({
         {hasScoped && (
           <Box data-testid='ceph-flags-per-host' sx={SECTION_SX}>
             <SectionTitle>{t('ceph.flagsPerHost')}</SectionTitle>
-            <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 1.5 }}>
+            <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
               {t('ceph.perHostFlagsDescription')}
             </Typography>
             <CephScopedFlagChips hostFlags={hostFlags} osdFlags={osdFlags} toggling={toggling} onRemoveHost={removeHost} />

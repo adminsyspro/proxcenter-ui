@@ -26,7 +26,7 @@ export async function findTargetMacConflicts(
   if (macs.length === 0) return { ok: true, conflicts: [] }
   try {
     const endpoint = await getNodeSshEndpointForMigration(db, target.connectionId, target.node, target.baseUrl)
-    const result = await executeSSH(target.connectionId, endpoint, GUEST_MACS_COMMAND, 30_000, { readOnly: true })
+    const result = await executeSSH(target.connectionId, endpoint, GUEST_MACS_COMMAND, 30_000, { op: "guest.macs", readOnly: true })
     if (!result.success) return { ok: false, error: result.error || "SSH command failed" }
     const inUse = parseGuestMACs(result.output ?? "")
     const conflicts = macs.flatMap(mac => {

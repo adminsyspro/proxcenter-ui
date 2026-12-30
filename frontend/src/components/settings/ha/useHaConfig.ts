@@ -1,4 +1,5 @@
 import { useSWRFetch } from '@/hooks/useSWRFetch'
+import { usePermittedUrl } from '@/hooks/usePermittedUrl'
 
 export interface HaConfig {
   enabled: boolean
@@ -54,7 +55,7 @@ export interface HaNodeConfig {
 }
 
 export function useHaConfig(enabled = true) {
-  return useSWRFetch<HaConfig>(enabled ? '/api/v1/ha/config' : null, {
+  return useSWRFetch<HaConfig>(usePermittedUrl(enabled ? '/api/v1/ha/config' : null, 'admin.settings'), {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     shouldRetryOnError: false,
@@ -66,6 +67,8 @@ export interface HaNodeImages {
   etcd?: string
   haproxy?: string
   outdated: boolean
+  hidesClientAddress?: boolean
+  missesKeySettings?: boolean
   error?: string
 }
 
@@ -75,6 +78,14 @@ export interface HaImageStatus {
   haproxy: string
   nodes: HaNodeImages[]
   outdated: boolean
+  /**
+   * What the update would change: image tags, HAProxy's published ports (they
+   * hide the client address), the compose file that does not read kek.env yet
+   * (roadmap#311), or several.
+   */
+  imagesOutdated?: boolean
+  hidesClientAddress?: boolean
+  missesKeySettings?: boolean
   checkedAt: string
 }
 

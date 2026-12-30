@@ -84,7 +84,7 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
     : null
 
   return (
-    <Dialog open={!!sessionId} onClose={close} maxWidth='sm' fullWidth PaperProps={{ 'data-testid': 'vdi-session-dialog' } as any}>
+    <Dialog open={!!sessionId} onClose={close} maxWidth='sm' fullWidth slotProps={{ paper: { 'data-testid': 'vdi-session-dialog' } as object }}>
       <DialogTitle sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
         <Box component='span' sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d?.desktop.name ?? t('sessions.detail.title')}</Box>
         {d && (
@@ -96,7 +96,7 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
       <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {!d && !detail.error && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>}
         {!d && detail.error && <Alert severity='error'>{t('sessions.detail.loadError')}</Alert>}
-        {error && <Alert severity='error' onClose={() => setError(null)}>{vdiErrorText(t as any, error)}</Alert>}
+        {error && <Alert severity='error' onClose={() => setError(null)}>{vdiErrorText(t, error)}</Alert>}
         {d && (
           <>
             <Line label={t('desktops.user')}>
@@ -115,16 +115,16 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
             {apps.length > 0 && <Line label={t('pools.types.apps')}><Typography variant='body2' sx={{ wordBreak: 'break-word' }}>{apps.join(', ')}</Typography></Line>}
             <Line label={t('sessions.detail.connection')}>
               <Typography variant='body2' sx={{ wordBreak: 'break-word' }}>
-                {[protocolText(t as any, d.session.protocol), d.portal ? [d.portal.name, d.portal.version].filter(Boolean).join(' ') : null, d.client.ip].filter(Boolean).join(' · ')}
+                {[protocolText(t, d.session.protocol), d.portal ? [d.portal.name, d.portal.version].filter(Boolean).join(' ') : null, d.client.ip].filter(Boolean).join(' · ')}
               </Typography>
             </Line>
             <Line label={t('sessions.detail.browser')}><Typography variant='body2' sx={{ wordBreak: 'break-word' }}>{browser ?? d.client.browser ?? '-'}</Typography></Line>
             <Line label={t('sessions.started')}><Typography variant='body2'>{when(d.session.startedAt)}</Typography></Line>
             <Line label={t('sessions.detail.ended')}><Typography variant='body2'>{d.session.endedAt ? when(d.session.endedAt) : '-'}</Typography></Line>
-            <Line label={t('sessions.duration')}><Typography variant='body2'>{sessionDuration(t as any, d.session.durationSeconds)}</Typography></Line>
+            <Line label={t('sessions.duration')}><Typography variant='body2'>{sessionDuration(t, d.session.durationSeconds)}</Typography></Line>
             {d.session.endedAt && (
               <Line label={t('sessions.detail.reason')}>
-                <Typography variant='body2'>{d.session.closeReason ? closeReasonText(t as any, d.session.closeReason, machine) : '-'}</Typography>
+                <Typography variant='body2'>{d.session.closeReason ? closeReasonText(t, d.session.closeReason, machine) : '-'}</Typography>
               </Line>
             )}
             <Divider />
@@ -136,7 +136,7 @@ export default function SessionDialog({ sessionId, onClose, onViewDesktop, onCha
                   {d.timeline.map((e, i) => (
                     <Box component='li' key={`${e.at}-${i}`} sx={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 1.5 }}>
                       <Typography variant='caption' sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>{when(e.at)}</Typography>
-                      <Typography variant='body2'>{sessionEventText(t as any, e.action, machine) ?? e.label}</Typography>
+                      <Typography variant='body2'>{sessionEventText(t, e.action, machine) ?? e.label}</Typography>
                     </Box>
                   ))}
                 </Box>

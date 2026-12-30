@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server"
 
-import { orchestratorHeaders } from "@/lib/orchestrator/headers"
+import { orchestratorServiceHeaders } from "@/lib/orchestrator/headers"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
+import { withoutQuantitiesForCaller } from "@/lib/k8s/license/audience"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -36,6 +37,8 @@ const DEFAULT_COMMUNITY_FEATURES = {
     { id: 'white_label', name: 'White Label', enabled: false },
     { id: 'backup_restore_drills', name: 'Backup Restore Drills', enabled: false },
     { id: 'gpu_management', name: 'GPU Management', enabled: false },
+    { id: 'showback', name: 'vDC Showback', enabled: false },
+    { id: 'key_management', name: 'External KMS', enabled: false },
     { id: 'vdi', name: 'VDI', enabled: false },
   ],
   options: [],
@@ -44,7 +47,7 @@ const DEFAULT_COMMUNITY_FEATURES = {
 export async function GET() {
   try {
     const res = await fetch(`${ORCHESTRATOR_URL}/api/v1/license/features`, {
-      headers: await orchestratorHeaders(),
+      headers: orchestratorServiceHeaders(),
       cache: "no-store",
     })
 
@@ -57,7 +60,8 @@ export async function GET() {
       )
     }
 
-    return NextResponse.json(data)
+    // The option quantities (K8S nodes) are installation-wide: the provider side only.
+    return NextResponse.json(await withoutQuantitiesForCaller(data))
   } catch (e: any) {
     console.error("License features fetch failed:", e?.message)
 

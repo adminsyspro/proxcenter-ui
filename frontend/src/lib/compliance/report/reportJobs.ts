@@ -25,6 +25,8 @@ export interface ReportJob {
   tenantId: string
   ownerKey: string
   frameworkId: string
+  /** A Proxmox connection's report, or a Kubernetes cluster's (connectionId is then the cluster id). */
+  targetKind?: 'connection' | 'cluster'
   connectionId: string
   connectionName: string
   status: ReportJobStatus
@@ -68,6 +70,7 @@ export interface StartReportJobInput {
   tenantId: string
   ownerKey: string
   frameworkId: string
+  targetKind?: 'connection' | 'cluster'
   connectionId: string
   connectionName: string
   run: () => Promise<{ ok: true; pdf: Buffer; filename: string } | { ok: false; error: string }>
@@ -103,6 +106,7 @@ export function startReportJob(input: StartReportJobInput): ReportJob {
     tenantId: input.tenantId,
     ownerKey: input.ownerKey,
     frameworkId: input.frameworkId,
+    targetKind: input.targetKind ?? 'connection',
     connectionId: input.connectionId,
     connectionName: input.connectionName,
     status: 'running',

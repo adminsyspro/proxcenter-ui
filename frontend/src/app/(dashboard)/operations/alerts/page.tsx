@@ -811,7 +811,7 @@ return <Chip size="small" label={labels[p.value] || p.value} color={colors[p.val
           <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, p: 2 }}>
             <Stack direction="row" spacing={1.5} sx={{ mb: 2, flexWrap: 'wrap', alignItems: 'center' }}>
               <TextField size="small" placeholder={t('common.search')} value={search} onChange={(e) => setSearch(e.target.value)} sx={{ minWidth: 200 }}
-                InputProps={{ startAdornment: <InputAdornment position="start"><i className="ri-search-line" /></InputAdornment> }} />
+                slotProps={{ input: { startAdornment: <InputAdornment position="start"><i className="ri-search-line" /></InputAdornment> } }} />
               <FormControl size="small" sx={{ minWidth: 120 }}>
                 <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
                   <MenuItem value="all">{t('alerts.allStatuses')}</MenuItem>
@@ -965,8 +965,8 @@ return <Chip size="small" label={labels[p.value] || p.value} color={colors[p.val
               getOptionLabel={(option) => typeof option === 'string' ? option : `${option.id} - ${option.label}`}
               value={visibleTaskTypes.filter(tt => (ruleForm.task_types || '').split(',').filter(Boolean).includes(tt.id))}
               onChange={(_, values) => setRuleForm({ ...ruleForm, task_types: values.map(v => v.id).join(',') })}
-              renderTags={(value, getTagProps) => value.map((option, index) => (
-                <Chip {...getTagProps({ index })} key={option.id} label={option.id} size="small" sx={{ fontSize: '0.8rem' }} />
+              renderValue={(value, getItemProps) => value.map((option, index) => (
+                <Chip {...getItemProps({ index })} key={option.id} label={option.id} size="small" sx={{ fontSize: '0.8rem' }} />
               ))}
               renderInput={(params) => (
                 <TextField {...params} label={t('alerts.taskTypes')} placeholder={ruleForm.task_types ? '' : t('alerts.leaveEmptyForAll')} helperText={t('alerts.leaveEmptyForAll')} />

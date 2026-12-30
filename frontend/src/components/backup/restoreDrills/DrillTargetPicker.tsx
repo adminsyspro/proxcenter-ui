@@ -226,7 +226,7 @@ export default function DrillTargetPicker({
             {bridgeError && <FormHelperText>{bridgeError}</FormHelperText>}
           </FormControl>
         )}
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 1 }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
           {t(`${P}.isolationHint`)}
         </Typography>
       </Box>

@@ -1,5 +1,5 @@
 /**
- * The administrators' consoles through ws-proxy.js: noVNC and SPICE, between
+ * The administrators' consoles through ws-proxy.mts: noVNC and SPICE, between
  * a real browser socket and a fake Proxmox. What each side receives, in which
  * order, and with which code the browser is closed.
  */
@@ -13,12 +13,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { generateSelfSigned } from '@/lib/tls/selfSigned'
 
 const nodeRequire = createRequire(import.meta.url)
-const WS_PROXY = path.join(path.resolve(__dirname, '..', '..', '..'), 'ws-proxy.js')
+const WS_PROXY = path.join(path.resolve(__dirname, '..', '..', '..'), 'ws-proxy.mts')
 // ws ships no types and @types/ws is not a dependency: load it untyped.
 const { WebSocket, WebSocketServer } = nodeRequire('ws')
 const { EventEmitter } = nodeRequire('node:events')
 
-// ws-proxy.js loads the frontend .env at require time: keep what it adds out of the other test files.
+// ws-proxy.mts loads the frontend .env at require time: keep what it adds out of the other test files.
 const ENV_BEFORE = { ...process.env }
 const REAL_FETCH = globalThis.fetch
 let proxy: any
@@ -65,7 +65,7 @@ async function deadPort() {
   return port
 }
 
-/** The server of start.js, in front of ws-proxy. */
+/** The server of start.mts, in front of ws-proxy. */
 async function startProxy() {
   const wss = new WebSocketServer({ port: 0, host: '127.0.0.1', maxPayload: proxy.WS_MAX_PAYLOAD_BYTES })
   await new Promise<void>(r => wss.on('listening', () => r()))

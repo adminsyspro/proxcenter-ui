@@ -62,6 +62,7 @@ export const VM_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
     properties: {
       delete: { type: "string", description: "Comma-separated keys to remove" },
       revert: { type: "string", description: "Comma-separated pending changes to undo" },
+      baseTags: { type: "string", description: "The tags the caller read before the change, sent with `tags`: only the tags added or removed between the two lists are applied to the current ones" },
       digest: { type: "string", description: "Config digest the change was prepared on; required to stay current when an optical drive changes" },
     },
     additionalProperties: true,
@@ -120,12 +121,12 @@ export const VM_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
       targetVmid: { type: ["integer", "string"], description: "Defaults to the source vmid" },
       targetStorage: { type: "string" },
       targetBridge: { type: "string" },
-      online: { type: "boolean", default: true },
-      delete: { type: "boolean", default: false, description: "Delete the source VM once the migration succeeded" },
+      online: { type: "boolean", default: true, description: "A VM moves live. A running container cannot: true stops it, copies it and starts it on the target (Proxmox restart mode), false makes Proxmox refuse a running container" },
+      delete: { type: "boolean", default: false, description: "Delete the source once the migration succeeded; needs vm.delete on the guest (scope vms:delete), else 403. With SSH on the source connection, ProxCenter unlocks and purges it; without, the Proxmox task deletes it and ProxCenter then removes its pool entry, ACLs, firewall and backup job entries (backup jobs need Sys.Modify on / for the source token)" },
       bwlimit: { type: "number", description: "KiB/s" },
       restore: {
         type: "object",
-        description: "Replay of the prerequisites cleared by remote-migrate/prepare once the VM landed. Ignored when malformed.",
+        description: "Replay of the prerequisites cleared by remote-migrate/prepare once the VM landed (VMs only). Ignored when malformed.",
         required: ["capture"],
         properties: {
           capture: PREREQ_CAPTURE,
@@ -148,7 +149,9 @@ export const VM_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
       targetNode: { type: "string" },
       targetStorage: { type: "string", description: "Required unless `handover` is true" },
       targetBridge: { type: "string" },
-      handover: { type: "boolean", default: false, description: "Preflight of the move without copy (remote-migrate/handover): containers accepted, no target storage, the VMID is kept" },
+      handover: { type: "boolean", default: false, description: "Preflight of the move without copy (remote-migrate/handover): no target storage, the VMID is kept" },
+      targetVmid: { type: ["integer", "string"], description: "The VMID the guest will take on the target; defaults to the source vmid" },
+      deleteSource: { type: "boolean", default: false, description: "The source will be deleted: without SSH on the source connection, warns (BACKUP_JOBS_NOT_CLEANED) when its token cannot edit backup jobs; when false, warns (SOURCE_STAYS_LOCKED) that the source stays locked; when true without vm.delete on the guest, fails (DELETE_NOT_ALLOWED)" },
     },
   },
   VmRemoteMigrateSharedStorageRequest: {
@@ -186,7 +189,12 @@ export const VM_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = {
   VmNotesUpdateRequest: {
     type: "object",
     required: ["content"],
-    properties: { content: { type: "string" } },
+    properties: {
+      content: {
+        type: "string",
+        description: "The public notes. An encrypted secure notes block already on the guest is kept; the whole description may not exceed the 8192 characters Proxmox allows",
+      },
+    },
   },
   VmSnapshotCreateRequest: {
     type: "object",
@@ -232,6 +240,7 @@ export const VM_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
         targetBridge: { type: "string" },
         online: { type: "boolean" },
         deleteSource: { type: "boolean" },
+        deletedBy: { type: ["string", "null"], enum: ["ssh", "task", null], description: "Who deletes the source: ProxCenter over SSH, or the Proxmox migration task (no SSH on the source connection)" },
       },
     },
   }),
@@ -245,6 +254,7 @@ export const VM_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
       pending: { type: "boolean" },
       upid: { type: "string" },
       node: { type: "string" },
+      tags: { type: "array", items: { type: "string" }, description: "The tags sent to Proxmox, when the request had `baseTags`; Proxmox lowercases them unless the datacenter is case-sensitive" },
     },
   },
   VmConfigResponse: {
@@ -406,7 +416,12 @@ export const VM_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> = {
       warnings: STRINGS,
     },
   },
-  VmNotesResponse: dataObject({ content: { type: "string" } }),
+  VmNotesResponse: dataObject({
+    content: { type: "string", description: "The public notes. An encrypted secure notes block (#1596) is never part of it" },
+    hasSecret: { type: "boolean", description: "The description also carries an encrypted secure notes block" },
+    secret: { type: ["string", "null"], description: "Always null for an API token: secure notes are read in a browser session with the tenant passphrase" },
+    secureAllowed: { type: "boolean", description: "Always false for an API token" },
+  }),
   VmNotesUpdateResponse: dataObject({ success: { type: "boolean" }, content: { type: "string" } }),
   VmSnapshotsResponse: dataObject({
     snapshots: {

@@ -120,8 +120,8 @@ function ZoneNodeComponent({ id, data, selected }: NodeProps) {
         <Handles />
         <CircleTitle r={r}>
           <ZoneShield color={color} state={state} />
-          <Typography noWrap fontWeight={600} sx={{ flexShrink: 0, fontSize: '0.85rem' }}>{zone.name}</Typography>
-          <Typography noWrap variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>{d.members === null ? '-' : members}</Typography>
+          <Typography noWrap sx={{ fontWeight: 600, flexShrink: 0, fontSize: '0.85rem' }}>{zone.name}</Typography>
+          <Typography noWrap variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>{d.members === null ? '-' : members}</Typography>
         </CircleTitle>
       </Box>
     </Tooltip>
@@ -144,7 +144,7 @@ function UnzonedNodeComponent({ data }: NodeProps) {
         <Handles />
         <CircleTitle r={d.radius}>
           <i className='ri-question-line' style={{ fontSize: 16, flexShrink: 0, opacity: 0.7 }} />
-          <Typography noWrap fontWeight={600} color='text.secondary' sx={{ minWidth: 0, fontSize: '0.85rem' }}>{t('unzoned', { count: d.count })}</Typography>
+          <Typography noWrap sx={{ fontWeight: 600, color: 'text.secondary', minWidth: 0, fontSize: '0.85rem' }}>{t('unzoned', { count: d.count })}</Typography>
         </CircleTitle>
       </Box>
     </Tooltip>
@@ -173,7 +173,7 @@ function GuestNodeComponent({ id, data, selected }: NodeProps) {
   const width = d.width ?? GUEST_W
   const details = (
     <Box>
-      <Typography variant='caption' fontWeight={600} sx={{ display: 'block' }}>{m.name}</Typography>
+      <Typography variant='caption' sx={{ fontWeight: 600, display: 'block' }}>{m.name}</Typography>
       <Typography variant='caption' sx={{ display: 'block' }}>
         {m.cluster ? t('guestWhereCluster', { vmid: m.vmid, node: m.node, cluster: m.cluster.name }) : t('guestWhere', { vmid: m.vmid, node: m.node })}
       </Typography>
@@ -267,7 +267,7 @@ export function ExternalTip() {
   return (
     <Box data-testid='external-tip' sx={{ minWidth: 200 }}>
       <Typography variant='caption' sx={{ display: 'block' }}>{t('externalHint')}</Typography>
-      <Typography variant='caption' fontWeight={600} sx={{ display: 'block', mt: 0.75, mb: 0.25 }}>{t('externalTop', { count: sources.count, shown: sources.top.length })}</Typography>
+      <Typography variant='caption' sx={{ fontWeight: 600, display: 'block', mt: 0.75, mb: 0.25 }}>{t('externalTop', { count: sources.count, shown: sources.top.length })}</Typography>
       {sources.top.map(s => (
         <Box key={s.ip} data-source-ip={s.ip} sx={{ display: 'flex', gap: 2, justifyContent: 'space-between' }}>
           <Typography variant='caption' noWrap>{s.ip}</Typography>
@@ -293,7 +293,7 @@ function BoundaryNodeComponent({ data }: NodeProps) {
       >
         <Handles />
         <i className={BOUNDARY_ICON[d.kind]} style={{ fontSize: 16, flexShrink: 0 }} />
-        <Typography noWrap fontWeight={600} sx={{ flexShrink: 0, fontSize: '0.85rem' }}>{t(d.kind)}</Typography>
+        <Typography noWrap sx={{ fontWeight: 600, flexShrink: 0, fontSize: '0.85rem' }}>{t(d.kind)}</Typography>
         {d.kind === 'outside' && (d.egress === 'notApplied' || d.egress === 'observed') && (
           <Typography noWrap variant='caption' sx={{ flex: '1 1 0', minWidth: 0 }}>{t(d.egress)}</Typography>
         )}

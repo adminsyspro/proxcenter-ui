@@ -1,0 +1,739 @@
+{
+ "Application": [
+  {
+   "apiVersion": "argoproj.io/v1alpha1",
+   "kind": "Application",
+   "metadata": {
+    "creationTimestamp": "2026-11-29T18:02:57Z",
+    "name": "broken-path",
+    "namespace": "argocd",
+    "resourceVersion": "132174"
+   },
+   "spec": {
+    "destination": {
+     "namespace": "gitops-broken",
+     "server": "https://kubernetes.default.svc"
+    },
+    "project": "default",
+    "source": {
+     "path": "does-not-exist",
+     "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+     "targetRevision": "HEAD"
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-11-29T18:09:21Z",
+      "message": "Failed to load target state: failed to generate manifest for source 1 of 1: rpc error: code = Unknown desc = Manifest generation error (cached): does-not-exist: app path does not exist",
+      "type": "ComparisonError"
+     }
+    ],
+    "controllerNamespace": "argocd",
+    "health": {
+     "lastTransitionTime": "2026-11-29T18:03:01Z",
+     "status": "Healthy"
+    },
+    "reconciledAt": "2026-11-29T18:14:51Z",
+    "resourceHealthSource": "appTree",
+    "sync": {
+     "comparedTo": {
+      "destination": {
+       "namespace": "gitops-broken",
+       "server": "https://kubernetes.default.svc"
+      },
+      "source": {
+       "path": "does-not-exist",
+       "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+       "targetRevision": "HEAD"
+      }
+     },
+     "revision": "HEAD",
+     "status": "Unknown"
+    }
+   }
+  },
+  {
+   "apiVersion": "argoproj.io/v1alpha1",
+   "kind": "Application",
+   "metadata": {
+    "creationTimestamp": "2026-11-29T18:02:57Z",
+    "name": "guestbook",
+    "namespace": "argocd",
+    "resourceVersion": "131848"
+   },
+   "spec": {
+    "destination": {
+     "namespace": "gitops-guestbook",
+     "server": "https://kubernetes.default.svc"
+    },
+    "project": "team-a",
+    "source": {
+     "path": "guestbook",
+     "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+     "targetRevision": "HEAD"
+    },
+    "syncPolicy": {
+     "automated": {
+      "prune": true,
+      "selfHeal": true
+     },
+     "syncOptions": [
+      "CreateNamespace=true"
+     ]
+    }
+   },
+   "status": {
+    "controllerNamespace": "argocd",
+    "health": {
+     "lastTransitionTime": "2026-11-29T18:03:26Z",
+     "status": "Healthy"
+    },
+    "history": [
+     {
+      "deployStartedAt": "2026-11-29T18:03:01Z",
+      "deployedAt": "2026-11-29T18:03:02Z",
+      "id": 0,
+      "initiatedBy": {
+       "automated": true
+      },
+      "revision": "8088f4c0d970abb09e250248cc97e35623447cb5",
+      "source": {
+       "path": "guestbook",
+       "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+       "targetRevision": "HEAD"
+      }
+     }
+    ],
+    "operationState": {
+     "finishedAt": "2026-11-29T18:03:02Z",
+     "message": "successfully synced (all tasks run)",
+     "operation": {
+      "initiatedBy": {
+       "automated": true
+      },
+      "retry": {
+       "limit": 5
+      },
+      "sync": {
+       "prune": true,
+       "revision": "8088f4c0d970abb09e250248cc97e35623447cb5",
+       "source": {
+        "path": "guestbook",
+        "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+        "targetRevision": "HEAD"
+       },
+       "syncOptions": [
+        "CreateNamespace=true"
+       ]
+      }
+     },
+     "phase": "Succeeded",
+     "startedAt": "2026-11-29T18:03:01Z",
+     "syncResult": {
+      "revision": "8088f4c0d970abb09e250248cc97e35623447cb5",
+      "source": {
+       "path": "guestbook",
+       "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+       "targetRevision": "HEAD"
+      }
+     }
+    },
+    "reconciledAt": "2026-11-29T18:13:05Z",
+    "resourceHealthSource": "appTree",
+    "resources": [
+     {
+      "kind": "Service",
+      "name": "guestbook-ui",
+      "namespace": "gitops-guestbook",
+      "status": "Synced",
+      "version": "v1"
+     },
+     {
+      "group": "apps",
+      "kind": "Deployment",
+      "name": "guestbook-ui",
+      "namespace": "gitops-guestbook",
+      "status": "Synced",
+      "version": "v1"
+     }
+    ],
+    "sourceType": "Directory",
+    "summary": {
+     "images": [
+      "gcr.io/google-samples/gb-frontend:v5"
+     ]
+    },
+    "sync": {
+     "comparedTo": {
+      "destination": {
+       "namespace": "gitops-guestbook",
+       "server": "https://kubernetes.default.svc"
+      },
+      "source": {
+       "path": "guestbook",
+       "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+       "targetRevision": "HEAD"
+      }
+     },
+     "revision": "8088f4c0d970abb09e250248cc97e35623447cb5",
+     "status": "Synced"
+    }
+   }
+  },
+  {
+   "apiVersion": "argoproj.io/v1alpha1",
+   "kind": "Application",
+   "metadata": {
+    "creationTimestamp": "2026-11-29T18:02:57Z",
+    "name": "guestbook-manual",
+    "namespace": "argocd",
+    "resourceVersion": "131973"
+   },
+   "spec": {
+    "destination": {
+     "namespace": "gitops-manual",
+     "server": "https://kubernetes.default.svc"
+    },
+    "project": "team-a",
+    "source": {
+     "path": "helm-guestbook",
+     "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+     "targetRevision": "HEAD"
+    },
+    "syncPolicy": {
+     "syncOptions": [
+      "CreateNamespace=true"
+     ]
+    }
+   },
+   "status": {
+    "controllerNamespace": "argocd",
+    "health": {
+     "lastTransitionTime": "2026-11-29T18:13:38Z",
+     "status": "Healthy"
+    },
+    "history": [
+     {
+      "deployStartedAt": "2026-11-29T18:13:35Z",
+      "deployedAt": "2026-11-29T18:13:36Z",
+      "id": 0,
+      "initiatedBy": {
+       "username": "proxcenter"
+      },
+      "revision": "8088f4c0d970abb09e250248cc97e35623447cb5",
+      "source": {
+       "path": "helm-guestbook",
+       "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+       "targetRevision": "HEAD"
+      }
+     }
+    ],
+    "operationState": {
+     "finishedAt": "2026-11-29T18:13:36Z",
+     "message": "successfully synced (all tasks run)",
+     "operation": {
+      "info": [
+       {
+        "name": "Reason",
+        "value": "Sync requested from ProxCenter"
+       }
+      ],
+      "initiatedBy": {
+       "username": "proxcenter"
+      },
+      "retry": {},
+      "sync": {
+       "syncOptions": [
+        "CreateNamespace=true"
+       ],
+       "syncStrategy": {
+        "hook": {}
+       }
+      }
+     },
+     "phase": "Succeeded",
+     "startedAt": "2026-11-29T18:13:35Z",
+     "syncResult": {
+      "revision": "8088f4c0d970abb09e250248cc97e35623447cb5",
+      "source": {
+       "path": "helm-guestbook",
+       "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+       "targetRevision": "HEAD"
+      }
+     }
+    },
+    "reconciledAt": "2026-11-29T18:13:37Z",
+    "resourceHealthSource": "appTree",
+    "resources": [
+     {
+      "kind": "Service",
+      "name": "guestbook-manual-helm-guestbook",
+      "namespace": "gitops-manual",
+      "status": "Synced",
+      "version": "v1"
+     },
+     {
+      "group": "apps",
+      "kind": "Deployment",
+      "name": "guestbook-manual-helm-guestbook",
+      "namespace": "gitops-manual",
+      "status": "Synced",
+      "version": "v1"
+     }
+    ],
+    "sourceType": "Helm",
+    "summary": {
+     "images": [
+      "gcr.io/google-samples/gb-frontend:v5"
+     ]
+    },
+    "sync": {
+     "comparedTo": {
+      "destination": {
+       "namespace": "gitops-manual",
+       "server": "https://kubernetes.default.svc"
+      },
+      "source": {
+       "path": "helm-guestbook",
+       "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+       "targetRevision": "HEAD"
+      }
+     },
+     "revision": "8088f4c0d970abb09e250248cc97e35623447cb5",
+     "status": "Synced"
+    }
+   }
+  }
+ ],
+ "ApplicationSet": [
+  {
+   "kind": "ApplicationSet",
+   "metadata": {
+    "creationTimestamp": "2026-11-29T18:02:57Z",
+    "name": "kustomize-envs",
+    "namespace": "argocd",
+    "resourceVersion": "130083"
+   },
+   "spec": {
+    "generators": [
+     {
+      "list": {
+       "elements": [
+        {
+         "env": "dev"
+        },
+        {
+         "env": "staging"
+        }
+       ]
+      }
+     }
+    ],
+    "goTemplate": true,
+    "template": {
+     "metadata": {
+      "name": "kustomize-{{.env}}"
+     },
+     "spec": {
+      "destination": {
+       "namespace": "gitops-{{.env}}",
+       "server": "https://kubernetes.default.svc"
+      },
+      "project": "default",
+      "source": {
+       "path": "kustomize-guestbook",
+       "repoURL": "https://github.com/argoproj/argocd-example-apps.git",
+       "targetRevision": "HEAD"
+      },
+      "syncPolicy": {
+       "automated": {
+        "prune": true
+       },
+       "syncOptions": [
+        "CreateNamespace=true"
+       ]
+      }
+     }
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-11-29T18:02:57Z",
+      "message": "All applications have been generated successfully",
+      "reason": "ApplicationSetUpToDate",
+      "status": "False",
+      "type": "ErrorOccurred"
+     },
+     {
+      "lastTransitionTime": "2026-11-29T18:02:57Z",
+      "message": "All parameters have been generated successfully",
+      "reason": "ParametersGenerated",
+      "status": "True",
+      "type": "ParametersGenerated"
+     },
+     {
+      "lastTransitionTime": "2026-11-29T18:02:57Z",
+      "message": "All applications have been generated successfully",
+      "reason": "ApplicationSetUpToDate",
+      "status": "True",
+      "type": "ResourcesUpToDate"
+     }
+    ],
+    "health": {
+     "message": "All applications have been generated successfully",
+     "status": "Healthy"
+    },
+    "resources": [
+     {
+      "group": "argoproj.io",
+      "health": {},
+      "kind": "Application",
+      "name": "kustomize-dev",
+      "namespace": "argocd",
+      "version": "v1alpha1"
+     },
+     {
+      "group": "argoproj.io",
+      "health": {},
+      "kind": "Application",
+      "name": "kustomize-staging",
+      "namespace": "argocd",
+      "version": "v1alpha1"
+     }
+    ],
+    "resourcesCount": 2
+   }
+  }
+ ],
+ "AppProject": [
+  {
+   "kind": "AppProject",
+   "metadata": {
+    "creationTimestamp": "2026-11-29T18:02:57Z",
+    "name": "team-a",
+    "namespace": "argocd",
+    "resourceVersion": "130067"
+   },
+   "spec": {
+    "clusterResourceWhitelist": [
+     {
+      "group": "",
+      "kind": "Namespace"
+     }
+    ],
+    "description": "Team A applications",
+    "destinations": [
+     {
+      "namespace": "gitops-*",
+      "server": "https://kubernetes.default.svc"
+     }
+    ],
+    "sourceRepos": [
+     "https://github.com/argoproj/argocd-example-apps.git"
+    ]
+   }
+  }
+ ],
+ "GitRepository": [
+  {
+   "kind": "GitRepository",
+   "metadata": {
+    "annotations": {
+     "reconcile.fluxcd.io/requestedAt": "2026-11-29T18:14:04.744Z"
+    },
+    "creationTimestamp": "2026-11-29T18:02:57Z",
+    "name": "podinfo",
+    "namespace": "flux-system",
+    "resourceVersion": "132045"
+   },
+   "spec": {
+    "interval": "5m",
+    "ref": {
+     "branch": "master"
+    },
+    "timeout": "60s",
+    "url": "https://github.com/stefanprodan/podinfo"
+   },
+   "status": {
+    "artifact": {
+     "digest": "sha256:2c3cc8e1e4fcd7e69ed328d3fc2f535dd53696f69bb88b9015713b2feb9a5365",
+     "lastUpdateTime": "2026-11-29T18:02:59Z",
+     "path": "gitrepository/flux-system/podinfo/c3f3b68445ea37cc5370a2625ae800b2174bdaf6.tar.gz",
+     "revision": "master@sha1:c3f3b68445ea37cc5370a2625ae800b2174bdaf6",
+     "size": 1247960,
+     "url": "http://source-controller.flux-system.svc.cluster.local./gitrepository/flux-system/podinfo/c3f3b68445ea37cc5370a2625ae800b2174bdaf6.tar.gz"
+    },
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-11-29T18:02:59Z",
+      "message": "stored artifact for revision 'master@sha1:c3f3b68445ea37cc5370a2625ae800b2174bdaf6'",
+      "observedGeneration": 1,
+      "reason": "Succeeded",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-11-29T18:02:59Z",
+      "message": "stored artifact for revision 'master@sha1:c3f3b68445ea37cc5370a2625ae800b2174bdaf6'",
+      "observedGeneration": 1,
+      "reason": "Succeeded",
+      "status": "True",
+      "type": "ArtifactInStorage"
+     }
+    ],
+    "lastHandledReconcileAt": "2026-11-29T18:14:04.744Z",
+    "observedGeneration": 1
+   }
+  },
+  {
+   "kind": "GitRepository",
+   "metadata": {
+    "creationTimestamp": "2026-11-29T18:02:57Z",
+    "name": "private-missing",
+    "namespace": "flux-system",
+    "resourceVersion": "131313"
+   },
+   "spec": {
+    "interval": "10m",
+    "ref": {
+     "branch": "main"
+    },
+    "timeout": "60s",
+    "url": "https://github.com/proxcenter-lab/does-not-exist"
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-11-29T18:09:23Z",
+      "message": "building artifact",
+      "observedGeneration": 1,
+      "reason": "ProgressingWithRetry",
+      "status": "True",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-11-29T18:09:23Z",
+      "message": "failed to checkout and determine revision: unable to clone 'https://github.com/proxcenter-lab/does-not-exist': authentication required: Repository not found.",
+      "observedGeneration": 1,
+      "reason": "GitOperationFailed",
+      "status": "False",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-11-29T18:02:58Z",
+      "message": "failed to checkout and determine revision: unable to clone 'https://github.com/proxcenter-lab/does-not-exist': authentication required: Repository not found.",
+      "observedGeneration": 1,
+      "reason": "GitOperationFailed",
+      "status": "True",
+      "type": "FetchFailed"
+     }
+    ],
+    "observedGeneration": -1
+   }
+  }
+ ],
+ "Kustomization": [
+  {
+   "kind": "Kustomization",
+   "metadata": {
+    "annotations": {
+     "reconcile.fluxcd.io/requestedAt": "2026-11-29T18:14:14.746Z"
+    },
+    "creationTimestamp": "2026-11-29T18:02:57Z",
+    "name": "podinfo",
+    "namespace": "flux-system",
+    "resourceVersion": "132079"
+   },
+   "spec": {
+    "force": false,
+    "interval": "10m",
+    "path": "./kustomize",
+    "prune": true,
+    "sourceRef": {
+     "kind": "GitRepository",
+     "name": "podinfo"
+    },
+    "suspend": false,
+    "targetNamespace": "gitops-podinfo"
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-11-29T18:14:15Z",
+      "message": "Applied revision: master@sha1:c3f3b68445ea37cc5370a2625ae800b2174bdaf6",
+      "observedGeneration": 3,
+      "reason": "ReconciliationSucceeded",
+      "status": "True",
+      "type": "Ready"
+     }
+    ],
+    "history": [
+     {
+      "digest": "sha256:1d82d8e34bebfdf2e22dd3eceb4602974fd15616c2a152cf93faf6f1ca74c741",
+      "firstReconciled": "2026-11-29T18:03:00Z",
+      "lastReconciled": "2026-11-29T18:14:15Z",
+      "lastReconciledDuration": "188.164622ms",
+      "lastReconciledStatus": "ReconciliationSucceeded",
+      "metadata": {
+       "revision": "master@sha1:c3f3b68445ea37cc5370a2625ae800b2174bdaf6"
+      },
+      "totalReconciliations": 4
+     }
+    ],
+    "inventory": {
+     "entries": [
+      {
+       "id": "gitops-podinfo_podinfo__Service",
+       "v": "v1"
+      },
+      {
+       "id": "gitops-podinfo_podinfo_apps_Deployment",
+       "v": "v1"
+      },
+      {
+       "id": "gitops-podinfo_podinfo_autoscaling_HorizontalPodAutoscaler",
+       "v": "v2"
+      }
+     ]
+    },
+    "lastAppliedRevision": "master@sha1:c3f3b68445ea37cc5370a2625ae800b2174bdaf6",
+    "lastAttemptedRevision": "master@sha1:c3f3b68445ea37cc5370a2625ae800b2174bdaf6",
+    "lastHandledReconcileAt": "2026-11-29T18:14:14.746Z",
+    "observedGeneration": 3
+   }
+  },
+  {
+   "kind": "Kustomization",
+   "metadata": {
+    "creationTimestamp": "2026-11-29T18:02:57Z",
+    "name": "podinfo-broken",
+    "namespace": "flux-system",
+    "resourceVersion": "131833"
+   },
+   "spec": {
+    "force": false,
+    "interval": "10m",
+    "path": "./does-not-exist",
+    "prune": true,
+    "sourceRef": {
+     "kind": "GitRepository",
+     "name": "podinfo"
+    },
+    "targetNamespace": "gitops-podinfo"
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-11-29T18:13:00Z",
+      "message": "Fetching manifests for revision master@sha1:c3f3b68445ea37cc5370a2625ae800b2174bdaf6 with a timeout of 9m30s",
+      "observedGeneration": 1,
+      "reason": "ProgressingWithRetry",
+      "status": "True",
+      "type": "Reconciling"
+     },
+     {
+      "lastTransitionTime": "2026-11-29T18:13:00Z",
+      "message": "kustomization path not found: stat /tmp/kustomization-1243079837/does-not-exist: no such file or directory",
+      "observedGeneration": 1,
+      "reason": "ArtifactFailed",
+      "status": "False",
+      "type": "Ready"
+     }
+    ],
+    "observedGeneration": -1
+   }
+  }
+ ],
+ "HelmRelease": [
+  {
+   "kind": "HelmRelease",
+   "metadata": {
+    "annotations": {
+     "reconcile.fluxcd.io/requestedAt": "2026-11-29T18:14:20.930Z"
+    },
+    "creationTimestamp": "2026-11-29T18:02:58Z",
+    "name": "podinfo-helm",
+    "namespace": "flux-system",
+    "resourceVersion": "132103"
+   },
+   "spec": {
+    "chart": {
+     "spec": {
+      "chart": "podinfo",
+      "sourceRef": {
+       "kind": "HelmRepository",
+       "name": "podinfo"
+      },
+      "version": "6.x"
+     }
+    },
+    "interval": "10m",
+    "releaseName": "podinfo-helm",
+    "targetNamespace": "gitops-podinfo-helm",
+    "values": {
+     "replicaCount": 1
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-11-29T18:03:09Z",
+      "message": "Helm install succeeded for release gitops-podinfo-helm/podinfo-helm.v1 with chart podinfo@6.17.0",
+      "observedGeneration": 1,
+      "reason": "InstallSucceeded",
+      "status": "True",
+      "type": "Ready"
+     },
+     {
+      "lastTransitionTime": "2026-11-29T18:03:09Z",
+      "message": "Helm install succeeded for release gitops-podinfo-helm/podinfo-helm.v1 with chart podinfo@6.17.0",
+      "observedGeneration": 1,
+      "reason": "InstallSucceeded",
+      "status": "True",
+      "type": "Released"
+     }
+    ],
+    "helmChart": "flux-system/flux-system-podinfo-helm",
+    "history": [
+     {
+      "action": "install",
+      "apiVersion": "v2",
+      "appVersion": "6.17.0",
+      "chartName": "podinfo",
+      "chartVersion": "6.17.0",
+      "configDigest": "sha256:5495eb6991f7c134fc9ab2dce6c3a537e06a3f39dd229ee4202343f5e5ddb04c",
+      "digest": "sha256:ee86a43efe8e9c4b7c9fd7015dc366a48c2a7d7071fd9a83e9ee6b008f039dfc",
+      "firstDeployed": "2026-11-29T18:02:59Z",
+      "lastDeployed": "2026-11-29T18:02:59Z",
+      "name": "podinfo-helm",
+      "namespace": "gitops-podinfo-helm",
+      "status": "deployed",
+      "version": 1
+     }
+    ],
+    "inventory": {
+     "entries": [
+      {
+       "id": "gitops-podinfo-helm_podinfo-helm__Service",
+       "v": "v1"
+      },
+      {
+       "id": "gitops-podinfo-helm_podinfo-helm_apps_Deployment",
+       "v": "v1"
+      }
+     ]
+    },
+    "lastAttemptedConfigDigest": "sha256:5495eb6991f7c134fc9ab2dce6c3a537e06a3f39dd229ee4202343f5e5ddb04c",
+    "lastAttemptedGeneration": 1,
+    "lastAttemptedReleaseAction": "install",
+    "lastAttemptedReleaseActionDuration": "10.351057386s",
+    "lastAttemptedRevision": "6.17.0",
+    "lastHandledReconcileAt": "2026-11-29T18:14:20.930Z",
+    "observedGeneration": 1,
+    "storageNamespace": "flux-system"
+   }
+  }
+ ]
+}

@@ -116,7 +116,7 @@ export default function HaNodeCard({ member, vipAddress, maintenance, maintenanc
               {member.name}
             </Typography>
             {member.version && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 (v{member.version})
               </Typography>
             )}
@@ -154,14 +154,14 @@ export default function HaNodeCard({ member, vipAddress, maintenance, maintenanc
                 </IconButton>
               </span>
             </Tooltip>
-            {vipAddress && <Chip label={t('node.vipChip', { address: vipAddress })} size="small" color="primary" />}
             {maintenance && <Chip label={t('node.maintenanceChip')} size="small" color="warning" />}
           </Box>
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>
           {member.host}
         </Typography>
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          {vipAddress && <Chip label={t('node.vipChip', { address: vipAddress })} size="small" color="primary" />}
           <Chip label={roleLabel} size="small" color={roleColor} />
           <Chip
             label={member.state}

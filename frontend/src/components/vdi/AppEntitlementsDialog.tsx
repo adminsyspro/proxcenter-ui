@@ -84,7 +84,7 @@ export default function AppEntitlementsDialog({ open, url, apps, options, onClos
     const byCode = new Map<string, string[]>()
     for (const { app, said } of answers) if (said.ok === false) byCode.set(said.code, [...(byCode.get(said.code) ?? []), app.name])
     const lines = [...byCode].map(([code, names]) => {
-      const error = vdiErrorText(t as any, code, 'app')
+      const error = vdiErrorText(t, code, 'app')
       return several ? t('apps.access.failed', { names: names.join(', '), error }) : error
     })
     return lines.length > 0 ? lines.join('\n') : null
@@ -98,7 +98,7 @@ export default function AppEntitlementsDialog({ open, url, apps, options, onClos
     await read()
     onChanged()
     const already = answers.filter(({ said }) => said.ok === false && said.code === 'already_entitled')
-    if (already.length === answers.length) return vdiErrorText(t as any, 'already_entitled')
+    if (already.length === answers.length) return vdiErrorText(t, 'already_entitled')
     // Given again after one of them was refused: the others have it, which is what was asked.
     return refusalOf(answers.filter(a => !already.includes(a)))
   }

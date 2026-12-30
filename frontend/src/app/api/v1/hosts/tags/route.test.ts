@@ -9,6 +9,8 @@ const { upsertMock, connFindMock, checkPermissionMock } = vi.hoisted(() => ({
 }))
 
 // The session client: a connection of another tenant reads as null.
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock('@/lib/connections/ownerPrisma', async () => ({ getConnectionOwnerPrisma: (await import('@/lib/tenant')).getSessionPrisma }))
 vi.mock('@/lib/tenant', () => ({
   getSessionPrisma: async () => ({ managedHost: { upsert: upsertMock }, connection: { findUnique: connFindMock } }),
 }))

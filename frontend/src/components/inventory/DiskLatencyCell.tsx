@@ -30,7 +30,7 @@ export function GuestLatencyCell({ entry }: { entry?: GuestLatency }) {
       title={
         <Box>
           {guestLatencyLines(entry.disks).map(line => (
-            <Typography key={line} variant='caption' display='block'>{line}</Typography>
+            <Typography key={line} variant='caption' sx={{ display: 'block' }}>{line}</Typography>
           ))}
         </Box>
       }
@@ -79,7 +79,7 @@ export function GuestBandwidthCell({ entry, direction }: { entry?: GuestLatency;
       title={
         <Box>
           {guestBandwidthLines(entry.disks).map(line => (
-            <Typography key={line} variant='caption' display='block'>{line}</Typography>
+            <Typography key={line} variant='caption' sx={{ display: 'block' }}>{line}</Typography>
           ))}
         </Box>
       }

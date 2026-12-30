@@ -1,8 +1,7 @@
 // src/lib/vdc/vlan.ts
 // Per-vDC VLAN pools + tag allocation + shared per-(connection, bridge) VLAN zones.
 
-import crypto from 'crypto'
-import { randomUUID } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 
 import { prisma } from '@/lib/db/prisma'
 import { pveFetch } from '@/lib/proxmox/client'
@@ -89,7 +88,7 @@ export async function assertPoolShrinkSafe(vdcId: string, pools: VlanPoolInput[]
 
 /** Deterministic 8-char PVE zone id for the shared (connection, bridge) VLAN zone. */
 export function generateVlanZoneName(connectionId: string, bridge: string): string {
-  const hash = crypto.createHash('sha1').update(`${connectionId}:${bridge}`).digest('hex').slice(0, 6)
+  const hash = createHash('sha1').update(`${connectionId}:${bridge}`).digest('hex').slice(0, 6)
   return `vl${hash}`
 }
 

@@ -66,7 +66,7 @@ describe('resolvePbsMeta', () => {
 
     expect(findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'pbs1' } }))
     expect(meta).toEqual({
-      conn: { baseUrl: 'https://pbs.lab:8007', apiToken: 'root@pam!admin:s3cret', insecureDev: true },
+      conn: { baseUrl: 'https://pbs.lab:8007', apiToken: 'root@pam!admin:s3cret', insecureDev: true, tls: null },
       host: 'pbs.lab',
       port: 8007,
       fingerprint: 'AA:BB',

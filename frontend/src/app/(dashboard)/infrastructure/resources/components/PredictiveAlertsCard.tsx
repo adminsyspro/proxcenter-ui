@@ -124,7 +124,7 @@ export default function PredictiveAlertsCard({ alerts, loading }: { alerts: Pred
       subtitle={t('resources.forecastCard.subtitle')}
       action={measured && !loading ? (
         <Tooltip title={t('resources.forecastCard.errorExplain')} arrow>
-          <Typography variant="caption" color="text.secondary" noWrap sx={{ cursor: 'help' }}>{measured}</Typography>
+          <Typography variant="caption" noWrap sx={{ color: 'text.secondary', cursor: 'help' }}>{measured}</Typography>
         </Tooltip>
       ) : undefined}
       fill
@@ -149,34 +149,34 @@ export default function PredictiveAlertsCard({ alerts, loading }: { alerts: Pred
 
               return (
                 <Tooltip key={alert.resource} title={hint} arrow>
-                  <Stack alignItems="center" sx={{ cursor: 'help', minWidth: 0 }}>
+                  <Stack sx={{ alignItems: 'center', cursor: 'help', minWidth: 0 }}>
                     <Box sx={{ position: 'relative', width: '100%', maxWidth: DIAL_MAX }}>
                       <ForecastDial current={alert.currentValue} predicted={alert.predictedValue} threshold={alert.threshold} />
-                      <Stack alignItems="center" justifyContent="center" sx={{ position: 'absolute', inset: 0, pb: 0.5 }}>
+                      <Stack sx={{ alignItems: 'center', justifyContent: 'center', position: 'absolute', inset: 0, pb: 0.5 }}>
                         {RESOURCE_ICON[alert.resource] && (
                           <i className={RESOURCE_ICON[alert.resource].icon} aria-hidden style={{ fontSize: 20, color: RESOURCE_ICON[alert.resource].color, marginBottom: 2 }} />
                         )}
-                        <Typography variant="h5" fontWeight={800} sx={{ lineHeight: 1.1 }}>{formatPct(alert.currentValue)}</Typography>
-                        <Typography variant="caption" color="text.secondary" noWrap>{`→ ${formatPct(alert.predictedValue)}`}</Typography>
+                        <Typography variant="h5" sx={{ fontWeight: 800, lineHeight: 1.1 }}>{formatPct(alert.currentValue)}</Typography>
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>{`→ ${formatPct(alert.predictedValue)}`}</Typography>
                       </Stack>
                     </Box>
-                    <Typography variant="body2" fontWeight={700} noWrap sx={{ mt: -1 }}>{label(alert.resource)}</Typography>
-                    <Typography variant="caption" fontWeight={600} noWrap sx={{ color, maxWidth: '100%' }}>{text}</Typography>
+                    <Typography variant="body2" noWrap sx={{ fontWeight: 700, mt: -1 }}>{label(alert.resource)}</Typography>
+                    <Typography variant="caption" noWrap sx={{ fontWeight: 600, color, maxWidth: '100%' }}>{text}</Typography>
                   </Stack>
                 </Tooltip>
               )
             })}
           </Box>
-          <Stack direction="row" spacing={2} sx={{ mt: 1.5, color: 'text.secondary' }} flexWrap="wrap" useFlexGap>
-            <Stack direction="row" alignItems="center" spacing={0.75}>
+          <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', mt: 1.5, color: 'text.secondary' }} useFlexGap>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
               <Box sx={{ width: 14, height: 8, borderRadius: 0.5, bgcolor: gradientColorAt(50) }} />
               <Typography variant="caption">{t('resources.forecastCard.legendNow')}</Typography>
             </Stack>
-            <Stack direction="row" alignItems="center" spacing={0.75}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
               <Box sx={{ width: 14, height: 8, borderRadius: 0.5, bgcolor: gradientColorAt(50), opacity: 0.35 }} />
               <Typography variant="caption">{t('resources.forecastCard.legendForecast', { days: FORECAST_DAYS })}</Typography>
             </Stack>
-            <Stack direction="row" alignItems="center" spacing={0.75}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
               <Box sx={{ width: 14, height: 8, borderRadius: 0.5, bgcolor: COLORS.error, opacity: 0.3 }} />
               <Typography variant="caption">{t('resources.forecastCard.legendThreshold')}</Typography>
             </Stack>

@@ -6,14 +6,15 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
 /*
    ui#1164: the Ceph service management strings (actions cell, confirmation
-   dialog, create OSD / monitor / manager dialogs), in the six served locales.
+   dialog, create OSD / monitor / manager dialogs), in the seven served locales.
    de.json has no English fallback, so a key missing there shows its raw path.
 */
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 const PLACEHOLDERS: Record<string, string[]> = {
   startService: ['{service}'],
@@ -43,7 +44,7 @@ const PLACEHOLDERS: Record<string, string[]> = {
 
 const reference = Object.keys(en.cephService).sort()
 
-describe('Ceph service management (ui#1164) i18n parity across the 6 served locales', () => {
+describe('Ceph service management (ui#1164) i18n parity across the 7 served locales', () => {
   it('names every string the actions cell, the dialogs and the card headers use', () => {
     for (const key of [
       'start', 'stop', 'restart', 'startService', 'stopService', 'restartService', 'alreadyRunning', 'notRunning',

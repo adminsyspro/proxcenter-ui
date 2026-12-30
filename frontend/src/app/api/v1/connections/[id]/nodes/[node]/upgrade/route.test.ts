@@ -68,7 +68,7 @@ describe('POST upgrade — identity guard', () => {
 
   it('returns the actionable C error when the script SSH fails to a private IP', async () => {
     getNodeIpMock.mockResolvedValue('10.0.0.5')
-    executeSSHMock.mockResolvedValueOnce({ success: false, error: 'timeout' })
+    executeSSHMock.mockResolvedValueOnce({ success: false, error: 'connect ETIMEDOUT 10.0.0.5:22' })
     const POST = await importPOST()
     const res = await callRoute(POST, { params: { id: 'c1', node: 'pve1' }, body: {} })
     expect(res.status).toBe(500)
@@ -84,15 +84,15 @@ describe('POST upgrade — identity guard', () => {
     const res = await callRoute(POST, { params: { id: 'c1', node: 'pve1' }, body: {} })
     expect(res.status).toBe(403)
     expect(await readJson<any>(res)).toMatchObject({ code: 'CONNECTION_LICENSE_EXCLUDED' })
-    expect(executeSSHMock.mock.calls[0][4]).toEqual({ readOnly: true, asAccount: true })
-    expect(executeSSHMock.mock.calls[1][4]).toBeUndefined()
+    expect(executeSSHMock.mock.calls[0][4]).toEqual({ op: 'connection.test', readOnly: true, asAccount: true })
+    expect(executeSSHMock.mock.calls[1][4]).toEqual({ op: 'node.upgrade' })
   })
 })
 
 describe('GET upgrade poll — shared error', () => {
   it('returns the actionable C error when polling a private IP fails', async () => {
     getNodeIpMock.mockResolvedValue('10.0.0.5')
-    executeSSHMock.mockResolvedValueOnce({ success: false, error: 'timeout' })
+    executeSSHMock.mockResolvedValueOnce({ success: false, error: 'connect ETIMEDOUT 10.0.0.5:22' })
     const GET = await importGET()
     const res = await callRoute(GET, { params: { id: 'c1', node: 'pve1' } })
     expect(res.status).toBe(500)
@@ -215,7 +215,7 @@ describe('GET upgrade poll — reboot detection', () => {
     expect(await readJson<any>(res)).toEqual({ status: 'COMPLETED', logs: 'log', reboot_required: true })
     const command = executeSSHMock.mock.calls[0][2] as string
     // The poll only reads, so it still answers on a cluster outside the license (roadmap#58).
-    expect(executeSSHMock.mock.calls[0][4]).toEqual({ readOnly: true, asAccount: true })
+    expect(executeSSHMock.mock.calls[0][4]).toEqual({ op: 'node.upgrade-status', readOnly: true, asAccount: true })
     expect(command).toContain('cat /var/log/proxcenter-upgrade.status')
     expect(command).toContain('uname -r')
     // an auto-reboot run ends on REBOOTING: once booted after it, it reads as COMPLETED

@@ -49,7 +49,7 @@ export default function CephNooutOption({ state, disabled = false }: Readonly<{ 
 
       {entering && wanted && health && health.status !== 'HEALTH_OK' && (
         <Alert severity={health.status === 'HEALTH_ERR' ? 'error' : 'warning'} data-testid="ceph-noout-health">
-          <Typography variant="body2" fontWeight={600}>{t('cephNoout.healthNotOk', { status: health.status })}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('cephNoout.healthNotOk', { status: health.status })}</Typography>
           {health.checks.length > 0 && (
             <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2 }}>
               {health.checks.map(c => (
@@ -68,7 +68,7 @@ export default function CephNooutOption({ state, disabled = false }: Readonly<{ 
 
       {wanted && unsafe && (
         <Alert severity="error" data-testid="ceph-noout-unsafe">
-          <Typography variant="body2" fontWeight={600}>{t('cephNoout.notOkToStop')}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('cephNoout.notOkToStop')}</Typography>
           <Typography variant="body2" sx={{ mt: 0.5, opacity: 0.85 }}>
             {okToStop?.message
               ? t('cephNoout.notOkToStopUnknown', { error: okToStop.message })

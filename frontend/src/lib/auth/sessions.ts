@@ -9,8 +9,11 @@
 // are already open.
 import { nanoid } from "nanoid"
 
+import { isSealedSecret } from "@/lib/crypto/keyring/format"
+import { decryptSecret, encryptSecret } from "@/lib/crypto/secret"
 import { prisma } from "@/lib/db/prisma"
 
+import { withAccountLock } from "./accountLock"
 import { isPastAbsoluteCap, sessionDurations, type SessionDurations } from "./durations"
 
 /** A touch is at most one write per session per minute: this callback runs on every guarded request. */
@@ -95,17 +98,35 @@ export function isDeadPredicate(
   }
 }
 
+/** Whether the account still holds the credentials a local sign-in checked. */
+export type CredentialsUnchanged = (current: string) => boolean
+
+/**
+ * What a local sign-in checked, kept in memory from the check to the opening
+ * of its session. A function, so that the stored value it holds never shows in
+ * a log or in anything serialized.
+ */
+export function credentialsUnchangedSince(checked: string): CredentialsUnchanged {
+  return current => current === checked
+}
+
+/**
+ * Throws, opening nothing, when `credentialsUnchanged` says no: the
+ * password was changed or removed, or the account disabled, since the check.
+ */
 export async function createSession(args: {
   userId: string
   ipAddress?: string | null
   userAgent?: string | null
   /** OIDC only: the id_token to hand back as `id_token_hint` at sign-out. */
   idToken?: string | null
+  /** Local sign-in only: compares with the credentials it checked. */
+  credentialsUnchanged?: CredentialsUnchanged | null
 }): Promise<string> {
   const id = nanoid(32)
   const now = new Date()
 
-  await prisma.session.create({
+  const open = (db: Pick<typeof prisma, "session">) => db.session.create({
     data: {
       id,
       userId: args.userId,
@@ -113,8 +134,22 @@ export async function createSession(args: {
       lastSeenAt: now,
       ipAddress: args.ipAddress ?? null,
       userAgent: args.userAgent ? args.userAgent.slice(0, USER_AGENT_MAX) : null,
-      idToken: args.idToken ?? null,
+      // Sealed (roadmap#311): personal data (email, groups) a dump would show.
+      idToken: args.idToken ? encryptSecret(args.idToken) : null,
     },
+  })
+
+  const { credentialsUnchanged } = args
+  if (!credentialsUnchanged) {
+    await open(prisma)
+    return id
+  }
+  await withAccountLock(args.userId, async tx => {
+    const user = await tx.user.findUnique({ where: { id: args.userId }, select: { password: true, enabled: true } })
+    if (!user?.enabled || !user.password || !credentialsUnchanged(user.password)) {
+      throw new Error("the credentials of the account changed during the sign-in")
+    }
+    await open(tx)
   })
 
   return id
@@ -158,7 +193,18 @@ export async function sessionIdToken(sid: string): Promise<string | null> {
     where: { id: sid, ...aliveWhere() },
     select: { idToken: true },
   })
-  return row?.idToken ?? null
+  return openIdToken(row?.idToken ?? null)
+}
+
+/** The stored id_token in clear: sealed since roadmap#311, in clear before. */
+function openIdToken(stored: string | null): string | null {
+  if (!stored || !isSealedSecret(stored)) return stored
+  try {
+    return decryptSecret(stored)
+  } catch {
+    // No key opens it: the sign-out goes on without a hint, as with none.
+    return null
+  }
 }
 
 export async function countActiveSessions(userId: string): Promise<number> {
@@ -186,7 +232,18 @@ export async function revokeAllSessions(
     },
     data: { revokedAt: new Date() },
   })
+  // Whoever is signed out everywhere loses its personal kubectl accesses too.
+  await kubectlAccess(h => h.userLocked(userId, 'sessions revoked'))
   return res.count
+}
+
+/** The personal kubectl accesses follow a revocation; never a reason to fail it. */
+async function kubectlAccess(fn: (h: typeof import('@/lib/k8s/userAccess/hooks')) => Promise<unknown>): Promise<void> {
+  try {
+    await fn(await import('@/lib/k8s/userAccess/hooks'))
+  } catch (e) {
+    console.error('[k8s-user-access] revocation after a session revoke failed:', e instanceof Error ? e.message : 'unknown error')
+  }
 }
 
 /**
@@ -200,6 +257,7 @@ export async function revokeEverySession(): Promise<number> {
     where: { revokedAt: null },
     data: { revokedAt: new Date() },
   })
+  await kubectlAccess(h => h.everyoneOut())
   return res.count
 }
 

@@ -23,21 +23,24 @@ import { holdVdcLock } from "@/lib/gpu/vdcLock"
 import { releaseWhenTaskStops, reserveVdcGpus } from "@/lib/gpu/vdcPending"
 import type { GpuDemand } from "@/lib/gpu/vdcQuota"
 import { getAllowedNetworksForTenant, validateNetAgainstScope, parseBridgeFromNet, resolveSubnetForBridge } from "@/lib/vdc/vnets"
+import { limitGuestNics } from "@/lib/vdc/nativeVlan"
 import { syncIpamForVmConfig } from "@/lib/vdc/ipamSync"
 import { stripMacFromNet } from "@/lib/vdc/ipamScan"
 import { releaseAllocationsForVm } from "@/lib/vdc/ipam"
+import { GUEST_TASK_WAIT } from "@/lib/proxmox/guestTask"
 import { waitForTask } from "@/lib/proxmox/tasks"
-import { parseMemoryProperty } from "@/lib/proxmox/memoryProperty"
 import { checkVmidAgainstTenantRange } from "@/lib/tenant/vmidRange"
 import { getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { writableStoragesFor, readOnlyLibraryError } from "@/lib/vdc/scope"
-import {
-  DATA_DISK_KEY_RE, LXC_DISK_KEY_RE, parseDriveString, parsePveSizeToMb,
-} from "@/lib/vdc/drives"
 import { restampGuestDrives } from "@/lib/vdc/driveGuard"
 import { beginProvisioning } from "@/lib/vdc/guestProvisioning"
+import { askProxmox, endAfterFailedTask, holdGuestNics, type EndHold } from "@/lib/vdc/nicHold"
+import { guestZoneTags, keepZoneTags, reservedZonePrefix, sameTags, zoneTagsOf, type ZoneKeep } from "@/lib/microseg/zoneTags"
 import { safeLog } from "@/lib/log/sanitize"
 import { driveStoragesOf, haPermissionDenied, nonSharedStorages, registerHaResource, HA_LOCAL_STORAGE_ERROR } from "@/lib/proxmox/haRegistration"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
+import { copiedDeviceRefusal } from "@/lib/vdc/copiedDevices"
+import { computeDemand, copiedDiskDemand, GuestDemandError } from "@/lib/vdc/guestDemand"
 
 export type CloneVmBody = ReturnType<typeof cloneVmSchema.parse>
 
@@ -63,6 +66,7 @@ export async function cloneGuestCore(input: CloneCoreInput): Promise<CloneCoreRe
   // GPUs of the clone (#672): the vDC lock is held from the contingent check
   // until PVE accepted the clone, then the GPUs stay reserved until its task ends.
   let releaseGpuLock: (() => void) | null = null
+  let endHold: EndHold | null = null
   let gpuClone: { vdcId: string; demand: GpuDemand[] } | null = null
   // Quota of the clone (roadmap#265): reserved from the check until its task
   // ends, released here when the clone is not started.
@@ -97,47 +101,48 @@ export async function cloneGuestCore(input: CloneCoreInput): Promise<CloneCoreRe
     }
 
     let vdcPoolName: string | null = null
+    // The snapshot a vDC tenant clones, next to its guest as it is now.
+    let clonedSnapshot: { config: Record<string, unknown>; guest: Record<string, unknown> } | null = null
     try {
       const vdcInfo = await resolveVdcForTenant(tenantId, id, node)
 
       if (vdcInfo) {
-        // Fetch source VM config to estimate resources for the clone
-        const vmConfig = await pveFetch<any>(
-          conn,
-          `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/config`
-        )
-        const vcpus = (vmConfig?.cores || 1) * (vmConfig?.sockets || 1)
-        // PVE sends `memory` as a property string ("2048", "current=2048"):
-        // added raw to the vDC usage it concatenated (5760 + "256" = "5760256") and
-        // refused the clone as soon as the vDC already used some RAM.
-        const ramMb = parseMemoryProperty(vmConfig?.memory).current || 512
+        // The clone may land on another node: one of the vDC as well.
+        if (body.target && body.target !== node) await resolveVdcForTenant(tenantId, id, body.target)
 
-        // PVE forces a full clone for non-template sources regardless of the
-        // `full` param, so metering only on body.full would undercount.
-        const isFullCloneReq = body.full === true || body.full === 1 || vmConfig?.template !== 1
-        const addByStorage: Record<string, number> = {}
-        let addMb = 0
-        if (isFullCloneReq) {
-          for (const [k, v] of Object.entries(vmConfig || {})) {
-            if (!DATA_DISK_KEY_RE.test(k) && !LXC_DISK_KEY_RE.test(k)) continue
-            const parsed = parseDriveString(String(v ?? ''))
-            if (parsed.ok === false || parsed.drive.storage === null) continue
-            const sizeOpt = parsed.drive.opts.find(([ok]) => ok === 'size')?.[1]
-            const mb = sizeOpt ? parsePveSizeToMb(sizeOpt) : 0
-            if (mb <= 0) continue
-            const target = typeof body.storage === 'string' && body.storage ? body.storage : parsed.drive.storage
-            addByStorage[target] = (addByStorage[target] ?? 0) + mb
-            addMb += mb
-          }
+        // Fetch source VM config to estimate resources for the clone
+        const sourcePath = `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/config`
+        const guestConfig = await pveFetch<any>(conn, sourcePath)
+        // A clone of a snapshot takes the disks and the sizing of that time.
+        const vmConfig = body.snapname
+          ? await pveFetch<any>(conn, `${sourcePath}?snapshot=${encodeURIComponent(body.snapname)}`)
+          : guestConfig
+        if (body.snapname) clonedSnapshot = { config: vmConfig ?? {}, guest: guestConfig ?? {} }
+        // A guest waiting for its next start has two sizes, and two sets of
+        // devices: the clone is judged on both.
+        const sources = clonedSnapshot ? [vmConfig ?? {}] : [vmConfig ?? {}, (await pveFetch<any>(conn, `${sourcePath}?current=1`)) ?? {}]
+        for (const source of sources) {
+          const deviceDenied = await copiedDeviceRefusal({ connectionId: id, type, source, now: { args: guestConfig?.args }, gpuNode: node })
+          if (deviceDenied) return refuse(deviceDenied)
         }
+        const sizes = sources.map(source => computeDemand(type, source))
+        const vcpus = sizes.some(size => size.vcpus === null) ? null : Math.max(...sizes.map(size => size.vcpus ?? 0))
+        const ramMb = Math.max(...sizes.map(size => size.ramMb))
+        if (vcpus === null && vdcInfo.quota?.maxVcpus != null) {
+          return refuse(NextResponse.json({ error: 'This container has no CPU count: set one (cores) to clone it in a vDC that limits its vCPUs.' }, { status: 400 }))
+        }
+
+        // A linked clone counts at its virtual size, as the usage counts it
+        // once created: it may grow to that size.
+        const disks = copiedDiskDemand(type, sources, body.storage || undefined)
 
         const quotaCheck = await checkAndReserveVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, {
           type: 'clone',
-          addVcpus: vcpus,
+          addVcpus: vcpus ?? 1,
           addRamMb: ramMb,
           addVms: 1,
-          addStorageMb: addMb,
-          addStorageMbByStorage: Object.keys(addByStorage).length > 0 ? addByStorage : undefined,
+          addStorageMb: disks.totalMb,
+          addStorageMbByStorage: Object.keys(disks.byStorage).length > 0 ? disks.byStorage : undefined,
         }, vdcInfo.storagePolicies, node, String(body.newid))
         releaseQuota = quotaCheck.release
 
@@ -153,7 +158,7 @@ export async function cloneGuestCore(input: CloneCoreInput): Promise<CloneCoreRe
         // the line of its profile in the vDC contingent. PVE clones the
         // current config: a GPU released while the source runs (a pending
         // delete, absent from the config read above) goes with the clone.
-        const sourceGpus = type === 'qemu' ? hostpciEntries((await readQemuConfig(conn, node, vmid)) ?? vmConfig) : {}
+        const sourceGpus = type === 'qemu' ? hostpciEntries(clonedSnapshot?.config ?? (await readQemuConfig(conn, node, vmid)) ?? vmConfig) : {}
         // A source the cached collection cannot judge goes to the fresh check.
         if (type === 'qemu' && await tenantAddsGpu(id, node, sourceGpus, {}) !== 'none') {
           releaseGpuLock = await holdVdcLock(vdcInfo.vdcId)
@@ -166,6 +171,9 @@ export async function cloneGuestCore(input: CloneCoreInput): Promise<CloneCoreRe
         vdcPoolName = vdcInfo.poolName
       }
     } catch (e: any) {
+      if (e instanceof GuestDemandError) return refuse(NextResponse.json({ error: e.message }, { status: 400 }))
+      const unverifiable = quotaUnverifiableResponse(e)
+      if (unverifiable) return refuse(unverifiable)
       if (e?.message === 'NODE_NOT_AUTHORIZED') {
         return refuse(NextResponse.json({ error: 'This node is not authorized for your vDC' }, { status: 403 }))
       }
@@ -178,6 +186,13 @@ export async function cloneGuestCore(input: CloneCoreInput): Promise<CloneCoreRe
       for (const key of Object.keys(body || {})) {
         if (!/^net\d+$/.test(key)) continue
         const verdict = validateNetAgainstScope(String(body[key] || ""), allowedNetworks)
+        if (verdict.ok === false) return refuse(NextResponse.json({ error: verdict.error }, { status: 403 }))
+      }
+      // As a rollback: a snapshot does not bring back a network the vDC no
+      // longer has. A card its guest still carries is nothing new.
+      for (const [key, value] of Object.entries(clonedSnapshot?.config ?? {})) {
+        if (!/^net\d+$/.test(key) || value === clonedSnapshot?.guest[key]) continue
+        const verdict = validateNetAgainstScope(String(value ?? ''), allowedNetworks)
         if (verdict.ok === false) return refuse(NextResponse.json({ error: verdict.error }, { status: 403 }))
       }
     }
@@ -224,6 +239,23 @@ export async function cloneGuestCore(input: CloneCoreInput): Promise<CloneCoreRe
       }
     }
 
+    // Proxmox copies the tags, those of the snapshot when one is cloned: the
+    // copy takes the micro-segmentation zone its source has now.
+    let zoneKeep: ZoneKeep | null = null
+    const zonePrefix = await reservedZonePrefix(id)
+    if (zonePrefix) {
+      const sourcePath = `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/config`
+      const now = await pveFetch<any>(conn, sourcePath)
+      const copied = body.snapname ? await pveFetch<any>(conn, `${sourcePath}?snapshot=${encodeURIComponent(body.snapname)}`) : now
+      const tags = guestZoneTags(id, vmid, zonePrefix, now?.tags)
+      if (!sameTags(zoneTagsOf(copied?.tags, zonePrefix), tags)) {
+        zoneKeep = {
+          conn, connectionId: id, vmid: String(body.newid), taskNode: node, prefix: zonePrefix, tags,
+          configPath: `/nodes/${encodeURIComponent(String(body.target || node))}/${type}/${encodeURIComponent(String(body.newid))}/config`,
+        }
+      }
+    }
+
     // Construire l'URL Proxmox pour le clone
     const endpoint = `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/clone`
 
@@ -260,13 +292,14 @@ export async function cloneGuestCore(input: CloneCoreInput): Promise<CloneCoreRe
     // instead regenerated post-clone in the defer() block below.
 
     // Appeler l'API Proxmox pour cloner la VM
-    const result = await pveFetch<any>(conn, endpoint, {
+    if (allowedNetworks !== null && body.newid) endHold = holdGuestNics(id, body.newid)
+    const result = await askProxmox(endHold, () => keepZoneTags(zoneKeep, () => pveFetch<any>(conn, endpoint, {
       method: "POST",
       body: formData.toString(),
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded'
       }
-    })
+    })))
 
     // roadmap#192: one read of this connection patches the cached inventories
     // with the new guest, instead of a full fan-out per tenant on the next read.
@@ -302,9 +335,38 @@ export async function cloneGuestCore(input: CloneCoreInput): Promise<CloneCoreRe
       ? beginProvisioning(id, String(body.newid), [
           ...(cloneTouchesIpamQemu ? ['ipam'] : []),
           ...(clonePolicies.size > 0 ? ['qos'] : []),
+          ...(allowedNetworks !== null ? ['network'] : []),
           ...(body.ha ? ['ha'] : []),
-        ])
+        ], { ttlMs: GUEST_TASK_WAIT.timeoutMs })
       : () => {}
+
+    // ── Post-clone network limits ──
+    // Proxmox copies the NICs of the source as they are: one without a tag
+    // would get every VLAN of a shared bridge, one outside the vDC would stay
+    // on a network this tenant is not given.
+    if (allowedNetworks !== null && body.newid) {
+      const cloneNode = String(body.target || node)
+      const networkPath = `/nodes/${encodeURIComponent(cloneNode)}/${type}/${encodeURIComponent(String(body.newid))}/config`
+      const networkUpid = String(result || '')
+      defer(async () => {
+        let networkError: string | undefined
+        try {
+          if (networkUpid) await waitForTask(conn, taskNode, networkUpid, GUEST_TASK_WAIT)
+          networkError = await limitGuestNics({
+            conn, node: cloneNode, networks: allowedNetworks,
+            configPath: networkPath,
+            logTag: `[clone-network] vmid=${safeLog(body.newid)}`,
+          })
+        } catch (err: any) {
+          networkError = `clone task: ${err?.message ?? err}`
+          if (endHold) await endAfterFailedTask(endHold, conn, networkPath, networkError)
+          console.error(`[clone-network] vmid=${safeLog(body.newid)} not limited: ${safeLog(networkError)}`)
+        } finally {
+          endHold?.(networkError)
+          provisioned('network', networkError)
+        }
+      })
+    }
 
     // ── Post-clone IPAM sync ──
     // The clone runs as a PVE task (UPID returned in `result`). We schedule
@@ -323,7 +385,7 @@ export async function cloneGuestCore(input: CloneCoreInput): Promise<CloneCoreRe
       defer(async () => {
         let ipamError: string | undefined
         try {
-          if (upid) await waitForTask(conn, taskNode, upid)
+          if (upid) await waitForTask(conn, taskNode, upid, GUEST_TASK_WAIT)
           let cloneConfig = await pveFetch<any>(conn, cloneConfigPath)
 
           // ── Regenerate MACs on IPAM-managed NICs ──
@@ -409,7 +471,7 @@ export async function cloneGuestCore(input: CloneCoreInput): Promise<CloneCoreRe
       const cloneLogTag = `[clone-qos-stamp] vmid=${safeLog(body.newid)}`
       defer(async () => {
         try {
-          if (stampUpid) await waitForTask(conn, taskNode, stampUpid)
+          if (stampUpid) await waitForTask(conn, taskNode, stampUpid, GUEST_TASK_WAIT)
         } catch (err: any) {
           console.error(`${cloneLogTag} waitForTask failed: ${safeLog(err?.message ?? err)}`)
           provisioned('qos', `the clone task did not end: ${err?.message ?? err}`)
@@ -437,7 +499,7 @@ export async function cloneGuestCore(input: CloneCoreInput): Promise<CloneCoreRe
       const haVmid = Number(body.newid)
       defer(async () => {
         try {
-          if (haUpid) await waitForTask(conn, taskNode, haUpid, { acceptWarnings: true })
+          if (haUpid) await waitForTask(conn, taskNode, haUpid, GUEST_TASK_WAIT)
           await registerHaResource(conn, haVmid, 'started', type as 'qemu' | 'lxc')
           provisioned('ha')
         } catch (err: any) {
@@ -448,6 +510,9 @@ export async function cloneGuestCore(input: CloneCoreInput): Promise<CloneCoreRe
     }
 
     return { ok: true, upid: String(result || ''), result }
+  } catch (e) {
+    endHold?.('clone request interrupted')
+    throw e
   } finally {
     releaseGpuLock?.()
     releaseQuota?.()

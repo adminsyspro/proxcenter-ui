@@ -19,7 +19,7 @@ const xapi = vi.hoisted(() => ({
   xapiFindSnapshotsByPrefix: vi.fn(async () => [] as string[]),
   xapiDestroySnapshot: vi.fn(async () => {}),
   xapiGetVmConfig: vi.fn(async () => ({ disks: [{ vdiRef: "OpaqueRef:vdi-a" }, { vdiRef: "OpaqueRef:vdi-b" }] })),
-  xapiDisableCbt: vi.fn(async () => {}),
+  xapiDisableCbt: vi.fn(async (_session: unknown, _vdiRef: string) => {}),
 }))
 vi.mock("@/lib/xcpng/xapi-client", () => xapi)
 const node = vi.hoisted(() => ({ status: "status: stopped", mapped: "[]" as string }))

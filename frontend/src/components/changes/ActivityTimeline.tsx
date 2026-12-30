@@ -68,7 +68,7 @@ function ActivityTooltip({ active, payload, colors }: Readonly<ActivityTooltipPr
           <Typography variant='caption' sx={{ fontWeight: 600 }}>{row[f]}</Typography>
         </Box>
       ))}
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 0.5 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
         {row.total > 0 ? t('changes.activityClick') : t('changes.activityEmpty')}
       </Typography>
     </Box>
@@ -141,7 +141,7 @@ export default function ActivityTimeline({
     <Box sx={{ px: 2, pt: 2, pb: 1 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5, mb: 1 }}>
         <Typography variant='subtitle2' sx={{ fontWeight: 600 }}>{t('changes.activity')}</Typography>
-        <Typography variant='caption' color='text.secondary'>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>
           {t('changes.activitySummary', summary)}
         </Typography>
         {selectedBucket && (

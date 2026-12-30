@@ -62,6 +62,13 @@ vi.mock('@/lib/auth/principal', async io => ({
 const { findStoredTaskMock } = vi.hoisted(() => ({ findStoredTaskMock: vi.fn<(...a: any[]) => Promise<any>>() }))
 vi.mock('@/lib/tasks/history', () => ({ findStoredTask: (...a: any[]) => findStoredTaskMock(...a) }))
 
+// What tenantHostNames answers: null (provider) unless a test says otherwise.
+const { hostNamesMock } = vi.hoisted(() => ({ hostNamesMock: vi.fn<() => Promise<string[] | null>>() }))
+vi.mock('@/lib/vdc/hostNames', async io => ({
+  ...await io<typeof import('@/lib/vdc/hostNames')>(),
+  tenantHostNames: () => hostNamesMock(),
+}))
+
 import { GET } from './route'
 import { checkPermission } from '@/lib/rbac'
 import { getConnectionById } from '@/lib/connections/getConnection'
@@ -106,6 +113,7 @@ function sawSourceVmDelete() {
 beforeEach(() => {
   vi.clearAllMocks()
   principalMock.session = PROVIDER_SESSION
+  hostNamesMock.mockResolvedValue(null)
   getTenantInfrastructureScopeMock.mockResolvedValue({ kind: 'provider' })
   checkPermissionMock.mockResolvedValue(null)
   getConnectionByIdMock.mockResolvedValue(CONN)
@@ -158,7 +166,23 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid] — source-VM cleanup (
     const res = await GET(req, { params })
 
     expect(res.status).toBe(200)
-    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'))
+    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'), undefined, { op: 'guest.unlock' })
+    expect(sawSourceVmDelete()).toBe(false)
+  })
+
+  it('unlocks a locked source container with pct after a vzmigrate task, reading its lxc config', async () => {
+    configResult = { hostname: 'ct100', lock: 'migrate' }
+    const base = pveFetchMock.getMockImplementation()
+    pveFetchMock.mockImplementation((conn: any, path: string) =>
+      typeof path === 'string' && path.includes('/status')
+        ? Promise.resolve({ status: 'stopped', exitstatus: 'OK', type: 'vzmigrate', id: '100', starttime: 1000, endtime: 1050 })
+        : base(conn, path))
+    const { req, params } = ctx()
+    const res = await GET(req, { params })
+
+    expect(res.status).toBe(200)
+    expect(pveFetchMock).toHaveBeenCalledWith(CONN, '/nodes/pve1/lxc/100/config')
+    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('pct unlock 100'), undefined, { op: 'guest.unlock' })
     expect(sawSourceVmDelete()).toBe(false)
   })
 
@@ -261,7 +285,7 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid] — source-VM cleanup (
     const res = await GET(req, { params })
 
     expect(res.status).toBe(200)
-    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'))
+    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'), undefined, { op: 'guest.unlock' })
     expect(sawSourceVmDelete()).toBe(false)
   })
 })
@@ -339,6 +363,101 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid] — progress of a runni
 
       expect(body.progress).toBe(100)
       expect(body.message).toBe('Migration completed successfully')
+    })
+  })
+
+  describe('live migration of a guest with several local disks', () => {
+    // Lab 28/12: Proxmox copies one disk after the other, in no particular order.
+    const ANNOUNCED = [
+      "Allocating volume for drive 'scsi0' on remote storage 'ZFS-Pool'..",
+      "Allocating volume for drive 'scsi4' on remote storage 'ZFS-Pool'..",
+      "Allocating volume for drive 'efidisk0' on remote storage 'ZFS-Pool'..",
+      'starting storage migration',
+      'mirror-efidisk0: transferred 528.0 KiB of 528.0 KiB (100.00%) in 1s, ready',
+    ]
+    const COPYING = 'mirror-scsi4: transferred 2.0 GiB of 3.0 GiB (66.67%) in 1m 20s'
+    const CONFIG = {
+      memory: '512',
+      efidisk0: 'ZFS-Pool:vm-100-disk-0,efitype=4m,size=1M',
+      scsi0: 'ZFS-Pool:vm-100-disk-1,size=1G',
+      scsi4: 'ZFS-Pool:vm-100-disk-2,size=3G',
+    }
+
+    // The config is remembered per task: each test follows its own.
+    let n = 0
+    async function follow(lines: string[], config: () => Promise<unknown>, polls = 1) {
+      runningTask('qmigrate', lines)
+      const answer = pveFetchMock.getMockImplementation()
+      pveFetchMock.mockImplementation((conn: any, path: string) => path.endsWith('/config') ? config() : answer(conn, path))
+      const upid = `UPID:pve1:0000ABCD:00001234:6B00000${n++}:qmigrate:100:root@pam:`
+      let body: any
+      for (let i = 0; i < polls; i++) {
+        const res = await GET(new Request('http://test.local/x'), { params: Promise.resolve({ connectionId: 'conn-1', node: NODE, upid }) })
+        body = await readJson<any>(res)
+      }
+      return { body, configReads: pveFetchMock.mock.calls.filter((c: any[]) => String(c[1]).endsWith('/config')).length }
+    }
+
+    it('shows the speed of the disk being copied, past the first minute, not the one of a finished EFI disk', async () => {
+      const { body } = await follow([...ANNOUNCED, COPYING], async () => CONFIG)
+
+      // 2 GiB in 80 s
+      expect(body.speed).toBe('25.6 MiB/s')
+      // 1 GiB of scsi4, scsi0 (1 GiB) and the memory (512 MiB) are left
+      expect(body.eta).toBe('1m 40s')
+    })
+
+    it('counts the disks still to come and the memory from the start, so the bar never goes back', async () => {
+      const { body } = await follow([...ANNOUNCED, COPYING], async () => CONFIG)
+      expect(body.message).toBe(`Transfer: ${formatSize(2 * GiB + 528 * 1024)} / ${formatSize(4.5 * GiB + 528 * 1024)}`)
+      expect(body.progress).toBe(42.2)
+
+      const next = await follow([
+        ...ANNOUNCED, 'mirror-scsi4: transferred 3.0 GiB of 3.0 GiB (100.00%) in 2m, ready',
+        'mirror-scsi0: transferred 0.0 B of 1.0 GiB (0.00%) in 0s',
+      ], async () => CONFIG)
+      expect(next.body.progress).toBe(63.3)
+    })
+
+    it('reads the guest configuration once per migration, whatever the number of polls', async () => {
+      const { configReads } = await follow([...ANNOUNCED, COPYING], async () => CONFIG, 3)
+
+      expect(configReads).toBe(1)
+    })
+
+    it('falls back to the disks the log has shown when the configuration cannot be read', async () => {
+      const { body, configReads } = await follow([...ANNOUNCED, COPYING], async () => { throw new Error('PVE 500') }, 2)
+
+      expect(body.message).toBe(`Transfer: ${formatSize(2 * GiB + 528 * 1024)} / ${formatSize(3 * GiB + 528 * 1024)}`)
+      expect(body.speed).toBe('25.6 MiB/s')
+      expect(configReads).toBe(1)
+    })
+
+    it('shows the speed of the memory transfer once it starts, not the one of the disks', async () => {
+      const { body } = await follow([
+        ...ANNOUNCED, 'mirror-scsi4: transferred 3.0 GiB of 3.0 GiB (100.00%) in 2m, ready',
+        'mirror-scsi0: transferred 1.0 GiB of 1.0 GiB (100.00%) in 40s, ready',
+        'starting online/live migration on unix:/run/qemu-server/100.migrate',
+        'migration active, transferred 128.0 MiB of 512.0 MiB VM-state, 96.0 MiB/s',
+      ], async () => CONFIG)
+
+      expect(body.speed).toBe('96.0 MiB/s')
+      expect(body.eta).toBe('4s')
+    })
+
+    it('has nothing left to transfer once the memory is on the target', async () => {
+      const { body } = await follow([
+        ...ANNOUNCED, 'mirror-scsi4: transferred 3.0 GiB of 3.0 GiB (100.00%) in 2m, ready',
+        'mirror-scsi0: transferred 1.0 GiB of 1.0 GiB (100.00%) in 40s, ready',
+        'starting online/live migration on unix:/run/qemu-server/100.migrate',
+        'average migration speed: 272.8 MiB/s - downtime 101 ms',
+        'migration completed, transferred 192.2 MiB VM-state',
+        'migration status: completed',
+      ], async () => CONFIG)
+
+      expect(body.message).toBe('Finalizing...')
+      expect(body.progress).toBe(99)
+      expect(body.eta).toBe('')
     })
   })
 
@@ -858,7 +977,7 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]: connection and vDC per
   it('a token with vms:migrate releases it, as a session does', async () => {
     configResult = { name: 'vm100', lock: 'migrate' }
     expect((await tokenGet(UPID, { ...token, scopes: ['vms:migrate'] })).status).toBe(200)
-    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'))
+    expect(executeSSHMock).toHaveBeenCalledWith('conn-1', expect.objectContaining({ host: '10.0.0.2' }), asRoot('qm unlock 100'), undefined, { op: 'guest.unlock' })
   })
 })
 
@@ -966,5 +1085,71 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]: node down, ProxCenter\
     findStoredTaskMock.mockResolvedValue(null)
 
     expect((await body()).status).toBe(500)
+  })
+})
+
+describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]: a vDC tenant reads no host name', () => {
+  const lines = [
+    "starting VM 100 on node 'pve1'",
+    "ERROR: storage 'tank' is not available on node 'pve2'",
+    'TASK ERROR: start failed on pve2',
+  ]
+
+  function failedTask() {
+    pveFetchMock.mockImplementation((_conn: any, path: string) => {
+      if (path.includes('/status')) return Promise.resolve({ status: 'stopped', exitstatus: 'start failed on pve2', type: 'qmstart', id: '100', starttime: 1000, endtime: 1004 })
+      if (path.includes('/log')) return Promise.resolve(lines.map((t, i) => ({ n: i + 1, t })))
+      return Promise.resolve(undefined)
+    })
+  }
+
+  async function body() {
+    const { req, params } = ctx()
+    const res = await GET(req, { params })
+    expect(res.status).toBe(200)
+    return readJson<any>(res)
+  }
+
+  it('in the log, the exit status, the failure reason or the message; the identifiers it sends back stay whole', async () => {
+    failedTask()
+    hostNamesMock.mockResolvedValue(['pve1', 'pve2'])
+
+    const json = await body()
+
+    expect(json.logs.map((l: any) => l.t)).toEqual([
+      "starting VM 100 on node '(host)'",
+      "ERROR: storage 'tank' is not available on node '(host)'",
+      'TASK ERROR: start failed on (host)',
+    ])
+    expect(json.exitstatus).toBe('start failed on (host)')
+    expect(json.failureReason).toBe('start failed on (host)')
+    expect(json.message).toBe('Failed: start failed on (host)')
+    expect(json.upid).toBe(UPID)
+    expect(json.node).toBe(NODE)
+  })
+
+  it('the provider reads the task as Proxmox wrote it', async () => {
+    failedTask()
+
+    const json = await body()
+
+    expect(json.logs[1].t).toBe(lines[1])
+    expect(json.exitstatus).toBe('start failed on pve2')
+  })
+
+  it('nor in the copy served when the host cannot answer', async () => {
+    hostNamesMock.mockResolvedValue(['pve1', 'pve2'])
+    pveFetchMock.mockImplementation((_conn: any, path: string) =>
+      path.includes('/status') ? Promise.reject(new Error('595 no route to host')) : Promise.resolve([]))
+    findStoredTaskMock.mockResolvedValue({
+      upid: UPID, type: 'qmstart', guestId: '100', user: 'root@pam', status: 'start failed on pve2',
+      startTime: '2026-12-06T10:00:00.000Z', endTime: '2026-12-06T10:00:04.000Z', logTail: lines.join('\n'),
+    })
+
+    const json = await body()
+
+    expect(json.fromHistory).toBe(true)
+    expect(JSON.stringify({ ...json, upid: '', node: '' })).not.toMatch(/pve[12]/)
+    expect(json.logs).toHaveLength(3)
   })
 })

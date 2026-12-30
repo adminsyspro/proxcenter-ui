@@ -124,7 +124,7 @@ describe("useWidgetVisibility", () => {
     expect(result.loading).toBe(false)
   })
 
-  it("returns loading=true and hasInfraScope=true while tenant is loading", async () => {
+  it("returns loading=true and grants no infra scope while tenant is loading", async () => {
     mockUseRBAC.mockReturnValue(makeRbac({ loading: false }))
     mockUseTenant.mockReturnValue(makeTenant({ loading: true }))
 
@@ -132,7 +132,7 @@ describe("useWidgetVisibility", () => {
     const result = useWidgetVisibility()
 
     expect(result.loading).toBe(true)
-    expect(result.hasInfraScope).toBe(true)
+    expect(result.hasInfraScope).toBe(false)
   })
 
   it("propagates hiddenWidgets from RBAC into the result", async () => {

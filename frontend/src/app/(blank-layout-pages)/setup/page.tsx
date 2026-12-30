@@ -195,7 +195,7 @@ return
               sx={{ mb: 2 }}
               required
               helperText={t('setup.passwordHelper')}
-              InputProps={{
+              slotProps={{ input: {
                 endAdornment: (
                   <InputAdornment position='end'>
                     <IconButton
@@ -207,7 +207,7 @@ return
                     </IconButton>
                   </InputAdornment>
                 ),
-              }}
+              } }}
             />
             <TextField
               fullWidth

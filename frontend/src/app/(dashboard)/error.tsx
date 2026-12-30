@@ -17,7 +17,7 @@ export default function DashboardError({
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', gap: 2 }}>
       <Typography variant="h5">Something went wrong</Typography>
-      <Typography color="text.secondary">{error.message}</Typography>
+      <Typography sx={{ color: 'text.secondary' }}>{error.message}</Typography>
       <Button variant="contained" onClick={() => reset()}>Try again</Button>
     </Box>
   )

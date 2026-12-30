@@ -47,9 +47,9 @@ export default function AdvancedSection({
       <CardContent sx={{ p: 2 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
           <i className="ri-tools-line" style={{ fontSize: 18, color: theme.palette.primary.main }} />
-          <Typography variant="subtitle1" fontWeight={700}>{t('dcSettingsAdvancedTitle')}</Typography>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('dcSettingsAdvancedTitle')}</Typography>
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
           {t('dcSettingsAdvancedDesc')}
         </Typography>
 
@@ -65,7 +65,7 @@ export default function AdvancedSection({
             value={nextIdLower}
             onChange={e => onChange('nextIdLower', e.target.value)}
             type="number"
-            inputProps={{ min: 100 }}
+            slotProps={{ htmlInput: { min: 100 } }}
             fullWidth
           />
           <TextField
@@ -74,7 +74,7 @@ export default function AdvancedSection({
             value={nextIdUpper}
             onChange={e => onChange('nextIdUpper', e.target.value)}
             type="number"
-            inputProps={{ min: 100 }}
+            slotProps={{ htmlInput: { min: 100 } }}
             fullWidth
           />
           <FormControl size="small" fullWidth>

@@ -1,10 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
-const { getPrincipalMock } = vi.hoisted(() => ({
+const { getPrincipalMock, getCurrentTenantIdMock } = vi.hoisted(() => ({
   getPrincipalMock: vi.fn<() => Promise<any>>(),
+  getCurrentTenantIdMock: vi.fn<() => Promise<string>>(),
 }))
 
 vi.mock('@/lib/auth/principal', () => ({ getPrincipal: getPrincipalMock }))
+vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: getCurrentTenantIdMock, DEFAULT_TENANT_ID: 'default' }))
 
 describe('orchestratorHeaders', () => {
   const originalKey = process.env.ORCHESTRATOR_API_KEY
@@ -17,6 +19,8 @@ describe('orchestratorHeaders', () => {
     vi.resetModules()
     getPrincipalMock.mockReset()
     getPrincipalMock.mockResolvedValue({ ok: true })
+    getCurrentTenantIdMock.mockReset()
+    getCurrentTenantIdMock.mockResolvedValue('default')
   })
 
   afterEach(() => {
@@ -63,6 +67,33 @@ describe('orchestratorHeaders', () => {
     // configured server identity.
     const out = await orchestratorHeaders({ 'X-API-Key': 'caller-supplied' })
     expect(out['X-API-Key']).toBe('baseline')
+  })
+
+  describe('tenant header', () => {
+    it('names the customer tenant, whatever the caller passes', async () => {
+      getCurrentTenantIdMock.mockResolvedValue('tenant-42')
+      const orchestratorHeaders = await loadHelper()
+      expect(await orchestratorHeaders({ 'X-Tenant-ID': 'default' })).toEqual({ 'X-Tenant-ID': 'tenant-42' })
+    })
+
+    it('is left out for the provider', async () => {
+      const orchestratorHeaders = await loadHelper()
+      expect(await orchestratorHeaders()).not.toHaveProperty('X-Tenant-ID')
+    })
+
+    it('is left out outside a request', async () => {
+      getCurrentTenantIdMock.mockRejectedValue(new Error('headers() was called outside a request scope'))
+      const orchestratorHeaders = await loadHelper()
+      expect(await orchestratorHeaders()).toEqual({})
+    })
+
+    it('gives no headers to a session refused its tenant', async () => {
+      const denied = new Error('no tenant')
+      denied.name = 'TenantAccessError'
+      getCurrentTenantIdMock.mockRejectedValue(denied)
+      const orchestratorHeaders = await loadHelper()
+      await expect(orchestratorHeaders()).rejects.toBe(denied)
+    })
   })
 
   describe('orchestratorServiceHeaders (roadmap#208)', () => {

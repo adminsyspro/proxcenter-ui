@@ -12,7 +12,7 @@ import type { Prisma } from '@prisma/client'
 
 import { audit } from '@/lib/audit'
 import { getConnectionByIdOrNull } from '@/lib/connections/getConnection'
-import { authorizeRestoreTarget, denyTokenOutsideRestoreScope, isProviderCaller, requireGuestFileRestoreUser } from '@/lib/guestFileRestore/guard'
+import { authorizeRestoreTarget, denyOutsideRestoreScope, isProviderCaller, requireGuestFileRestoreUser } from '@/lib/guestFileRestore/guard'
 import { assertSshHostAllowed } from '@/lib/guestFileRestore/guestAddresses'
 import { knownBytesTotal, runGuestFileRestoreJob, type RunContext } from '@/lib/guestFileRestore/runner'
 import { createJobRequestSchema, listJobsQuerySchema, validationError } from '@/lib/guestFileRestore/schemas'
@@ -122,7 +122,7 @@ async function postHandler(request: Request) {
 
     const conn = await getConnectionByIdOrNull(target.connId)
     if (!conn) return NextResponse.json({ error: 'Connection not found' }, { status: 404 })
-    const outside = await denyTokenOutsideRestoreScope(
+    const outside = await denyOutsideRestoreScope(
       guard.principal, conn, target, source.kind === 'pve' ? source.connId : source.pbsId,
     )
     if (outside) return outside

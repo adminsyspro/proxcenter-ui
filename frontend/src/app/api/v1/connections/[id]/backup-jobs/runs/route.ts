@@ -4,8 +4,10 @@ import { buildBackupRunsResult, clampDays, loadBackupRunsRaw } from '@/lib/backu
 import { filterBackupRunsForTenant, loadPoolByVmid } from '@/lib/backups/vzdumpRunsTenant'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
+import { loadGuestEnds } from '@/lib/tasks/guestEnds'
 import { getCurrentTenantId } from '@/lib/tenant'
 import { getAllowedJobPools } from '@/lib/vdc/backupJobs'
+import { redactHostNamesDeep, tenantHostNames } from '@/lib/vdc/hostNames'
 
 export const runtime = 'nodejs'
 
@@ -40,7 +42,12 @@ export async function GET(req: Request, ctx: RouteContext) {
 
     if (allowedPools === null) return NextResponse.json({ data: buildBackupRunsResult(raw) })
 
-    return NextResponse.json({ data: filterBackupRunsForTenant(raw, allowedPools, await loadPoolByVmid(conn)) })
+    // A vDC tenant reads no host name in what Proxmox wrote about a run; the
+    // identifiers the drawer sends back stay whole.
+    const [poolByVmid, guestEnds] = await Promise.all([loadPoolByVmid(conn), loadGuestEnds(conn, id)])
+    const runs = filterBackupRunsForTenant(raw, allowedPools, poolByVmid, guestEnds)
+
+    return NextResponse.json({ data: redactHostNamesDeep(runs, await tenantHostNames(), ['node', 'upid', 'id', 'jobId']) })
   } catch (e: any) {
     console.error('[backup-jobs/runs] GET Error:', e)
 

@@ -136,7 +136,7 @@ export default function MetricsRangeSelector({
   }
 
   return (
-    <Stack spacing={0.25} alignItems='flex-end'>
+    <Stack spacing={0.25} sx={{ alignItems: 'flex-end' }}>
       <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap' }}>
         {presets.map(opt => {
           const selected = !activeWindow && timeframe === opt.value
@@ -202,7 +202,7 @@ export default function MetricsRangeSelector({
           transformOrigin={{ vertical: 'top', horizontal: 'right' }}
         >
           <Stack spacing={1.5} sx={{ p: 2, width: 340 }}>
-            <Typography fontWeight={700} fontSize={13}>
+            <Typography sx={{ fontWeight: 700, fontSize: 13 }}>
               {t('metricsRange.custom')}
             </Typography>
 
@@ -224,7 +224,7 @@ export default function MetricsRangeSelector({
             />
 
             {draftValid && draftStep != null ? (
-              <Typography variant='caption' color='text.secondary'>
+              <Typography variant='caption' sx={{ color: 'text.secondary' }}>
                 {t('metricsRange.resolution', { step: formatStep(draftStep) })}
               </Typography>
             ) : null}
@@ -243,7 +243,7 @@ export default function MetricsRangeSelector({
               </Alert>
             ) : null}
 
-            <Stack direction='row' spacing={1} justifyContent='flex-end'>
+            <Stack direction='row' spacing={1} sx={{ justifyContent: 'flex-end' }}>
               {activeWindow ? (
                 <Button
                   size='small'
@@ -264,7 +264,7 @@ export default function MetricsRangeSelector({
       </Box>
 
       {notice ? (
-        <Typography variant='caption' color='warning.main' data-testid='metrics-range-notice'>
+        <Typography variant='caption' sx={{ color: 'warning.main' }} data-testid='metrics-range-notice'>
           {notice}
         </Typography>
       ) : null}

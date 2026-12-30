@@ -104,7 +104,7 @@ export async function reconcileSFlow(): Promise<SFlowReconcileReport> {
         const target = managedHostSshEndpoint(host, conn.sshPort)
         const agentIp = host.ip || target.host
 
-        const probe = await executeSSH(conn.id, target, SFLOW_PROBE_COMMAND, undefined, { readOnly: true })
+        const probe = await executeSSH(conn.id, target, SFLOW_PROBE_COMMAND, undefined, { op: "sflow.probe", readOnly: true })
         if (!probe.success) {
           allReached = false
           continue // unreachable, not drifted

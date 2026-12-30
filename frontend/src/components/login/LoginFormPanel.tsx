@@ -9,6 +9,7 @@ import LoginAuthTabs from './LoginAuthTabs'
 import LoginCredentialsForm from './LoginCredentialsForm'
 import LoginSsoButton from './LoginSsoButton'
 import LoginFooter from './LoginFooter'
+import LoginTotpStep from './LoginTotpStep'
 import packageJson from '../../../package.json'
 
 import type { LoginFormPanelProps } from './types'
@@ -34,6 +35,7 @@ export default function LoginFormPanel({
   onSubmit,
   onSso,
   mounted,
+  totpStep = null,
 }: LoginFormPanelProps) {
   const t = useTranslations()
   const theme = useTheme()
@@ -92,36 +94,42 @@ export default function LoginFormPanel({
             )}
           </Box>
 
-          {error && <Alert severity='error' sx={{ mb: 3 }}>{error}</Alert>}
+          {totpStep ? (
+            <LoginTotpStep {...totpStep} />
+          ) : (
+            <>
+            {error && <Alert severity='error' sx={{ mb: 3 }}>{error}</Alert>}
 
-          {oidcEnabled && (
-            <Box sx={{ mb: 3 }}>
-              <LoginSsoButton providerName={oidcProviderName} onClick={onSso} disabled={loading} />
-            </Box>
-          )}
+            {oidcEnabled && (
+              <Box sx={{ mb: 3 }}>
+                <LoginSsoButton providerName={oidcProviderName} onClick={onSso} disabled={loading} />
+              </Box>
+            )}
 
-          {oidcEnabled && showLocalForm && (
-            <Divider sx={{ mb: 3 }}>
-              <Typography variant='caption' sx={{ opacity: 0.5 }}>{t('auth.or')}</Typography>
-            </Divider>
-          )}
+            {oidcEnabled && showLocalForm && (
+              <Divider sx={{ mb: 3 }}>
+                <Typography variant='caption' sx={{ opacity: 0.5 }}>{t('auth.or')}</Typography>
+              </Divider>
+            )}
 
-          {ldapEnabled && showLocalForm && (
-            <LoginAuthTabs value={authMethod} onChange={setAuthMethod} disabled={loading} />
-          )}
+            {ldapEnabled && showLocalForm && (
+              <LoginAuthTabs value={authMethod} onChange={setAuthMethod} disabled={loading} />
+            )}
 
-          {showLocalForm && (
-            <LoginCredentialsForm
-              authMethod={authMethod}
-              email={email} setEmail={setEmail}
-              username={username} setUsername={setUsername}
-              password={password} setPassword={setPassword}
-              isPasswordShown={isPasswordShown} setIsPasswordShown={setIsPasswordShown}
-              rememberMe={rememberMe} setRememberMe={setRememberMe}
-              capsLock={capsLock} onPasswordKey={onPasswordKey}
-              loading={loading}
-              onSubmit={onSubmit}
-            />
+            {showLocalForm && (
+              <LoginCredentialsForm
+                authMethod={authMethod}
+                email={email} setEmail={setEmail}
+                username={username} setUsername={setUsername}
+                password={password} setPassword={setPassword}
+                isPasswordShown={isPasswordShown} setIsPasswordShown={setIsPasswordShown}
+                rememberMe={rememberMe} setRememberMe={setRememberMe}
+                capsLock={capsLock} onPasswordKey={onPasswordKey}
+                loading={loading}
+                onSubmit={onSubmit}
+              />
+            )}
+            </>
           )}
 
           <Box sx={{ mt: 6 }}>

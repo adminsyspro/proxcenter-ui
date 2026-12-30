@@ -21,7 +21,7 @@ vi.mock('@/lib/orchestrator/headers', () => ({
 
 // Every HA write is wrapped by withAudit() (#1105); the real audit() would
 // reach Prisma and the syslog forwarder.
-const auditMock = vi.fn(async () => 'audit-id')
+const auditMock = vi.fn<typeof import('@/lib/audit').audit>(async () => 'audit-id')
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
 
 const fetchMock = vi.fn()

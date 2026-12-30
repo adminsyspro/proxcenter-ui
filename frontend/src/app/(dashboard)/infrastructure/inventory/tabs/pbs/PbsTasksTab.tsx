@@ -411,7 +411,7 @@ export default function PbsTasksTab({ pbsId }: PbsTasksTabProps) {
           flexWrap: 'wrap',
         }}
       >
-        <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
           <Chip
             size="small"
             label={t('inventory.pbsTasksShowRunning')}
@@ -466,7 +466,7 @@ export default function PbsTasksTab({ pbsId }: PbsTasksTabProps) {
           )}
         </Stack>
 
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <Button
             variant="outlined"
             size="small"

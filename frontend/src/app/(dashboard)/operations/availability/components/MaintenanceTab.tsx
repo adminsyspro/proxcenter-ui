@@ -152,10 +152,10 @@ export default function MaintenanceTab() {
                     <TableCell sx={{ whiteSpace: 'nowrap' }}><Typography variant='body2'>{duration(w.startsAt, w.endsAt)}</Typography></TableCell>
                     <TableCell sx={{ maxWidth: 320 }}>
                       <Tooltip title={w.reason} placement='top-start'>
-                        <Typography variant='body2' color='text.secondary' noWrap>{w.reason}</Typography>
+                        <Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap>{w.reason}</Typography>
                       </Tooltip>
                     </TableCell>
-                    <TableCell sx={{ maxWidth: 180 }}><Typography variant='body2' color='text.secondary' noWrap>{w.createdBy}</Typography></TableCell>
+                    <TableCell sx={{ maxWidth: 180 }}><Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap>{w.createdBy}</Typography></TableCell>
                     <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
                       {canManage && (
                         <>
@@ -191,7 +191,7 @@ export default function MaintenanceTab() {
     <Box>
       <Card variant='outlined'>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, p: 2, borderBottom: 1, borderColor: 'divider' }}>
-          <Typography variant='body2' color='text.secondary' sx={{ flex: 1 }}>{t('maintenance.intro')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary', flex: 1 }}>{t('maintenance.intro')}</Typography>
           {canManage && (
             <Button variant='contained' size='small' startIcon={<i className='ri-add-line' />} onClick={create}>
               {t('maintenance.new')}

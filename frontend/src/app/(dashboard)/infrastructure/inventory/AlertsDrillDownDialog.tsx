@@ -110,7 +110,7 @@ export default function AlertsDrillDownDialog({
       >
         <ListItemText
           primary={
-            <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
+            <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap' }} spacing={1}>
               <Chip
                 size="small"
                 label={severityLabel(alert.severity)}
@@ -151,7 +151,7 @@ export default function AlertsDrillDownDialog({
       >
         <ListItemText
           primary={
-            <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
+            <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap' }} spacing={1}>
               <Chip
                 size="small"
                 label={severityLabel(alert.severity)}
@@ -198,9 +198,9 @@ export default function AlertsDrillDownDialog({
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pb: 1 }}>
-        <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
           <i className="ri-alarm-warning-line" style={{ fontSize: 20 }} />
-          <Typography variant="h6" fontWeight={700} sx={{ fontSize: 16 }}>
+          <Typography variant="h6" sx={{ fontWeight: 700, fontSize: 16 }}>
             {t('inventory.alertsDialog.title')}
           </Typography>
           {totalCrit > 0 && (

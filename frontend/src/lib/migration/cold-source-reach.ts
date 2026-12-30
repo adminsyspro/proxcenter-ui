@@ -25,6 +25,7 @@ import {
   soapLogout,
   soapRequest,
   extractProp,
+  parseGuestDisks,
   soapExportVm,
   soapWaitForNfcLease,
   soapNfcLeaseAbort,
@@ -34,6 +35,7 @@ import {
 import { bareHost, isValidCopyAddress } from "./warm/nfc-reachability"
 import { mapBounded } from "./batch-disk-sizes"
 import { isValidSourceVmId } from "./source-vm-id"
+import { reportedSystemDrive, type GuestDiskUsage } from "./guest-space-report"
 
 const PROBE_TIMEOUT_SEC = 5
 /** A lease lists one URL per disk; they share one or two endpoints. Past this, the rest is not probed. */
@@ -118,7 +120,7 @@ export function parseEndpointProbe(output: string | undefined, endpoints: NfcEnd
 export async function probeNfcEndpoints(connectionId: string, nodeIp: SshTarget, endpoints: NfcEndpoint[]): Promise<{ endpoints: NfcEndpointReach[] } | { error: string }> {
   if (endpoints.length === 0) return { endpoints: [] }
   const cmd = buildEndpointProbeCmd(endpoints)
-  const res = await executeSSH(connectionId, nodeIp, cmd, (PROBE_TIMEOUT_SEC * 2 * endpoints.length + 10) * 1000)
+  const res = await executeSSH(connectionId, nodeIp, cmd, (PROBE_TIMEOUT_SEC * 2 * endpoints.length + 10) * 1000, { op: 'migration.common' })
   if (!/^ep-\d+=/m.test(res.output ?? "")) return { error: res.error || res.output || "probe failed" }
   return { endpoints: parseEndpointProbe(res.output, endpoints) }
 }
@@ -132,17 +134,17 @@ export function describeColdUnreachable(node: string, endpoints: NfcEndpointReac
     `(for a hosted vCenter, its allowed IPs) and in every firewall in between.`
 }
 
-/** Power state and host of a VM in one property call. */
-export async function soapGetVmPowerAndHost(session: SoapSession, vmid: string): Promise<{ powerState: string; host: string }> {
+/** Power state, host and reported guest disks of a VM in one property call. */
+export async function soapGetVmPowerAndHost(session: SoapSession, vmid: string): Promise<{ powerState: string; host: string; guestDisks: GuestDiskUsage[] }> {
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:urn="urn:vim25"><soapenv:Body>` +
     `<urn:RetrievePropertiesEx><urn:_this type="PropertyCollector">${session.propertyCollector}</urn:_this>` +
-    `<urn:specSet><urn:propSet><urn:type>VirtualMachine</urn:type><urn:pathSet>runtime.powerState</urn:pathSet><urn:pathSet>runtime.host</urn:pathSet></urn:propSet>` +
+    `<urn:specSet><urn:propSet><urn:type>VirtualMachine</urn:type><urn:pathSet>runtime.powerState</urn:pathSet><urn:pathSet>runtime.host</urn:pathSet><urn:pathSet>guest.disk</urn:pathSet></urn:propSet>` +
     `<urn:objectSet><urn:obj type="VirtualMachine">${vmid}</urn:obj><urn:skip>false</urn:skip></urn:objectSet></urn:specSet><urn:options/></urn:RetrievePropertiesEx>` +
     `</soapenv:Body></soapenv:Envelope>`
   const res = await soapRequest(session.baseUrl, body, session.cookie, session.insecureTLS)
   if (res.text.includes("ManagedObjectNotFound")) throw new Error("VM not found on the VMware source")
-  return { powerState: extractProp(res.text, "runtime.powerState").trim(), host: extractProp(res.text, "runtime.host").trim() }
+  return { powerState: extractProp(res.text, "runtime.powerState").trim(), host: extractProp(res.text, "runtime.host").trim(), guestDisks: parseGuestDisks(res.text) }
 }
 
 /**
@@ -234,6 +236,10 @@ export interface ColdBatchReach {
   unchecked: string[]
   /** Nodes the probe could not run on: advisory. */
   errors: Array<{ node: string; error: string }>
+  /** VMs whose system drive VMware Tools reported too full for the conversion (discussion 1657). */
+  lowSpace: Array<{ vm: string; drive: string; freeMb: number; neededMb: number }>
+  /** VMs whose system drive VMware Tools reported nothing about. */
+  spaceUnknown: string[]
 }
 
 /**
@@ -249,7 +255,7 @@ export async function checkColdBatchSourceReach(a: {
   vms: Array<{ sourceVmId: string; name: string }>
   nodes: string[]
 }): Promise<ColdBatchReach> {
-  const result: ColdBatchReach = { problems: [], unchecked: [], errors: [] }
+  const result: ColdBatchReach = { problems: [], unchecked: [], errors: [], lowSpace: [], spaceUnknown: [] }
   const allUnchecked = () => ({ ...result, unchecked: a.vms.map(v => v.name) })
   let session: SoapSession
   try {
@@ -266,6 +272,9 @@ export async function checkColdBatchSourceReach(a: {
     const byHost = new Map<string, Array<{ sourceVmId: string; name: string }>>()
     vms.forEach((vm, k) => {
       const s = states[k]
+      const system = reportedSystemDrive(s?.guestDisks)
+      if (system?.room === "low") result.lowSpace.push({ vm: vm.name, drive: system.drive, freeMb: system.freeMb, neededMb: system.neededMb })
+      if (s && !system) result.spaceUnknown.push(vm.name)
       if (!s || s.powerState !== "poweredOff" || !s.host) { result.unchecked.push(vm.name); return }
       byHost.set(s.host, [...(byHost.get(s.host) ?? []), vm])
     })

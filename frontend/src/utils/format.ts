@@ -1,7 +1,7 @@
 /**
  * Format bytes to human-readable string (binary: 1024-based)
  */
-export function formatBytes(bytes: number, decimals: number = 2): string {
+export function formatBytes(bytes: number | null | undefined, decimals: number = 2): string {
   if (bytes === 0) return '0 B'
   if (!bytes || Number.isNaN(bytes)) return '0 B'
   const k = 1024

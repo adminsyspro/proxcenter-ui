@@ -253,6 +253,19 @@ export async function fetchRawInventory(infra: InfraScope): Promise<RawInventory
       ])
 
       const nodes: NodeData[] = nodesResult.status === 'fulfilled' ? nodesResult.value || [] : []
+
+      // A node that joined the cluster after one of its vDCs was created must
+      // join that vDC too, or the tenant loses the guests placed on it while
+      // its quota still counts them. Reuses this read, so no Proxmox call is
+      // added; it only ever adds nodes (lib/vdc/nodeSync). Imported on use:
+      // lib/vdc pulls the tenant/RBAC graph.
+      if (nodes.length > 0) {
+        const nodeNames = nodes.map(n => n.node)
+
+        void import('@/lib/vdc/nodeSync')
+          .then(({ syncVdcNodesWithCluster }) => syncVdcNodesWithCluster(conn.id, nodeNames))
+          .catch(err => console.warn(`[inventory] vDC node sync failed for ${conn.name}:`, err?.message))
+      }
       const guests: GuestData[] = guestsResult.status === 'fulfilled' ? guestsResult.value || [] : []
       const haResources: HaResource[] = haResult.status === 'fulfilled' ? haResult.value || [] : []
       const nodeResources: any[] = nodeResourcesResult.status === 'fulfilled' ? nodeResourcesResult.value || [] : []

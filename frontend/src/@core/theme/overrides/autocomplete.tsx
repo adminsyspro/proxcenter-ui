@@ -6,15 +6,15 @@ import type { ThemeComponents } from '../types'
 const autocomplete = (skin: Skin): ThemeComponents => ({
   MuiAutocomplete: {
     defaultProps: {
-      ...(skin === 'bordered' && {
-        slotProps: {
+      slotProps: {
+        ...(skin === 'bordered' && {
           paper: {
             variant: 'outlined'
           }
+        }),
+        chip: {
+          size: 'small'
         }
-      }),
-      ChipProps: {
-        size: 'small'
       },
       popupIcon: <i className='ri-arrow-down-s-line' />
     },
@@ -25,6 +25,11 @@ const autocomplete = (skin: Skin): ThemeComponents => ({
         },
         '& .MuiOutlinedInput-input': {
           height: '1.4375em'
+        },
+        '& .MuiInputBase-sizeSmall > .MuiAutocomplete-input + .MuiAutocomplete-endAdornment': {
+          '& i, & svg': {
+            fontSize: '1.375rem'
+          }
         }
       },
       input: {
@@ -36,11 +41,6 @@ const autocomplete = (skin: Skin): ThemeComponents => ({
           },
           '& .MuiAutocomplete-clearIndicator': {
             padding: 2
-          }
-        },
-        '&.MuiInputBase-inputSizeSmall + .MuiAutocomplete-endAdornment': {
-          '& i, & svg': {
-            fontSize: '1.375rem'
           }
         }
       },

@@ -7,6 +7,7 @@ import { audit } from "@/lib/audit"
 import { isEnrollmentRequiredFor } from "@/lib/auth/enforce-2fa"
 import { clearUserTotp, requireSuperAdminCaller } from "@/lib/auth/totp-admin"
 import { withAudit } from "@/lib/audit/withAudit"
+import { userLocked } from "@/lib/k8s/userAccess/hooks"
 
 export const runtime = "nodejs"
 
@@ -16,6 +17,9 @@ async function handlePost(_req: Request, ctx: { params: Promise<{ id: string }> 
 
   const session = await getServerSession(authOptions)
   const { id: targetId } = await ctx.params
+
+  // requireSuperAdminCaller just read this session: losing it here stays a 500.
+  if (!session) throw new Error("Session lost after the super admin check")
 
   if (targetId === session.user.id && (await isEnrollmentRequiredFor(session.user.id))) {
     return NextResponse.json({ error: "POLICY_LOCK" }, { status: 409 })
@@ -33,6 +37,8 @@ async function handlePost(_req: Request, ctx: { params: Promise<{ id: string }> 
   await prisma.$transaction(async (tx) => {
     await clearUserTotp(tx, targetId)
   })
+  // A personal kubectl access needs a second factor: it goes with it.
+  await userLocked(targetId, "second factor removed")
 
   await audit({
     action: "2fa_disabled",

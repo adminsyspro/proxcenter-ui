@@ -56,7 +56,7 @@ export function useGreenSettings() {
   const [settings, setSettings] = useState<GreenSettingsState>(defaultSettings)
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [message, setMessage] = useState<{ type: string; text: string } | null>(null)
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
   const loadSettings = useCallback(async () => {
     try {

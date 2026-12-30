@@ -209,7 +209,7 @@ export default function PolicyDialog({ open, policy, defaultTarget, onClose, onS
         </Box>
         <Box>
           <Typography variant='subtitle2'>{t('dialog.scopeTitle')}</Typography>
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{t('dialog.scopeHelp')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.scopeHelp')}</Typography>
           <Tabs value={tab} onChange={(_, next: ScopeTab) => setTab(next)} sx={{ borderBottom: 1, borderColor: 'divider', mb: 1.5, minHeight: 40 }}>
             {(['guests', 'tags', 'pools'] as const).map(id => (
               <Tab key={id} value={id} sx={{ minHeight: 40 }} label={t('dialog.tabCount', { label: t(`dialog.${id}`), count: lists[id].selected.size })} />
@@ -217,10 +217,10 @@ export default function PolicyDialog({ open, policy, defaultTarget, onClose, onS
           </Tabs>
           {scopeBody}
         </Box>
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{t('dialog.membershipNote')} {t('dialog.measuredOnly')}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.membershipNote')} {t('dialog.measuredOnly')}</Typography>
       </DialogContent>
       <DialogActions>
-        <Typography variant='body2' color='text.secondary' sx={{ mr: 'auto', pl: 1 }}>
+        <Typography variant='body2' sx={{ color: 'text.secondary', mr: 'auto', pl: 1 }}>
           {t('dialog.selection', { guests: guests.size, tags: tags.size, pools: pools.size })}
         </Typography>
         <Button onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>

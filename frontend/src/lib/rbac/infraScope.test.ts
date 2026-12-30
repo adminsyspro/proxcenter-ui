@@ -1,6 +1,6 @@
 // frontend/src/lib/rbac/infraScope.test.ts
 import { describe, it, expect } from 'vitest'
-import { deriveRbacInfraScope, isConnectionVisible, applyRbacInfraFilter, filterVisibleConnections, mayHaveVisibleGuests, filterCandidateConnections, pruneEmptyConnections, tokenInfraScope, isFlatRecordVisible, hasInfraGrant, hasStorageGrant, isStorageVisible, filterStorageDataForRbac, type RbacInfraScope } from './infraScope'
+import { deriveRbacInfraScope, infraScopeKey, isConnectionVisible, isNodeGranted, applyRbacInfraFilter, filterVisibleConnections, mayHaveVisibleGuests, filterCandidateConnections, pruneEmptyConnections, tokenInfraScope, isFlatRecordVisible, hasInfraGrant, hasStorageGrant, isStorageVisible, filterStorageDataForRbac, type RbacInfraScope } from './infraScope'
 
 describe('deriveRbacInfraScope', () => {
   it('returns null (unrestricted) for super admins', () => {
@@ -149,6 +149,13 @@ describe('applyRbacInfraFilter pool masking', () => {
     expect(out.pools.map(p => p.poolid)).toEqual(['owned', 'foreign', 'empty'])
   })
 
+  it('a vm-scoped caller only learns the pools its guests sit in', () => {
+    const s = deriveRbacInfraScope({ superAdmin: false, byScope: [{ scopeType: 'vm', scopeTarget: 'connB:n1:qemu:100' }] })
+    const out = applyRbacInfraFilter({ ...withPools, nodes: [withPools.nodes[0], { node: 'n2', guests: [] }] }, s)
+    expect(out.nodes.map(n => n.node)).toEqual(['n1'])
+    expect(out.pools.map(p => p.poolid)).toEqual(['owned'])
+  })
+
   it('empties the pools of a connection the caller may not see at all', () => {
     const s = { fullConnections: new Set<string>(), nodesByConnection: new Map([['connOther', new Set(['x'])]]), guestDerived: false }
     expect(applyRbacInfraFilter(withPools, s).pools).toEqual([])
@@ -164,6 +171,29 @@ describe('applyRbacInfraFilter pool masking', () => {
     const noPools = { id: 'connB', nodes: [{ node: 'n1' }, { node: 'n2' }] }
     const s = { fullConnections: new Set<string>(), nodesByConnection: new Map([['connB', new Set(['n1'])]]), guestDerived: false }
     expect(applyRbacInfraFilter(noPools, s)).not.toHaveProperty('pools')
+  })
+})
+
+describe('infraScopeKey', () => {
+  const scope = (byScope: Array<{ scopeType: string; scopeTarget: string }>) => deriveRbacInfraScope({ superAdmin: false, byScope })
+
+  it('is shared by callers who see the same infrastructure, whatever the order of their grants', () => {
+    const a = [{ scopeType: 'connection', scopeTarget: 'c2' }, { scopeType: 'node', scopeTarget: 'c1:n2' }, { scopeType: 'node', scopeTarget: 'c1:n1' }, { scopeType: 'storage', scopeTarget: 'c3:ceph' }]
+    expect(infraScopeKey(scope(a))).toBe(infraScopeKey(scope([...a].reverse())))
+    expect(infraScopeKey(null)).toBe('')
+  })
+
+  it('tells apart an unrestricted caller, another node and another storage', () => {
+    const keys = [null, scope([]), scope([{ scopeType: 'node', scopeTarget: 'c1:n1' }]), scope([{ scopeType: 'node', scopeTarget: 'c1:n2' }]), scope([{ scopeType: 'storage', scopeTarget: 'c1:n1' }])].map(infraScopeKey)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+})
+
+describe('isNodeGranted', () => {
+  it('takes a node or its whole connection, not the node of a granted guest', () => {
+    const s = deriveRbacInfraScope({ superAdmin: false, byScope: [{ scopeType: 'connection', scopeTarget: 'c1' }, { scopeType: 'node', scopeTarget: 'c2:n1' }, { scopeType: 'vm', scopeTarget: 'c3:n1:qemu:100' }] })
+    expect([['c1', 'any'], ['c2', 'n1'], ['c2', 'n2'], ['c3', 'n1']].map(([c, n]) => isNodeGranted(s, c, n))).toEqual([true, true, false, false])
+    expect(isNodeGranted(null, 'c9', 'n9')).toBe(true)
   })
 })
 

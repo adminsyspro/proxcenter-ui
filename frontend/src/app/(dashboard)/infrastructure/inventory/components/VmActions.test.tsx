@@ -1,6 +1,14 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { renderWithProviders, screen, fireEvent } from '@/__tests__/setup/renderWithProviders'
-import VmActions from './VmActions'
+import VmActions, { TemplateActions } from './VmActions'
+
+// The rights of the user: all of them unless a test narrows the list.
+const rbac = vi.hoisted(() => ({ rights: null as string[] | null }))
+vi.mock('@/contexts/RBACContext', () => {
+  const hasPermission = (p: string) => rbac.rights === null || rbac.rights.includes(p)
+
+  return { useRBAC: () => ({ hasPermission }) }
+})
 
 /**
  * Translation keys used by VmActions (resolved from en.json):
@@ -361,5 +369,51 @@ describe('VmActions - move to another vDC', () => {
     renderWithProviders(<VmActions {...makeCallbacks()} vmStatus="running" canMigrate={false} canMoveVdc onMoveVdc={onMoveVdc} />)
     fireEvent.click(screen.getByRole('button', { name: 'Move to another vDC' }))
     expect(onMoveVdc).toHaveBeenCalledTimes(1)
+  })
+})
+
+// ------------------------------------------------------------------ //
+// Rights: an action the server would refuse is greyed
+// ------------------------------------------------------------------ //
+describe('VmActions - rights of the user', () => {
+  afterEach(() => { rbac.rights = null })
+
+  const enabled = (rights: string[], vmStatus: string) => {
+    rbac.rights = rights
+    const { container } = renderWithProviders(<VmActions {...makeCallbacks()} vmStatus={vmStatus} isLocked onUnlock={vi.fn()} />)
+
+    return [...container.querySelectorAll('button')].flatMap((b, i) => (b.disabled ? [] : [i]))
+  }
+
+  it('greys everything for a user who may only look', () => {
+    expect(enabled(['vm.view'], 'stopped')).toEqual([])
+    expect(enabled(['vm.view'], 'running')).toEqual([])
+  })
+
+  it('keeps each button with the right its route checks', () => {
+    expect(enabled(['vm.start'], 'stopped')).toEqual([0])
+    expect(enabled(['vm.start'], 'paused')).toEqual([])
+    expect(enabled(['vm.suspend'], 'paused')).toEqual([0])
+    expect(enabled(['vm.stop'], 'running')).toEqual([1, 2])
+    expect(enabled(['vm.suspend'], 'running')).toEqual([3])
+    expect(enabled(['vm.migrate', 'vm.clone'], 'stopped')).toEqual([4, 5])
+    expect(enabled(['vm.config.hardware'], 'stopped')).toEqual([6, 8])
+    expect(enabled(['vm.delete'], 'stopped')).toEqual([7])
+  })
+
+  it('greys the clone and the delete of a template the same way', () => {
+    const template = (rights: string[]) => {
+      rbac.rights = rights
+      const h = { onClone: vi.fn(), onDelete: vi.fn() }
+      const { container, unmount } = renderWithProviders(<TemplateActions {...h} />)
+      container.querySelectorAll('button').forEach(b => fireEvent.click(b))
+      unmount()
+
+      return [h.onClone.mock.calls.length, h.onDelete.mock.calls.length]
+    }
+
+    expect(template(['vm.view'])).toEqual([0, 0])
+    expect(template(['vm.clone'])).toEqual([1, 0])
+    expect(template(['vm.delete'])).toEqual([0, 1])
   })
 })

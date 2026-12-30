@@ -6,7 +6,7 @@ import { getServerSession } from "next-auth"
 
 import { authOptions } from "@/lib/auth/config"
 import { prisma } from "@/lib/db/prisma"
-import { hasPermission, isUserSuperAdmin, resolveEffectiveScopes, expandPermissionHierarchy, ROLE_AVAILABILITY_SELECT } from "@/lib/rbac"
+import { hasPermission, isUserSuperAdmin, resolveEffectiveScopes, expandPermissionHierarchy, ROLE_AVAILABILITY_SELECT, kubernetesScopeAllows } from "@/lib/rbac"
 import { isRoleAvailableInTenant } from "@/lib/rbac/rolePublication"
 import { getCurrentTenantId } from "@/lib/tenant"
 import { demoResponse } from "@/lib/demo/demo-api"
@@ -161,6 +161,8 @@ export async function GET(req: NextRequest) {
 
         for (const rp of ur.role.permissions) {
           const perm = rp.permission
+          // Kubernetes rights only on global and cluster scopes, nothing else there (as the server loads them).
+          if (!kubernetesScopeAllows(sc.scopeType, perm.name)) continue
           effectivePermissions.add(perm.name)
           const key = `${perm.name}|${sc.scopeType}|${sc.scopeTarget ?? ""}`
           if (detailSeen.has(key)) continue
@@ -182,7 +184,7 @@ export async function GET(req: NextRequest) {
     // the role rows: a direct grant of a right a role already carries on
     // another scope is a distinct perimeter the client must still see (#921).
     for (const dp of directPermissions) {
-      const matches = checkScopeMatch(dp.scopeType, dp.scopeTarget, resourceType, resourceId)
+      const matches = checkScopeMatch(dp.scopeType, dp.scopeTarget, resourceType, resourceId) && kubernetesScopeAllows(dp.scopeType, dp.permission.name)
       const key = `${dp.permission.name}|${dp.scopeType}|${dp.scopeTarget ?? ""}`
       if (matches && !detailSeen.has(key)) {
         detailSeen.add(key)

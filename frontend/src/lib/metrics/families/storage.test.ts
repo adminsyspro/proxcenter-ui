@@ -97,3 +97,13 @@ describe('buildStorageFamilies', () => {
     expect(text).toBe('')
   })
 })
+
+describe('a storage whose capacity the reader may not see', () => {
+  it('is listed, without any size sample', () => {
+    const text = renderExposition(buildStorageFamilies({
+      storages: [{ connId: 'c1', connectionName: 'Cluster One', storage: 'gold', type: 'rbd', shared: true, used: null, total: null, enabled: true, nodes: [] }],
+    } as any))
+    expect(text).toContain('proxcenter_storage_enabled{connection="Cluster One",storage="gold"} 1')
+    expect(text).not.toMatch(/^proxcenter_storage_(total|used|usage|node)/m)
+  })
+})

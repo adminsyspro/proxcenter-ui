@@ -9,7 +9,7 @@ import { createHash, createPublicKey } from "node:crypto"
 
 import { z } from "zod"
 
-import { buildSourceMatcher } from "../../../broker/verify.js"
+import { buildSourceMatcher } from "../../../broker-verify.mts"
 import { requireVdiManage, vdiCode, type VdiUser } from "./guard"
 import { normalizeNetwork } from "./networks"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant"

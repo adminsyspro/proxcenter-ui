@@ -4,22 +4,14 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { getCsrfToken, getSession, signIn } from 'next-auth/react'
 import { useTranslations } from 'next-intl'
-import {
-  Box,
-  Button,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  TextField} from '@mui/material'
+import { Box, CircularProgress } from '@mui/material'
 import LoginShell from '@components/login/LoginShell'
 import { useBranding } from '@/contexts/BrandingContext'
 import { safeCallbackUrl } from '@/lib/auth/safeCallbackUrl'
 import { droppedSessionHttpsAddress } from '@/lib/auth/insecureLogin'
 import { providersEndpoint, ssoProviderId, startSso } from '@/components/login/loginProviders'
 
-import type { KeyboardEvent, SyntheticEvent } from 'react'
+import type { KeyboardEvent } from 'react'
 
 const ssoDeps = { signIn, getCsrfToken, fetch: (...args: Parameters<typeof fetch>) => fetch(...args), navigate: (url: string) => window.location.assign(url) }
 
@@ -68,7 +60,7 @@ export default function LoginPage({ forceLocal = false, tenantSlug = null }: Log
   const [capsLock, setCapsLock] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [totpStep, setTotpStep] = useState(false)
-  const [totpCode, setTotpCode] = useState('')
+  const [totpAttempt, setTotpAttempt] = useState(0)
   const [totpError, setTotpError] = useState('')
   const [totpLoading, setTotpLoading] = useState(false)
 
@@ -141,7 +133,6 @@ export default function LoginPage({ forceLocal = false, tenantSlug = null }: Log
       if (result?.error === 'TOTP_REQUIRED') {
         setTotpStep(true)
         setTotpError('')
-        setTotpCode('')
       } else if (result?.error) {
         setError(result.error)
       } else if (result?.ok) {
@@ -163,23 +154,19 @@ export default function LoginPage({ forceLocal = false, tenantSlug = null }: Log
     }
   }, [authMethod, email, password, username, callbackUrl, router, t])
 
-  const handleTotpSubmit = useCallback(async (e?: SyntheticEvent) => {
-    e?.preventDefault?.()
-    if (!totpCode.trim()) return
+  const handleTotpSubmit = useCallback(async (code: string) => {
+    const totpCode = code.trim()
+
+    if (!totpCode) return
     setTotpLoading(true)
     setTotpError('')
     try {
       const result = authMethod === 'local'
-        ? await signIn('credentials', {
-            email, password, totpCode: totpCode.trim(),
-            redirect: false, callbackUrl
-          })
-        : await signIn('ldap', {
-            username, password, totpCode: totpCode.trim(),
-            redirect: false, callbackUrl
-          })
+        ? await signIn('credentials', { email, password, totpCode, redirect: false, callbackUrl })
+        : await signIn('ldap', { username, password, totpCode, redirect: false, callbackUrl })
       if (result?.error) {
         setTotpError(t('twoFactor.loginTotpInvalid'))
+        setTotpAttempt(n => n + 1)
       } else if (result?.ok) {
         const httpsUrl = await droppedSessionAddress()
 
@@ -194,17 +181,19 @@ export default function LoginPage({ forceLocal = false, tenantSlug = null }: Log
       }
     } catch {
       setTotpError(t('twoFactor.loginTotpInvalid'))
+      setTotpAttempt(n => n + 1)
     } finally {
       setTotpLoading(false)
     }
-  }, [authMethod, email, password, username, totpCode, callbackUrl, router, t])
+  }, [authMethod, email, password, username, callbackUrl, router, t])
 
   const handleTotpCancel = useCallback(() => {
     setTotpStep(false)
-    setTotpCode('')
     setTotpError('')
     setPassword('')
   }, [])
+
+  const clearTotpError = useCallback(() => setTotpError(''), [])
 
   const handleSso = useCallback(() => {
     void startSso(oidcProviderId, callbackUrl, ssoDeps)
@@ -225,58 +214,35 @@ export default function LoginPage({ forceLocal = false, tenantSlug = null }: Log
   const showLocalForm = forceLocal || showLocalLogin
 
   return (
-    <>
-      <LoginShell
-        branding={branding}
-        brandingLoading={brandingLoading}
-        ldapEnabled={ldapEnabled}
-        oidcEnabled={oidcEnabled}
-        oidcProviderName={oidcProviderName}
-        showLocalForm={showLocalForm}
-        authMethod={authMethod}
-        setAuthMethod={setAuthMethod}
-        email={email} setEmail={setEmail}
-        username={username} setUsername={setUsername}
-        password={password} setPassword={setPassword}
-        isPasswordShown={isPasswordShown} setIsPasswordShown={setIsPasswordShown}
-        rememberMe={rememberMe} setRememberMe={setRememberMe}
-        capsLock={capsLock} onPasswordKey={handleKeyEvent}
-        loading={loading}
-        error={error}
-        mounted={mounted}
-        onSubmit={handleLogin}
-        onSso={handleSso}
-      />
-      <Dialog open={totpStep} onClose={handleTotpCancel} fullWidth maxWidth='xs'>
-        <DialogTitle>{t('twoFactor.loginTotpTitle')}</DialogTitle>
-        <DialogContent>
-          <Box component='form' onSubmit={handleTotpSubmit} sx={{ pt: 1 }}>
-            <TextField
-              autoFocus
-              fullWidth
-              value={totpCode}
-              onChange={(e) => setTotpCode(e.target.value)}
-              placeholder='123456'
-              inputProps={{ maxLength: 11, autoComplete: 'one-time-code' }}
-              error={!!totpError}
-              helperText={totpError || t('twoFactor.loginRecoveryHint')}
-              disabled={totpLoading}
-            />
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleTotpCancel} disabled={totpLoading}>
-            {t('twoFactor.loginBack')}
-          </Button>
-          <Button
-            onClick={handleTotpSubmit}
-            variant='contained'
-            disabled={!totpCode.trim() || totpLoading}
-          >
-            {totpLoading ? <CircularProgress size={18} sx={{ color: 'inherit' }} /> : t('twoFactor.wizardVerify')}
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </>
+    <LoginShell
+      branding={branding}
+      brandingLoading={brandingLoading}
+      ldapEnabled={ldapEnabled}
+      oidcEnabled={oidcEnabled}
+      oidcProviderName={oidcProviderName}
+      showLocalForm={showLocalForm}
+      authMethod={authMethod}
+      setAuthMethod={setAuthMethod}
+      email={email} setEmail={setEmail}
+      username={username} setUsername={setUsername}
+      password={password} setPassword={setPassword}
+      isPasswordShown={isPasswordShown} setIsPasswordShown={setIsPasswordShown}
+      rememberMe={rememberMe} setRememberMe={setRememberMe}
+      capsLock={capsLock} onPasswordKey={handleKeyEvent}
+      loading={loading}
+      error={error}
+      mounted={mounted}
+      onSubmit={handleLogin}
+      onSso={handleSso}
+      totpStep={totpStep ? {
+        account: authMethod === 'local' ? email : username,
+        attempt: totpAttempt,
+        loading: totpLoading,
+        error: totpError,
+        onSubmit: handleTotpSubmit,
+        onBack: handleTotpCancel,
+        onSwitchMode: clearTotpError,
+      } : null}
+    />
   )
 }

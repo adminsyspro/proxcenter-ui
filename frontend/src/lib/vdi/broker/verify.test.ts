@@ -7,7 +7,7 @@ import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
-const { BrokerConfigError, verifyBrokerRequest, createReplayCache, parseAuthorization } = require('../../../../broker/verify.js')
+const { BrokerConfigError, verifyBrokerRequest, createReplayCache, parseAuthorization } = require('../../../../broker-verify.mts')
 
 const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64url')
 const NOW = 1796292000

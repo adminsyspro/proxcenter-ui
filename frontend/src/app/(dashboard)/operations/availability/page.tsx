@@ -78,7 +78,7 @@ export default function AvailabilityPage() {
           <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Typography variant='h5'>{t('title')}</Typography>
-              <Typography variant='body2' color='text.secondary'>{t('subtitle')}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('subtitle')}</Typography>
             </Box>
             {settings && (
               <Tooltip title={t('measured.open')}>

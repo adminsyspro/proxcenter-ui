@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => ({ report: vi.fn(), feature: vi.fn(), latest: vi.fn(), settings: vi.fn() }))
-vi.mock('@/lib/gpu/visibleReport', () => ({ loadVisibleGpuReport: () => m.report() }))
+vi.mock('@/lib/gpu/visibleReport', () => ({ loadVisibleGpuReport: (opts: unknown) => m.report(opts) }))
 vi.mock('@/lib/auth/requireEnterprise', () => ({ hasServerFeature: () => m.feature() }))
 vi.mock('@/lib/gpu/metrics', async orig => ({
   ...(await orig<typeof import('@/lib/gpu/metrics')>()),
@@ -32,7 +32,9 @@ beforeEach(() => {
   m.settings.mockResolvedValue({ thresholds: { util_pct: 90, memory_pct: 90, temp_c: 85 } })
 })
 
-const run = (args: Record<string, unknown> = {}) => getGpusTool.execute(args, {} as any) as Promise<any>
+const snapshot = (restricted = false) => ({ clusters: [{ id: 'c1', name: 'LAB' }], restricted })
+const run = (args: Record<string, unknown> = {}, ctx: Record<string, unknown> = {}) =>
+  getGpusTool.execute(args, { snapshot: snapshot(), ...ctx } as any) as Promise<any>
 
 describe('get_gpus', () => {
   it('lists every GPU with its holder, live load and pressure, and the free ones per model', async () => {
@@ -60,6 +62,33 @@ describe('get_gpus', () => {
     const r = await run()
     expect(r.loadMeasured).toBe(false)
     expect(r.gpus[0].measured).toBe(false)
+  })
+
+  it('names a cluster that failed only to a caller who sees it', async () => {
+    m.report.mockResolvedValue({
+      ...REPORT,
+      connections: [...REPORT.connections, { id: 'c2', name: 'CUSTOMER-B', error: 'timeout', capacity: null }],
+    })
+    expect((await run()).unreadableClusters).toEqual(['CUSTOMER-B'])
+    expect(JSON.stringify(await run({}, { snapshot: snapshot(true) }))).not.toContain('CUSTOMER-B')
+  })
+
+  it('counts the reads of the report once known, and reads nothing while a cluster is in debt', async () => {
+    const pveBudget = { reserve: vi.fn(), charge: vi.fn(), reserveScan: vi.fn() }
+    m.report.mockImplementation(async (opts: any) => {
+      opts.onRead('c1', 212)
+      return REPORT
+    })
+    await run({}, { pveBudget })
+    expect(pveBudget.reserve).toHaveBeenCalledWith('c1', 0)
+    expect(pveBudget.charge).toHaveBeenCalledExactlyOnceWith('c1', 212)
+
+    m.report.mockClear()
+    pveBudget.reserve.mockImplementation(() => {
+      throw new Error('later')
+    })
+    await expect(run({}, { pveBudget })).rejects.toThrow('later')
+    expect(m.report).not.toHaveBeenCalled()
   })
 
   it('tells a vDC tenant nothing about GPUs', async () => {

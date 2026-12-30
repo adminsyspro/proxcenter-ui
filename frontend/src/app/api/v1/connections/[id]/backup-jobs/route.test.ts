@@ -202,6 +202,14 @@ describe('storage scope on backup jobs (#921)', () => {
     expect((await create({ storage: 'PBS', selectionMode: 'pool', pool: 'p' })).status).toBe(200)
   })
 
+  it('refuses a target that is not text before judging it', async () => {
+    for (const extra of [{ storage: ['PBS-other'] }, { node: ['pve9'] }, { fleecing: true, fleecingStorage: ['x'] }, { pool: ['p'] }]) {
+      const { status } = await create({ storage: 'PBS', selectionMode: 'include', vmids: ['105'], ...extra })
+      expect(status, JSON.stringify(extra)).toBe(400)
+    }
+    expect(pveFetchMock.mock.calls.some((c) => c[2]?.method === 'POST')).toBe(false)
+  })
+
   it('falls back to the connection check when the body names no storage, so the 400 still reaches an authorised caller', async () => {
     const { status, body } = await create({ selectionMode: 'pool', pool: 'p' })
     expect(checkPermissionMock).toHaveBeenCalledWith('backup_job.create', 'connection', 'conn-1')
@@ -260,5 +268,30 @@ describe('storage scope on backup jobs (#921)', () => {
       expect(body.data.jobs).toHaveLength(2)
       expect(body.data.storages.map((s: any) => s.id)).toEqual(['PBS', 'local'])
     })
+  })
+})
+
+describe('POST /api/v1/connections/[id]/backup-jobs: a vDC tenant names no host', () => {
+  beforeEach(() => {
+    getAllowedJobPoolsMock.mockResolvedValue(new Set(['vdc-acme']))
+    maskingScopeMock.mockReturnValue({ nodesByConnection: new Map([['conn-1', new Set(['pve1', 'pve2'])]]) })
+  })
+
+  it('creates the job of its pool without a node, as the form sends it: it follows the guests over the cluster', async () => {
+    const { status, body } = await create({ storage: 'pbs-acme', schedule: '02:00', node: '', selectionMode: 'pool', pool: 'vdc-acme', enabled: true })
+
+    expect(status).toBe(200)
+    expect(body.error).toBeUndefined()
+    const params = sentParams()
+    expect(params.get('pool')).toBe('vdc-acme')
+    expect(params.has('node')).toBe(false)
+    expect(params.has('all')).toBe(false)
+  })
+
+  it('creates it too when the request carries no node at all', async () => {
+    const { status } = await create({ storage: 'pbs-acme', selectionMode: 'pool', pool: 'vdc-acme', enabled: true })
+
+    expect(status).toBe(200)
+    expect(sentParams().has('node')).toBe(false)
   })
 })

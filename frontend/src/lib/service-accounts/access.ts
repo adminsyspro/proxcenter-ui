@@ -8,6 +8,7 @@ import { NextResponse } from "next/server"
 import { getPrincipal, type Principal } from "@/lib/auth/principal"
 import { requireFeature } from "@/lib/auth/requireEnterprise"
 import { firstUngrantableScope, holdsScope } from "@/lib/api-tokens/grantable"
+import { carriesScope } from "@/lib/api-tokens/scopes"
 import { apiSelfServiceRefusal } from "@/lib/api-tokens/selfService"
 import { Features } from "@/lib/license/features"
 import { checkPermission, isUserSuperAdmin, PERMISSIONS } from "@/lib/rbac"
@@ -92,8 +93,9 @@ export function errorResponse(e: unknown, context: string): Response {
 }
 
 /**
- * Why the caller may not mint `scopes` for `account`, or null. Checked in
- * order: a token carries every scope it hands out; the person minting is a
+ * Why the caller may not mint `scopes` until `expiresAt` (null: no end) for
+ * `account`, or null. Checked in order: a token carries every scope it hands
+ * out and ends no sooner than the token it hands out; the person minting is a
  * member of the account's tenant and holds each creator-checked scope there
  * (anti-escalation, a super admin passes); the
  * account itself holds every one, reads included, since its roles bound the
@@ -104,11 +106,16 @@ export async function mintRefusal(
   account: ServiceAccountView,
   scopes: string[],
   connectionIds: string[] | null,
+  expiresAt: Date | null,
 ): Promise<Response | null> {
   if (caller.principal?.kind === "token") {
-    const carried = new Set(caller.principal.scopes ?? [])
-    const wider = scopes.find(s => !carried.has(s))
+    const carried = caller.principal.scopes ?? []
+    const wider = scopes.find(s => !carriesScope(carried, s))
     if (wider) return NextResponse.json({ error: "An API token cannot grant a scope it does not carry", scope: wider }, { status: 403 })
+    const end = caller.principal.expiresAt
+    if (end && (!expiresAt || expiresAt > end)) {
+      return NextResponse.json({ error: "An API token cannot create or rotate a token that expires after it", expiresAt: end.toISOString() }, { status: 403 })
+    }
   }
   try {
     const minter = caller.actingUserId

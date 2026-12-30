@@ -4,7 +4,7 @@ import { useState } from 'react'
 
 import { useTranslations } from 'next-intl'
 import {
-  Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, Skeleton, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery,
+  Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, InputAdornment, Skeleton, Switch, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery,
 } from '@mui/material'
 
 import EmptyState from '@/components/EmptyState'
@@ -132,6 +132,15 @@ export default function ImageCatalogTab({ onDeploy }: { onDeploy?: (image: Cloud
         </ToggleButtonGroup>
         {/* Who has no refresh button has no tooltip to carry it. */}
         {meta && !canRefresh && <Typography variant='caption' sx={{ color: 'text.secondary', ml: 'auto' }}>{statusText}</Typography>}
+        {meta && canRefresh && (
+          <Tooltip title={t('templates.catalog.nodeTlsVerifyHelp')}>
+            <FormControlLabel
+              sx={{ ml: 'auto', mr: 0 }}
+              control={<Switch size='small' color={meta.nodeTlsVerify === false ? 'warning' : 'primary'} checked={meta.nodeTlsVerify !== false} onChange={e => void catalog.setNodeTlsVerify(e.target.checked)} />}
+              label={<Typography variant='caption'>{t('templates.catalog.nodeTlsVerify')}</Typography>}
+            />
+          </Tooltip>
+        )}
       </Box>
 
       {groups.length === 0 ? (

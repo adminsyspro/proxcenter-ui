@@ -11,6 +11,8 @@ import { verifyTotp } from "./totp"
 import { withTotpThrottle } from "./totpThrottle"
 import { revokeAllSessions } from "./sessions"
 
+export { clearUserTotp } from "./recovery"
+
 type Tx = Prisma.TransactionClient
 
 /**
@@ -35,19 +37,6 @@ export async function requireSuperAdminCaller(): Promise<NextResponse | null> {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
   return null
-}
-
-export async function clearUserTotp(tx: Tx, userId: string) {
-  await tx.user.update({
-    where: { id: userId },
-    data: {
-      totpSecretEnc: null,
-      totpEnabled: false,
-      totpEnrolledAt: null,
-      totpLastUsedStep: null,
-    },
-  })
-  await tx.userTotpRecoveryCode.deleteMany({ where: { userId } })
 }
 
 export async function replaceRecoveryCodes(

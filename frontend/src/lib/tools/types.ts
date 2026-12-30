@@ -38,6 +38,21 @@ export type ToolParameterSchema = {
   required?: string[]
 }
 
+/**
+ * What a consumer without a question to count on (the MCP endpoint) lets the
+ * tools spend, see `@/lib/tools/pveReads`. Both throw a `ToolBudgetError`.
+ */
+export type ToolBudget = {
+  /** Take `reads` Proxmox reads on this cluster, all of them or none. */
+  reserve: (connId: string, reads: number) => void
+  /** Count reads already made, whose number was not known before: the next ones wait for them. */
+  charge: (connId: string, reads: number) => void
+  /** Take one full CVE scan (SSH on every host of a cluster). */
+  reserveScan: () => void
+  /** The first refusal: a tool that swallowed it has not answered the question. */
+  refusal?: ToolBudgetError
+}
+
 export type ToolContext = {
   snapshot: InventorySnapshot
   tenantId: string
@@ -71,6 +86,10 @@ export type ToolContext = {
      */
     pveChain?: Promise<void>
   }
+  /** The answer leaves ProxCenter: the text of an internal error stays in the log. */
+  external?: boolean
+  /** Absent for the in-app assistant, which counts per question (`usage`). */
+  pveBudget?: ToolBudget
   /**
    * Set only when the assistant may propose actions (roadmap#188): what is
    * enabled, who the signed cards are issued to, and the conversation text a
@@ -106,6 +125,14 @@ export class ToolScopeError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'ToolScopeError'
+  }
+}
+
+/** Raised when the caller has spent what it may read from Proxmox for now. */
+export class ToolBudgetError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ToolBudgetError'
   }
 }
 

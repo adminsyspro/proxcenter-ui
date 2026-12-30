@@ -86,7 +86,7 @@ export function useCephLogLive(
   nodeCephLogLive: boolean,
   selectionType: string | undefined,
   selectionId: string | undefined,
-  clusterName: string | undefined,
+  clusterName: string | null | undefined,
   setNodeCephData: (updater: (prev: any) => any) => void,
 ) {
   useLivePolling(

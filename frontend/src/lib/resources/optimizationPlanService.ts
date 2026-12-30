@@ -3,9 +3,12 @@ import { jsonLanguageInstruction } from '@/lib/ai/locale'
 import { createReadingCache } from '@/lib/ai/readingCache'
 import { safeLog } from '@/lib/log/sanitize'
 
+import { infraScopeKey } from '@/lib/rbac/infraScope'
+
 import { getResourcesOverview } from './overviewBuilder'
 import type { ReadingRequest } from './readingRoute'
-import { basicPlan, buildPlanLevers, buildPlanPrompt, PLAN_SYSTEM_PROMPT, sanitizePlanReply, type OptimizationPlan } from './optimizationPlan'
+import { basicPlan, buildPlanPrompt, PLAN_SYSTEM_PROMPT, sanitizePlanReply, type OptimizationPlan } from './optimizationPlan'
+import { planLeversOf } from './ruleReadings'
 
 const MODEL_TIMEOUT_MS = 45_000
 const MAX_TOKENS = 1500
@@ -17,7 +20,7 @@ type OptimizationPlanRequest = ReadingRequest
 /** Null when the connection is not one of the tenant's. */
 export async function getOptimizationPlan(request: OptimizationPlanRequest): Promise<OptimizationPlan | null> {
   const target = await resolveAiTarget(request.tenantId)
-  const key = `${request.tenantId}|${request.filterConnectionId ?? '*'}|${request.locale}`
+  const key = `${request.tenantId}|${request.filterConnectionId ?? '*'}|${request.locale}|${infraScopeKey(request.rbacScope)}`
 
   return plans.get(key, aiTargetId(target), Boolean(request.refresh), () => computePlan(request, target))
 }
@@ -29,14 +32,7 @@ async function computePlan(request: OptimizationPlanRequest, target: AiTarget | 
     : request.scopeAll
   if (!scope) return null
 
-  const levers = buildPlanLevers({
-    overprovisioning: data.overprovisioning ?? null,
-    stopped: data.stoppedAllocation ?? null,
-    largestStopped: data.largestStopped ?? [],
-    clusters: data.clusters ?? [],
-    nodes: data.nodes ?? [],
-    thresholds: data.thresholds,
-  })
+  const levers = planLeversOf(data)
   const generatedAt = new Date().toISOString()
 
   // Nothing to rank: no model call.

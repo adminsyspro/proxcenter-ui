@@ -15,7 +15,8 @@ type RouteContext = { params: Promise<{ id: string }> | { id: string } }
 // Physical bridges are deduplicated across nodes. SDN VNets carry `type: 'sdn-vnet'`
 // so the UI can tell them apart from host bridges.
 // `?scope=vlan-pool` switches to the VLAN-pool picker's needs: zone uplink bridges are
-// kept (only vnet names are excluded) and each bridge carries a `vlanAware` flag.
+// kept (only vnet names are excluded). `vlanAware`: on one node at least for a pool,
+// on every node otherwise.
 export async function GET(req: Request, ctx: RouteContext) {
   try {
     const params = await Promise.resolve(ctx.params)
@@ -93,7 +94,7 @@ export async function GET(req: Request, ctx: RouteContext) {
     const nodesRaw = await pveFetch<any[]>(conn, "/nodes") || []
     const bridgeMap = new Map<
       string,
-      { iface: string; nodes: string[]; type: string; active?: number; comments?: string; vlanAware?: boolean }
+      { iface: string; nodes: string[]; type: string; active?: number; comments?: string; vlanAware: boolean }
     >()
 
     for (const n of nodesRaw) {
@@ -109,7 +110,10 @@ export async function GET(req: Request, ctx: RouteContext) {
           const existing = bridgeMap.get(ifc.iface)
           if (existing) {
             existing.nodes.push(nodeName)
-            if (forVlanPool) existing.vlanAware = existing.vlanAware || !!ifc.bridge_vlan_aware
+            // A pool needs one node that filters VLANs; a shared bridge is only
+            // limited to its native VLAN where every node does.
+            const aware = !!ifc.bridge_vlan_aware
+            existing.vlanAware = forVlanPool ? existing.vlanAware || aware : existing.vlanAware && aware
           } else {
             bridgeMap.set(ifc.iface, {
               iface: ifc.iface,
@@ -117,7 +121,7 @@ export async function GET(req: Request, ctx: RouteContext) {
               type: ifc.type,
               active: ifc.active,
               comments: ifc.comments,
-              ...(forVlanPool ? { vlanAware: !!ifc.bridge_vlan_aware } : {}),
+              vlanAware: !!ifc.bridge_vlan_aware,
             })
           }
         }

@@ -39,7 +39,7 @@ function TagGroupNodeComponent({ data }: NodeProps) {
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
         <i className='ri-price-tag-3-line' style={{ fontSize: 15, color }} />
-        <Typography variant='caption' fontWeight={700} noWrap sx={{ flex: 1 }}>
+        <Typography variant='caption' noWrap sx={{ fontWeight: 700, flex: 1 }}>
           {d.label}
         </Typography>
         <Typography

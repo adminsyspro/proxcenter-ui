@@ -44,7 +44,7 @@ export default function TopologyGeoView({ connections, isLoading }: TopologyGeoV
     <Card sx={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
       {isLoading ? (
         <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
-          <Typography color='text.secondary'>{t('noData')}</Typography>
+          <Typography sx={{ color: 'text.secondary' }}>{t('noData')}</Typography>
         </Box>
       ) : (
         <GeoMapInner connections={geoConnections} onSelectCluster={setSelectedCluster} />

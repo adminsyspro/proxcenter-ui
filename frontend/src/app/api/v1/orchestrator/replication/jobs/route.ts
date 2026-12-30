@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 
-import { getOrchestratorClient } from "@/lib/orchestrator/client"
+import { REPLICATION_JOB_CREATE } from "@/lib/orchestrator/bodyShapes"
+import { getOrchestratorClient, parseOrchestratorError } from "@/lib/orchestrator/client"
+import { readKnownFields } from "@/lib/orchestrator/requestBody"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { getTenantConnectionIds } from "@/lib/tenant"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -31,7 +33,9 @@ async function handlePost(request: NextRequest) {
 
     if (denied) return denied
 
-    const body = await request.json()
+    const read = readKnownFields(await request.json(), REPLICATION_JOB_CREATE)
+    if ('response' in read) return read.response
+    const { body } = read
 
     // Validate cluster connections belong to current tenant
     const tenantConnectionIds = await getTenantConnectionIds()
@@ -49,6 +53,15 @@ async function handlePost(request: NextRequest) {
   } catch (e: any) {
     if ((e as any)?.code !== 'ORCHESTRATOR_UNAVAILABLE') {
       console.error("Error creating replication job:", e)
+    }
+
+    // The orchestrator refuses a guest it cannot replicate (400, a container
+    // with a bind or device mount point) or whose config it cannot read
+    // (502): its own status and message reach the dialog, as on the PUT.
+    const upstream = parseOrchestratorError(e)
+
+    if (upstream) {
+      return NextResponse.json({ error: upstream.message }, { status: upstream.status })
     }
 
     return NextResponse.json(

@@ -44,7 +44,7 @@ export default function GuestViewBar({ zones, suggestions, centre, onCentre }: P
           ))}
         </Select>
       </FormControl>
-      <Typography noWrap variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>{t('guestView.hint')}</Typography>
+      <Typography noWrap variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>{t('guestView.hint')}</Typography>
       <Box component='i' className='ri-information-line' aria-hidden sx={{ color: 'text.secondary', flexShrink: 0 }} />
       <TruncatedText text={note} variant='caption' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }} />
     </Box>

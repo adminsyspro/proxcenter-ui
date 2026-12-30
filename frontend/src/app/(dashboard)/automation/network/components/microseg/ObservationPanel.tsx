@@ -261,14 +261,14 @@ export default function ObservationPanel({ connectionId, policy, reloadPolicy, s
       {!data && !error && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <CircularProgress size={20} />
-          <Typography color='text.secondary'>{loading ? t('loading') : ''}</Typography>
+          <Typography sx={{ color: 'text.secondary' }}>{loading ? t('loading') : ''}</Typography>
         </Box>
       )}
 
       {data && (
         <>
           {rows.length === 0 ? (
-            <Typography color='text.secondary' sx={{ py: 2 }}>{t('empty')}</Typography>
+            <Typography sx={{ color: 'text.secondary', py: 2 }}>{t('empty')}</Typography>
           ) : (
             <ObservationTable
               rows={rows}

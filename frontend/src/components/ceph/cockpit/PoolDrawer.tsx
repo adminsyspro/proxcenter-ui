@@ -89,7 +89,7 @@ export default function PoolDrawer({ pool, fill, ratios, rule, storages, storage
         {/* One line: the pool name, then its application and type. */}
         <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 1 }}>
           <Typography id={titleId} component='h2' sx={{ fontSize: 15, fontWeight: 700, minWidth: 0, flexShrink: 1 }} noWrap title={pool.name}>{pool.name}</Typography>
-          <Typography variant='body2' color='text.secondary' noWrap title={subtitle} sx={{ minWidth: 0, flexShrink: 2 }}>{subtitle}</Typography>
+          <Typography variant='body2' noWrap title={subtitle} sx={{ color: 'text.secondary', minWidth: 0, flexShrink: 2 }}>{subtitle}</Typography>
         </Box>
         {onEdit && (
           <Button size='small' variant='outlined' color='inherit' startIcon={<i className='ri-edit-line' />} onClick={onEdit} sx={{ flex: 'none' }}>
@@ -121,7 +121,7 @@ export default function PoolDrawer({ pool, fill, ratios, rule, storages, storage
 
             <Eyebrow><Box sx={{ mt: 2 }}>{t('pools.drawer.fill')}</Box></Eyebrow>
             <ThresholdBar value={fill} max={1} nearfull={ratios.nearfull} full={ratios.full} />
-            <Typography variant='caption' color='text.secondary' sx={{ ...TABULAR, display: 'block' }}>
+            <Typography variant='caption' sx={{ color: 'text.secondary', ...TABULAR, display: 'block' }}>
               {t('pools.drawer.fillDetail', { used: percent(fill, fill > 0 && fill < 0.01 ? 1 : 0), free: avail })}
             </Typography>
           </Box>

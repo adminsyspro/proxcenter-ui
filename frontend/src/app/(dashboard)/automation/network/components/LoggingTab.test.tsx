@@ -15,6 +15,7 @@ import { renderWithProviders, screen, fireEvent, waitFor } from '@/__tests__/set
 
 vi.mock('@/lib/api/firewall', () => ({ getFirewallLog: vi.fn() }))
 
+import { lgStyle } from '@/components/ceph/cockpit/fillTestUtils'
 import * as firewallAPI from '@/lib/api/firewall'
 
 import LoggingTab from './LoggingTab'
@@ -247,7 +248,7 @@ describe('LoggingTab', () => {
     const search = await screen.findByPlaceholderText(/Search/)
     const row = search.closest('.MuiTextField-root')!.parentElement as HTMLElement
     expect(within(row).getAllByRole('combobox')[0]).toHaveValue('pve2')
-    expect(getComputedStyle(row).flexWrap).toBe('nowrap')
+    expect(lgStyle(row)).toMatchObject({ 'flex-wrap': 'nowrap' })
   })
 
   it('keeps the empty state of a Proxmox log inside the table width', async () => {

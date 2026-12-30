@@ -78,32 +78,32 @@ function Impact({ action, osd, impact, ratios, beforeRatio }: Pick<OsdActionConf
   return (
     <Box data-testid='osd-impact' sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
       <Eyebrow>{t('impactTitle')}</Eyebrow>
-      {nothing && <Typography variant='body2' color='text.secondary'>{t('moveNothing', { id: osd.id })}</Typography>}
+      {nothing && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('moveNothing', { id: osd.id })}</Typography>}
       {noReceiver && <Typography variant='body2' sx={{ color: 'error.main' }}>{t('noReceiver', { class: osd.deviceClass })}</Typography>}
       {impact.unknown && <Typography variant='body2' sx={{ color: 'warning.main' }}>{t('estimateUnknown', { id: osd.id })}</Typography>}
       {!impact.unknown && !nothing && !noReceiver && (
         <>
-          <Typography variant='body2' color='text.secondary' sx={TABULAR}>{t('moved', { size: moved, count: impact.receivers })}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary', ...TABULAR }}>{t('moved', { size: moved, count: impact.receivers })}</Typography>
           {typeof beforeRatio === 'number' && (
             <Box sx={{ display: 'grid', gridTemplateColumns: '48px 1fr 56px', alignItems: 'center', columnGap: 1 }}>
-              <Typography variant='caption' color='text.secondary'>{t('before')}</Typography>
+              <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('before')}</Typography>
               <ThresholdBar value={beforeRatio} max={1} nearfull={ratios.nearfull} full={ratios.full} size='sm' />
-              <Typography variant='body2' fontWeight={700} sx={{ ...TABULAR, textAlign: 'right' }}>{percent(beforeRatio, 1)}</Typography>
+              <Typography variant='body2' sx={{ fontWeight: 700, ...TABULAR, textAlign: 'right' }}>{percent(beforeRatio, 1)}</Typography>
             </Box>
           )}
           <Box sx={{ display: 'grid', gridTemplateColumns: '48px 1fr 56px', alignItems: 'center', columnGap: 1 }}>
-            <Typography variant='caption' color='text.secondary'>{t('after')}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('after')}</Typography>
             <ThresholdBar value={impact.maxProjectedRatio} max={1} nearfull={ratios.nearfull} full={ratios.full} size='sm' />
-            <Typography variant='body2' fontWeight={700} sx={{ ...TABULAR, textAlign: 'right', color: impact.overNearfull ? 'error.main' : undefined }}>
+            <Typography variant='body2' sx={{ fontWeight: 700, ...TABULAR, textAlign: 'right', color: impact.overNearfull ? 'error.main' : undefined }}>
               {percent(impact.maxProjectedRatio, 1)}
             </Typography>
           </Box>
-          <Typography variant='body2' color='text.secondary' sx={{ display: 'block' }}>
+          <Typography variant='body2' sx={{ color: 'text.secondary', display: 'block' }}>
             {impact.overNearfull ? t('projectedOver', values) : t('projectedUnder', values)}
           </Typography>
         </>
       )}
-      {action !== 'out' && <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{t('stopNote')}</Typography>}
+      {action !== 'out' && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('stopNote')}</Typography>}
     </Box>
   )
 }

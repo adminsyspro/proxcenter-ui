@@ -84,6 +84,7 @@ vi.mock('@/lib/tenant', () => ({
   TenantMembershipError: class extends Error {},
 }))
 
+import { Prisma } from '@prisma/client'
 import { prismaTest, truncate } from '@/__tests__/setup/prisma-test'
 import { seedDefaultTenant } from '@/__tests__/setup/apiTokens'
 import { callRoute, readJson } from '@/__tests__/setup/route-test'
@@ -118,7 +119,7 @@ async function seedToken(opts: {
       tokenPrefix: `pxc_${opts.id}`,
       tokenHash: `hash-of-${opts.id}`,
       scopes: ['vms:read'],
-      connectionIds: null,
+      connectionIds: Prisma.DbNull,
       createdByUserId: opts.createdByUserId,
       createdByEmail: opts.createdByUserId ? `${opts.createdByUserId}@test.local` : null,
       revokedAt: opts.revokedAt ?? null,

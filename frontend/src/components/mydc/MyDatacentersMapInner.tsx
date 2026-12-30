@@ -127,7 +127,7 @@ export default function MyDatacentersMapInner({ datacenters }: Props) {
     return (
       <Box sx={{ height: 280, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 1, opacity: 0.6 }}>
         <i className="ri-map-2-line" style={{ fontSize: 32 }} />
-        <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center', px: 2 }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', textAlign: 'center', px: 2 }}>
           {MAP_UNAVAILABLE_OFFLINE}
         </Typography>
       </Box>
@@ -138,7 +138,7 @@ export default function MyDatacentersMapInner({ datacenters }: Props) {
     return (
       <Box sx={{ height: 280, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 1, opacity: 0.6 }}>
         <i className="ri-map-pin-line" style={{ fontSize: 32 }} />
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
           No datacenter has lat/lon configured for this vDC.
         </Typography>
       </Box>
@@ -206,30 +206,30 @@ export default function MyDatacentersMapInner({ datacenters }: Props) {
                     implementation detail of the provider — abstracted out
                     of /my-vdc by design. */}
                 <Stack spacing={0.5} sx={{ minWidth: 220 }}>
-                  <Stack direction="row" alignItems="center" spacing={0.75}>
+                  <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
                     {dc.country && <CountryFlag code={dc.country} size={20} />}
-                    <Typography variant="subtitle2" fontWeight={700}>{dc.name}</Typography>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{dc.name}</Typography>
                   </Stack>
                   {dc.locationLabel && (
-                    <Typography variant="caption" color="text.secondary">{dc.locationLabel}</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>{dc.locationLabel}</Typography>
                   )}
                   <Stack direction="row" spacing={2} sx={{ mt: 0.5 }}>
                     <Box>
-                      <Typography variant="caption" color="text.secondary">VMs running</Typography>
-                      <Typography variant="body2" fontWeight={600}>
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>VMs running</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
                         {dc.runningVmCount}/{dc.vmCount}
                       </Typography>
                     </Box>
                     {dc.country && (
                       <Box>
-                        <Typography variant="caption" color="text.secondary">Region</Typography>
-                        <Typography variant="body2" fontWeight={600}>{dc.country.toUpperCase()}</Typography>
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>Region</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>{dc.country.toUpperCase()}</Typography>
                       </Box>
                     )}
                   </Stack>
 
                   {dc.comment && (
-                    <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, fontStyle: 'italic' }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5, fontStyle: 'italic' }}>
                       {dc.comment}
                     </Typography>
                   )}

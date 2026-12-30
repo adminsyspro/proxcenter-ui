@@ -20,7 +20,7 @@ export default function BuildFailure({ build: b }: { build: VdiTemplateBuildRow 
   /** `log`: what is shown as it came. */
   const detailOf = ({ error, errorDetail }: VdiTemplateBuildRow): { text?: string; log?: string } => {
     if (!error || !errorDetail) return {}
-    const text = buildDetailText(t as any, error, errorDetail)
+    const text = buildDetailText(t, error, errorDetail)
     if (text === null && WITH_LOG.includes(error)) return { log: errorDetail }
     return { text: text ?? t('templates.detailInAudit') }
   }
@@ -34,7 +34,7 @@ export default function BuildFailure({ build: b }: { build: VdiTemplateBuildRow 
       {text && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{text}</Typography>}
       <Typography variant='body2' sx={{ color: 'text.secondary' }}>
         {[
-          buildRemedyText(t as any, b),
+          buildRemedyText(t, b),
           b.step === 'error' && !NO_RESTART.includes(b.error) && t('templates.restart'),
         ].filter(Boolean).join(' ')}
       </Typography>

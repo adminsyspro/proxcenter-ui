@@ -33,7 +33,7 @@ describe('runCapped', () => {
     const live = new Map<string, number>(), peak = new Map<string, number>()
     const r = await runCapped(Array.from({ length: 7 }, () => job('pve1', live, peak)), opts)
     expect(peak.get('pve1')).toBe(2)
-    expect(r.every(x => x.status === 'fulfilled')).toBe(true)
+    expect(r.every(x => x?.status === 'fulfilled')).toBe(true)
   })
 
   it('runs two nodes side by side, each at its own cap', async () => {
@@ -66,7 +66,7 @@ describe('runCapped', () => {
     let calls = 0
     const live = new Map<string, number>(), peak = new Map<string, number>()
     const [r] = await runCapped([job('pve1', live, peak, async () => { calls++; throw new Error('Quota exceeded') })], opts)
-    expect(r.status).toBe('rejected')
+    expect(r?.status).toBe('rejected')
     expect(calls).toBe(1)
   })
 
@@ -74,7 +74,7 @@ describe('runCapped', () => {
     let calls = 0
     const live = new Map<string, number>(), peak = new Map<string, number>()
     const [r] = await runCapped([job('pve1', live, peak, async () => { calls++; throw new Error('socket hang up') })], opts)
-    expect(r.status).toBe('rejected')
+    expect(r?.status).toBe('rejected')
     expect(calls).toBe(4)
   })
 })

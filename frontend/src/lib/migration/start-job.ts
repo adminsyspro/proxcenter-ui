@@ -20,6 +20,7 @@ import { runXcpngWarmMigration } from "@/lib/migration/warm/xcpng-warm-pipeline"
 import type { WarmMigrationConfig } from "@/lib/migration/warm/types"
 import { resolveRetryEngine, v2vConfigFromJobConfig, type RetrySourceConnection } from "@/lib/migration/retry-dispatch"
 import { soapLogin, soapLogout, soapGetVmConfig, parseVmConfig } from "@/lib/vmware/soap"
+import type { GuestDiskUsage } from "./guest-space-report"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { jobTargetOptions } from "@/lib/migration/target-overrides"
 
@@ -90,7 +91,7 @@ export function coldConfigFromJobConfig(c: Record<string, any>): ColdConfig {
  * bus. Ground truth comes from SOAP (a hint from the browser could be stale);
  * returns the virt-v2v inputs, or null to stay on the in-house pipeline.
  */
-async function resolveEsxiV2vRoute(sourceConnectionId: string, sourceVmId: string, tenantId: string): Promise<{ vmxPath: string; esxiHost: string } | null> {
+async function resolveEsxiV2vRoute(sourceConnectionId: string, sourceVmId: string, tenantId: string): Promise<{ vmxPath: string; esxiHost: string; guestDisks?: GuestDiskUsage[] } | null> {
   try {
     const authCreds = await getTenantPrisma(tenantId).connection.findUnique({
       where: { id: sourceConnectionId },
@@ -105,9 +106,11 @@ async function resolveEsxiV2vRoute(sourceConnectionId: string, sourceVmId: strin
     let vmPathName = ""
     let esxiHostname = ""
     let routeToV2v = false
+    let guestDisks: GuestDiskUsage[] | undefined
     try {
       const parsed = parseVmConfig(await soapGetVmConfig(soap, sourceVmId))
       vmPathName = parsed.vmPathName || ""
+      guestDisks = parsed.guestDisks
       try { esxiHostname = new URL(authCreds.baseUrl).hostname } catch { esxiHostname = "" }
       const isWindowsGuest = /win/i.test(parsed.guestOS) || /win/i.test(parsed.guestId)
       // virt-v2v -i vmx -it ssh needs SSH auth on the ESXi source. The v2v
@@ -125,7 +128,7 @@ async function resolveEsxiV2vRoute(sourceConnectionId: string, sourceVmId: strin
     const datastore = vmxMatch?.[1] || ""
     const relPath = vmxMatch?.[2] || ""
     if (!datastore || !relPath || !esxiHostname) return null
-    return { vmxPath: `/vmfs/volumes/${datastore}/${relPath}`, esxiHost: esxiHostname }
+    return { vmxPath: `/vmfs/volumes/${datastore}/${relPath}`, esxiHost: esxiHostname, guestDisks }
   } catch {
     // The routing lookup failed: the in-house pipeline does its own SOAP login
     // and surfaces any real auth or connectivity problem.
@@ -162,7 +165,9 @@ export async function startMigrationJob(job: StartableJob, tenantId: string, sou
       return
     default: {
       const cold = coldConfigFromJobConfig(config)
-      const v2vRoute = config.migrationType === "cold"
+      // Guest conversion switched off (#1575): a Windows guest stays on the
+      // in-house pipeline too, which copies the disks as they are.
+      const v2vRoute = config.migrationType === "cold" && config.convertGuest !== false
         ? await resolveEsxiV2vRoute(job.sourceConnectionId, job.sourceVmId, tenantId)
         : null
       if (v2vRoute) {
@@ -178,6 +183,7 @@ export async function startMigrationJob(job: StartableJob, tenantId: string, sou
           migrationType: "cold",
           vmxPath: v2vRoute.vmxPath,
           esxiHost: v2vRoute.esxiHost,
+          guestDisks: v2vRoute.guestDisks,
           ...(config.targetVmid !== undefined && { targetVmid: config.targetVmid }),
           ...(config.v2vRoot !== undefined && { v2vRoot: config.v2vRoot }),
         }, tenantId)

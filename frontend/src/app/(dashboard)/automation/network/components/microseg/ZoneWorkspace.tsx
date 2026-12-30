@@ -73,7 +73,7 @@ export default function ZoneWorkspace({ zone, members, membersKnown, flows, zone
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, pt: 1.5, pb: 1, minWidth: 0 }}>
         <ZoneGlyph zone={zone} label={t(`state.${zone.state}`)} />
-        <Typography fontWeight={600} noWrap sx={{ flexShrink: 0 }}>{zone.name}</Typography>
+        <Typography noWrap sx={{ fontWeight: 600, flexShrink: 0 }}>{zone.name}</Typography>
         <TruncatedText text={zone.label} variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }} />
         <Tooltip title={t('hideDetailsOf', { zone: zone.name })}>
           <IconButton size='small' aria-label={t('hideDetailsOf', { zone: zone.name })} onClick={onToggle}><i className='ri-arrow-up-s-line' /></IconButton>

@@ -132,7 +132,7 @@ export default function OsdCreateDialog({ open, connId, nodes, onClose, onDone }
         <FormRow label={t('disk')} labelId={diskLabel}>
           {read.state === 'loading' && <CircularProgress size={16} />}
           {read.state === 'error' && <Typography variant='body2' color='error'>{read.error}</Typography>}
-          {read.state === 'ready' && disks.length === 0 && <Typography variant='body2' color='text.secondary'>{t('noFreeDisk')}</Typography>}
+          {read.state === 'ready' && disks.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('noFreeDisk')}</Typography>}
           {read.state === 'ready' && disks.length > 0 && (
             <TextField
               select
@@ -165,24 +165,24 @@ export default function OsdCreateDialog({ open, connId, nodes, onClose, onDone }
                 {sideOptions([dev, walDev])}
               </TextField>
             </FormRow>
-            {dbDev && <NumberRow label={t('dbSize')} value={dbSize} onChange={setDbSize} min={1} suffix={<Typography variant='body2' color='text.secondary'>GiB</Typography>} />}
+            {dbDev && <NumberRow label={t('dbSize')} value={dbSize} onChange={setDbSize} min={1} suffix={<Typography variant='body2' sx={{ color: 'text.secondary' }}>GiB</Typography>} />}
             <FormRow label={t('walDevice')} labelId={walLabel}>
               <TextField select size='small' value={walDev} onChange={e => setWalDev(e.target.value)} slotProps={{ select: { displayEmpty: true, labelId: walLabel, SelectDisplayProps: { 'aria-labelledby': walLabel } as object } }} sx={{ width: 340, ...SMALL_SELECT_SX }}>
                 {sideOptions([dev, dbDev])}
               </TextField>
             </FormRow>
-            {walDev && <NumberRow label={t('walSize')} value={walSize} onChange={setWalSize} min={1} suffix={<Typography variant='body2' color='text.secondary'>GiB</Typography>} />}
+            {walDev && <NumberRow label={t('walSize')} value={walSize} onChange={setWalSize} min={1} suffix={<Typography variant='body2' sx={{ color: 'text.secondary' }}>GiB</Typography>} />}
             <FormRow label={t('deviceClass')} htmlFor={classId}>
               <TextField id={classId} size='small' value={deviceClass} onChange={e => setDeviceClass(e.target.value.trim())} error={!classOk} placeholder={t('deviceClassAuto')} sx={{ width: 160 }} />
             </FormRow>
             <FormRow label=''>
               <FormControlLabel control={<Switch size='small' checked={encrypted} onChange={e => setEncrypted(e.target.checked)} />} label={<Typography variant='body2'>{t('encrypted')}</Typography>} />
             </FormRow>
-            {dbSize === '' && dbDev && <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{t('dbSizeAuto')}</Typography>}
+            {dbSize === '' && dbDev && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dbSizeAuto')}</Typography>}
           </Box>
         </Collapse>
 
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 0.5 }}>{t('wipeNote')}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>{t('wipeNote')}</Typography>
         <Box sx={{ mt: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
           {read.state === 'ready' && <SshVerdictAlert verdict={read.ssh} />}
           {task.phase === 'following' && <TaskFollowing />}

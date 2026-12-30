@@ -224,11 +224,11 @@ function LogLine({ line, onOpen }: { line: Line; onOpen: OpenLine }) {
       >
         {parsed ? (
           <>
-            <Typography variant='caption' color='text.secondary' noWrap sx={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
+            <Typography variant='caption' noWrap sx={{ color: 'text.secondary', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
               {format.dateTime(new Date(parsed.ts), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}
             </Typography>
             <DirectionGlyph direction={parsed.direction} />
-            <Typography variant='caption' fontWeight={600} noWrap sx={{ flexShrink: 0, color: ACTION_COLOUR[parsed.action ?? ''] ?? 'text.secondary' }}>{actionText(parsed)}</Typography>
+            <Typography variant='caption' noWrap sx={{ fontWeight: 600, flexShrink: 0, color: ACTION_COLOUR[parsed.action ?? ''] ?? 'text.secondary' }}>{actionText(parsed)}</Typography>
             <TruncatedText text={lineSummary(parsed)} variant='caption' sx={{ flex: '1 1 0', minWidth: 0 }} />
           </>
         ) : (
@@ -318,7 +318,7 @@ export default function GuestPanel({ guest, connectionId, onClose }: Readonly<Pr
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
       <StatusIcon type='vm' vmType={guest.type} status={guest.status} size={16} />
       <TruncatedText text={guest.name} fontWeight={600} sx={{ minWidth: 0 }} />
-      <Typography variant='caption' color='text.secondary' noWrap sx={{ flex: '1 1 0', minWidth: 0 }}>
+      <Typography variant='caption' noWrap sx={{ color: 'text.secondary', flex: '1 1 0', minWidth: 0 }}>
         {[guest.vmid, guest.node, guest.cluster?.name].filter(Boolean).join(' · ')}
       </Typography>
       <IconButton size='small' aria-label={tp('panel.close')} onClick={onClose}><i className='ri-close-line' /></IconButton>
@@ -357,25 +357,25 @@ export default function GuestPanel({ guest, connectionId, onClose }: Readonly<Pr
           />
         </Tooltip>
         <div ref={anchor} />
-        {loading && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1 }}><CircularProgress size={16} /><Typography variant='body2' color='text.secondary'>{t(blockMode ? 'searchReading' : 'reading', { count: format.number(SEARCH_LINES) })}</Typography></Box>}
+        {loading && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1 }}><CircularProgress size={16} /><Typography variant='body2' sx={{ color: 'text.secondary' }}>{t(blockMode ? 'searchReading' : 'reading', { count: format.number(SEARCH_LINES) })}</Typography></Box>}
         {shown !== null && shown.error !== null && <Alert severity='warning' sx={{ py: 0 }}>{t('error', { error: shown.error })}</Alert>}
-        {blockMode && searchRead?.data && !(live && liveState) && searchRead.data.lines.length === 0 && <Typography variant='body2' color='text.disabled'>{t('empty')}</Typography>}
+        {blockMode && searchRead?.data && !(live && liveState) && searchRead.data.lines.length === 0 && <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t('empty')}</Typography>}
         {blockMode && searchRead?.data && !(live && liveState) && searchRead.data.lines.length > 0 && (
           <>
-            <Typography variant='caption' color='text.secondary' noWrap sx={{ display: 'block', mb: 0.5 }}>
+            <Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
               {t(searching ? 'searchFound' : 'noiseShown', { count: found.length, scanned: format.number(scanned) })}
             </Typography>
             <PagedList items={found} size={size} render={rows => <LogLines lines={rows} label={t('logTitle')} onOpen={setOpened} />} />
           </>
         )}
-        {blockMode && live && liveState && (liveState.lines.length === 0 ? <Typography variant='body2' color='text.disabled'>{t('empty')}</Typography> : <LogLines lines={liveState.lines} label={t('logTitle')} onOpen={setOpened} />)}
+        {blockMode && live && liveState && (liveState.lines.length === 0 ? <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t('empty')}</Typography> : <LogLines lines={liveState.lines} label={t('logTitle')} onOpen={setOpened} />)}
         {liveExpired && !live && (
           <Alert severity='info' sx={{ py: 0, mb: 1 }} action={<Button size='small' onClick={startLive}>{t('liveResume')}</Button>}>{t('liveExpired', { minutes: LIVE_FOR_MS / 60_000 })}</Alert>
         )}
         {live && liveState?.error && <Alert severity='warning' sx={{ py: 0, mb: 1 }}>{t('error', { error: liveState.error })}</Alert>}
         {!blockMode && pageRead?.data && (
           <>
-            {pageRead.data.lines.length === 0 && !liveState?.lines.length && <Typography variant='body2' color='text.disabled'>{t('empty')}</Typography>}
+            {pageRead.data.lines.length === 0 && !liveState?.lines.length && <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t('empty')}</Typography>}
             <LogLines lines={live && liveState ? liveState.lines : newestFirst(pageRead.data)} label={t('logTitle')} onOpen={setOpened} />
             {/* While live the newest lines come in at the top: the pages would move under the reader. */}
             {!live && total !== undefined && <PolicyPager count={total} page={page} size={size} onPage={setPage} />}

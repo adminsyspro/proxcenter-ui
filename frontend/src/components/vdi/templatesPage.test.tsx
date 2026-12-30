@@ -73,8 +73,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 describe('who sees the VDI tab', () => {
   it('comes last for an administrator of the VDI, the catalogue still first', () => {
     renderWithProviders(<TemplatesPage />)
-    expect(tabs()).toHaveLength(4)
-    expect(tabs()[3]).toBe('VDI')
+    expect(tabs()).toHaveLength(5)
+    expect(tabs()[4]).toBe('VDI')
     expect(screen.getByTestId('catalog')).toBeTruthy()
   })
 
@@ -85,7 +85,7 @@ describe('who sees the VDI tab', () => {
   ])('is not there %s, even asked for by its address, and nothing is asked of the VDI', (_what, over) => {
     Object.assign(access, over, { query: 'tab=vdi' })
     renderWithProviders(<TemplatesPage />)
-    expect(tabs()).toHaveLength(3)
+    expect(tabs()).toHaveLength(4)
     expect(screen.queryByTestId('vdi-templates')).toBeNull()
     expect(screen.getByTestId('catalog')).toBeTruthy()
     expect([...urls]).toEqual([])

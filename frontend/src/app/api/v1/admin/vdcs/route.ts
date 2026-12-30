@@ -10,6 +10,8 @@ import { filterToTokenPerimeter } from "@/lib/api-tokens/scope"
 import { normalizeIdList } from "@/lib/templates/catalogGrants"
 import { withAudit } from "@/lib/audit/withAudit"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
+import { getConnectionById } from "@/lib/connections/getConnection"
+import { pveFetch } from "@/lib/proxmox/client"
 
 export const runtime = "nodejs"
 
@@ -59,12 +61,26 @@ async function handlePost(req: Request) {
       )
     }
 
-    // Validate nodes and storages
-    if (!Array.isArray(body.nodes) || body.nodes.length === 0) {
-      return NextResponse.json(
-        { error: "nodes must be a non-empty array" },
-        { status: 400 }
-      )
+    // A vDC covers its whole cluster (nodes that join it later are added by
+    // lib/vdc/nodeSync), so `nodes` is optional: absent or empty, it is the
+    // cluster's node list now.
+    let nodes: string[]
+    if (Array.isArray(body.nodes) && body.nodes.length > 0) {
+      nodes = body.nodes
+    } else {
+      try {
+        const conn = await getConnectionById(body.connectionId)
+        const live = await pveFetch<Array<{ node?: string }>>(conn, "/nodes")
+        nodes = (live || []).map(n => n?.node).filter((n): n is string => typeof n === "string" && n !== "")
+      } catch {
+        nodes = []
+      }
+      if (nodes.length === 0) {
+        return NextResponse.json(
+          { error: "The cluster nodes could not be read. Retry, or send nodes explicitly." },
+          { status: 502 }
+        )
+      }
     }
 
     if (typeof body.primaryStorage !== "string" || !body.primaryStorage.trim()) {
@@ -81,7 +97,7 @@ async function handlePost(req: Request) {
         name: body.name,
         slug: body.slug,
         description: body.description,
-        nodes: body.nodes,
+        nodes,
         primaryStorage: body.primaryStorage.trim(),
         sdnZoneName: body.sdnZoneName || undefined,
         sharedBridges: body.sharedBridges,
@@ -112,7 +128,7 @@ async function handlePost(req: Request) {
         tenantId: body.tenantId,
         connectionId: body.connectionId,
         slug: body.slug,
-        nodes: body.nodes,
+        nodes,
         primaryStorage: body.primaryStorage,
       },
       status: "success",

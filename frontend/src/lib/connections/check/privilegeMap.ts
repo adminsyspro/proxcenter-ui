@@ -241,6 +241,9 @@ const FAMILY_RULES: Array<[RegExp, string, FeatureId[]]> = [
   [/^\/nodes\/[^/]+\/status$/, 'node', ['nodes', 'compliance']],
   [/^\/nodes\/[^/]+\/(vzdump|vzdump\/.*)$/, 'backup/vzdump', ['backups']],
   [/^\/nodes\/[^/]+\/storage\/[^/]+\/download-url$/, 'storage/download', ['templates']],
+  // OCI registry (Proxmox VE 9.1): tag lookup and image pull into a storage.
+  [/^\/nodes\/[^/]+\/storage\/[^/]+\/oci-registry-pull$/, 'storage/download', ['templates']],
+  [/^\/nodes\/[^/]+\/query-oci-repo-tags$/, 'storage/download', ['templates']],
   [/^\/nodes\/[^/]+\/storage(\/|$)/, 'storage', ['storage']],
   [/^\/nodes\/[^/]+\/capabilities(\/|$)/, 'node/capabilities', []],
   [/^\/nodes\/[^/]+\/(qemu|lxc|\{x\})\/[^/]+\/(vncproxy|termproxy|spiceproxy|vncwebsocket)$/, 'guest/console', ['console']],

@@ -9,6 +9,8 @@ import { callRoute } from "@/__tests__/setup/route-test"
 
 const { connFindUniqueMock } = vi.hoisted(() => ({ connFindUniqueMock: vi.fn() }))
 
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock("@/lib/connections/ownerPrisma", async () => ({ getConnectionOwnerPrisma: (await import("@/lib/tenant")).getSessionPrisma }))
 vi.mock("@/lib/tenant", () => ({
   getCurrentTenantId: vi.fn().mockResolvedValue("default"),
   getTenantConnectionIds: vi.fn().mockResolvedValue(new Set(["c1"])),
@@ -25,6 +27,7 @@ vi.mock("@/lib/tenant/infraScope", async (orig) => ({
 
 vi.mock("@/lib/rbac", () => ({
   checkPermission: vi.fn().mockResolvedValue(null),
+  getCurrentRbacInfraScope: async () => null,
   PERMISSIONS: { AUTOMATION_VIEW: "automation.view", AUTOMATION_EXECUTE: "automation.execute" },
 }))
 

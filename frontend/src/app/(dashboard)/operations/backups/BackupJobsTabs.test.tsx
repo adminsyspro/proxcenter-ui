@@ -329,6 +329,19 @@ describe('BackupJobsTabs, vDC tenant', () => {
 
     await waitFor(() => expect(lastCall('POST', '/backup-jobs')).toBeTruthy())
     expect(lastCall('POST', '/backup-jobs')!.body).toMatchObject({ storage: 'pbs-tenant', selectionMode: 'pool', pool: 'acme-pool' })
+    // It names no host: the job follows the guests of the pool over the cluster.
+    expect(lastCall('POST', '/backup-jobs')!.body).toMatchObject({ node: '' })
+  })
+
+  it('lists its jobs without a host column, which the provider keeps', async () => {
+    state.tenant = { id: 'acme' }
+    await openPveTab()
+    expect(within(screen.getByTestId('row-backup-all')).queryByText('— All —')).toBeNull()
+    cleanup()
+
+    state.tenant = null
+    await openPveTab()
+    expect(within(screen.getByTestId('row-backup-all')).getByText('— All —')).toBeTruthy()
   })
 })
 

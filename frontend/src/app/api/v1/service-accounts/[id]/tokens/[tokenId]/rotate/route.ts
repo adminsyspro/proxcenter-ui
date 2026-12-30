@@ -2,7 +2,7 @@
 // secret for one token of a service account, as Settings > API does for any
 // token. Everything else stays, the old secret stops at once. Rotating hands
 // out a working secret, so it follows the rules of minting one: a token
-// carries every scope of the token it rotates, the person holds each of them,
+// carries every scope of the token it rotates and ends no sooner, the person holds each of them,
 // and so does the account. A token may rotate itself.
 import { NextResponse } from "next/server"
 
@@ -25,20 +25,19 @@ async function handlePost(_req: Request, ctx: Ctx) {
   if (!account) return notFound()
   const token = await prisma.apiToken.findFirst({
     where: { id: tokenId, serviceAccountId: id },
-    select: { id: true, name: true, tokenPrefix: true, scopes: true, connectionIds: true },
+    select: { id: true, name: true, tenantId: true, serviceAccountId: true, tokenPrefix: true, scopes: true, connectionIds: true, expiresAt: true },
   })
   if (!token) return NextResponse.json({ error: "API token not found" }, { status: 404 })
   if (!account.enabled) return NextResponse.json({ error: "The service account is disabled" }, { status: 409 })
 
   const scopes = Array.isArray(token.scopes) ? (token.scopes as string[]) : []
   const connectionIds = Array.isArray(token.connectionIds) ? (token.connectionIds as string[]) : null
-  const refused = await mintRefusal(caller, account, scopes, connectionIds)
+  const refused = await mintRefusal(caller, account, scopes, connectionIds, token.expiresAt)
   if (refused) return refused
 
   try {
     const rotated = await rotateApiToken({
-      id: token.id,
-      name: token.name,
+      token,
       previousPrefix: token.tokenPrefix,
       rotatedByUserId: caller.actingUserId,
       select: TOKEN_VIEW_SELECT,

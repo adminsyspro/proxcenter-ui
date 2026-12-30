@@ -96,7 +96,7 @@ export default function CephHeader({ clusters, conn, onConn, lastOkAt, range, ra
       {reads && inventoryStaleSince !== null && <InventoryStaleLabel since={inventoryStaleSince} />}
 
       {reads && lastOkAt !== null && (
-        <Typography variant='body2' color='text.secondary' data-testid='updated-label' sx={{ lineHeight: `${CONTROL_HEIGHT}px`, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', flex: '0 100 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <Typography variant='body2' data-testid='updated-label' sx={{ color: 'text.secondary', lineHeight: `${CONTROL_HEIGHT}px`, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', flex: '0 100 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
           <UpdatedLabel since={lastOkAt} />
         </Typography>
       )}
@@ -163,7 +163,7 @@ export default function CephHeader({ clusters, conn, onConn, lastOkAt, range, ra
                 <ClusterGlyph state={c.state} />
                 {c.name}
                 {c.notDeployed && (
-                  <Typography component='span' variant='caption' color='text.secondary' sx={{ ml: 'auto', pl: 2 }}>
+                  <Typography component='span' variant='caption' sx={{ color: 'text.secondary', ml: 'auto', pl: 2 }}>
                     {t('provision.deploy.notDeployed')}
                   </Typography>
                 )}

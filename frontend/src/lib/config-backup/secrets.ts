@@ -14,8 +14,11 @@
 // accident and is left untouched. The whole file is itself encrypted with the
 // operator's passphrase, which is what protects the opened secrets in transit.
 
-// iv = 12 bytes (16 base64 chars), tag = 16 bytes (24 chars with padding).
-const SEALED_PATTERN = /[A-Za-z0-9+/]{16}\.[A-Za-z0-9+/]{22}==\.[A-Za-z0-9+/]*={0,2}/g
+import { SEALED_VALUE_SOURCE } from '@/lib/crypto/keyring/format'
+
+// Legacy iv.tag.data, or v2:<kid>:iv.tag.data under a data key: the whole
+// value goes to decrypt, prefix included.
+const SEALED_PATTERN = new RegExp(SEALED_VALUE_SOURCE, 'g')
 
 // Placeholder standing for an opened secret in the backup payload. The value
 // is base64 so it never needs escaping, whatever the secret holds.

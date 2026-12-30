@@ -89,7 +89,7 @@ export default function HaHostKeyConfirm({ keys, onTrusted, disabled }: {
           )}
         </Box>
       ))}
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
         {t('wizard.hostKeyHelper')}
       </Typography>
     </Alert>

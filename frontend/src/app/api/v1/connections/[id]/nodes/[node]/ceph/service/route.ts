@@ -6,7 +6,8 @@ import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { denyIaasTenantCeph } from "@/lib/ceph/tenantGuard"
 import { assertNodeName } from "@/lib/ssh/validate"
 import { withAudit } from "@/lib/audit/withAudit"
-import { pickOnlineNode, type OkToStopVerdict } from "@/lib/ceph/nodeNoout"
+import { type OkToStopVerdict } from "@/lib/ceph/nodeNoout"
+import { pickCephNode } from "@/lib/ceph/cephNode"
 import { runOkToStopApi } from "@/lib/ceph/okToStopApi"
 import { clientOkToStopPayload, OK_TO_STOP_UNAVAILABLE } from "@/lib/ceph/okToStopClient"
 import { isCephServiceAction, osdIdOf, parseCephService } from "@/lib/ceph/service"
@@ -83,7 +84,7 @@ async function handlePost(req: Request, ctx: Ctx) {
     const osdId = osdIdOf(service)
     if (action !== "start" && osdId !== null && !force) {
       const clusterStatus = await pveFetch<any[]>(conn, "/cluster/status").catch(() => null)
-      const viaNode = pickOnlineNode(clusterStatus, safeNode) ?? safeNode
+      const viaNode = (await pickCephNode(conn, clusterStatus, safeNode)) ?? safeNode
       const check = await runOkToStopApi(conn, viaNode, osdId, "ceph/service")
       if (!check.verdict?.ok) {
         return NextResponse.json({

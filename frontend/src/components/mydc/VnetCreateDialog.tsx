@@ -9,6 +9,7 @@ import {
 } from '@mui/material'
 
 import AppDialogTitle from '@/components/ui/AppDialogTitle'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import {
   parseCidr, gatewayValidForCidr, usableHostCount, ipToInt, intToIp,
 } from '@/lib/vdc/network'
@@ -67,6 +68,8 @@ export default function VnetCreateDialog({ open, vdcs, defaultVdcId, onClose, on
   const [displayName, setDisplayName] = useState('')
   const [description, setDescription] = useState('')
   const [firewall, setFirewall] = useState(true)
+  // The VNet firewall is the provider's (#1539): a vDC tenant does not see it.
+  const firewallLocked = useIsVdcTenant()
   const [cidr, setCidr] = useState('')
   const [gateway, setGateway] = useState('')
   const [dnsServers, setDnsServers] = useState('')        // comma-separated
@@ -231,7 +234,7 @@ export default function VnetCreateDialog({ open, vdcs, defaultVdcId, onClose, on
         body: JSON.stringify({
           displayName,
           description: description || undefined,
-          firewall,
+          ...(firewallLocked ? {} : { firewall }),
           subnet,
           ...(effectiveType === 'vxlan' && vni !== '' ? { vni: Number(vni) } : {}),
           ...(effectiveType === 'evpn' ? { type: 'evpn', vdcIds: presentVdcIds } : {}),
@@ -260,7 +263,7 @@ export default function VnetCreateDialog({ open, vdcs, defaultVdcId, onClose, on
     <Dialog open={open} onClose={saving ? undefined : onClose} maxWidth="sm" fullWidth>
       <AppDialogTitle onClose={onClose}>{t('myVdc.createVnet')}</AppDialogTitle>
       <DialogContent>
-        <Stack spacing={2} mt={1}>
+        <Stack spacing={2} sx={{ mt: 1 }}>
           <TextField
             select
             label={t('myVdc.vnetVdc')}
@@ -292,10 +295,12 @@ export default function VnetCreateDialog({ open, vdcs, defaultVdcId, onClose, on
             multiline
             rows={2}
           />
-          <FormControlLabel
-            control={<Switch checked={firewall} onChange={(e) => setFirewall(e.target.checked)} />}
-            label={t('myVdc.vnetFirewallToggle')}
-          />
+          {!firewallLocked && (
+            <FormControlLabel
+              control={<Switch checked={firewall} onChange={(e) => setFirewall(e.target.checked)} />}
+              label={t('myVdc.vnetFirewallToggle')}
+            />
+          )}
           {(hasVlanPools || (evpnAvailable && ownZone)) && (
             <TextField
               select
@@ -318,7 +323,7 @@ export default function VnetCreateDialog({ open, vdcs, defaultVdcId, onClose, on
           )}
           {effectiveType === 'evpn' && (
             <Stack spacing={0.5}>
-              <Stack direction="row" alignItems="center">
+              <Stack direction="row" sx={{ alignItems: 'center' }}>
                 <Typography variant="subtitle2" sx={{ flex: 1 }}>{t('myVdc.vnetSharedPresence')}</Typography>
                 {others.length > 1 && (
                   <FormControlLabel
@@ -348,14 +353,14 @@ export default function VnetCreateDialog({ open, vdcs, defaultVdcId, onClose, on
                     />
                   }
                   label={
-                    <Stack direction="row" spacing={0.75} alignItems="center">
+                    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                       <i className="ri-cloud-line" style={{ opacity: 0.7 }} />
                       <Typography variant="body2">{v.name}</Typography>
                     </Stack>
                   }
                 />
               ))}
-              <Typography variant="caption" color="text.secondary">{t('myVdc.vnetSharedPresenceHelp')}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('myVdc.vnetSharedPresenceHelp')}</Typography>
             </Stack>
           )}
           {netType === 'vlan' && (
@@ -398,7 +403,7 @@ export default function VnetCreateDialog({ open, vdcs, defaultVdcId, onClose, on
             />
           )}
           {allocationCaption && (
-            <Typography variant="caption" color="text.secondary">{allocationCaption}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>{allocationCaption}</Typography>
           )}
 
           <Stack spacing={1.5} sx={{ pt: 1 }}>
@@ -408,7 +413,7 @@ export default function VnetCreateDialog({ open, vdcs, defaultVdcId, onClose, on
               control={<Switch checked={subnetOn} disabled={platformEdge} onChange={(e) => setWithSubnet(e.target.checked)} />}
               label={t('myVdc.vnetIpConfigToggle')}
             />
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               {ipConfigCaption}
             </Typography>
             {subnetOn && (<>
@@ -466,7 +471,7 @@ export default function VnetCreateDialog({ open, vdcs, defaultVdcId, onClose, on
                   label={t('myVdc.vnetExternalAddressing')}
                 />
                 {externalAddressing && (
-                  <Typography variant="caption" color="text.secondary">{t('myVdc.vnetExternalAddressingHelp')}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('myVdc.vnetExternalAddressingHelp')}</Typography>
                 )}
               </>
             )}

@@ -15,7 +15,7 @@ import RBACContext, { type RBACContextValue } from '@/contexts/RBACContext'
 import { screen, fireEvent, waitFor } from '@/__tests__/setup/renderWithProviders'
 
 // The test kit first: it stands in for @xyflow/react before the tab loads it.
-import { GUESTS_ROUTE, REVISION_HEAD, calls, exception, mock, policy, renderTab, reply } from './microsegTestKit'
+import { GUESTS_ROUTE, REVISION_HEAD, calls, exception, mock, policy, renderTab, reply, eventTs } from './microsegTestKit'
 import MicrosegTab from './MicrosegTab'
 import { PANEL_SECTIONS_KEY } from './PanelSection'
 import { body, db, installFreshMocks, vm, web } from './policyTestKit'
@@ -27,7 +27,7 @@ const EVENTS_OF_DB = 'GET /events?limit=500&zone=db'
 
 let seq = 900
 const event = (src_zone: string, over: Record<string, unknown> = {}) => ({
-  seq: seq--, ts: new Date(Date.now() - 60_000).toISOString(), node: 'pve1', vmid: 101, type: 'qemu', guest: 'db1', zone: 'db', src_zone,
+  seq, ts: eventTs(seq--), node: 'pve1', vmid: 101, type: 'qemu', guest: 'db1', zone: 'db', src_zone,
   src_ip: src_zone ? '10.0.0.5' : '203.0.113.9', dst_ip: '10.0.0.2', proto: 'tcp', dport: 5432, verdict: 'would_block', ...over,
 })
 

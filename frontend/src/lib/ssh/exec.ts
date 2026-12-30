@@ -7,8 +7,13 @@ import { safeLog } from "@/lib/log/sanitize"
 import { orchestratorHeaders } from "@/lib/orchestrator/headers"
 import { hostKeyAlgorithms, makeHostVerifier, type HostKeyRefusal } from "@/lib/ssh/host-key-store"
 import { resolveSshTargetPort, sshTargetHost, type SshTarget } from "@/lib/ssh/node-endpoint-core"
+import { exitFailureText } from "@/lib/ssh/exit-status"
 import { hasSudoMark, resolveSudo } from "@/lib/ssh/sudo"
-import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
+import { hasOrchestrator, ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
+import { isRefusal, judgeNodeCommand, recordRefusal, refusalResult, type Verdict } from "@/lib/ssh/barrier"
+import { isExactOp, type SshOp } from "@/lib/ssh/catalog/ops"
+
+export type { SshOp } from "@/lib/ssh/catalog/ops"
 
 // Dispatcher for /ssh/exec with undici's own headers/body timeouts turned off.
 // Their default is 300s, so any remote command running longer than five minutes
@@ -40,6 +45,8 @@ export interface SSHResult {
   error?: string
   /** Set when the host key was refused: the key it presented, now pending. */
   hostKey?: HostKeyRefusal
+  /** SSH_COMMAND_REFUSED when the SSH command catalog refused the command (lib/ssh/barrier). */
+  code?: string
 }
 
 // Keepalive on every ssh2 connection: send a probe every 15s and give up after
@@ -54,6 +61,9 @@ const SSH_KEEPALIVE_COUNT_MAX = 4
 
 /** Optional per-call streaming/inactivity controls for executeSSH(Direct). */
 export interface SSHExecOpts {
+  /** The operation the command belongs to (lib/ssh/catalog/ops): the barrier
+   *  checks the command against that operation's shapes only (roadmap#107). */
+  op: SshOp
   /** Fail the command if no stdout/stderr byte arrives for this long. Pair with a
    *  command that emits progress (e.g. `dd status=progress`) so a genuinely stalled
    *  transfer fails fast while a moving one is never cut off. Off when unset. */
@@ -64,11 +74,14 @@ export interface SSHExecOpts {
   /** The command only reads (a probe, a sysfs or log read, a screendump), so
    *  it may run on a connection outside the license, where every other
    *  command is refused (roadmap#58). A caller vouches for its own command;
-   *  in doubt, leave it unset and the command is refused there. */
+   *  in doubt, leave it unset and the command is refused there. The claim
+   *  stands for a catalog command only when its shape is marked readOnly in
+   *  the catalog, the very flag the orchestrator judges by (readOnlyClaim). */
   readOnly?: boolean
   /** The command runs as the SSH account: only the programs it marks with
    *  asRoot() (lib/ssh/sudo) escalate, as `sudo -n <program>`. Implied by a
-   *  command carrying a mark. Without it, an unmarked command keeps the
+   *  command carrying a mark, and by any catalog operation that is not a
+   *  migration. Without it, an unmarked command keeps the
    *  historical `sudo sh -c '<command>'` wrapping, which only a full sudoers
    *  grant satisfies (migrations). */
   asAccount?: boolean
@@ -213,14 +226,16 @@ export async function executeSSH(
   connectionId: string,
   target: SshTarget,
   command: string,
-  requestedTimeoutMs: number = 30_000,
-  execOpts: SSHExecOpts = {}
+  requestedTimeoutMs: number | undefined,
+  execOpts: SSHExecOpts,
 ): Promise<SSHResult> {
-  const timeoutMs = clampTimerMs(requestedTimeoutMs)
+  const timeoutMs = clampTimerMs(requestedTimeoutMs ?? 30_000)
   // A connection outside the license is read-only for ProxCenter
-  // (roadmap#58): only a command its caller vouches for as read-only may run
-  // there. Decided first, before any credential is read or any call is made.
-  if (!execOpts.readOnly && await isConnectionLicenseExcluded(connectionId)) {
+  // (roadmap#58): only a command its caller vouches for as read-only, and
+  // that the catalog reads the same way, may run there. Decided first,
+  // before any credential is read or any call is made.
+  const readOnly = readOnlyClaim(execOpts, command)
+  if (!readOnly && await isConnectionLicenseExcluded(connectionId)) {
     throw await licenseExcludedError(connectionId)
   }
 
@@ -303,14 +318,74 @@ export async function executeSSH(
   // otherwise fail every check with `bash: sudo: command not found`.
   // Use `sudo sh -c '...'` so compound commands (&&, ||, pipes, redirects)
   // all execute under sudo. Naive `sudo cmd1 && cmd2` only sudo's cmd1.
-  const needsSudo = !!connection.sshUseSudo && user !== 'root'
-  const perProgram = execOpts.asAccount === true || hasSudoMark(command)
-  const finalCommand = perProgram
-    ? resolveSudo(command, needsSudo)
-    : needsSudo ? `sudo sh -c ${shellEscape(command)}` : command
+  return executeSSHWithCredentials(
+    connectionId,
+    { host: nodeIp, port, user, key, password, passphrase, useSudo: !!connection.sshUseSudo },
+    command, timeoutMs, { ...execOpts, readOnly },
+  )
+}
 
+/**
+ * Whether a caller's readOnly claim stands. A command of an exact operation
+ * is read-only only when the shape it matches is marked readOnly in the
+ * catalog: the orchestrator judges by that flag, so a claim it would refuse
+ * is refused here first, with the license message rather than a catalog
+ * disagreement. A transitional migration command keeps its caller's word,
+ * the orchestrator's allowlist not knowing it yet.
+ */
+export function readOnlyClaim(execOpts: SSHExecOpts, command: string): boolean {
+  if (execOpts.readOnly !== true) return false
+  const verdict = judgeNodeCommand(execOpts.op, command)
+  if (isRefusal(verdict)) return false
+
+  return verdict.kind === 'transitional' || verdict.readOnly
+}
+
+/** The decrypted SSH access of a connection, for one node. */
+export interface NodeSshAccess {
+  host: string
+  port: number
+  user: string
+  key?: string
+  password?: string
+  passphrase?: string
+  /** The connection's "prefix commands with sudo" setting. */
+  useSudo: boolean
+}
+
+/**
+ * executeSSH once the credentials are read: the barrier, then the
+ * orchestrator, then ssh2. Exported for the callers that read the
+ * credentials themselves (the cross-cluster watcher, outside any request).
+ */
+export async function executeSSHWithCredentials(
+  connectionId: string,
+  access: NodeSshAccess,
+  command: string,
+  timeoutMs: number,
+  execOpts: SSHExecOpts,
+): Promise<SSHResult> {
+  const { host: nodeIp, port, user, key, password, passphrase } = access
+  const needsSudo = access.useSudo && user !== 'root'
+  const line = command
+  // A catalog operation marks with asRoot() each program that needs root, so
+  // the rest runs as the account: it never needs the `sudo sh -c` wrapping,
+  // which only the migrations profile grants.
+  const perProgram = execOpts.asAccount === true || hasSudoMark(line) || isExactOp(execOpts.op ?? null)
   const wrapped = !perProgram && needsSudo
-  const direct = () => executeSSHDirect({
+  let finalCommand = line
+  if (perProgram) finalCommand = resolveSudo(line, needsSudo)
+  else if (wrapped) finalCommand = `sudo sh -c ${shellEscape(line)}`
+
+  // The barrier judges the line as it reaches the node: marks resolved, before
+  // the `sudo sh -c` wrapping a restricted account adds around a whole script.
+  const verdict = judgeNodeCommand(execOpts.op, line, perProgram ? finalCommand : line)
+  if (isRefusal(verdict)) {
+    await recordRefusal(verdict, { connectionId, host: nodeIp })
+    return refusalResult(verdict)
+  }
+
+  const direct = () => sendOverSsh2({
     host: nodeIp, port, user, key, password, passphrase, command: finalCommand, timeoutMs,
     inactivityMs: execOpts.inactivityMs, onData: execOpts.onData, stdin: execOpts.stdin,
   }).then(r => explainSudoRefusal(r, wrapped))
@@ -318,10 +393,34 @@ export async function executeSSH(
   // The orchestrator answers once at the end and takes no stdin, so a
   // streaming call or one feeding stdin cannot go through it.
   if (execOpts.onData !== undefined || execOpts.inactivityMs !== undefined || execOpts.stdin !== undefined) return direct()
+  // Community has no orchestrator: nobody to ask, the command goes over ssh2.
+  if (!hasOrchestrator()) return direct()
 
-  // 1. Try orchestrator
+  // 1. Try orchestrator, 2. ssh2 when it says so.
+  const relayed = await relayThroughOrchestrator({ connectionId, access, finalCommand, line, timeoutMs, execOpts, verdict, wrapped })
+  return relayed === "ssh2" ? direct() : relayed
+}
+
+interface RelayContext {
+  connectionId: string
+  access: NodeSshAccess
+  finalCommand: string
+  line: string
+  timeoutMs: number
+  execOpts: SSHExecOpts
+  verdict: Verdict
+  wrapped: boolean
+}
+
+/**
+ * Run the command through the orchestrator. "ssh2" when the caller should run
+ * it over its own SSH connection instead: the orchestrator was never reached,
+ * or it refused a command that may still go another way (mayFallBack).
+ */
+async function relayThroughOrchestrator(c: RelayContext): Promise<SSHResult | "ssh2"> {
+  const { host: nodeIp, port, user, key, password, passphrase } = c.access
   try {
-    const body: Record<string, unknown> = { host: nodeIp, port, user, command: finalCommand, connectionId }
+    const body: Record<string, unknown> = { host: nodeIp, port, user, command: c.finalCommand, connectionId: c.connectionId, op: c.verdict.op }
     if (key) body.key = key
     if (password) body.password = password
     if (passphrase) body.passphrase = passphrase
@@ -330,68 +429,114 @@ export async function executeSSH(
       method: "POST",
       headers: await orchestratorHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(c.timeoutMs),
       dispatcher: orchestratorExecDispatcher,
     } as RequestInit)
 
     if (res.ok) {
       const data = await res.json()
       console.log(`[ssh] executed via orchestrator on ${safeLog(nodeIp)}`)
-      return explainSudoRefusal({ success: data.success !== false, output: data.output, error: data.error }, wrapped)
+      return explainSudoRefusal({ success: data.success !== false, output: data.output, error: data.error }, c.wrapped)
     }
-
-    const err = await res.json().catch(() => ({}))
-    const errMsg = err?.error || res.statusText
-    // The orchestrator's license refusal is not a whitelist miss: re-running a
-    // write over ssh2 would bypass it. A read the caller vouched for may go on.
-    if (err?.code === "CONNECTION_LICENSE_EXCLUDED" && !execOpts.readOnly) {
-      throw await licenseExcludedError(connectionId)
-    }
-    // If orchestrator rejects the command (whitelist), fall through to direct ssh2
-    if (errMsg.includes('not allowed') || errMsg.includes('not permitted') || res.status === 403) {
-      console.log(`[ssh] orchestrator rejected command, falling back to ssh2 for ${safeLog(nodeIp)}`)
-    } else {
-      return { success: false, error: errMsg }
-    }
+    return await orchestratorRefusal(c, res)
   } catch (err) {
-    if (err instanceof PveLicenseExcludedError) throw err
-    // A fetch timeout (AbortSignal.timeout) is NOT "unreachable": the orchestrator
-    // may have already run, or be running, the command. Re-running it over ssh2
-    // would risk a second multi-hour operation, so surface the timeout instead of
-    // falling through (#445). Only a genuine connection failure falls back.
-    if (isOrchestratorTimeoutError(err)) {
-      return { success: false, error: `orchestrator SSH timeout (${Math.round(timeoutMs / 1000)}s)` }
-    }
-    // Same for a response lost after the request went out: only a request that
-    // never reached the orchestrator is safe to replay over ssh2 (#1076).
-    if (!isOrchestratorNotReachedError(err)) {
-      return { success: false, error: `orchestrator connection lost while the command may still be running: ${(err as Error)?.message ?? String(err)}` }
-    }
-    // Orchestrator unreachable – fall through to ssh2
-    console.log(`[ssh] orchestrator unavailable, falling back to ssh2 for ${safeLog(nodeIp)}`)
+    return orchestratorFailure(err, c)
   }
+}
 
-  // 2. Fallback: direct ssh2
-  return direct()
+/** The orchestrator answered with an error: what the caller gets, or "ssh2". */
+async function orchestratorRefusal(c: RelayContext, res: Response): Promise<SSHResult | "ssh2"> {
+  const err = await res.json().catch(() => ({}))
+  const errMsg = err?.error || res.statusText
+  // The orchestrator's license refusal is not a whitelist miss: re-running a
+  // write over ssh2 would bypass it. A read the caller vouched for may go on.
+  if (err?.code === "CONNECTION_LICENSE_EXCLUDED") {
+    if (!c.execOpts.readOnly) throw await licenseExcludedError(c.connectionId)
+    // A read the orchestrator does not count as one (an older orchestrator):
+    // say why, rather than report the catalogs as disagreeing.
+    return { success: false, error: errMsg }
+  }
+  if (!(errMsg.includes('not allowed') || errMsg.includes('not permitted') || res.status === 403)) {
+    return { success: false, error: errMsg }
+  }
+  // A refusal is final for a command of the catalog: running it over ssh2
+  // would undo the orchestrator's check (roadmap#107). The frontend accepted
+  // it, so the two catalogs disagree: say so. Only a transitional migration
+  // command still goes over ssh2, as before the catalog.
+  if (!mayFallBack(c.verdict)) {
+    await recordRefusal({ op: c.verdict.op, line: c.line, reason: "orchestrator" }, { connectionId: c.connectionId, host: c.access.host })
+    return refusalResult({ op: c.verdict.op, reason: "orchestrator" })
+  }
+  console.log(`[ssh] orchestrator rejected a ${c.verdict.ok ? c.verdict.kind : "unlisted"} command (${c.verdict.op ?? "no operation"}), running it over ssh2 for ${safeLog(c.access.host)}`)
+  return "ssh2"
+}
+
+/** The call to the orchestrator failed: what the caller gets, or "ssh2". */
+function orchestratorFailure(err: unknown, c: RelayContext): SSHResult | "ssh2" {
+  if (err instanceof PveLicenseExcludedError) throw err
+  // A fetch timeout (AbortSignal.timeout) is NOT "unreachable": the orchestrator
+  // may have already run, or be running, the command. Re-running it over ssh2
+  // would risk a second multi-hour operation, so surface the timeout instead of
+  // falling through (#445). Only a genuine connection failure falls back.
+  if (isOrchestratorTimeoutError(err)) {
+    return { success: false, error: `orchestrator SSH timeout (${Math.round(c.timeoutMs / 1000)}s)` }
+  }
+  // Same for a response lost after the request went out: only a request that
+  // never reached the orchestrator is safe to replay over ssh2 (#1076).
+  if (!isOrchestratorNotReachedError(err)) {
+    return { success: false, error: `orchestrator connection lost while the command may still be running: ${(err as Error)?.message ?? String(err)}` }
+  }
+  // Orchestrator unreachable – fall through to ssh2
+  console.log(`[ssh] orchestrator unavailable, falling back to ssh2 for ${safeLog(c.access.host)}`)
+  return "ssh2"
 }
 
 /**
- * Execute a command over SSH using the ssh2 library directly.
+ * Whether a command the orchestrator refused may still run over ssh2: only a
+ * transitional migration command (its family is not in the catalog yet),
+ * never a command of an exact operation.
  */
-export async function executeSSHDirect(opts: {
+export function mayFallBack(verdict: Verdict): boolean {
+  return verdict.ok && verdict.kind === "transitional"
+}
+
+/** What the ssh2 path takes: connection, command, and its streaming controls. */
+export interface DirectExecOpts {
   host: string
   port: number
   user: string
   key?: string
   password?: string
   passphrase?: string
-  command: string
   timeoutMs?: number
   inactivityMs?: number
   onData?: (chunk: string) => void
   /** Written to the command's stdin, which is then closed. */
   stdin?: string
-}): Promise<SSHResult> {
+}
+
+/**
+ * Execute a command over SSH using the ssh2 library directly, after the
+ * barrier (lib/ssh/barrier) let it through. `connectionId`, when the caller
+ * knows it, goes into the record of a refusal.
+ */
+export async function executeSSHDirect(opts: DirectExecOpts & { command: string; op: SshOp; connectionId?: string }): Promise<SSHResult> {
+  const { command, connectionId, op, ...rest } = opts
+  const verdict = judgeNodeCommand(op, command)
+
+  if (isRefusal(verdict)) {
+    await recordRefusal(verdict, { connectionId, host: opts.host })
+    return refusalResult(verdict)
+  }
+
+  return sendOverSsh2({ ...rest, command })
+}
+
+/**
+ * The ssh2 transport itself. Never exported: every caller goes through the
+ * barrier first (executeSSH, executeSSHDirect).
+ */
+async function sendOverSsh2(opts: DirectExecOpts & { command: string }): Promise<SSHResult> {
   const algorithms = await hostKeyAlgorithms(opts.host, opts.port)
 
   return new Promise((resolve) => {
@@ -461,8 +606,8 @@ export async function executeSSHDirect(opts: {
           stderr += s
           onChunk(s)
         })
-        stream.on("close", (code: number) => {
-          if (code === 0 || code === null) {
+        stream.on("close", (code: number | null | undefined, signal?: string) => {
+          if (code === 0) {
             console.log(`[ssh] executed via ssh2 on ${safeLog(opts.host)}`)
             settle({ success: true, output: stdout.trim(), error: stderr.trim() || undefined })
           } else {
@@ -470,7 +615,7 @@ export async function executeSSHDirect(opts: {
             // script output in error diagnostics. Previously stdout was
             // discarded and we only returned stderr or "Exit code N", which
             // blinded us when a script redirected stderr to stdout with 2>&1.
-            settle({ success: false, output: stdout.trim(), error: stderr.trim() || `Exit code ${code}` })
+            settle({ success: false, output: stdout.trim(), error: stderr.trim() || exitFailureText(code, signal) })
           }
         })
       })

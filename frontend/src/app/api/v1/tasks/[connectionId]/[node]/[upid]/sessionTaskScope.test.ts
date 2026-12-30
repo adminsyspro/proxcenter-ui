@@ -35,7 +35,7 @@ vi.mock('@/lib/cache/vmMetaCache', () => ({
   findVmMetaByVmid: (...a: any[]) => m.findVmMetaByVmid(...a),
 }))
 vi.mock('@/lib/cache/inventoryCache', () => ({ getTenantInventoriesFromCache: () => [] }))
-vi.mock('@/lib/tenant', () => ({ DEFAULT_TENANT_ID: 'default', getTenantConnectionIds: async () => new Set(['conn-1', 'conn-2']) }))
+vi.mock('@/lib/tenant', () => ({ DEFAULT_TENANT_ID: 'default', getCurrentTenantId: async () => 'default', getTenantConnectionIds: async () => new Set(['conn-1', 'conn-2']) }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: (...a: any[]) => m.getConnectionById(...a) }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (...a: any[]) => m.pveFetch(...a) }))
 

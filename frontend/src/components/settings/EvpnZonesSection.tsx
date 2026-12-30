@@ -492,12 +492,12 @@ export default function EvpnZonesSection({ connections }: Props) {
     const willAdopt = !!found?.zones.some(z => z.zone === form.zoneName.trim()) || (dialog?.kind === 'add-member' && !!found?.zones.some(z => z.zone === dialog.zone.zoneName))
     return (
       <Box key={c.id}>
-        <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
           <FormControlLabel
             sx={{ flex: 1, minWidth: 0, mr: 0 }}
             control={<Checkbox size="small" checked={checked} onChange={() => toggle(c.id)} />}
             label={
-              <Stack direction="row" spacing={0.75} alignItems="center">
+              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                 <i className="ri-server-line" style={{ opacity: 0.7 }} />
                 <Typography variant="body2" noWrap>{c.name}</Typography>
                 {checked && willAdopt && <Chip size="small" color="info" variant="outlined" label={t('vdc.evpn.willAdopt')} sx={{ height: 20, fontSize: 11 }} />}
@@ -551,7 +551,7 @@ export default function EvpnZonesSection({ connections }: Props) {
     <>
       <Card sx={{ mb: 2 }}>
         <CardContent>
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
             <i className="ri-share-line" style={{ opacity: 0.6, fontSize: 18 }} />
             <Typography variant="h6">{t('vdc.evpn.title')}</Typography>
             <Chip label={zones.length} size="small" sx={{ height: 20, fontSize: 11 }} />
@@ -571,7 +571,7 @@ export default function EvpnZonesSection({ connections }: Props) {
               </span>
             </Tooltip>
           </Stack>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 2 }}>
             {t('vdc.evpn.hint')}
           </Typography>
 
@@ -581,7 +581,7 @@ export default function EvpnZonesSection({ connections }: Props) {
           {loading && zones.length === 0 ? (
             <LinearProgress />
           ) : zones.length === 0 ? (
-            <Stack alignItems="center" sx={{ py: 4, opacity: 0.55, gap: 0.5 }}>
+            <Stack sx={{ alignItems: 'center', py: 4, opacity: 0.55, gap: 0.5 }}>
               <i className="ri-share-line" style={{ fontSize: 28 }} />
               <Typography variant="body2">{t('vdc.evpn.empty')}</Typography>
             </Stack>
@@ -612,10 +612,10 @@ export default function EvpnZonesSection({ connections }: Props) {
                       return (
                         <TableRow key={z.id} hover>
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                            <Stack direction="row" spacing={1} alignItems="center">
+                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                               <i className="ri-share-line" style={{ opacity: 0.7 }} />
                               <Tooltip title={z.description || ''} arrow>
-                                <Typography variant="body2" fontWeight={600}>{z.name}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }}>{z.name}</Typography>
                               </Tooltip>
                             </Stack>
                           </TableCell>
@@ -624,7 +624,7 @@ export default function EvpnZonesSection({ connections }: Props) {
                           <TableCell sx={{ whiteSpace: 'nowrap' }}>{z.vniStart} - {z.vniEnd}</TableCell>
                           <TableCell align="right">{z.mtu === null ? t('vdc.evpn.mtuDefault') : z.mtu}</TableCell>
                           <TableCell>
-                            <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap alignItems="center">
+                            <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', alignItems: 'center' }} useFlexGap>
                               {z.members.map((m) => {
                                 const s = stateOf(z, m)
                                 return (
@@ -661,7 +661,7 @@ export default function EvpnZonesSection({ connections }: Props) {
                             {busy ? (
                               <CircularProgress size={18} sx={{ mr: 1, verticalAlign: 'middle' }} />
                             ) : (
-                              <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                              <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
                                 <Tooltip title={t('common.edit')} arrow>
                                   <IconButton size="small" aria-label={t('vdc.evpn.edit')} onClick={() => openEdit(z)}>
                                     <i className="ri-pencil-line" />
@@ -701,7 +701,7 @@ export default function EvpnZonesSection({ connections }: Props) {
       {/* VNIs two clusters carry for unrelated networks. */}
       <Card>
         <CardContent>
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 0.5 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
             <i className="ri-alert-line" style={{ opacity: 0.6, fontSize: 18 }} />
             <Typography variant="h6">{t('vdc.evpn.collisionsTitle')}</Typography>
             <Chip label={collisions.length} size="small" color={collisions.length > 0 ? 'error' : 'default'} sx={{ height: 20, fontSize: 11 }} />
@@ -710,7 +710,7 @@ export default function EvpnZonesSection({ connections }: Props) {
               {t('vdc.evpn.collisionsCheck')}
             </Button>
           </Stack>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 2 }}>
             {t('vdc.evpn.collisionsHint')}
           </Typography>
 
@@ -721,7 +721,7 @@ export default function EvpnZonesSection({ connections }: Props) {
           {auditing && <LinearProgress sx={{ mb: 1 }} />}
 
           {!auditing && collisions.length === 0 ? (
-            <Stack alignItems="center" sx={{ py: 3, opacity: 0.55, gap: 0.5 }}>
+            <Stack sx={{ alignItems: 'center', py: 3, opacity: 0.55, gap: 0.5 }}>
               <i className="ri-shield-check-line" style={{ fontSize: 28 }} />
               <Typography variant="body2">{t('vdc.evpn.collisionsNone')}</Typography>
             </Stack>
@@ -753,7 +753,7 @@ export default function EvpnZonesSection({ connections }: Props) {
                       <TableCell>
                         <Stack spacing={0.5}>
                           {c.holders.map((h) => (
-                            <Stack key={`${h.connectionId}/${h.zone}/${h.vnet ?? 'vrf'}`} direction="row" spacing={1} alignItems="center">
+                            <Stack key={`${h.connectionId}/${h.zone}/${h.vnet ?? 'vrf'}`} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                               <i className="ri-server-line" style={{ opacity: 0.7 }} />
                               <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }} noWrap>
                                 {h.connectionName} · {h.zone} · {h.vnet === null ? t('vdc.evpn.collisionVrf') : (h.alias ? `${h.alias} (${h.vnet})` : h.vnet)}
@@ -784,13 +784,13 @@ export default function EvpnZonesSection({ connections }: Props) {
             <Typography variant="caption">{stateLabel(stateOf(memberMenu.zone, memberMenu.member))}</Typography>
           </MenuItem>,
           <MenuItem key="resync" onClick={() => resync(memberMenu.zone, memberMenu.member)}>
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <i className="ri-refresh-line" style={{ opacity: 0.7 }} />
               <span>{t('vdc.evpn.resync')}</span>
             </Stack>
           </MenuItem>,
           <MenuItem key="remove" onClick={() => { setConfirm({ kind: 'remove-member', zone: memberMenu.zone, member: memberMenu.member }); setMemberMenu(null) }}>
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <i className="ri-close-line" style={{ opacity: 0.7 }} />
               <span>{t('vdc.evpn.removeCluster')}</span>
             </Stack>
@@ -808,7 +808,7 @@ export default function EvpnZonesSection({ connections }: Props) {
 
           {dialog?.kind !== 'edit' && (
             <Box>
-              <Stack direction="row" alignItems="center" sx={{ mb: 0.5 }}>
+              <Stack direction="row" sx={{ alignItems: 'center', mb: 0.5 }}>
                 <Typography variant="subtitle2" sx={{ flex: 1 }}>{t('vdc.evpn.clusters')}</Typography>
                 {dialog?.kind === 'create' && candidates.length > 1 && (
                   <FormControlLabel
@@ -832,8 +832,8 @@ export default function EvpnZonesSection({ connections }: Props) {
           )}
 
           {dialog?.kind === 'create' && adoptable.length > 0 && (
-            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-              <Typography variant="caption" color="text.secondary">{t('vdc.evpn.adoptExisting')}</Typography>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('vdc.evpn.adoptExisting')}</Typography>
               {adoptable.map(z => (
                 <Chip
                   key={z.zone}
@@ -886,7 +886,7 @@ export default function EvpnZonesSection({ connections }: Props) {
                   onChange={(e) => setForm(f => ({ ...f, vniEnd: e.target.value.replace(/\D/g, '') }))}
                 />
               </Stack>
-              <Typography variant="caption" color="text.secondary">{t('vdc.evpn.vniRangeHint')}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('vdc.evpn.vniRangeHint')}</Typography>
             </>
           )}
 

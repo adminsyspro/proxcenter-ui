@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { afterEach, describe, it, expect, vi } from "vitest"
 import { Agent } from "undici"
 
 import { NutanixClient } from "./client"
@@ -45,5 +45,26 @@ describe("NutanixClient VM parsing", () => {
     const vm = parse({ metadata: { uuid: "u2" }, status: { resources: {} }, spec: { resources: { nic_list: [{}] } } })
     expect(vm.nics).toEqual([{ macAddress: "" }])
     expect(parse({ metadata: { uuid: "u3" }, status: {} }).nics).toEqual([])
+  })
+})
+
+describe("NutanixClient paths", () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("keeps an id one segment of the path", async () => {
+    const urls: string[] = []
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      urls.push(url)
+
+      return Response.json({ metadata: {}, status: "SUCCEEDED" })
+    }))
+    const client = new NutanixClient(conn)
+    await client.getVM("a/../b?c")
+    await client.listDisks("a/b")
+    await client.waitForTask("t/1")
+    await client.deleteImage("i/1")
+    const v3 = "https://prism.example:9440/api/nutanix/v3"
+    expect(urls).toEqual([`${v3}/vms/a%2F..%2Fb%3Fc`, `${v3}/vms/a%2Fb`, `${v3}/tasks/t%2F1`, `${v3}/images/i%2F1`])
+    expect(client.getDiskDownloadUrl("i/1")).toBe(`${v3}/images/i%2F1/file`)
   })
 })

@@ -212,5 +212,5 @@ export async function openCopyRateGovernor(a: {
   db?: GovernorDb
 }): Promise<CopyRateGovernor | null> {
   if (!a.capped) return null
-  return startCopyRateGovernor({ jobId: a.jobId, sock: a.sock, log: a.log, db: a.db, run: cmd => executeSSH(a.connectionId, a.nodeIp, cmd) })
+  return startCopyRateGovernor({ jobId: a.jobId, sock: a.sock, log: a.log, db: a.db, run: cmd => executeSSH(a.connectionId, a.nodeIp, cmd, undefined, { op: 'migration.warm' }) })
 }

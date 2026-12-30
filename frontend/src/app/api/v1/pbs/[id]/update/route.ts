@@ -7,7 +7,7 @@ import { orchestratorFetch, orchestratorSegment, parseOrchestratorError } from "
 import { buildPbsUpdateRequest, latestPbsRun, parsePbsUpdateOptions } from "@/lib/pbs/updateRun"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { publicRollingUpdate } from "@/lib/rollingUpdate/publicRollingUpdate"
-import { getSessionPrisma } from "@/lib/tenant"
+import { getConnectionOwnerPrisma } from "@/lib/connections/ownerPrisma"
 
 export const runtime = "nodejs"
 
@@ -46,7 +46,7 @@ export async function GET(req: Request, ctx: Ctx) {
 
     await getPbsConnectionById(id)
 
-    const db = await getSessionPrisma()
+    const db = await getConnectionOwnerPrisma(id, PERMISSIONS.BACKUP_VIEW, "pbs")
     const connection = await db.connection.findUnique({ where: { id }, select: { sshEnabled: true } })
     const sshEnabled = !!connection?.sshEnabled
     const runId = new URL(req.url).searchParams.get("run")

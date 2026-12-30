@@ -37,6 +37,7 @@ import { DataGrid, type GridColDef } from '@mui/x-data-grid'
 
 import { useTranslations } from 'next-intl'
 
+import { credentialsResetNotice } from '@/lib/auth/credentialsNotice'
 import type { VdiPoolLeft } from '@/lib/vdi/poolsRemain'
 
 import AbandonVdiPools, { idsOf, withGivenUp } from './AbandonVdiPools'
@@ -134,6 +135,7 @@ export default function TenantsTab() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [notice, setNotice] = useState('')
 
   // Dialog state
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -253,6 +255,7 @@ export default function TenantsTab() {
     setAllConnections([])
     setSelectedConnection('')
     setError('')
+    setNotice('')
     setDialogOpen(true)
   }
 
@@ -272,6 +275,7 @@ export default function TenantsTab() {
     setSelectedUser(null)
     setSelectedConnection('')
     setError('')
+    setNotice('')
     setDialogOpen(true)
     void fetchTenantUsers(tenant.id)
 
@@ -401,6 +405,9 @@ export default function TenantsTab() {
         throw new Error(err.error || t('tenants.failedAddUser'))
       }
 
+      const added = await res.json().catch(() => ({}))
+
+      setNotice(credentialsResetNotice(added.data, selectedUser.email, t) ?? '')
       setSelectedUser(null)
 
       // Refresh users list
@@ -498,7 +505,7 @@ export default function TenantsTab() {
 
   const getInitials = (name: string, email: string) => {
     if (name) {
-      const parts = name.split(' ')
+      const parts = name.trim().split(/\s+/)
 
       return parts.length > 1 ? `${parts[0][0]}${parts[1][0]}`.toUpperCase() : name[0].toUpperCase()
     }
@@ -635,7 +642,7 @@ export default function TenantsTab() {
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
             <Box>
               <Typography variant="h6">{t('tenants.title')}</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                 {t('tenants.subtitle')}
               </Typography>
             </Box>
@@ -669,6 +676,11 @@ export default function TenantsTab() {
           {error && (
             <Alert severity="error" onClose={() => setError('')} sx={{ mb: 1 }}>
               {error}
+            </Alert>
+          )}
+          {notice && (
+            <Alert severity="warning" onClose={() => setNotice('')} sx={{ mb: 1 }}>
+              {notice}
             </Alert>
           )}
           <TextField
@@ -715,13 +727,13 @@ export default function TenantsTab() {
                 <MenuItem value="iaas">
                   <Box>
                     <Typography variant="body2">{t('tenants.modelIaas')}</Typography>
-                    <Typography variant="caption" color="text.secondary">{t('tenants.modelIaasDesc')}</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('tenants.modelIaasDesc')}</Typography>
                   </Box>
                 </MenuItem>
                 <MenuItem value="msp">
                   <Box>
                     <Typography variant="body2">{t('tenants.modelMsp')}</Typography>
-                    <Typography variant="caption" color="text.secondary">{t('tenants.modelMspDesc')}</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('tenants.modelMspDesc')}</Typography>
                   </Box>
                 </MenuItem>
               </Select>
@@ -739,17 +751,17 @@ export default function TenantsTab() {
                   label={t('tenants.vmidRangeStart')}
                   value={form.vmidRangeStart}
                   onChange={(e) => setForm((f) => ({ ...f, vmidRangeStart: e.target.value.replace(/[^0-9]/g, '').slice(0, 9) }))}
-                  inputProps={{ inputMode: 'numeric' }}
+                  slotProps={{ htmlInput: { inputMode: 'numeric' } }}
                 />
                 <TextField
                   fullWidth
                   label={t('tenants.vmidRangeEnd')}
                   value={form.vmidRangeEnd}
                   onChange={(e) => setForm((f) => ({ ...f, vmidRangeEnd: e.target.value.replace(/[^0-9]/g, '').slice(0, 9) }))}
-                  inputProps={{ inputMode: 'numeric' }}
+                  slotProps={{ htmlInput: { inputMode: 'numeric' } }}
                 />
               </Box>
-              <Typography variant="caption" color={vmidRangeError ? 'error' : 'text.secondary'}>
+              <Typography variant="caption" sx={{ color: vmidRangeError ? 'error.main' : 'text.secondary' }}>
                 {vmidRangeError ?? t('tenants.vmidRangeHelp')}
               </Typography>
             </Box>
@@ -785,7 +797,7 @@ export default function TenantsTab() {
               <Box sx={{ display: 'flex', flexDirection: 'column' }}>
                 <Typography variant="body2">{t('tenants.active')}</Typography>
                 {!form.enabled && (
-                  <Typography variant="caption" color="warning.main">
+                  <Typography variant="caption" sx={{ color: 'warning.main' }}>
                     {t('tenants.lockedHint')}
                   </Typography>
                 )}
@@ -827,7 +839,7 @@ export default function TenantsTab() {
                             <Box>
                               <Typography variant="body2">{option.name || option.email}</Typography>
                               {option.name && (
-                                <Typography variant="caption" color="text.secondary">{option.email}</Typography>
+                                <Typography variant="caption" sx={{ color: 'text.secondary' }}>{option.email}</Typography>
                               )}
                             </Box>
                           </Box>
@@ -847,7 +859,7 @@ export default function TenantsTab() {
 
                   {/* Users list */}
                   {tenantUsers.length === 0 ? (
-                    <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+                    <Typography variant="body2" sx={{ color: 'text.secondary', textAlign: 'center', py: 2 }}>
                       {t('tenants.noUsers')}
                     </Typography>
                   ) : (
@@ -948,7 +960,7 @@ export default function TenantsTab() {
 
                   {/* Owned connections list */}
                   {ownedConnections.length === 0 ? (
-                    <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+                    <Typography variant="body2" sx={{ color: 'text.secondary', textAlign: 'center', py: 2 }}>
                       {t('tenants.noConnections')}
                     </Typography>
                   ) : (

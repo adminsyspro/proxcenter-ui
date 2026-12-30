@@ -8,8 +8,14 @@ import { useState, type ReactNode } from 'react'
 
 import { useTranslations } from 'next-intl'
 
+import { secretRetypeText } from '@/lib/crypto/secretRetypeText'
+
 import { Alert, Box, Button, Card, CardContent, Chip, CircularProgress, TextField, Typography } from '@mui/material'
 
+import { buildScopeOptions } from '@/app/(dashboard)/security/rbac/scope-options'
+import type { GroupRoleEntry } from '@/lib/auth/groupMapping'
+import type { LdapGrant } from '@/lib/auth/ldap'
+import { savedExtras } from '@/lib/settings/mappingRows'
 import type {
   FilterGroupCheck,
   LdapDiagnosticEvaluation,
@@ -83,7 +89,9 @@ interface DiagnosticData {
 interface Props {
   /** The LDAP form state, saved or not. */
   config: Record<string, any>
-  groupMappings: { group: string; role: string }[]
+  groupMappings: GroupRoleEntry[]
+  /** Where the targets of the scoped rows are looked for, null until loaded. */
+  inventory?: unknown
   roleLabel: (roleId: string) => string
   disabled?: boolean
 }
@@ -93,14 +101,14 @@ const mono = { fontFamily: 'monospace', fontSize: '0.8125rem', wordBreak: 'break
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Box sx={{ mt: 2 }}>
-      <Typography variant='body2' fontWeight={700} sx={{ mb: 0.5 }}>{title}</Typography>
+      <Typography variant='body2' sx={{ fontWeight: 700, mb: 0.5 }}>{title}</Typography>
       {children}
     </Box>
   )
 }
 
 /** Read-only user lookup: why this username can or cannot sign in, and with which role. */
-export function LdapUserLookupDiagnostic({ config, groupMappings, roleLabel, disabled }: Props) {
+export function LdapUserLookupDiagnostic({ config, groupMappings, inventory = null, roleLabel, disabled }: Readonly<Props>) {
   const t = useTranslations()
   const [username, setUsername] = useState('')
   const [running, setRunning] = useState(false)
@@ -118,7 +126,7 @@ export function LdapUserLookupDiagnostic({ config, groupMappings, roleLabel, dis
         body: JSON.stringify({
           ...config,
           group_role_mapping: groupMappings
-            .map(m => ({ group: (m.group || '').trim(), role: m.role }))
+            .map(m => ({ group: (m.group || '').trim(), role: m.role, ...savedExtras(m) }))
             .filter(m => m.group && m.role),
           test_username: username,
         }),
@@ -126,7 +134,9 @@ export function LdapUserLookupDiagnostic({ config, groupMappings, roleLabel, dis
       const json = await res.json().catch(() => ({}))
       if (!res.ok || !json.success) {
         const code = json.error || ''
-        if (code === 'orchestrator_outdated' || code === 'username_required') setError(t(`ldap.diag.error.${code}`))
+        const retype = secretRetypeText(json, t)
+        if (retype) setError(retype)
+        else if (code === 'orchestrator_outdated' || code === 'username_required') setError(t(`ldap.diag.error.${code}`))
         else setError(t('ldap.diag.error.generic', { error: json.detail || code || `HTTP ${res.status}` }))
         return
       }
@@ -141,7 +151,7 @@ export function LdapUserLookupDiagnostic({ config, groupMappings, roleLabel, dis
   return (
     <Card variant='outlined' data-testid='ldap-user-lookup'>
       <CardContent>
-        <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
           <i className='ri-user-search-line' style={{ color: '#f59e0b' }} />
           {t('ldap.diag.title')}
         </Typography>
@@ -161,7 +171,7 @@ export function LdapUserLookupDiagnostic({ config, groupMappings, roleLabel, dis
             disabled={disabled}
             helperText={t('ldap.diag.usernameHelper')}
             sx={{ flex: '1 1 320px' }}
-            inputProps={{ 'data-testid': 'ldap-diag-username', autoComplete: 'off' }}
+            slotProps={{ htmlInput: { 'data-testid': 'ldap-diag-username', autoComplete: 'off' } }}
           />
           <Button
             variant='outlined'
@@ -174,13 +184,13 @@ export function LdapUserLookupDiagnostic({ config, groupMappings, roleLabel, dis
         </Box>
 
         {error && <Alert severity='error' sx={{ mt: 2 }}>{error}</Alert>}
-        {data && <DiagnosticResult data={data} groupAttribute={config.group_attribute || 'memberOf'} roleLabel={roleLabel} />}
+        {data && <DiagnosticResult data={data} groupAttribute={config.group_attribute || 'memberOf'} inventory={inventory} roleLabel={roleLabel} />}
       </CardContent>
     </Card>
   )
 }
 
-function DiagnosticResult({ data, groupAttribute, roleLabel }: { data: DiagnosticData; groupAttribute: string; roleLabel: (id: string) => string }) {
+function DiagnosticResult({ data, groupAttribute, inventory, roleLabel }: Readonly<{ data: DiagnosticData; groupAttribute: string; inventory: unknown; roleLabel: (id: string) => string }>) {
   const t = useTranslations()
   const { lookup, evaluation, account } = data
   const subject = evaluation.subject
@@ -273,28 +283,7 @@ function DiagnosticResult({ data, groupAttribute, roleLabel }: { data: Diagnosti
       )}
 
       {subject && evaluation.role && (
-        <Section title={blocker === null ? t('ldap.diag.role.title') : t('ldap.diag.role.titleIfAdmitted')}>
-          <Typography variant='body2' data-testid='ldap-diag-role'>
-            {evaluation.role.roleId
-              ? t('ldap.diag.role.mapped', { role: roleLabel(evaluation.role.roleId), group: evaluation.role.matchedGroup || '' })
-              : account?.exists
-                ? t('ldap.diag.role.keepExisting')
-                : t('ldap.diag.role.defaultNew', { role: roleLabel(evaluation.role.defaultRoleId) })}
-          </Typography>
-          {evaluation.role.nestedOnly.length > 0 && (
-            <Typography variant='body2'>{t('ldap.diag.role.nestedOnly', { groups: evaluation.role.nestedOnly.join(', ') })}</Typography>
-          )}
-          {account && (
-            <Typography variant='body2' sx={{ opacity: 0.8 }}>
-              {!account.exists
-                ? t('ldap.diag.account.new', { email: account.email })
-                : account.enabled === false
-                  ? t('ldap.diag.account.disabled', { email: account.email })
-                  : t('ldap.diag.account.existing', { email: account.email })}
-            </Typography>
-          )}
-          <Typography variant='body2' sx={{ mt: 1, opacity: 0.7 }}>{t('ldap.diag.eligibilityVsRole')}</Typography>
-        </Section>
+        <RoleSection role={evaluation.role} admitted={blocker === null} account={account} inventory={inventory} roleLabel={roleLabel} />
       )}
 
       {evaluation.hints.length > 0 && (
@@ -304,6 +293,73 @@ function DiagnosticResult({ data, groupAttribute, roleLabel }: { data: Diagnosti
           ))}
         </Box>
       )}
+    </Box>
+  )
+}
+
+interface RoleSectionProps {
+  role: NonNullable<DiagnosticData['evaluation']['role']>
+  /** False when an earlier step refuses the user: the role is then hypothetical. */
+  admitted: boolean
+  account: DiagnosticData['account']
+  inventory: unknown
+  roleLabel: (id: string) => string
+}
+
+/** What the mapping gives this user, and the account it applies to. */
+function RoleSection({ role, admitted, account, inventory, roleLabel }: Readonly<RoleSectionProps>) {
+  const t = useTranslations()
+  return (
+    <Section title={admitted ? t('ldap.diag.role.title') : t('ldap.diag.role.titleIfAdmitted')}>
+      {role.grants ? (
+        <GrantList grants={role.grants} inventory={inventory} roleLabel={roleLabel} />
+      ) : (
+        <Typography variant='body2' data-testid='ldap-diag-role'>
+          {role.roleId
+            ? t('ldap.diag.role.mapped', { role: roleLabel(role.roleId), group: role.matchedGroup || '' })
+            : account?.exists
+              ? t('ldap.diag.role.keepExisting')
+              : t('ldap.diag.role.defaultNew', { role: roleLabel(role.defaultRoleId) })}
+        </Typography>
+      )}
+      {role.nestedOnly.length > 0 && (
+        <Typography variant='body2'>{t('ldap.diag.role.nestedOnly', { groups: role.nestedOnly.join(', ') })}</Typography>
+      )}
+      {account && (
+        <Typography variant='body2' sx={{ opacity: 0.8 }}>
+          {!account.exists
+            ? t('ldap.diag.account.new', { email: account.email })
+            : account.enabled === false
+              ? t('ldap.diag.account.disabled', { email: account.email })
+              : t('ldap.diag.account.existing', { email: account.email })}
+        </Typography>
+      )}
+      <Typography variant='body2' sx={{ mt: 1, opacity: 0.7 }}>{t('ldap.diag.eligibilityVsRole')}</Typography>
+    </Section>
+  )
+}
+
+/** Every grant of an authoritative mapping, and the targets that match nothing. */
+function GrantList({ grants, inventory, roleLabel }: Readonly<{ grants: LdapGrant[]; inventory: unknown; roleLabel: (id: string) => string }>) {
+  const t = useTranslations()
+  if (grants.length === 0) return <Typography variant='body2' data-testid='ldap-diag-role'>{t('ldap.diag.role.noGrant')}</Typography>
+
+  return (
+    <Box data-testid='ldap-diag-role' sx={{ maxHeight: 320, overflowY: 'auto' }}>
+      {grants.map(({ roleId, group, scope, target }) => {
+        const role = roleLabel(roleId)
+        if (!scope) return <Typography key={`${roleId} ${group}`} variant='body2'>{t('ldap.diag.role.mapped', { role, group })}</Typography>
+        const found = buildScopeOptions(inventory, scope, t).find(o => o.id === target)
+        return (
+          <Typography key={`${roleId} ${scope} ${target}`} variant='body2'>
+            {t('ldap.diag.role.grantOn', { role, scope: t(`rbac.scopes.${scope}`), target: found?.label ?? target ?? '', group })}
+            {found?.sublabel ? ` (${found.sublabel})` : ''}
+            {!!inventory && !found && (
+              <Box component='span' sx={{ color: 'warning.main' }}> ({t('ldap.diag.role.targetUnknown')})</Box>
+            )}
+          </Typography>
+        )
+      })}
     </Box>
   )
 }

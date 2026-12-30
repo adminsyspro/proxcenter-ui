@@ -45,10 +45,10 @@ function MemberRow({ row, status, cluster, open, onToggle }: Readonly<{ row: Row
         <StatusIcon type='vm' vmType={row.type} status={status} />
         {cluster !== null && <ClusterChip connectionId={row.connectionId} name={cluster} compact />}
         <TruncatedText text={row.name} fontWeight={600} sx={{ flex: '0 1 auto', minWidth: 0 }} />
-        <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }}>{`${row.vmid} · ${row.node}`}</Typography>
+        <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flex: '1 1 0', minWidth: 0 }}>{`${row.vmid} · ${row.node}`}</Typography>
         <Chip size='small' variant='outlined' icon={<i className='ri-shield-fill' style={{ fontSize: 14 }} />} label={row.zone} sx={{ flexShrink: 1, minWidth: 0, maxWidth: 140 }} />
         <FilterStateChip state={rowState(row)} />
-        <Typography noWrap variant='body2' color='text.secondary' sx={{ flexShrink: 0, width: 96, textAlign: 'right' }}>{t('addresses', { count: allowedCount(row) })}</Typography>
+        <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flexShrink: 0, width: 96, textAlign: 'right' }}>{t('addresses', { count: allowedCount(row) })}</Typography>
       </Box>
       <Collapse in={open} unmountOnExit>
         <Box sx={{ pl: 5, pb: 1, minWidth: 0 }}>
@@ -100,7 +100,7 @@ export default function IPFilterDetailsDialog({ connectionId, clusterIds, cluste
       <DialogTitle id='microseg-ipfilter-details-title' sx={ONE_LINE_SX}>{t('title')}</DialogTitle>
       <DialogContent dividers>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 36, minWidth: 0 }}>
-          <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }}>{t('count', { count: shown.length })}</Typography>
+          <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flex: '1 1 0', minWidth: 0 }}>{t('count', { count: shown.length })}</Typography>
           <FormControlLabel
             control={<Checkbox size='small' checked={onlyAttention} onChange={e => setOnlyAttention(e.target.checked)} />}
             label={<Typography variant='body2' noWrap>{t('onlyAttention')}</Typography>}
@@ -111,12 +111,12 @@ export default function IPFilterDetailsDialog({ connectionId, clusterIds, cluste
         {reads.loading && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 1 }}>
             <CircularProgress size={18} />
-            <Typography color='text.secondary' noWrap>{t('loading')}</Typography>
+            <Typography sx={{ color: 'text.secondary' }} noWrap>{t('loading')}</Typography>
           </Box>
         )}
-        {waiting && <Typography variant='body2' color='text.secondary' noWrap>{tm('waitingFirstCheck')}</Typography>}
+        {waiting && <Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap>{tm('waitingFirstCheck')}</Typography>}
         {!reads.loading && !waiting && error == null && shown.length === 0 && (
-          <Typography variant='body2' color='text.disabled' noWrap>{t(onlyAttention ? 'emptyAttention' : 'empty')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.disabled' }} noWrap>{t(onlyAttention ? 'emptyAttention' : 'empty')}</Typography>
         )}
         <Box role='list' aria-label={t('title')}>
           {paged.rows.map(row => (

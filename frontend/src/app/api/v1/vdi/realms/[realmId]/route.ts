@@ -32,8 +32,8 @@ async function handlePatch(req: Request, ctx: Ctx) {
   let updated
   try {
     updated = await prisma.vdiRealm.update({ where: { id: realm.id }, data: patch, include: withPortals })
-  } catch (e: any) {
-    if (e?.code === "P2002") return vdiCode("name_taken", 409)
+  } catch (e: unknown) {
+    if ((e as { code?: string } | null)?.code === "P2002") return vdiCode("name_taken", 409)
     throw e
   }
   await audit({ action: "vdi.realm.update", category: "vdi", resourceType: "vdi_realm", resourceId: updated.id, resourceName: updated.name, details: { tenantId: updated.tenantId, changes: patch } })

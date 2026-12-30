@@ -6,6 +6,7 @@
 import { createHmac, randomBytes } from "node:crypto"
 
 import { constantTimeStringEqual } from "@/lib/crypto/constantTime"
+import { pepper } from "@/lib/crypto/keyring/state"
 
 const PREFIX_RANDOM_CHARS = 8
 
@@ -18,9 +19,10 @@ export function extractTokenPrefix(secret: string): string | null {
 }
 
 export function hashApiToken(secret: string): string {
-  const pepper = process.env.APP_SECRET || ""
-  if (!pepper) throw new Error("APP_SECRET is required to hash API tokens")
-  return createHmac("sha256", pepper).update(secret, "utf8").digest("hex")
+  // The stored pepper never rotates (roadmap#311); APP_SECRET until one is stored.
+  const key = pepper()
+  if (!key) throw new Error("APP_SECRET is required to hash API tokens")
+  return createHmac("sha256", key).update(secret, "utf8").digest("hex")
 }
 
 // Shared constant-time compare (frontend/src/lib/crypto/constantTime.ts):

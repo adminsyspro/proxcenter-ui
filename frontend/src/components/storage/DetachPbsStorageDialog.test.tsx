@@ -81,7 +81,7 @@ describe('DetachPbsStorageDialog', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(message)
-    expect(alert).toHaveClass(`MuiAlert-standard${severity}`)
+    expect(alert).toHaveClass(`MuiAlert-standard MuiAlert-color${severity}`)
     expect(remove).toHaveBeenCalledTimes(1)
     expect(props.onDetached).toHaveBeenCalledTimes(1)
     expect(props.onClose).not.toHaveBeenCalled()
@@ -107,7 +107,7 @@ describe('DetachPbsStorageDialog', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('The cluster is unreachable.')
-    expect(alert).toHaveClass('MuiAlert-standardError')
+    expect(alert).toHaveClass('MuiAlert-standard MuiAlert-colorError')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Detach' })).toBeEnabled())
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()

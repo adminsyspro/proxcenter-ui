@@ -5,7 +5,8 @@ import { PERMISSIONS } from "@/lib/rbac"
 import { requireProviderAdmin } from "@/lib/tenant/providerGuard"
 import { prisma } from "@/lib/db/prisma"
 import { bindPasswordOrSaved } from "@/lib/auth/ldap"
-import { normalizeGroupRoleEntries } from "@/lib/auth/groupMapping"
+import { SecretRetypeRequired, secretRetypeBody } from "@/lib/crypto/savedSecret"
+import { groupMappingError, normalizeGroupRoleEntries, normalizeMappingStrategy } from "@/lib/auth/groupMapping"
 import { evaluateLdapLookup, type LdapLookupResult } from "@/lib/auth/ldapDiagnostic"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
 
@@ -42,7 +43,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: "username_required" }, { status: 400 })
     }
 
-    const bindPassword = await bindPasswordOrSaved(body.bind_dn, body.bind_password)
+    // The same refusal as a save: a dropped row would make the answer wrong.
+    const mappingError = groupMappingError(body.group_role_mapping)
+    if (mappingError) return NextResponse.json({ success: false, error: mappingError }, { status: 400 })
+
+    const bindPassword = await bindPasswordOrSaved(body)
 
     const headers: Record<string, string> = { "Content-Type": "application/json" }
     if (ORCHESTRATOR_API_KEY) headers["X-API-Key"] = ORCHESTRATOR_API_KEY
@@ -92,6 +97,7 @@ export async function POST(req: Request) {
           ? body.allowed_groups.map((g: unknown) => String(g).trim()).filter(Boolean)
           : [],
         groupRoleMapping: normalizeGroupRoleEntries(body.group_role_mapping),
+        groupMappingStrategy: normalizeMappingStrategy(body.group_mapping_strategy),
         defaultRole: typeof body.default_role === "string" ? body.default_role : "",
       },
       username,
@@ -133,6 +139,9 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ success: true, data: { lookup, evaluation, account } })
   } catch (error: any) {
+    if (error instanceof SecretRetypeRequired) {
+      return NextResponse.json({ success: false, ...secretRetypeBody() }, { status: 400 })
+    }
     console.error("LDAP diagnosis error:", error)
     return NextResponse.json({ success: false, error: error?.message || "LDAP diagnosis failed" }, { status: 500 })
   }

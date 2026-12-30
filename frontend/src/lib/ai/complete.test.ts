@@ -143,12 +143,36 @@ describe('completeText', () => {
     expect(bodyOf()).toMatchObject({ model: 'gpt', max_tokens: 100 })
   })
 
+  it('asks the Responses API on the OpenAI platform, with room for reasoning (#1606)', async () => {
+    fetchMock.mockResolvedValue(reply({ output: [{ type: 'reasoning' }, { type: 'message', content: [{ type: 'output_text', text: '{"a":1}' }] }] }))
+
+    await expect(completeText({ provider: 'openai', model: 'gpt-6-luna', baseUrl: 'https://api.openai.com/v1', apiKey: 'k' }, request)).resolves.toBe('{"a":1}')
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/responses')
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer k')
+    expect(bodyOf()).toEqual({ model: 'gpt-6-luna', instructions: 'be brief', input: 'hello', store: false, max_output_tokens: 4096 })
+  })
+
+  it('leaves the instructions out with no system prompt on the Responses API', async () => {
+    fetchMock.mockResolvedValue(reply({ output: [] }))
+
+    await expect(completeText({ provider: 'openai', model: 'm', baseUrl: 'https://api.openai.com/v1', apiKey: 'k' }, { ...request, system: '' })).resolves.toBe('')
+    expect(bodyOf()).not.toHaveProperty('instructions')
+  })
+
+  it('names the status when the Responses API refuses', async () => {
+    fetchMock.mockResolvedValue(new Response('{}', { status: 429 }))
+
+    await expect(completeText({ provider: 'openai', model: 'm', baseUrl: 'https://api.openai.com/v1', apiKey: 'k' }, request)).rejects.toThrow('OpenAI error 429')
+  })
+
   it('calls Anthropic with the system apart and joins the text blocks', async () => {
     fetchMock.mockResolvedValue(reply({ content: [{ type: 'text', text: 'a' }, { type: 'tool_use' }, { type: 'text', text: 'b' }] }))
 
     await expect(completeText({ provider: 'anthropic', model: 'c', baseUrl: 'https://anth', apiKey: 'k' }, request)).resolves.toBe('ab')
     expect(fetchMock.mock.calls[0][1].headers['x-api-key']).toBe('k')
     expect(bodyOf()).toMatchObject({ system: 'be brief', messages: [{ role: 'user', content: 'hello' }] })
+    // Thinking counts toward the cap: never below 4096 on Anthropic (#1606).
+    expect(bodyOf().max_tokens).toBe(4096)
   })
 
   it('throws on an HTTP error from any provider', async () => {

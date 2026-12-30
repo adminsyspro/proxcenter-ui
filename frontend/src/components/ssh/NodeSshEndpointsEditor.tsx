@@ -158,7 +158,7 @@ export default function NodeSshEndpointsEditor({ connectionId, nodeNames, defaul
   const visible = (nodeNames ?? order).filter(name => rows[name])
   if (visible.length === 0) {
     return (
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
         {t('settings.sshNodeEndpoints.noNodes')}
       </Typography>
     )
@@ -167,7 +167,7 @@ export default function NodeSshEndpointsEditor({ connectionId, nodeNames, defaul
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       {!canEdit && !rbac.loading && (
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
           {t('settings.sshNodeEndpoints.readOnlyHint')}
         </Typography>
       )}
@@ -209,7 +209,7 @@ export default function NodeSshEndpointsEditor({ connectionId, nodeNames, defaul
                     <li key={key} {...rest}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <span style={MONO}>{ip}</span>
-                        <Typography variant='caption' color='text.secondary'>
+                        <Typography variant='caption' sx={{ color: 'text.secondary' }}>
                           {iface?.iface}{iface?.gateway ? ' (gw)' : ''}
                         </Typography>
                       </Box>
@@ -222,7 +222,7 @@ export default function NodeSshEndpointsEditor({ connectionId, nodeNames, defaul
                     label={t('settings.sshNodeEndpoints.address')}
                     placeholder={t('settings.sshNodeEndpoints.addressPlaceholder')}
                     onBlur={() => void commit(node, row.address, row.port)}
-                    slotProps={{ inputLabel: { shrink: true }, htmlInput: { ...params.inputProps, style: MONO } }}
+                    slotProps={{ ...params.slotProps, inputLabel: { shrink: true }, htmlInput: { ...params.slotProps.htmlInput, style: MONO } }}
                   />
                 )}
               />

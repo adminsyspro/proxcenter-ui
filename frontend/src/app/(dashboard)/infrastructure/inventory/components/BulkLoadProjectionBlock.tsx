@@ -31,7 +31,7 @@ export default function BulkLoadProjectionBlock({ rows, nodeStatus }: Readonly<{
   return (
     <Box data-testid="bulk-load-projection">
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-        <Typography variant="subtitle2" fontWeight={600}>{t('loadProjectionTitle')}</Typography>
+        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('loadProjectionTitle')}</Typography>
         <Box sx={{ flex: 1 }} />
         <Tooltip title={help}>
           <Box component="i" className="ri-information-line" aria-label={help} sx={{ fontSize: 15, color: 'text.secondary', cursor: 'help' }} />
@@ -40,8 +40,8 @@ export default function BulkLoadProjectionBlock({ rows, nodeStatus }: Readonly<{
       <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, px: 1.5, py: 0.75 }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(90px, auto) 1fr 1fr', columnGap: 2, rowGap: 0.75, alignItems: 'center' }}>
           <Box />
-          <Typography variant="caption" color="text.secondary">{t('loadProjectionMem')}</Typography>
-          <Typography variant="caption" color="text.secondary">{t('loadProjectionCpu')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('loadProjectionMem')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('loadProjectionCpu')}</Typography>
           {rows.map(r => (
             <React.Fragment key={r.node}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }} data-testid={`bulk-projection-node-${r.node}`}>
@@ -49,7 +49,7 @@ export default function BulkLoadProjectionBlock({ rows, nodeStatus }: Readonly<{
                 <Typography variant="caption" noWrap sx={{ fontWeight: 600 }}>{r.node}</Typography>
                 {r.guests_in > 0 && (
                   <Tooltip title={t('loadProjectionIncoming', { count: r.guests_in, vcpus: r.vcpus_in })}>
-                    <Typography variant="caption" color="text.secondary" noWrap>{`+${r.guests_in}`}</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>{`+${r.guests_in}`}</Typography>
                   </Tooltip>
                 )}
               </Box>
@@ -59,7 +59,7 @@ export default function BulkLoadProjectionBlock({ rows, nodeStatus }: Readonly<{
                   <LoadBar before={r.cpu_before} after={r.cpu_after} limit={CPU_LIMIT} testId={`bulk-projection-cpu-${r.node}`} />
                 </>
               ) : (
-                <Typography variant="caption" color="text.secondary" sx={{ gridColumn: 'span 2' }}>{t('loadProjectionUnknown')}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary', gridColumn: 'span 2' }}>{t('loadProjectionUnknown')}</Typography>
               )}
             </React.Fragment>
           ))}

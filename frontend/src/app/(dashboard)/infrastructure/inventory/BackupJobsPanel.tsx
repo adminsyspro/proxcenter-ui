@@ -628,7 +628,7 @@ export default function BackupJobsPanel({ connectionId, onError }: BackupJobsPan
     <Box sx={{ p: 2 }}>
       {/* Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Typography variant="subtitle1" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
           <i className="ri-calendar-schedule-line" style={{ fontSize: 20, opacity: 0.7 }} />
           {t('inventory.backupJobs')}
         </Typography>
@@ -987,12 +987,12 @@ export default function BackupJobsPanel({ connectionId, onError }: BackupJobsPan
               />
 
               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, opacity: formData.keepAll ? 0.4 : 1, pointerEvents: formData.keepAll ? 'none' : 'auto' }}>
-                <TextField size="small" type="number" label={t('backup.keepLast')} value={formData.keepLast} onChange={(e) => setFormData(prev => ({ ...prev, keepLast: e.target.value }))} inputProps={{ min: 0 }} />
-                <TextField size="small" type="number" label={t('backup.keepHourly')} value={formData.keepHourly} onChange={(e) => setFormData(prev => ({ ...prev, keepHourly: e.target.value }))} inputProps={{ min: 0 }} />
-                <TextField size="small" type="number" label={t('backup.keepDaily')} value={formData.keepDaily} onChange={(e) => setFormData(prev => ({ ...prev, keepDaily: e.target.value }))} inputProps={{ min: 0 }} />
-                <TextField size="small" type="number" label={t('backup.keepWeekly')} value={formData.keepWeekly} onChange={(e) => setFormData(prev => ({ ...prev, keepWeekly: e.target.value }))} inputProps={{ min: 0 }} />
-                <TextField size="small" type="number" label={t('backup.keepMonthly')} value={formData.keepMonthly} onChange={(e) => setFormData(prev => ({ ...prev, keepMonthly: e.target.value }))} inputProps={{ min: 0 }} />
-                <TextField size="small" type="number" label={t('backup.keepYearly')} value={formData.keepYearly} onChange={(e) => setFormData(prev => ({ ...prev, keepYearly: e.target.value }))} inputProps={{ min: 0 }} />
+                <TextField size="small" type="number" label={t('backup.keepLast')} value={formData.keepLast} onChange={(e) => setFormData(prev => ({ ...prev, keepLast: e.target.value }))} slotProps={{ htmlInput: { min: 0 } }} />
+                <TextField size="small" type="number" label={t('backup.keepHourly')} value={formData.keepHourly} onChange={(e) => setFormData(prev => ({ ...prev, keepHourly: e.target.value }))} slotProps={{ htmlInput: { min: 0 } }} />
+                <TextField size="small" type="number" label={t('backup.keepDaily')} value={formData.keepDaily} onChange={(e) => setFormData(prev => ({ ...prev, keepDaily: e.target.value }))} slotProps={{ htmlInput: { min: 0 } }} />
+                <TextField size="small" type="number" label={t('backup.keepWeekly')} value={formData.keepWeekly} onChange={(e) => setFormData(prev => ({ ...prev, keepWeekly: e.target.value }))} slotProps={{ htmlInput: { min: 0 } }} />
+                <TextField size="small" type="number" label={t('backup.keepMonthly')} value={formData.keepMonthly} onChange={(e) => setFormData(prev => ({ ...prev, keepMonthly: e.target.value }))} slotProps={{ htmlInput: { min: 0 } }} />
+                <TextField size="small" type="number" label={t('backup.keepYearly')} value={formData.keepYearly} onChange={(e) => setFormData(prev => ({ ...prev, keepYearly: e.target.value }))} slotProps={{ htmlInput: { min: 0 } }} />
               </Box>
             </Stack>
           )}
@@ -1045,7 +1045,7 @@ export default function BackupJobsPanel({ connectionId, onError }: BackupJobsPan
                   onChange={(e) => setFormData(prev => ({ ...prev, bwlimit: e.target.value }))}
                   placeholder="Fallback"
                   helperText="MiB/s"
-                  inputProps={{ min: 0 }}
+                  slotProps={{ htmlInput: { min: 0 } }}
                 />
                 <TextField
                   size="small"
@@ -1054,7 +1054,7 @@ export default function BackupJobsPanel({ connectionId, onError }: BackupJobsPan
                   value={formData.zstd}
                   onChange={(e) => setFormData(prev => ({ ...prev, zstd: e.target.value }))}
                   placeholder="Fallback"
-                  inputProps={{ min: 0 }}
+                  slotProps={{ htmlInput: { min: 0 } }}
                 />
               </Box>
 
@@ -1066,7 +1066,7 @@ export default function BackupJobsPanel({ connectionId, onError }: BackupJobsPan
                 onChange={(e) => setFormData(prev => ({ ...prev, ioWorkers: e.target.value }))}
                 placeholder="Fallback"
                 helperText={t('backup.ioWorkersHelp')}
-                inputProps={{ min: 0 }}
+                slotProps={{ htmlInput: { min: 0 } }}
               />
 
               <FormControlLabel

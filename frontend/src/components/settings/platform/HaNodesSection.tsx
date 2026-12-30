@@ -63,10 +63,10 @@ function NodeRow({ node }: Readonly<{ node: HaNode }>) {
           <img src={dark ? '/images/proxcenter-logo-dark.svg' : '/images/proxcenter-logo-light.svg'} alt='' width={15} height={15} />
           <Box sx={{ position: 'absolute', right: -1, bottom: -1, width: 7, height: 7, borderRadius: '50%', bgcolor: STATE_COLOR[node.state], border: '1px solid', borderColor: 'background.paper' }} />
         </Box>
-        <Typography variant='body2' fontWeight={600} noWrap>
+        <Typography variant='body2' sx={{ fontWeight: 600 }} noWrap>
           {node.name}
         </Typography>
-        <Typography variant='body2' color='text.secondary' noWrap>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }} noWrap>
           {node.address}
         </Typography>
       </Box>
@@ -74,13 +74,13 @@ function NodeRow({ node }: Readonly<{ node: HaNode }>) {
         <Typography variant='body2'>{roleKey ? tha(roleKey) : t('ha.dbUnreachable')}</Typography>
         {node.holdsVip && <Chip size='small' color='primary' label='VIP' sx={{ height: 20 }} />}
       </Box>
-      <Typography variant='body2' color='text.secondary'>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>
         {node.version ?? DASH}
       </Typography>
-      <Typography variant='body2' color='text.secondary' sx={{ textAlign: 'right' }}>
+      <Typography variant='body2' sx={{ color: 'text.secondary', textAlign: 'right' }}>
         {node.host ? t('ha.loadValue', { load: node.host.load1.toFixed(2), cpus: node.host.cpus }) : DASH}
       </Typography>
-      <Typography variant='body2' color='text.secondary' sx={{ textAlign: 'right' }}>
+      <Typography variant='body2' sx={{ color: 'text.secondary', textAlign: 'right' }}>
         {node.host && node.host.memTotalBytes > 0
           ? `${formatBytes(memUsed, 1)} (${Math.round(percent(memUsed, node.host.memTotalBytes))} %)`
           : DASH}
@@ -111,11 +111,11 @@ export default function HaNodesSection({ ha }: Readonly<{ ha: HaInfo }>) {
       <CardContent sx={{ '&:last-child': { pb: 2 } }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, flexWrap: 'wrap' }}>
           <i className='ri-shield-check-line' style={{ fontSize: 18 }} />
-          <Typography variant='subtitle1' fontWeight={700} sx={{ flex: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, flex: 1 }}>
             {t('ha.title')}
           </Typography>
           {ha.vip && (
-            <Typography variant='body2' color='text.secondary'>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>
               {t('ha.vip', { address: ha.vip })}
             </Typography>
           )}
@@ -125,13 +125,13 @@ export default function HaNodesSection({ ha }: Readonly<{ ha: HaInfo }>) {
         <Box sx={{ overflowX: 'auto' }}>
           <Box sx={{ minWidth: 1250 }}>
             <Box sx={{ ...ROW_SX, minHeight: 28, color: 'text.secondary' }}>
-              <Typography variant='caption' fontWeight={600}>{t('ha.node')}</Typography>
-              <Typography variant='caption' fontWeight={600}>{t('ha.role')}</Typography>
-              <Typography variant='caption' fontWeight={600}>{t('services.version')}</Typography>
-              <Typography variant='caption' fontWeight={600} sx={{ textAlign: 'right' }}>{t('ha.load')}</Typography>
-              <Typography variant='caption' fontWeight={600} sx={{ textAlign: 'right' }}>{t('services.memory')}</Typography>
+              <Typography variant='caption' sx={{ fontWeight: 600 }}>{t('ha.node')}</Typography>
+              <Typography variant='caption' sx={{ fontWeight: 600 }}>{t('ha.role')}</Typography>
+              <Typography variant='caption' sx={{ fontWeight: 600 }}>{t('services.version')}</Typography>
+              <Typography variant='caption' sx={{ fontWeight: 600, textAlign: 'right' }}>{t('ha.load')}</Typography>
+              <Typography variant='caption' sx={{ fontWeight: 600, textAlign: 'right' }}>{t('services.memory')}</Typography>
               {HA_SERVICES.map(service => (
-                <Typography key={service} variant='caption' fontWeight={600} sx={{ textAlign: 'center' }}>
+                <Typography key={service} variant='caption' sx={{ fontWeight: 600, textAlign: 'center' }}>
                   {service}
                 </Typography>
               ))}

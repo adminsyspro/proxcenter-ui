@@ -16,6 +16,7 @@ import {
 
 import VmsTable, { VmRow, TrendPoint } from '@/components/VmsTable'
 import { GuestSelectionBar, type GuestSelection } from '@/components/GuestSelection'
+import type { GuestTagsWritten } from '@/hooks/useWrittenGuestTags'
 import { AllVmItem } from '../InventoryTree'
 import type { InventorySelection } from '../types'
 
@@ -34,7 +35,7 @@ type GroupedVmsViewProps = {
   }[]
   allVms: AllVmItem[]
   onVmClick?: (vm: VmRow) => void
-  onVmAction: (vm: VmRow, action: 'start' | 'shutdown' | 'stop' | 'pause' | 'console' | 'details') => void
+  onVmAction: (vm: VmRow, action: 'start' | 'resume' | 'shutdown' | 'stop' | 'pause' | 'suspend' | 'reboot' | 'console' | 'details' | 'clone') => void
   onMigrate?: (vm: VmRow) => void
   onLoadTrendsBatch: (vms: VmRow[]) => Promise<Record<string, TrendPoint[]>>
   onSelect?: (sel: InventorySelection) => void
@@ -45,13 +46,15 @@ type GroupedVmsViewProps = {
   vdcNameByConn?: Map<string, string>
   nodeStatuses?: Map<string, string | undefined>  // #666: node column pastille, keyed `${connId}:${node}`
   guestSelection?: GuestSelection  // #1218: "Migrate selection" across the groups
+  /** The tags each guest ends with after a tag change of the selection (#1630). */
+  onTagsWritten?: GuestTagsWritten
   /** Action next to the expand/collapse buttons of the header (the Pools view's Create pool). */
   headerAction?: React.ReactNode
   /** Icon button at the end of a group row, before its count (the Pools view's Members). */
   groupAction?: { icon: string; label: string; show: (key: string) => boolean; onClick: (key: string) => void }
 }
 
-function GroupedVmsView({ title, icon, groups, allVms, onVmClick, onVmAction, onMigrate, onLoadTrendsBatch, onSelect, favorites, onToggleFavorite, migratingVmIds, showVdcColumn, vdcNameByConn, nodeStatuses, guestSelection, headerAction, groupAction }: Readonly<GroupedVmsViewProps>) {
+function GroupedVmsView({ title, icon, groups, allVms, onVmClick, onVmAction, onMigrate, onLoadTrendsBatch, onSelect, favorites, onToggleFavorite, migratingVmIds, showVdcColumn, vdcNameByConn, nodeStatuses, guestSelection, onTagsWritten, headerAction, groupAction }: Readonly<GroupedVmsViewProps>) {
   const t = useTranslations()
   // Par défaut, TOUS les groupes sont repliés
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -118,12 +121,12 @@ return next
             alignItems: 'center',
             justifyContent: 'space-between',
           }}>
-            <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
+            <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
               <i className={icon} style={{ fontSize: 18, opacity: 0.7 }} />
               {title} ({groups.length} {t('inventoryPage.groups')}, {allVms.length} VMs)
             </Typography>
-            <Stack direction="row" spacing={0.5} alignItems="center">
-              {guestSelection && <GuestSelectionBar selection={guestSelection} inline />}
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+              {guestSelection && <GuestSelectionBar selection={guestSelection} inline onTagsWritten={onTagsWritten} />}
               {headerAction}
               <MuiTooltip title={t('inventoryPage.expandAll')}>
                 <IconButton size="small" onClick={expandAll}>
@@ -175,7 +178,7 @@ return next
                         bgcolor: group.color
                       }} />
                     )}
-                    <Typography fontWeight={700} sx={{ flex: group.description ? 'none' : 1, fontSize: 13 }}>
+                    <Typography sx={{ fontWeight: 700, flex: group.description ? 'none' : 1, fontSize: 13 }}>
                       {group.label}
                     </Typography>
                     {group.description && (

@@ -4,8 +4,10 @@ import { clampDays, loadBackupRunsRaw, loadRunTaskDetail, MAX_DAYS } from '@/lib
 import { filterBackupRunsForTenant, isTaskVisible, loadPoolByVmid, tenantMaySeeTaskDetail } from '@/lib/backups/vzdumpRunsTenant'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
+import { loadGuestEnds } from '@/lib/tasks/guestEnds'
 import { getCurrentTenantId } from '@/lib/tenant'
 import { getAllowedJobPools } from '@/lib/vdc/backupJobs'
+import { redactHostNamesDeep, tenantHostNames } from '@/lib/vdc/hostNames'
 import { residualEscapeRefusal } from '@/lib/api/pathParam'
 
 export const runtime = 'nodejs'
@@ -44,20 +46,22 @@ export async function GET(req: Request, ctx: RouteContext) {
 
     if (allowedPools !== null) {
       const days = clampDays(new URL(req.url).searchParams.get('days'))
-      const poolByVmid = await loadPoolByVmid(conn)
+      const [poolByVmid, guestEnds] = await Promise.all([loadPoolByVmid(conn), loadGuestEnds(conn, id)])
       const visibleIn = async (window: number) =>
-        isTaskVisible(filterBackupRunsForTenant(await loadBackupRunsRaw(conn, id, { days: window }), allowedPools, poolByVmid), node, decodedUpid)
+        isTaskVisible(filterBackupRunsForTenant(await loadBackupRunsRaw(conn, id, { days: window }), allowedPools, poolByVmid, guestEnds), node, decodedUpid)
 
       const visible = (await visibleIn(days)) || (days < MAX_DAYS && (await visibleIn(MAX_DAYS)))
       if (!visible) return NextResponse.json({ error: 'Task not found' }, { status: 404 })
 
       // The history can be seconds old: check the log actually served too.
       const detail = await loadRunTaskDetail(conn, node, decodedUpid)
-      if (!tenantMaySeeTaskDetail(detail, allowedPools, poolByVmid)) {
+      if (!tenantMaySeeTaskDetail(detail, allowedPools, poolByVmid, guestEnds)) {
         return NextResponse.json({ error: 'Task not found' }, { status: 404 })
       }
 
-      return NextResponse.json({ data: detail })
+      // A vDC tenant reads no host name in the log; the task keeps the node
+      // and UPID the drawer sends back.
+      return NextResponse.json({ data: redactHostNamesDeep(detail, await tenantHostNames(), ['node', 'upid']) })
     }
 
     return NextResponse.json({ data: await loadRunTaskDetail(conn, node, decodedUpid) })

@@ -1,11 +1,15 @@
 // src/lib/proxmox/client.ts
-import { Agent, request } from "undici"
+import { type Agent, request } from "undici"
 
 import { extractHostFromUrl, extractPortFromUrl, replaceHostInUrl } from "./urlUtils"
 import { getNodeIps, setNodeIps, getFailoverLock, setFailoverLock, incrementFailures, resetFailures, getFailureCount, FAILURE_THRESHOLD } from "../cache/nodeIpCache"
 import { isConnectionLicenseExcluded, licenseExcludedError, PveLicenseExcludedError } from "../license/exclusions"
 import { safeLog } from "../log/sanitize"
+import { undiciAgentFor, type TlsTrust } from "./tlsTrust"
+
+export { undiciAgentFor }
 import { readTimeoutEnv } from "../http/timeoutEnv"
+import { assertPlainApiPath } from "./apiPath"
 
 export { PveLicenseExcludedError }
 
@@ -32,28 +36,21 @@ export const PVE_SLOW_READ_TIMEOUT_MS = readTimeoutEnv("PVE_SLOW_READ_TIMEOUT_MS
 /** Short budget for liveness probes: primary recovery and failover candidates. */
 const PVE_PROBE_TIMEOUT_MS = 5_000
 
-// `allowH2: false` on every Agent: undici 8 enables HTTP/2 via ALPN by default,
-// pveproxy and the other hypervisor APIs were only ever exercised over HTTP/1.1.
-let defaultAgent: Agent | null = null
+/**
+ * The dispatcher of a connection checked against the system authorities, the
+ * one pveFetch uses when no trust anchor was confirmed (tlsTrust.ts builds
+ * every PVE dispatcher, `allowH2: false` included).
+ */
 export function getDefaultAgent(): Agent {
-  if (!defaultAgent) {
-    defaultAgent = new Agent({ connect: { timeout: CONNECT_TIMEOUT }, allowH2: false })
-  }
-  return defaultAgent
-}
-
-let insecureAgent: Agent | null = null
-export function getInsecureAgent(): Agent {
-  if (!insecureAgent) {
-    insecureAgent = new Agent({ connect: { rejectUnauthorized: false, timeout: CONNECT_TIMEOUT }, allowH2: false })
-  }
-  return insecureAgent
+  return undiciAgentFor({}, CONNECT_TIMEOUT)
 }
 
 export type ProxmoxClientOptions = {
   baseUrl: string
   apiToken: string
   insecureDev?: boolean
+  /** Confirmed certificate trust of the connection (roadmap#226), tlsTrust.ts. */
+  tls?: TlsTrust | null
   behindProxy?: boolean
   id?: string
 }
@@ -67,6 +64,24 @@ function isHardNetworkError(err: unknown): boolean {
   const cause = (err as any).cause
   const causeCode = String(cause?.code || cause?.message || "")
   return codes.some(c => msg.includes(c) || errCode.includes(c) || causeCode.includes(c))
+}
+
+/**
+ * The text of a Proxmox error as its caller may read it. A vDC tenant neither
+ * chooses nor reads its hosts, yet the request path names one and so does
+ * much of what Proxmox answers, and the routes hand the message over as is:
+ * the names go here, once. The provider, an MSP tenant and a job outside any
+ * request keep the whole text. Imported on the error path only: the tenant
+ * module reaches back to this client.
+ */
+async function withoutTenantHostNames(message: string): Promise<string> {
+  try {
+    const { redactHostNames, tenantHostNamesOrNull } = await import("../vdc/hostNames")
+
+    return redactHostNames(message, await tenantHostNamesOrNull())
+  } catch {
+    return message
+  }
 }
 
 /**
@@ -225,16 +240,29 @@ export function classifyPveError(err: unknown): PveErrorClass {
  * Circuit breaker states:
  *  - CLOSED: no cached failover, normal operation (try primary)
  *  - OPEN: cached failover exists, age < HALF_OPEN_INTERVAL_MS (use failover directly)
- *  - HALF_OPEN: cached failover exists, age >= HALF_OPEN_INTERVAL_MS (probe primary first)
+ *  - HALF_OPEN: cached failover exists, its probe delay elapsed (probe primary first)
+ *
+ * The primary is taken back only after RECOVERY_PROBES successful probes in a
+ * row, CONFIRM_PROBE_INTERVAL_MS apart, and the wait doubles after each failed
+ * probe up to MAX_PROBE_INTERVAL_MS. A saturated node answers now and then:
+ * returning to it on the first answer moved the whole connection back and
+ * forth between two nodes (roadmap#310). The orchestrator has the same rule.
  */
 type FailoverEntry = {
   url: string
-  cachedAt: number  // Date.now() when failover was cached
+  cachedAt: number  // Date.now() when failover was cached or last probed
   probing?: boolean
+  probeDelayMs?: number  // wait after cachedAt before the next probe
+  probeOk?: number       // successful probes in a row
+  probeFails?: number    // failed probes in a row, for the backoff
 }
 
 const FAILOVER_CACHE_KEY = "__proxcenter_failover_url_cache__" as const
 const HALF_OPEN_INTERVAL_MS = 60_000  // 60 seconds before retrying primary
+const MAX_PROBE_INTERVAL_MS = 8 * 60_000
+const MAX_PROBE_DOUBLINGS = 4
+export const RECOVERY_PROBES = 3
+const CONFIRM_PROBE_INTERVAL_MS = 30_000
 
 function getFailoverStore(): Map<string, FailoverEntry> {
   if (!(globalThis as any)[FAILOVER_CACHE_KEY]) {
@@ -251,7 +279,28 @@ function getFailoverUrl(connId: string): string | null {
 function isHalfOpen(connId: string): boolean {
   const entry = getFailoverStore().get(connId)
   if (!entry) return false
-  return (Date.now() - entry.cachedAt) >= HALF_OPEN_INTERVAL_MS
+  return (Date.now() - entry.cachedAt) >= (entry.probeDelayMs ?? HALF_OPEN_INTERVAL_MS)
+}
+
+/**
+ * Records the outcome of a recovery probe on the entry and reports whether the
+ * primary may be taken back. A failure restarts the count and doubles the wait.
+ */
+export function noteRecoveryProbe(entry: FailoverEntry, ok: boolean): boolean {
+  entry.cachedAt = Date.now()
+  if (!ok) {
+    entry.probeOk = 0
+    entry.probeFails = Math.min((entry.probeFails ?? 0) + 1, MAX_PROBE_DOUBLINGS)
+    entry.probeDelayMs = Math.min(HALF_OPEN_INTERVAL_MS * 2 ** entry.probeFails, MAX_PROBE_INTERVAL_MS)
+    return false
+  }
+  entry.probeFails = 0
+  entry.probeOk = (entry.probeOk ?? 0) + 1
+  if (entry.probeOk < RECOVERY_PROBES) {
+    entry.probeDelayMs = CONFIRM_PROBE_INTERVAL_MS
+    return false
+  }
+  return true
 }
 
 function setFailoverUrl(connId: string, url: string): void {
@@ -330,6 +379,7 @@ export async function pveFetch<T>(
 ): Promise<T> {
   if (!opts?.baseUrl) throw new Error("pveFetch: missing baseUrl")
   if (!opts?.apiToken) throw new Error("pveFetch: missing apiToken")
+  assertPlainApiPath(path)
 
   // slowRead lets a caller opt into the long budget by intent, so the number
   // stays owned here instead of being imported at every call site.
@@ -357,9 +407,9 @@ export async function pveFetch<T>(
   const isUnreachableEvidence = (err: unknown) =>
     isFailoverWorthy(classifyPveError(err), hasLongBudget, replaySafe)
 
-  const dispatcher = opts.insecureDev
-    ? getInsecureAgent()
-    : getDefaultAgent()
+  // The same dispatcher serves the failover nodes: a cluster authority vouches
+  // for every node, and each node certificate names its own address.
+  const dispatcher = undiciAgentFor(opts, CONNECT_TIMEOUT)
 
   // Headers
   const headers: Record<string, string> = {
@@ -425,7 +475,7 @@ export async function pveFetch<T>(
     const text = await res.body.text()
 
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw new PveApplicationError(`PVE ${res.statusCode} ${requestPath}: ${text}`, res.statusCode)
+      throw new PveApplicationError(await withoutTenantHostNames(`PVE ${res.statusCode} ${requestPath}: ${text}`), res.statusCode)
     }
 
     let json: any
@@ -486,13 +536,11 @@ export async function pveFetch<T>(
         // A liveness check must not execute a caller's write. Concurrent
         // requests keep using the fallback while this single probe runs.
         await doRequest(opts.baseUrl, PVE_PROBE_TIMEOUT_MS, true, true)
-        recovered = getFailoverStore().get(opts.id) === entry
+        recovered = noteRecoveryProbe(entry, true) && getFailoverStore().get(opts.id) === entry
       } catch (probeErr) {
-        // Primary still down, reset timer and use failover
-        entry.cachedAt = Date.now()
+        noteRecoveryProbe(entry, false)
         console.log(`[failover] Primary still down for connection ${safeLog(opts.id)}, staying on failover`)
       } finally {
-        entry.cachedAt = Date.now()
         entry.probing = false
       }
       if (recovered) {
@@ -562,7 +610,8 @@ export async function pveFetch<T>(
           let dbAlternatives = false
           try {
             const { prisma } = await import("../db/prisma")
-            const altCount = await prisma.managedHost.count({
+            // No host in the base URL: nothing to compare the alternatives with, fail fast below
+            const altCount = currentHost === null ? 0 : await prisma.managedHost.count({
               where: { connectionId: opts.id, enabled: true, ip: { not: null, notIn: [currentHost] } },
             })
             dbAlternatives = altCount > 0

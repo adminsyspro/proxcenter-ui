@@ -138,10 +138,10 @@ function EmptyState({ cluster = false, candidates = [], onDeploy }: { cluster?: 
   return (
     <Box data-testid='cockpit-empty' sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: cluster ? 360 : '60vh', textAlign: 'center', px: 2 }}>
       <EmptyIllustration />
-      <Typography variant='h6' fontWeight={700} sx={{ mb: 0.5 }}>
+      <Typography variant='h6' sx={{ fontWeight: 700, mb: 0.5 }}>
         {cluster ? t('empty.clusterTitle') : t('empty.title')}
       </Typography>
-      <Typography variant='body2' color='text.secondary' sx={{ maxWidth: 440, mb: 3 }}>
+      <Typography variant='body2' sx={{ color: 'text.secondary', maxWidth: 440, mb: 3 }}>
         {cluster ? t('empty.clusterDescription') : t('empty.description')}
       </Typography>
       {!cluster && (
@@ -160,11 +160,11 @@ function EmptyState({ cluster = false, candidates = [], onDeploy }: { cluster?: 
           </Box>
           {candidates.length > 0 && onDeploy && (
             <Box data-testid='deploy-candidates' sx={{ width: '100%', maxWidth: 440, mb: 3, textAlign: 'left' }}>
-              <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }}>{t('provision.deploy.candidates')}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary', mb: 1 }}>{t('provision.deploy.candidates')}</Typography>
               {candidates.map(c => (
                 <Box key={c.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, px: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper', mb: 0.75 }}>
                   <PveGlyph status='unknown' />
-                  <Typography variant='body2' fontWeight={600} sx={{ flex: 1, minWidth: 0 }} noWrap>{c.name}</Typography>
+                  <Typography variant='body2' sx={{ fontWeight: 600, flex: 1, minWidth: 0 }} noWrap>{c.name}</Typography>
                   <Button size='small' variant='outlined' startIcon={<img src='/images/ceph-logo.svg' alt='' width={14} height={14} />} onClick={() => onDeploy(c.id)}>
                     {t('provision.deploy.deploy')}
                   </Button>
@@ -188,8 +188,8 @@ function NotDeployed({ cluster, onDeploy }: { cluster: CockpitConnection; onDepl
   return (
     <Box data-testid='cockpit-not-deployed' sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', textAlign: 'center', px: 2 }}>
       <EmptyIllustration />
-      <Typography variant='h6' fontWeight={700} sx={{ mb: 0.5 }}>{t('notDeployedTitle', { cluster: cluster.name })}</Typography>
-      <Typography variant='body2' color='text.secondary' sx={{ maxWidth: 480, mb: 3 }}>{t('notDeployedHelp')}</Typography>
+      <Typography variant='h6' sx={{ fontWeight: 700, mb: 0.5 }}>{t('notDeployedTitle', { cluster: cluster.name })}</Typography>
+      <Typography variant='body2' sx={{ color: 'text.secondary', maxWidth: 480, mb: 3 }}>{t('notDeployedHelp')}</Typography>
       <Button variant='contained' startIcon={<img src='/images/ceph-logo.svg' alt='' width={16} height={16} />} onClick={onDeploy}>
         {t('deploy')}
       </Button>
@@ -253,7 +253,7 @@ export const TABBAR_CONTAINER = 'ceph-tabbar'
 export const TAB_ICONS_MIN_BAR_PX = 1245
 /** On one line (lg up), the tab icons go when the bar is too narrow for them: no scrolling of the seven tabs. */
 export const TAB_ICONS_WHEN_NARROW = {
-  [`@container ${TABBAR_CONTAINER} (max-width: ${TAB_ICONS_MIN_BAR_PX - 0.02}px)`]: { '& .MuiTab-iconWrapper': { display: 'none' } },
+  [`@container ${TABBAR_CONTAINER} (max-width: ${TAB_ICONS_MIN_BAR_PX - 0.02}px)`]: { '& .MuiTab-icon': { display: 'none' } },
 } as const
 
 export default function CephCockpit({ connections, candidates = [], onConnectionsChanged }: {
@@ -470,7 +470,7 @@ export default function CephCockpit({ connections, candidates = [], onConnection
                 }}
                 variant='scrollable'
                 allowScrollButtonsMobile
-                sx={{ flex: '1 1 auto', minWidth: { xs: '100%', lg: 0 }, minHeight: 42, '& .MuiTab-iconWrapper': { mr: '6px !important' }, [theme.breakpoints.up('lg')]: TAB_ICONS_WHEN_NARROW, '& .MuiTab-root': { minHeight: 42, minWidth: 0, py: 1, px: 1.25, textTransform: 'none', fontWeight: 600 } }}
+                sx={{ flex: '1 1 auto', minWidth: { xs: '100%', lg: 0 }, minHeight: 42, '& .MuiTab-icon': { mr: '6px !important' }, [theme.breakpoints.up('lg')]: TAB_ICONS_WHEN_NARROW, '& .MuiTab-root': { minHeight: 42, minWidth: 0, py: 1, px: 1.25, textTransform: 'none', fontWeight: 600 } }}
               >
                 {TABS.map(({ id, icon }) => {
                   const count = tabCount(id, inventory.inventory, osdDown)

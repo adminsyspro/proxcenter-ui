@@ -95,7 +95,7 @@ describe('RevokeSingleSessionDialog', () => {
 
   it('disables the confirm button while the request is in flight', async () => {
     const user = userEvent.setup()
-    let resolveDelete: (() => void) | null = null
+    let resolveDelete = null as (() => void) | null
 
     server.use(
       http.delete(

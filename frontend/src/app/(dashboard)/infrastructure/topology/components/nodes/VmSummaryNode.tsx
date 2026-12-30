@@ -40,14 +40,14 @@ function VmSummaryNodeComponent({ data }: NodeProps) {
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
         <img src='/images/proxcenter-logo.svg' alt='' width={13} height={13} style={{ flexShrink: 0, opacity: 0.5 }} />
-        <Typography variant='caption' fontWeight={600} sx={{ fontSize: '0.75rem' }}>
+        <Typography variant='caption' sx={{ fontWeight: 600, fontSize: '0.75rem' }}>
           {t('vmCount', { count: d.total })}
         </Typography>
       </Box>
-      <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.6rem' }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.6rem' }}>
         {t('runningCount', { running: d.running })}, {t('stoppedCount', { stopped: d.stopped })}
       </Typography>
-      <Typography variant='caption' color='primary.main' sx={{ fontSize: '0.55rem', mt: 0.25 }}>
+      <Typography variant='caption' sx={{ color: 'primary.main', fontSize: '0.55rem', mt: 0.25 }}>
         {t('clickToExpand')}
       </Typography>
     </Box>

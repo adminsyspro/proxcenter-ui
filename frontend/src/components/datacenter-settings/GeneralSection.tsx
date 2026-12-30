@@ -138,9 +138,9 @@ export default function GeneralSection({
       <CardContent sx={{ p: 2 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
           <i className="ri-settings-3-line" style={{ fontSize: 18, color: theme.palette.primary.main }} />
-          <Typography variant="subtitle1" fontWeight={700}>{t('dcSettingsGeneralTitle')}</Typography>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('dcSettingsGeneralTitle')}</Typography>
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
           {t('dcSettingsGeneralDesc')}
         </Typography>
 
@@ -167,7 +167,7 @@ export default function GeneralSection({
           <TextField size="small" label={t('dcSettingsHttpProxy')} value={httpProxy} onChange={e => onChange('httpProxy', e.target.value)} placeholder="http://proxy:3128" fullWidth />
           <TextField size="small" label={t('dcSettingsEmailFrom')} value={emailFrom} onChange={e => onChange('emailFrom', e.target.value)} placeholder="admin@example.com" fullWidth />
           <TextField size="small" label={t('dcSettingsMacPrefix')} value={macPrefix} onChange={e => onChange('macPrefix', e.target.value)} placeholder="BC:24:11" fullWidth />
-          <TextField size="small" label={t('dcSettingsMaxWorkers')} value={maxWorkers} onChange={e => onChange('maxWorkers', e.target.value)} type="number" inputProps={{ min: 1, max: 64 }} fullWidth />
+          <TextField size="small" label={t('dcSettingsMaxWorkers')} value={maxWorkers} onChange={e => onChange('maxWorkers', e.target.value)} type="number" slotProps={{ htmlInput: { min: 1, max: 64 } }} fullWidth />
 
           <FormControl size="small" fullWidth>
             <InputLabel>{t('dcSettingsMigrationType')}</InputLabel>

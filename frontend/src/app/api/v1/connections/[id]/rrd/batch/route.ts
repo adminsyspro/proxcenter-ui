@@ -38,7 +38,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (!id) return NextResponse.json({ error: "Missing params.id" }, { status: 400 })
 
     const rbac = await getRBACContext()
-    if (!rbac) {
+    // A session always carries a user id: hasPermission is never asked without one.
+    const userId = rbac?.userId
+    if (!rbac || !userId) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
     }
 
@@ -72,7 +74,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
           const target = canonicalRrdPath(path)
           if (!scope || !target) return null
           const ok = await hasPermission({
-            userId: rbac.userId,
+            userId,
             permission: scope.permission,
             resourceType: scope.resourceType,
             resourceId: scope.resourceId,

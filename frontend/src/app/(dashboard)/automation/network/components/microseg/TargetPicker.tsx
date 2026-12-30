@@ -54,7 +54,7 @@ function HintPaper({ children, ...props }: PaperProps) {
     <Paper {...props}>
       {children}
       {hint && (
-        <Typography noWrap variant='caption' color='text.secondary' role='note' sx={{ display: 'block', px: 2, py: 1, borderTop: 1, borderColor: 'divider' }}>
+        <Typography noWrap variant='caption' role='note' sx={{ color: 'text.secondary', display: 'block', px: 2, py: 1, borderTop: 1, borderColor: 'divider' }}>
           {hint}
         </Typography>
       )}
@@ -67,7 +67,7 @@ function ZoneOf({ zone, none }: { zone: MicrosegZone | undefined; none: string }
   return (
     <Box component='span' sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0, flex: '0 1 auto' }}>
       <Box component='span' aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: zone ? zone.color || 'text.disabled' : 'transparent', border: zone ? 0 : '1px dashed', borderColor: 'text.disabled' }} />
-      <Typography component='span' noWrap variant='caption' color='text.secondary'>{zone?.name ?? none}</Typography>
+      <Typography component='span' noWrap variant='caption' sx={{ color: 'text.secondary' }}>{zone?.name ?? none}</Typography>
     </Box>
   )
 }
@@ -118,7 +118,7 @@ export default function TargetPicker({ items, picked, onPicked, zonesById, targe
     if (o.kind === 'guest') {
       return (
         <>
-          <Typography noWrap variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>{o.guest.vmid}</Typography>
+          <Typography noWrap variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>{o.guest.vmid}</Typography>
           <Box sx={{ flex: 1 }} />
           <ZoneOf zone={o.guest.zoneId ? zonesById.get(o.guest.zoneId) : undefined} none={t('noZone')} />
         </>
@@ -128,7 +128,7 @@ export default function TargetPicker({ items, picked, onPicked, zonesById, targe
     return (
       <>
         <Box sx={{ flex: 1 }} />
-        <Typography noWrap variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>{t('guests', { count: o.guests })}</Typography>
+        <Typography noWrap variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>{t('guests', { count: o.guests })}</Typography>
       </>
     )
   }
@@ -180,7 +180,7 @@ export default function TargetPicker({ items, picked, onPicked, zonesById, targe
           closeText={t('closeList')}
           renderGroup={group => (
             <Box component='li' key={group.key} sx={{ listStyle: 'none' }}>
-              <Typography variant='caption' color='text.secondary' sx={{ display: 'block', px: 2, pt: 1, pb: 0.5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4 }}>{t(`group.${group.group}`)}</Typography>
+              <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', px: 2, pt: 1, pb: 0.5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4 }}>{t(`group.${group.group}`)}</Typography>
               <Box component='ul' sx={{ p: 0, m: 0 }}>{group.children}</Box>
             </Box>
           )}
@@ -214,7 +214,7 @@ export default function TargetPicker({ items, picked, onPicked, zonesById, targe
             <TextField
               {...params}
               placeholder={picked.length > 0 ? t('placeholderMore') : t('placeholder')}
-              slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': t('label') } }}
+              slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': t('label') } }}
             />
           )}
         />

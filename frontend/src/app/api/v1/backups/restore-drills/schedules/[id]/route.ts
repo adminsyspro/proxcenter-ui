@@ -11,6 +11,7 @@ import { runScheduleAction } from '@/lib/backups/restoreDrills/scheduleActions'
 import { scheduleAuditDetails } from '@/lib/backups/restoreDrills/schedules'
 import { drillTargetDenied, prepareScheduleInput } from '@/lib/backups/restoreDrills/server'
 import { getOrchestratorClient } from '@/lib/orchestrator/client'
+import { mayReadDrill } from '@/lib/backups/restoreDrills/visibility'
 import { PERMISSIONS, checkPermission } from '@/lib/rbac'
 import { withAudit } from '@/lib/audit/withAudit'
 
@@ -31,6 +32,7 @@ export async function GET(_request: Request, ctx: Ctx) {
     if (!isDrillId(id)) return NOT_FOUND()
 
     const res = await getOrchestratorClient().getRestoreDrillSchedule(id)
+    if (!(await mayReadDrill(res.data?.schedule))) return NOT_FOUND()
 
     return NextResponse.json({
       schedule: res.data?.schedule,

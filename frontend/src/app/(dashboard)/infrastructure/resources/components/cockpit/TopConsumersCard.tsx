@@ -54,14 +54,14 @@ export default function TopConsumersCard({ topCpu, topRam, thresholds, onOpenVm 
 
             return (
               <ButtonBase key={vm.id} onClick={() => open(vm)} sx={{ py: 0.75, px: 0.5, borderRadius: 1, justifyContent: 'stretch', '&:hover': { bgcolor: 'action.hover' } }}>
-                <Stack direction="row" alignItems="center" spacing={1.5} sx={{ width: '100%', minWidth: 0 }}>
+                <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', width: '100%', minWidth: 0 }}>
                   <GuestGlyph type={type} status="running" dotBorder={theme.palette.background.paper} />
-                  <Typography variant="body2" fontWeight={600} noWrap sx={{ flex: 1, minWidth: 0, textAlign: 'left' }}>{vm.name}</Typography>
-                  <Stack direction="row" alignItems="center" spacing={0.75} sx={{ width: 120, flexShrink: 0 }}>
+                  <Typography variant="body2" noWrap sx={{ fontWeight: 600, flex: 1, minWidth: 0, textAlign: 'left' }}>{vm.name}</Typography>
+                  <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', width: 120, flexShrink: 0 }}>
                     <NodeGlyph status="online" dark={dark} dotBorder={theme.palette.background.paper} />
-                    <Typography variant="body2" color="text.secondary" noWrap>{vm.node}</Typography>
+                    <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>{vm.node}</Typography>
                   </Stack>
-                  <Typography variant="body2" color="text.secondary" noWrap sx={{ width: 90, flexShrink: 0, textAlign: 'right' }}>
+                  <Typography variant="body2" noWrap sx={{ color: 'text.secondary', width: 90, flexShrink: 0, textAlign: 'right' }}>
                     {metric === 'cpu' ? `${vm.cpuAllocated} vCPU` : formatBytes(vm.ramAllocated)}
                   </Typography>
                   <Box sx={{ width: 150, flexShrink: 0 }}>

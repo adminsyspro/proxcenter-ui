@@ -86,7 +86,7 @@ function SettingLine({ label, value, children }: Readonly<{ label: string; value
   return (
     <Box role='listitem' sx={FILTER_LINE_SX}>
       <Typography variant='body2' noWrap sx={{ flex: '0 1 auto', minWidth: 0 }}>{label}</Typography>
-      <Typography variant='body2' color='text.secondary' noWrap sx={{ flex: '1 1 0', minWidth: 0 }}>{value ?? ''}</Typography>
+      <Typography variant='body2' noWrap sx={{ color: 'text.secondary', flex: '1 1 0', minWidth: 0 }}>{value ?? ''}</Typography>
       <Box sx={{ flexShrink: 0, width: 72, display: 'flex', justifyContent: 'flex-end' }}>{children}</Box>
     </Box>
   )

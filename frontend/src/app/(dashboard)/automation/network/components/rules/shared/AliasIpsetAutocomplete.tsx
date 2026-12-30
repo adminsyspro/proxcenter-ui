@@ -74,7 +74,7 @@ export default function AliasIpsetAutocomplete({ options, value, onChange, label
           size="small"
           label={label}
           placeholder={placeholder}
-          InputProps={inputSx ? { ...params.InputProps, sx: inputSx } : params.InputProps}
+          slotProps={{ ...params.slotProps, input: inputSx ? { ...params.slotProps.input, sx: inputSx } : params.slotProps.input }}
         />
       )}
     />

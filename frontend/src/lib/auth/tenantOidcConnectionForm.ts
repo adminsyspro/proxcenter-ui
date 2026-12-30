@@ -7,7 +7,9 @@
 
 import { prisma } from "@/lib/db/prisma"
 import { encryptSecret } from "@/lib/crypto/secret"
-import { normalizeGroupGrantMapping, normalizeMappingStrategy, normalizeRoleId, REQUIRE_GROUP_NEEDS_MAPPING, type GroupGrant } from "./groupMapping"
+import { secretRetypeBody } from "@/lib/crypto/savedSecret"
+import { keptOidcSecrets, OIDC_SAVED_SECRETS_SELECT } from "@/lib/auth/oidcSavedSecrets"
+import { groupMappingError, normalizeGroupGrantMapping, normalizeMappingStrategy, normalizeRoleId, pickRowExtras, REQUIRE_GROUP_NEEDS_MAPPING, type GroupGrant, type MappingRowExtras } from "./groupMapping"
 import { checkProxyUrl, environmentProxyDisplay, PROXY_REFUSED_MESSAGE, proxyFor, type OidcProxySettings } from "./oidcProxy"
 import { PROVIDER_CONNECTION_ID, providerIdFor } from "./oidcConnections"
 import { isCheckedTenantConnection, normalizeAllowedDomains, TENANT_DEFAULT_ROLE_ID, tenantRoleRefSelect, tenantRoleRefusal } from "./tenantOidc"
@@ -51,10 +53,10 @@ export async function tenantAssignableRoles(tenantId: string) {
     .map(role => ({ id: role.id, name: role.name, is_system: role.isSystem }))
 }
 
-type WireEntry = { group: string; tenant: string; vdc: string; role: string }
+type WireEntry = { group: string; tenant: string; vdc: string; role: string } & MappingRowExtras
 
 function toWireEntries(grants: readonly GroupGrant[]): WireEntry[] {
-  return grants.map(g => ({ group: g.group, tenant: g.tenantId, vdc: g.vdcId || "", role: g.role }))
+  return grants.map(g => ({ group: g.group, tenant: g.tenantId, vdc: g.vdcId || "", role: g.role, ...pickRowExtras(g) }))
 }
 
 /** What the connection form reads: values, never a secret, and this tenant's pickers only. */
@@ -175,7 +177,7 @@ export async function saveTenantConnection(
   tenant: CustomerTenant,
   body: Record<string, any>,
   opts: { provider: boolean },
-): Promise<{ status: number; error: string } | null> {
+): Promise<{ status: number; error: string; code?: string } | null> {
   const allowProxy = opts.provider
   const selfService = opts.provider && typeof body.self_service === "boolean" ? body.self_service : tenant.oidcSelfService
   const enabled = body.enabled === true
@@ -192,7 +194,7 @@ export async function saveTenantConnection(
   // IdP may provision nor choose where this server's requests go.
   const stored = await prisma.oidcConfig.findUnique({
     where: { id: tenant.id },
-    select: { allowedDomains: true, trustedEndpoints: true, proxyUrl: true, proxyBypass: true },
+    select: { allowedDomains: true, trustedEndpoints: true, proxyBypass: true, proxyUsername: true, ...OIDC_SAVED_SECRETS_SELECT },
   })
   // Delegating drops the trust for good: once self-service closes, the
   // addresses the tenant chose meanwhile stay checked until the provider
@@ -223,6 +225,8 @@ export async function saveTenantConnection(
     return { status: 400, error: "Self-service requires at least one allowed e-mail domain" }
   }
 
+  const mappingError = groupMappingError(body.group_role_mapping)
+  if (mappingError) return { status: 400, error: mappingError }
   const grants = normalizeGroupGrantMapping(body.group_role_mapping)
   const defaultRoleId = normalizeRoleId(body.default_role) || TENANT_DEFAULT_ROLE_ID
   const invalid = await grantsError(tenant.id, grants, defaultRoleId)
@@ -269,6 +273,18 @@ export async function saveTenantConnection(
     if (!proxyUsername) data.proxyPasswordEnc = null
     else if (text(body.proxy_password)) data.proxyPasswordEnc = encryptSecret(text(body.proxy_password))
   }
+
+  // The secrets left blank are kept for the servers they were saved for.
+  const kept = keptOidcSecrets(stored, {
+    issuerUrl,
+    tokenUrl: urls.tokenUrl,
+    proxyUrl,
+    proxyUsername: allowProxy ? text(body.proxy_username) : stored?.proxyUsername,
+    clientSecretTyped: !!secret,
+    proxyPasswordTyped: allowProxy && !!text(body.proxy_password),
+  })
+  if (kept === "retype") return { status: 400, ...secretRetypeBody() }
+  Object.assign(data, kept)
 
   await prisma.oidcConfig.upsert({
     where: { id: tenant.id },

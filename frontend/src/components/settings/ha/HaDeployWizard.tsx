@@ -558,7 +558,7 @@ export default function HaDeployWizard({
                 }}
               />
             </Box>
-            <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5, display: 'block' }}>
               {t('wizard.vrrpPriority', { priority: node.vrrpPriority })}
             </Typography>
           </CardContent>
@@ -575,7 +575,7 @@ export default function HaDeployWizard({
       <FormLabel id="ha-image-source-label" sx={{ display: 'block', mb: 0.5, fontWeight: 600, color: 'text.primary' }}>
         {t('wizard.imageSourceTitle')}
       </FormLabel>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
         {t('wizard.imageSourceIntro')}
       </Typography>
       <RadioGroup
@@ -639,7 +639,7 @@ export default function HaDeployWizard({
               }}
             />
           </Box>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: -1 }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: -1 }}>
             {t('wizard.registryCredentialsHelper')}
           </Typography>
           <TextField
@@ -788,7 +788,7 @@ export default function HaDeployWizard({
                     {results.map((r, i) => (
                       <TableCell key={r.ip} align="center" sx={{ fontWeight: 600, borderBottom: 2, borderColor: 'divider' }}>
                         {nodes[i]?.name || r.ip}
-                        <Typography variant="caption" display="block" color="text.secondary">{r.ip}</Typography>
+                        <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary' }}>{r.ip}</Typography>
                       </TableCell>
                     ))}
                   </TableRow>
@@ -799,14 +799,14 @@ export default function HaDeployWizard({
                       <TableCell sx={{ py: 0.75 }}>
                         {check.label}
                         {check.label === t('wizard.checkDocker') && results.some(r => r.dockerVersion) && (
-                          <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>
+                          <Typography variant="caption" sx={{ color: 'text.secondary', ml: 0.5 }}>
                             ({results.find(r => r.dockerVersion)?.dockerVersion})
                           </Typography>
                         )}
                       </TableCell>
                       {check.values.map((ok, i) => (
                         <TableCell key={i} align="center" sx={{ py: 0.75 }}>
-                          {ok === undefined ? <Typography variant="caption" color="text.secondary">{t('wizard.notAvailable')}</Typography> : checkIcon(ok, check.label === pgCompatibleLabel)}
+                          {ok === undefined ? <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('wizard.notAvailable')}</Typography> : checkIcon(ok, check.label === pgCompatibleLabel)}
                         </TableCell>
                       ))}
                     </TableRow>
@@ -818,7 +818,7 @@ export default function HaDeployWizard({
                         const c = r.checks?.find(x => x.name === name)
                         return (
                           <TableCell key={i} align="center" sx={{ py: 0.75 }}>
-                            {c ? statusIcon(c.status) : <Typography variant="caption" color="text.secondary">{t('wizard.notAvailable')}</Typography>}
+                            {c ? statusIcon(c.status) : <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('wizard.notAvailable')}</Typography>}
                           </TableCell>
                         )
                       })}
@@ -846,7 +846,7 @@ export default function HaDeployWizard({
             </TableContainer>
             {globalChecks.length > 0 && (
               <Box sx={{ mt: 1.5 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontWeight: 600, mb: 0.5 }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', fontWeight: 600, mb: 0.5 }}>
                   {t('wizard.globalChecksTitle')}
                 </Typography>
                 {globalChecks.map(c => (
@@ -940,7 +940,7 @@ export default function HaDeployWizard({
                 {currentDeployStep.status === 'running' && '...'} {currentDeployStep.label}
               </Typography>
               {currentDeployStep.detail && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {currentDeployStep.detail}
                 </Typography>
               )}

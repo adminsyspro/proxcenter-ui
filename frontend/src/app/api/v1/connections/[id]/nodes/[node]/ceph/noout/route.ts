@@ -16,11 +16,11 @@ import {
   groupFlagCommand,
   hostFlagsOf,
   parseOsdFlagsDetail,
-  pickOnlineNode,
   summarizeCephHealth,
   type CephHealthSummary,
   type NodeOsd,
 } from "@/lib/ceph/nodeNoout"
+import { pickCephNode } from "@/lib/ceph/cephNode"
 import { runOkToStop as runOkToStopOver, type OkToStopResult } from "@/lib/ceph/okToStopSsh"
 import { clientOkToStopPayload, OK_TO_STOP_UNAVAILABLE } from "@/lib/ceph/okToStopClient"
 
@@ -81,7 +81,7 @@ function nooutError(label: string, e: any, fallback: string): NextResponse {
  */
 async function loadNodeCeph(conn: any, node: string): Promise<NodeCeph> {
   const clusterStatus = await pveFetch<any[]>(conn, "/cluster/status").catch(() => null)
-  const viaNode = pickOnlineNode(clusterStatus, node) ?? node
+  const viaNode = (await pickCephNode(conn, clusterStatus, node)) ?? node
 
   let tree: unknown
   try {
@@ -208,7 +208,7 @@ async function prepareWrite(ctx: Ctx, enable: boolean): Promise<
 async function runGroupCommand(id: string, conn: any, ceph: NodeCeph, command: string, extra: Record<string, unknown>) {
   const endpoint = await resolveNodeSshEndpoint(conn, ceph.viaNode)
   console.log(`[ceph/noout] executing via SSH on ${safeLog(formatSshEndpoint(endpoint))}: ${safeLog(command)}`)
-  const result = await executeSSH(id, endpoint, asRoot(command))
+  const result = await executeSSH(id, endpoint, asRoot(command), undefined, { op: "ceph.group-flag" })
   if (result.success) {
     return NextResponse.json({ success: true, crushHost: ceph.crushHost, osds: ceph.osds.map(o => o.id), output: result.output, ...extra })
   }

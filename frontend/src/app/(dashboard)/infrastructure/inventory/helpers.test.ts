@@ -131,6 +131,13 @@ describe('sanitizeTag', () => {
   })
 })
 
+describe('tags of a case-sensitive datacenter (#1630)', () => {
+  it('keeps the case when asked to', () => {
+    expect(sanitizeTag(' Prod Web ', true)).toBe('Prod-Web')
+    expect(filterTagInput('Web/Tier#1', true)).toBe('WebTier1')
+  })
+})
+
 describe('filterTagInput', () => {
   it('keeps dots while typing', () => {
     expect(filterTagInput('10.0.0.1')).toBe('10.0.0.1')
@@ -851,6 +858,7 @@ describe('fetchDetails — section selections return null (no generic CPU/RAM pa
   // types it must NOT fall through to the generic 'UNKNOWN' details payload.
   it.each([
     'root', 'storage-root', 'network-root', 'backup-root', 'migration-root',
+    'kubernetes-root', 'kubernetes-cluster',
     'net-conn', 'net-node', 'net-vlan', 'net-bridge', 'tvnet',
     'storage-cluster', 'storage-node',
   ])('returns null for %s', async (type) => {
@@ -1174,6 +1182,17 @@ describe('fetchDetails: disk format on the Hardware tab', () => {
     vi.unstubAllGlobals()
   })
 
+  // #1596: the Options tab shows and edits the public notes only; the
+  // config route puts the encrypted block back on save.
+  it('leaves the secure notes block out of the description', async () => {
+    const block = '<!-- pxc-secure:v1:0123456789abcdef:AAAAAAAAAAAAAAAAAAAAAA:210000:BBBBBBBBBBBBBBBB:Q2lwaGVydGV4dA -->'
+    stubFetch({ name: 'vm500', description: `Public notes\n\n${block}` })
+
+    const payload = await fetchDetails({ type: 'vm', id: 'conn1:pve1:qemu:500' } as any)
+
+    expect(payload?.description).toBe('Public notes')
+  })
+
   it('labels a qcow2 volume qcow2, not raw', async () => {
     stubFetch({ name: 'vm500', scsi0: 'FC-LAB01:vm-500-disk-0.qcow2,size=10G' })
 
@@ -1395,6 +1414,11 @@ describe('optionSaveBody', () => {
   it('sends the edited key as is', () => {
     expect(optionSaveBody('hostname', 'web-01')).toEqual({ hostname: 'web-01' })
     expect(optionSaveBody('features', 'nesting=1')).toEqual({ features: 'nesting=1' })
+  })
+
+  it('sends the tags with the list the dialog opened on, so a change made in Proxmox meanwhile survives (#1630)', () => {
+    expect(optionSaveBody('tags', 'a,c', 'a,b')).toEqual({ tags: 'a,c', baseTags: 'a,b' })
+    expect(optionSaveBody('tags', '', 'a')).toEqual({ tags: '', baseTags: 'a' })
   })
 
   it('turns an emptied features string into a delete, which PVE accepts', () => {

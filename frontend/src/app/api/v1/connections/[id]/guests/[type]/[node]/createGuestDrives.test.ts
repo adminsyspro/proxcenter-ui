@@ -45,6 +45,9 @@ vi.mock('@/lib/rbac', () => ({
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: getConnectionByIdMock }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: pveFetchMock }))
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => 'tenant-1' }))
+// Placement (lib/vdc/placement) has its own tests: the node of these vDC
+// creations can take the guest.
+vi.mock('@/lib/vdc/placement', () => ({ vdcPlacementRefusal: async () => null }))
 vi.mock('@/lib/vdc/quota', () => ({
   resolveVdcForTenant: resolveVdcForTenantMock,
   checkVdcQuota: checkVdcQuotaMock,
@@ -249,6 +252,18 @@ describe('POST guests create: import-from metering (Finding I2 -- meter, never r
     expect(createdBody('pve1', 'qemu')).toBeNull()
   })
 
+  it('400: a source its storage does not list creates nothing', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue(iaasInfra(['gold'], { gold }))
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-1', allowBlankVms: true, quota: { maxStorageMb: null }, storagePolicies: [] })
+    pveFetchMock.mockReset().mockImplementation(async (_conn, path: string) => String(path).endsWith('/storage/gold/content') ? [] : 'UPID:x')
+
+    const POST = await loadPost()
+    const res = await callRoute(POST, { params: qemuParams, body: { vmid: 105, scsi0: 'gold:0,import-from=gold:import/img.qcow2' } })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('is not on its storage')
+    expect(createdBody('pve1', 'qemu')).toBeNull()
+  })
+
   it('200: a source content-listing failure fails open (import-from allowed, unmetered)', async () => {
     getTenantInfrastructureScopeMock.mockResolvedValue(iaasInfra(['gold'], { gold }))
     resolveVdcForTenantMock.mockResolvedValue({
@@ -435,5 +450,57 @@ describe('POST guests create: the vDC quota stays reserved until the task ends (
     expect(res.status).toBe(500)
     expect(releaseQuotaMock).toHaveBeenCalledTimes(1)
     expect(afterCbs).toHaveLength(0)
+  })
+})
+
+describe('POST guests create: what the new guest draws on the vDC quota', () => {
+  beforeEach(() => {
+    getTenantInfrastructureScopeMock.mockResolvedValue(iaasInfra(['gold']))
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-1', allowBlankVms: true, quota: { maxVcpus: 8 }, storagePolicies: [] })
+  })
+  const create = async (params: typeof qemuParams, body: Record<string, unknown>) =>
+    callRoute(await loadPost(), { params, body: { vmid: 105, ...body } })
+  const asked = () => checkVdcQuotaMock.mock.calls[0]?.[3]
+
+  it('counts the RAM in every form Proxmox accepts, and the vCPUs', async () => {
+    expect((await create(qemuParams, { memory: 'current=65536', cores: '4', sockets: 2 })).status).toBe(200)
+    expect(asked()).toMatchObject({ addRamMb: 65536, addVcpus: 8 })
+  })
+
+  it.each([{ memory: 'lots' }, { cores: [64] }, { sockets: '2;' }])('400 on %j, nothing created', async (body) => {
+    expect((await create(qemuParams, body)).status).toBe(400)
+    expect(pveFetchMock).not.toHaveBeenCalled()
+  })
+
+  it('a container without a CPU count gets the one it is counted for, where the vCPUs are limited', async () => {
+    expect((await create(lxcParams, { rootfs: 'gold:8' })).status).toBe(200)
+    expect(asked()).toMatchObject({ addVcpus: 1 })
+    expect(createdBody('pve1', 'lxc').cores).toBe(1)
+  })
+})
+
+describe('POST guests create: the options of a vDC tenant', () => {
+  beforeEach(() => {
+    getTenantInfrastructureScopeMock.mockResolvedValue(iaasInfra(['ceph-nvme']))
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-x', quota: null, allowBlankVms: true, storagePolicies: [] })
+  })
+  const create = async (params: any, body: Record<string, unknown>) => (await callRoute(await loadPost(), { params, body })).status
+  const reached = () => pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')
+
+  it.each([
+    [qemuParams, { hookscript: 'ceph-nvme:snippets/a.pl' }],
+    [qemuParams, { virtiofs0: 'dirid=x' }],
+    [qemuParams, { serial0: '/dev/ttyS0' }],
+    [lxcParams, { storage: 'local' }],
+    [lxcParams, { rootfs: 'ceph-nvme:4', dev0: '/dev/kvm' }],
+  ])('403 before Proxmox: %j %j', async (params, body) => {
+    expect(await create(params, { vmid: 105, ...body })).toBe(403)
+    expect(reached()).toBe(false)
+  })
+
+  it('the provider keeps every Proxmox option', async () => {
+    getTenantInfrastructureScopeMock.mockResolvedValue({ kind: 'provider' })
+    resolveVdcForTenantMock.mockResolvedValue(null)
+    expect(await create(qemuParams, { vmid: 105, hookscript: 'local:snippets/a.pl' })).toBe(200)
   })
 })

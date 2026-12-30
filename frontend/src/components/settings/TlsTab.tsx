@@ -7,6 +7,7 @@ import {
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
+import EncryptionCard from '@/components/settings/encryption/EncryptionCard'
 import CertificateStatusCard from '@/components/settings/tls/CertificateStatusCard'
 import AcmeForm from '@/components/settings/tls/AcmeForm'
 import HistoryCard from '@/components/settings/tls/HistoryCard'
@@ -99,8 +100,8 @@ export default function TlsTab() {
   return (
     <Stack spacing={3} sx={{ width: '100%', minWidth: 0 }}>
       <Box>
-        <Typography variant='h5' fontWeight={600}>{t('settings.tls.title')}</Typography>
-        <Typography variant='body2' color='text.secondary'>{t('settings.tls.desc')}</Typography>
+        <Typography variant='h5' sx={{ fontWeight: 600 }}>{t('settings.tls.title')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('settings.tls.desc')}</Typography>
       </Box>
 
       {errorKey && <Alert severity='error' onClose={() => setErrorKey(null)}>{t(errorKey)}</Alert>}
@@ -116,7 +117,7 @@ export default function TlsTab() {
         <CardContent>
           <Stack spacing={3}>
             <Box>
-              <Typography id='tls-source-label' variant='subtitle1' fontWeight={600} sx={{ mb: 2 }}>
+              <Typography id='tls-source-label' variant='subtitle1' sx={{ fontWeight: 600, mb: 2 }}>
                 {t('settings.tls.sourceTitle')}
               </Typography>
               <RadioGroup
@@ -164,6 +165,8 @@ export default function TlsTab() {
       </Card>
 
       <HistoryCard onActivated={load} reloadToken={payloadVersion} />
+
+      <EncryptionCard />
 
       <Snackbar open={Boolean(toastKey)} autoHideDuration={4000} onClose={() => setToastKey(null)} message={toastKey ? t(toastKey) : ''} />
     </Stack>

@@ -44,7 +44,10 @@ const menu = (skin: Skin): ThemeComponents => ({
         },
         '&.Mui-disabled': {
           color: 'var(--mui-palette-text-disabled)',
-          opacity: 1
+          opacity: 1,
+          // They carry a colour of their own (inline for many icons), which would
+          // leave the entry looking usable
+          '& .MuiListItemIcon-root, & .MuiTypography-root, & i, & svg': { color: 'inherit !important' }
         }
       })
     }

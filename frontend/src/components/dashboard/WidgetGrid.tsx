@@ -335,7 +335,7 @@ function ImportConflictDialog({ conflicts, onClose, onConfirm, t }: ImportConfli
             />
           ))}
         </Box>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
           {t('dashboard.importConflictWarning')}
         </Typography>
       </DialogContent>

@@ -54,10 +54,10 @@ export function applyRiskAcceptances<T extends HardeningCheck>(checks: T[], acce
 export type AcceptanceInput = { checkId: string; justification: string; expiresAt: Date | null }
 
 /** Read and check what the acceptance form posts; a string is the refusal. */
-export function parseAcceptanceInput(body: unknown, now: Date = new Date()): AcceptanceInput | string {
+export function parseAcceptanceInput(body: unknown, now: Date = new Date(), knownCheckIds: readonly string[] = ALL_CHECK_IDS): AcceptanceInput | string {
   const raw = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
   const checkId = typeof raw.check_id === 'string' ? raw.check_id.trim() : ''
-  if (!ALL_CHECK_IDS.includes(checkId)) return 'Unknown check'
+  if (!knownCheckIds.includes(checkId)) return 'Unknown check'
 
   const justification = typeof raw.justification === 'string' ? raw.justification.trim() : ''
   if (justification.length < JUSTIFICATION_MIN_LENGTH) return `A justification of at least ${JUSTIFICATION_MIN_LENGTH} characters is required`

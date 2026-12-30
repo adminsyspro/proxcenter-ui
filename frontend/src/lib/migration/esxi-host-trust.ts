@@ -133,34 +133,3 @@ export function esxiSshHost(baseUrl: string): string {
 
   return host || baseUrl.replace(/^https?:\/\//, "").split("/")[0].replace(/:\d+$/, "")
 }
-
-// libssh's own preference among host key types: the key QEMU's ssh driver
-// will meet when the host holds several.
-const LIBSSH_ORDER = ["ssh-ed25519", "ecdsa-sha2-nistp521", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp256", "ssh-rsa"]
-
-/**
- * QEMU ssh driver options (`file.` prefix included) that check the host key
- * by its SHA-256 hash. QEMU takes a single hash: that of the confirmed key
- * libssh negotiates first.
- */
-export function qemuHostKeyCheck(trust: EsxiHostTrust): Record<string, string> {
-  const rank = (t: string) => {
-    const i = LIBSSH_ORDER.indexOf(t)
-    return i < 0 ? LIBSSH_ORDER.length : i
-  }
-  let best = 0
-  trust.keyTypes.forEach((t, i) => {
-    if (rank(t) < rank(trust.keyTypes[best])) best = i
-  })
-
-  return {
-    "file.host-key-check.mode": "hash",
-    "file.host-key-check.type": "sha256",
-    "file.host-key-check.hash": trust.sha256Hex[best],
-  }
-}
-
-/** The QEMU options above as a -drive option string. */
-export function qemuHostKeyCheckOption(trust: EsxiHostTrust): string {
-  return Object.entries(qemuHostKeyCheck(trust)).map(([k, v]) => `${k}=${v}`).join(",")
-}

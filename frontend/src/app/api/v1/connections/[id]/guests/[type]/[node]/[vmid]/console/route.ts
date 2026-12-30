@@ -1,18 +1,22 @@
 import { NextResponse } from "next/server"
 
+import { pveFetch } from "@/lib/proxmox/client"
 import { licenseExcludedResponse } from "@/lib/api/response"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
-import { takeSingleUse } from "@/lib/console/session"
-import { openVncSession } from "@/lib/console/open"
+import { putSingleUse, takeSingleUse } from "@/lib/console/session"
+import { getCurrentTenantId } from "@/lib/tenant"
+import { getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
+import { createConsoleGrant } from "@/lib/console/rightsCheck"
+import { tlsSessionFields } from "@/lib/proxmox/tlsTrust"
 
 export const runtime = "nodejs"
 
 async function handlePost(
-  _req: Request,
+  req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> }
 ) {
   const { id, type, node, vmid } = await ctx.params
@@ -53,11 +57,35 @@ async function handlePost(
     return scopeDenied
   }
 
-  // Proxmox: POST .../vncproxy (option websocket=1), then the ticket goes
-  // into the console store (lib/console/open).
-  let session: Awaited<ReturnType<typeof openVncSession>>
+  // The link to Proxmox names the host: only for those who run the cluster.
+  const infra = await getCurrentTenantId()
+    .then(tenantId => getTenantInfrastructureScope(tenantId, { ignoreVdcContext: true }))
+    .catch(() => null)
+  const showsHost = infra?.kind === "provider" || infra?.kind === "msp"
+
+  // The rights are read again while the console stays open (roadmap#298): a
+  // caller with no server-side session to check them against gets no console.
+  const grant = await createConsoleGrant(req, { kind: "guest", connectionId: id, node, type: type as "qemu" | "lxc", vmid })
+  if (!grant) {
+    await auditConsole("failure", { connectionName: conn.name }, "Session not valid")
+
+    return NextResponse.json({ error: "Session not valid" }, { status: 401 })
+  }
+
+  // Proxmox: POST .../vncproxy (option websocket=1)
+  let responseBaseUrl = conn.baseUrl
+  let data: any
   try {
-    session = await openVncSession(conn, { node, type, vmid })
+    data = await pveFetch<any>(
+      conn,
+      `/nodes/${encodeURIComponent(node)}/${encodeURIComponent(type)}/${encodeURIComponent(vmid)}/vncproxy`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "websocket=1",
+      },
+      { onResponse: url => { responseBaseUrl = url } }
+    )
   } catch (e: any) {
     const message = e?.message || String(e)
     await auditConsole("failure", { connectionName: conn.name }, message)
@@ -67,20 +95,34 @@ async function handlePost(
 
   // Only the UPID is kept: the ticket, port and certificate are session
   // secrets and must never reach the journal or the SIEM forwarder.
-  await auditConsole("success", { connectionName: conn.name, upid: session.upid })
+  await auditConsole("success", { connectionName: conn.name, upid: data?.upid ?? null })
 
-  const baseUrl = new URL(session.baseUrl)
+  const expiresAt = Date.now() + 30_000
+  const sessionId = putSingleUse({
+    baseUrl: responseBaseUrl,
+    apiToken: conn.apiToken,
+    ...tlsSessionFields(conn),
+    node,
+    type,
+    vmid,
+    port: data.port,
+    ticket: data.ticket,
+    expiresAt,
+    grant,
+  })
+
+  const baseUrl = new URL(responseBaseUrl)
   const novncUrl = `${baseUrl.origin}/?console=${type}&novnc=1&vmid=${vmid}&vmname=VM${vmid}&node=${node}&resize=off&cmd=`
 
   return NextResponse.json({
     data: {
-      sessionId: session.sessionId,
-      wsUrl: session.wsUrl,
-      password: session.password,
-      expiresAt: session.expiresAt,
-      novncUrl,
-      port: session.port,
-      ticket: session.ticket,
+      sessionId,
+      wsUrl: `/ws/console/${sessionId}`,
+      password: data.ticket,
+      expiresAt,
+      ...(showsHost ? { novncUrl } : {}),
+      port: data.port,
+      ticket: data.ticket,
     },
   })
 }

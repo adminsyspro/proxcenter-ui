@@ -99,7 +99,7 @@ function ScopeLogs({ connectionId, keep, emptyText, viewport }: { connectionId: 
     <Box sx={{ display: 'flex', flexDirection: 'column' }}>
       {log.error != null && !known && <MicrosegErrorAlert error={log.error} onRetry={log.reload} />}
       {log.loading && !known && log.error == null && <CircularProgress size={18} />}
-      {!log.loading && log.error == null && rows.length === 0 && <Typography variant='body2' color='text.disabled'>{emptyText}</Typography>}
+      {!log.loading && log.error == null && rows.length === 0 && <Typography variant='body2' sx={{ color: 'text.disabled' }}>{emptyText}</Typography>}
       {rows.length > 0 && (
         <Table size='small' stickyHeader aria-label={t('tabLogs')}>
           <TableHead>

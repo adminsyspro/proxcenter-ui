@@ -87,6 +87,13 @@ vi.mock('@/lib/tenant/infraScope', () => ({
 const { checkVmidAgainstTenantRangeMock } = vi.hoisted(() => ({ checkVmidAgainstTenantRangeMock: vi.fn() }))
 vi.mock('@/lib/tenant/vmidRange', () => ({ checkVmidAgainstTenantRange: (...a: any[]) => checkVmidAgainstTenantRangeMock(...a) }))
 
+// The prefix reserved to the provider has its own tests (lib/microseg/zoneTags): none here by default.
+const { zonePrefixMock } = vi.hoisted(() => ({ zonePrefixMock: vi.fn<(...a: any[]) => Promise<string | null>>(async () => null) }))
+vi.mock('@/lib/microseg/zoneTags', async io => ({
+  ...(await io<typeof import('@/lib/microseg/zoneTags')>()),
+  reservedZonePrefix: (...a: any[]) => zonePrefixMock(...a),
+}))
+
 async function loadPost() {
   const mod = await import('./route')
   return mod.POST as Parameters<typeof callRoute>[0]
@@ -276,7 +283,7 @@ describe('POST clone — IPAM-managed source', () => {
     expect(res.status).toBe(200)
     for (const cb of h.afterCbs) await cb()
 
-    expect(waitForTaskMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve3', 'UPID:clone:1')
+    expect(waitForTaskMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve3', 'UPID:clone:1', { acceptWarnings: true, timeoutMs: 86_400_000 })
     const putCall = pveFetchMock.mock.calls.find((c) => c[2]?.method === 'PUT')
     expect(putCall?.[1]).toBe('/nodes/pve2/qemu/101/config')
   })
@@ -432,7 +439,7 @@ describe('POST clone — high availability on the clone (#181)', () => {
     await runAfterCbs()
 
     // The task runs on the source node (pve3) even for a clone to pve2.
-    expect(waitForTaskMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve3', 'UPID:pve3:0000A1B2:00C0FFEE:6726A000:qmclone:100:root@pam:', { acceptWarnings: true })
+    expect(waitForTaskMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve3', 'UPID:pve3:0000A1B2:00C0FFEE:6726A000:qmclone:100:root@pam:', { acceptWarnings: true, timeoutMs: 86_400_000 })
     expect(haCalls()).toHaveLength(1)
     expect(Object.fromEntries(new URLSearchParams(haCalls()[0][2].body))).toEqual({ sid: 'vm:150', state: 'started' })
   })
@@ -505,7 +512,7 @@ describe('POST clone: storage-tier QoS restamp on another node (#1293)', () => {
     expect(res.status).toBe(200)
     await runAfterCbs()
 
-    expect(waitForTaskMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve3', 'UPID:clone:1')
+    expect(waitForTaskMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve3', 'UPID:clone:1', { acceptWarnings: true, timeoutMs: 86_400_000 })
     expect(restampGuestDrivesMock).toHaveBeenCalledWith(expect.objectContaining({ configPath: '/nodes/pve2/qemu/150/config' }))
   })
 })
@@ -801,5 +808,104 @@ describe('POST clone: provisioning after the task (roadmap#265)', () => {
   it('opens nothing for a clone with no work after its task', async () => {
     await callRoute(await loadPost(), { params: baseParams, body: { newid: 101 } })
     expect(await state()).toBeNull()
+  })
+})
+
+describe('POST clone: the NICs a clone inherits on a shared bridge', () => {
+  let nicsHeld: typeof import('@/lib/vdc/nicHold').nicsHeld
+  beforeEach(async () => {
+    const hold = await import('@/lib/vdc/nicHold')
+    nicsHeld = hold.nicsHeld
+    hold.resetNicHolds()
+  })
+
+  it('are limited to the native VLAN, or disconnected outside the vDC, once the clone ended', async () => {
+    getAllowedNetworksForTenantMock.mockResolvedValue(new Map([['vmbr0', { kind: 'shared' as const, vlanRanges: [{ start: 100, end: 199 }] }]]))
+    pveFetchMock.mockImplementation(async (_c, path: string, opts?: any) => {
+      if (opts?.method === 'POST') {
+        // Held before Proxmox is asked: a linked clone may end at once.
+        expect(nicsHeld('conn-1', 101)).toBe('pending')
+        return 'UPID:clone:1'
+      }
+      if (opts?.method === 'PUT') return null
+      if (path === '/nodes/pve4/network') return [{ iface: 'vmbr0', type: 'bridge', bridge_vlan_aware: 1 }]
+      if (path === '/nodes/pve4/qemu/101/config') return { net0: 'virtio,bridge=vmbr0', net1: 'virtio,bridge=vmbr42' }
+      return {}
+    })
+    const res = await callRoute(await loadPost(), { params: baseParams, body: { newid: 101, full: true, target: 'pve4' } })
+    expect(res.status).toBe(200)
+    expect(nicsHeld('conn-1', 101)).toBe('pending')
+    for (const cb of h.afterCbs) await cb()
+    expect(nicsHeld('conn-1', 101)).toBeNull()
+
+    const put = pveFetchMock.mock.calls.find(c => c[1] === '/nodes/pve4/qemu/101/config' && c[2]?.method === 'PUT')
+    expect(waitForTaskMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve3', 'UPID:clone:1', { acceptWarnings: true, timeoutMs: 86_400_000 })
+    expect(Object.fromEntries(new URLSearchParams(String(put?.[2]?.body)))).toEqual({
+      net0: 'virtio,bridge=vmbr0,tag=1', net1: 'virtio,bridge=vmbr42,link_down=1',
+    })
+  })
+
+  it('keep the clone from starting when they could not be corrected', async () => {
+    getAllowedNetworksForTenantMock.mockResolvedValue(new Map([['vmbr0', { kind: 'shared' as const, vlanRanges: [] }]]))
+    pveFetchMock.mockImplementation(async (_c, path: string, opts?: any) => {
+      if (opts?.method === 'POST') return 'UPID:clone:1'
+      if (opts?.method === 'PUT') throw new Error('VM is locked (backup)')
+      if (path === '/nodes/pve3/network') return [{ iface: 'vmbr0', type: 'bridge', bridge_vlan_aware: 1 }]
+      return { net0: 'virtio,bridge=vmbr0' }
+    })
+    expect((await callRoute(await loadPost(), { params: baseParams, body: { newid: 101, full: true } })).status).toBe(200)
+    for (const cb of h.afterCbs) await cb()
+    expect(nicsHeld('conn-1', 101)).toBe('failed')
+  })
+
+  it.each([
+    [400, null],
+    [undefined, 'failed'],
+  ])('hold nothing back once Proxmox refused the clone (status %s)', async (statusCode, held) => {
+    getAllowedNetworksForTenantMock.mockResolvedValue(new Map([['vmbr0', { kind: 'shared' as const, vlanRanges: [] }]]))
+    pveFetchMock.mockImplementation(async (_c, _path: string, opts?: any) => {
+      if (opts?.method === 'POST') throw Object.assign(new Error('no answer'), { statusCode })
+      return {}
+    })
+    expect((await callRoute(await loadPost(), { params: baseParams, body: { newid: 101, full: true } })).status).toBe(500)
+    expect(nicsHeld('conn-1', 101)).toBe(held)
+  })
+
+  it('leave nothing held for a VMID the failed clone did not create', async () => {
+    getAllowedNetworksForTenantMock.mockResolvedValue(new Map([['vmbr0', { kind: 'shared' as const, vlanRanges: [] }]]))
+    waitForTaskMock.mockRejectedValue(new Error('clone failed'))
+    pveFetchMock.mockImplementation(async (_c, path: string, opts?: any) => {
+      if (opts?.method === 'POST') return 'UPID:clone:1'
+      if (path.endsWith('/qemu/101/config')) throw new Error("PVE 500: Configuration file 'nodes/pve3/qemu-server/101.conf' does not exist")
+      return {}
+    })
+    await callRoute(await loadPost(), { params: baseParams, body: { newid: 101, full: true } })
+    for (const cb of h.afterCbs) await cb()
+    expect(nicsHeld('conn-1', 101)).toBeNull()
+  })
+})
+
+describe('POST clone: the micro-segmentation zone of a tenant guest', () => {
+  const clone = async (body: object, source: string, snapshot = source) => {
+    zonePrefixMock.mockResolvedValue('zone-')
+    pveFetchMock.mockImplementation(async (_c, path: string, opts?: any) => {
+      if (opts?.method === 'POST') return 'UPID:clone:1'
+      if (opts?.method === 'PUT') return null
+      if (path.endsWith('/qemu/101/config') || path.includes('snapshot=')) return { tags: snapshot }
+      return { tags: source }
+    })
+    const res = await callRoute(await loadPost(), { params: baseParams, body: { newid: 101, full: true, ...body } })
+    for (const cb of h.afterCbs) await cb()
+    zonePrefixMock.mockResolvedValue(null)
+    expect(res.status).toBe(200)
+    return pveFetchMock.mock.calls.filter(c => c[2]?.method === 'PUT').map(c => [c[1], new URLSearchParams(c[2].body).get('tags')])
+  }
+
+  it('is the one its source has now, not the one of the snapshot cloned', async () => {
+    expect(await clone({ snapname: 'old' }, 'zone-web', 'a;zone-db')).toEqual([['/nodes/pve3/qemu/101/config', 'a;zone-web']])
+  })
+
+  it('needs no write for a clone of the guest as it is', async () => {
+    expect(await clone({}, 'a;zone-web')).toEqual([])
   })
 })

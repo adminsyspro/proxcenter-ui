@@ -105,3 +105,46 @@ describe('CustomImageDialog copies on other clusters', () => {
     await waitFor(() => expect(saved?.extraLocations).toEqual(image.extraLocations))
   })
 })
+
+describe('CustomImageDialog certificate verification of a URL image', () => {
+  const LABEL = 'Do not verify the server certificate'
+  const urlImage = (extra: Record<string, unknown> = {}) => ({
+    id: 'img-2', name: 'Internal', sourceType: 'url', format: 'qcow2', defaultDiskSize: '20G',
+    downloadUrl: 'https://mirror.corp.local/images/internal.qcow2', checksumUrl: null, ...extra,
+  })
+  let saved: any = null
+
+  beforeEach(() => {
+    saved = null
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') { saved = JSON.parse(String(init.body)); return { ok: true, json: async () => ({ data: {} }) } }
+      return { ok: true, json: async () => ({ data: [] }) }
+    }))
+  })
+  afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+  it('is verified by default: the box is unticked and insecureTls false is saved', async () => {
+    renderWithProviders(<CustomImageDialog open onClose={() => {}} editData={urlImage()} />)
+    expect(await screen.findByLabelText(LABEL)).not.toBeChecked()
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(saved?.insecureTls).toBe(false))
+  })
+
+  it('shows the stored choice and saves what the administrator ticks', async () => {
+    renderWithProviders(<CustomImageDialog open onClose={() => {}} editData={urlImage({ insecureTls: true })} />)
+    const box = await screen.findByLabelText(LABEL)
+    expect(box).toBeChecked()
+    await userEvent.click(box)
+    await userEvent.click(box)
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(saved?.insecureTls).toBe(true))
+  })
+
+  it('is not offered for a plain HTTP URL, and never saved as true for one', async () => {
+    renderWithProviders(<CustomImageDialog open onClose={() => {}} editData={urlImage({ downloadUrl: 'http://mirror.corp.local/internal.qcow2', insecureTls: true })} />)
+    await screen.findByDisplayValue('http://mirror.corp.local/internal.qcow2')
+    expect(screen.queryByLabelText(LABEL)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(saved?.insecureTls).toBe(false))
+  })
+})

@@ -160,3 +160,57 @@ describe('refreshVdcUsage: usedStorageByStorage (Task 14)', () => {
     expect(usage.usedStorageByStorage).toEqual({ 'ceph-hdd': 1 })
   })
 })
+
+describe('refreshVdcUsage: the primary storage is metered too (roadmap#309)', () => {
+  async function setPrimary(storage: string): Promise<void> {
+    await prismaTest.vdc.update({ where: { id: 'vdc-1' }, data: { primaryStorage: storage } })
+  }
+
+  it('meters the primary storage of a vDC without any storage policy', async () => {
+    await setPrimary('lvm-main')
+    stubPve({
+      poolMembers: [{ vmid: 100, type: 'qemu', node: 'node1' }],
+      contentByStorage: { 'lvm-main': [{ vmid: 100, content: 'images', size: 2147483648 }] }, // 2048 MiB
+    })
+
+    const usage = await refreshVdcUsage('vdc-1')
+
+    expect(usage.usedStorageByStorage).toEqual({ 'lvm-main': 2048 })
+    const cached = await prismaTest.vdcUsageCache.findUnique({ where: { vdcId: 'vdc-1' } })
+    expect(cached?.usedStorageByStorage).toEqual({ 'lvm-main': 2048 })
+  })
+
+  it('meters the primary storage and each policy storage apart', async () => {
+    await setPrimary('lvm-main')
+    await addPolicy({ id: 'policy-gold', storageId: 'ceph-nvme' })
+    stubPve({
+      poolMembers: [{ vmid: 100, type: 'qemu', node: 'node1' }, { vmid: 101, type: 'qemu', node: 'node1' }],
+      contentByStorage: {
+        'lvm-main': [
+          { vmid: 100, content: 'images', size: 1073741824 },
+          { vmid: 999, content: 'images', size: 1073741824 }, // another tenant's disk: not counted
+        ],
+        'ceph-nvme': [{ vmid: 101, content: 'images', size: 3221225472 }],
+      },
+    })
+
+    const usage = await refreshVdcUsage('vdc-1')
+
+    expect(usage.usedStorageByStorage).toEqual({ 'lvm-main': 1024, 'ceph-nvme': 3072 })
+  })
+
+  it('lists a storage once when a policy points at the primary storage', async () => {
+    await setPrimary('ceph-nvme')
+    await addPolicy({ id: 'policy-gold', storageId: 'ceph-nvme' })
+    stubPve({
+      poolMembers: [{ vmid: 100, type: 'qemu', node: 'node1' }],
+      contentByStorage: { 'ceph-nvme': [{ vmid: 100, content: 'images', size: 1073741824 }] },
+    })
+
+    const usage = await refreshVdcUsage('vdc-1')
+
+    expect(usage.usedStorageByStorage).toEqual({ 'ceph-nvme': 1024 })
+    const listings = pveFetchMock.mock.calls.filter(([, path]: any[]) => path.includes('/storage/ceph-nvme/content'))
+    expect(listings).toHaveLength(1)
+  })
+})

@@ -11,7 +11,7 @@ import type { CockpitTabProps } from './CephCockpit'
 import PerformanceTab, { PerfTooltip } from './PerformanceTab'
 import { tickAxisWidth } from '@/lib/ceph/perfSeries'
 import { toneColor, uncleanColor } from './ui'
-import { FILL_COLUMN, lgStyle } from './fillTestUtils'
+import { FILL_COLUMN, FLEX_FILL, lgStyle } from './fillTestUtils'
 
 const areaTypes: string[] = []
 const yAxes: { yAxisId?: string; width?: number; ticks?: number[]; tickFormatter?: (v: number) => string }[] = []
@@ -124,11 +124,11 @@ describe('PerformanceTab', () => {
     renderTab(propsOf({ buffer: buffer(5) }))
 
     expect(lgStyle(screen.getByTestId('perf-grid'))).toMatchObject({
-      flex: '1 1 auto', 'min-height': '0px', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))', 'grid-template-rows': 'repeat(2, 1fr)',
+      ...FLEX_FILL, 'min-height': '0px', 'grid-template-columns': 'repeat(2, minmax(0px, 1fr))', 'grid-template-rows': 'repeat(2, 1fr)',
     })
     for (const id of ['perf-iops', 'perf-throughput', 'perf-recovery', 'perf-slowest']) expect(lgStyle(screen.getByTestId(id))).toMatchObject(FILL_COLUMN)
     for (const chart of screen.getAllByTestId('perf-chart')) {
-      expect(lgStyle(chart)).toMatchObject({ flex: '1 1 0px', 'min-height': '170px', position: 'relative', height: 'auto' })
+      expect(lgStyle(chart)).toMatchObject({ ...FLEX_FILL, 'flex-basis': '0px', 'min-height': '170px', position: 'relative', height: 'auto' })
     }
     for (const plot of screen.getAllByTestId('perf-chart-plot')) expect(lgStyle(plot)).toMatchObject({ position: 'absolute' })
   })

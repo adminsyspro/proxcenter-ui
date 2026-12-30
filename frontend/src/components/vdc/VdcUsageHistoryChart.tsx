@@ -128,6 +128,8 @@ interface Props {
   bare?: boolean
   /** Range shown first (a deleted vDC opens on the range holding its last samples). */
   initialRange?: UsageRange
+  /** Grow the card and the chart into the height the parent flex column leaves free. */
+  fill?: boolean
 }
 
 /** The shortest range that still holds a sample taken at `lastSampledAt`. */
@@ -137,7 +139,7 @@ export function rangeHolding(lastSampledAt: string | null | undefined, now: numb
   return (Object.keys(RANGES) as UsageRange[]).find(r => age < RANGES[r].spanMs) ?? '12m'
 }
 
-export default function VdcUsageHistoryChart({ historyUrl, quota, bare = false, initialRange = '24h' }: Props) {
+export default function VdcUsageHistoryChart({ historyUrl, quota, bare = false, initialRange = '24h', fill = false }: Props) {
   const t = useTranslations('vdcUsageHistory')
   const locale = useLocale()
   const theme = useTheme()
@@ -237,7 +239,7 @@ export default function VdcUsageHistoryChart({ historyUrl, quota, bare = false, 
 
     return (
       <Paper elevation={6} sx={{ px: 1.25, py: 1, minWidth: 170 }}>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
           {fullFormat.format(new Date(row.t))}
         </Typography>
         {[
@@ -245,28 +247,31 @@ export default function VdcUsageHistoryChart({ historyUrl, quota, bare = false, 
           ['average', row.avg],
           ['last', row.last],
         ].map(([k, v]) => (
-          <Stack key={k as string} direction="row" justifyContent="space-between" spacing={2}>
+          <Stack key={k as string} direction="row" sx={{ justifyContent: 'space-between' }} spacing={2}>
             <Typography variant="caption">{t(k as string)}</Typography>
             <Typography variant="caption" sx={{ fontWeight: 600 }}>{formatValue(v as number)}</Typography>
           </Stack>
         ))}
-        <Stack direction="row" justifyContent="space-between" spacing={2}>
-          <Typography variant="caption" color="text.secondary">{t('samples')}</Typography>
-          <Typography variant="caption" color="text.secondary">{row.samples}</Typography>
+        <Stack direction="row" sx={{ justifyContent: 'space-between' }} spacing={2}>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('samples')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{row.samples}</Typography>
         </Stack>
       </Paper>
     )
   }
 
   const body = (
-    <Box data-testid="vdc-usage-history">
+    <Box
+      data-testid="vdc-usage-history"
+      sx={fill ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}
+    >
       {!bare && (
         <Typography variant="subtitle1" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
           <i className="ri-line-chart-line" />
           {t('title')}
         </Typography>
       )}
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1, flexWrap: 'wrap', rowGap: 1 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1, flexWrap: 'wrap', rowGap: 1 }}>
         <ToggleButtonGroup
           size="small"
           exclusive
@@ -317,7 +322,11 @@ export default function VdcUsageHistoryChart({ historyUrl, quota, bare = false, 
         </Box>
       )}
       {!error && !showEmpty && (
-        <ChartContainer height={220}>
+        // With fill, the chart takes what the card leaves free (220 px at
+        // least): the absolute box gives the chart a definite height even
+        // though the card only has a min-height.
+        <Box sx={fill ? { position: 'relative', flex: 1, minHeight: 220 } : undefined}>
+        <ChartContainer height={fill ? undefined : 220} sx={fill ? { position: 'absolute', inset: 0 } : undefined}>
           <AreaChart data={rows} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id="vdcUsageFill" x1="0" y1="0" x2="0" y2="1">
@@ -367,9 +376,10 @@ export default function VdcUsageHistoryChart({ historyUrl, quota, bare = false, 
             />
           </AreaChart>
         </ChartContainer>
+        </Box>
       )}
       {caption && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
           {caption}
         </Typography>
       )}
@@ -379,7 +389,10 @@ export default function VdcUsageHistoryChart({ historyUrl, quota, bare = false, 
   if (bare) return body
 
   return (
-    <Paper variant="outlined" sx={{ p: 2 }}>
+    <Paper
+      variant="outlined"
+      sx={fill ? { p: 2, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : { p: 2 }}
+    >
       {body}
     </Paper>
   )

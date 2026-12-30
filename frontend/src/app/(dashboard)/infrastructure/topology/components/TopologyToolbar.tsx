@@ -16,7 +16,7 @@ import {
   Typography,
 } from '@mui/material'
 import { useTranslations } from 'next-intl'
-import { useReactFlow, getNodesBounds, getViewportForBounds } from '@xyflow/react'
+import { useReactFlow, getViewportForBounds } from '@xyflow/react'
 
 import type { TopologyFilters, InventoryCluster } from '../types'
 
@@ -28,7 +28,7 @@ interface TopologyToolbarProps {
 
 export default function TopologyToolbar({ filters, onChange, connections }: TopologyToolbarProps) {
   const t = useTranslations('topology')
-  const { fitView, getNodes } = useReactFlow()
+  const { fitView, getNodes, getNodesBounds } = useReactFlow()
 
   const isNetworkView = filters.viewMode === 'network'
   const isGeoView = filters.viewMode === 'geo'
@@ -153,7 +153,7 @@ export default function TopologyToolbar({ filters, onChange, connections }: Topo
       {/* VM Status filter — hidden in geo view */}
       {!isGeoView && (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Typography variant='caption' color='text.secondary' sx={{ whiteSpace: 'nowrap' }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
           {t('vmStatus')}:
         </Typography>
         <ToggleButtonGroup
@@ -184,7 +184,7 @@ export default function TopologyToolbar({ filters, onChange, connections }: Topo
       {/* VM Threshold slider — hidden in network/geo view */}
       {!isNetworkView && !isGeoView && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 200 }}>
-          <Typography variant='caption' color='text.secondary' sx={{ whiteSpace: 'nowrap' }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
             {t('vmThreshold')}:
           </Typography>
           <Slider
@@ -197,7 +197,7 @@ export default function TopologyToolbar({ filters, onChange, connections }: Topo
             onChange={(_e, value) => onChange({ ...filters, vmThreshold: value as number })}
             sx={{ flex: 1 }}
           />
-          <Typography variant='caption' color='text.secondary' sx={{ minWidth: 20, textAlign: 'center' }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', minWidth: 20, textAlign: 'center' }}>
             {filters.vmThreshold}
           </Typography>
         </Box>
@@ -214,7 +214,7 @@ export default function TopologyToolbar({ filters, onChange, connections }: Topo
             />
           }
           label={
-            <Typography variant='caption' color='text.secondary' sx={{ whiteSpace: 'nowrap' }}>
+            <Typography variant='caption' sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
               {t('groupByVlan')}
             </Typography>
           }
@@ -233,7 +233,7 @@ export default function TopologyToolbar({ filters, onChange, connections }: Topo
             />
           }
           label={
-            <Typography variant='caption' color='text.secondary' sx={{ whiteSpace: 'nowrap' }}>
+            <Typography variant='caption' sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
               {t('groupByTag')}
             </Typography>
           }
@@ -261,7 +261,7 @@ export default function TopologyToolbar({ filters, onChange, connections }: Topo
             <Tooltip title={t('fitView')}>
               <IconButton
                 size='small'
-                onClick={() => fitView({ padding: 0.2, duration: 300 })}
+                onClick={() => fitView({ padding: '8.33%', duration: 300 })}
                 sx={{
                   bgcolor: 'action.hover',
                   '&:hover': { bgcolor: 'action.selected' },

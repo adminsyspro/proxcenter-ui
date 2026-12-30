@@ -8,6 +8,7 @@ import { authorizeImageLocations, authorizeImageVolume, extraImageLocations, Sou
 import { loadGrantSummary, replaceTenantGrants } from '@/lib/templates/catalogGrants'
 import { isNodeUrlFetchRefused, URL_IMAGE_REFUSED } from '@/lib/vdc/nodeUrlFetch'
 import { withAudit } from "@/lib/audit/withAudit"
+import { withoutImageSource } from '@/lib/templates/imageSource'
 
 export const runtime = "nodejs"
 
@@ -22,6 +23,9 @@ export async function GET(req: Request, ctx: Ctx) {
     const { id } = await ctx.params
     const image = await prisma.customImage.findUnique({ where: { id } })
     if (!image) return NextResponse.json({ error: "Not found" }, { status: 404 })
+
+    // Where the image sits and who it is granted to serve its edition only.
+    if (await checkPermission(PERMISSIONS.VM_CREATE)) return NextResponse.json({ data: withoutImageSource(image) })
 
     const tenantId = await getCurrentTenantId()
     if (tenantId !== DEFAULT_TENANT_ID) return NextResponse.json({ data: image })
@@ -72,7 +76,7 @@ async function handlePut(req: Request, ctx: Ctx) {
     } else {
       // Setting or changing the URL a node will fetch: refused to a vDC tenant
       // like at creation. A metadata edit of an existing URL image goes through.
-      const urlTouched = ['sourceType', 'downloadUrl'].some(key => (body as Record<string, unknown>)[key] !== undefined)
+      const urlTouched = ['sourceType', 'downloadUrl', 'insecureTls'].some(key => (body as Record<string, unknown>)[key] !== undefined)
       if (urlTouched && await isNodeUrlFetchRefused(tenantId)) {
         return NextResponse.json({ error: URL_IMAGE_REFUSED }, { status: 403 })
       }

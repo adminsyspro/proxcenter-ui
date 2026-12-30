@@ -92,7 +92,7 @@ export function KindChip({ kind, count, selected = false, onClick }: { kind: str
 /** The zone a drift is about: its shield in its colour with the state dot and its name; "none" when it names none. */
 function DriftZone({ zone }: { zone: MicrosegZone | null }) {
   const t = useTranslations('microsegPilot.drifts')
-  if (!zone) return <Typography variant='body2' color='text.disabled'>{t('noneZone')}</Typography>
+  if (!zone) return <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t('noneZone')}</Typography>
   return (
     <Box data-testid='drift-zone' sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
       <ZoneShield color={zone.color || 'currentColor'} state={zone.state} />
@@ -174,7 +174,7 @@ export default function DriftRow({ drift, label, subject, guest, zone = null, si
           <DriftGlyph drift={drift} guest={guest} />
           {cluster && <ClusterChip connectionId={cluster.id} name={cluster.name} compact />}
           <TruncatedText text={subject} fontWeight={600} sx={{ minWidth: 0 }} />
-          {where && <Typography noWrap variant='body2' color='text.secondary' sx={{ flexShrink: 0 }}>{where}</Typography>}
+          {where && <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flexShrink: 0 }}>{where}</Typography>}
         </Box>
       </TableCell>
       <TableCell sx={{ maxWidth: 180 }}><DriftZone zone={zone} /></TableCell>
@@ -191,7 +191,7 @@ export default function DriftRow({ drift, label, subject, guest, zone = null, si
           <TruncatedText text={label.detail} title={differs} variant='body2' data-testid='drift-differs' />
         )}
       </TableCell>
-      <TableCell sx={{ whiteSpace: 'nowrap' }}><Typography variant='body2' color='text.secondary'>{since}</Typography></TableCell>
+      <TableCell sx={{ whiteSpace: 'nowrap' }}><Typography variant='body2' sx={{ color: 'text.secondary' }}>{since}</Typography></TableCell>
       <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
         {ignored && <Chip size='small' variant='outlined' label={t('ignoredChip')} sx={{ mr: 1 }} />}
         {!ignored && label.fix && (

@@ -7,6 +7,7 @@ import { prisma as globalPrisma } from '@/lib/db/prisma'
 import { checkPermission, PERMISSIONS, getCurrentRbacInfraScope } from '@/lib/rbac'
 import { filterCandidateConnections, isFlatRecordVisible, type RbacInfraScope } from '@/lib/rbac/infraScope'
 import { getTenantInfrastructureScope, inventoryConnectionPlan, maskingScope } from '@/lib/tenant/infraScope'
+import { hostNamesOfScope, redactHostNamesIn } from '@/lib/vdc/hostNames'
 import { getVdcVmidsByConnection } from '@/lib/alerts/vdcVmids'
 import { findTaskInitiators } from '@/lib/audit/taskInitiators'
 import { getPrincipal } from '@/lib/auth/principal'
@@ -21,6 +22,7 @@ import {
   type ArchiveTask,
   type PveTaskEntry,
 } from '@/lib/tasks/archive'
+import { collectGuestEnds, loadGuestEnds, type GuestEnds } from '@/lib/tasks/guestEnds'
 import { scopeConnectionTasks } from '@/lib/tasks/scopeTasks'
 import { fetchStoredTasks, toPveEntry } from '@/lib/tasks/history'
 
@@ -150,11 +152,20 @@ async function readConnectionArchive(conn: { id: string; name: string; tenantId:
       }),
   )
 
+  let guestEnds: GuestEnds | null = null
+  if (ctx.vdcScope) {
+    // Nothing tells a guest from the one it replaced: no row rather than a neighbour's.
+    if (!connection) return out
+    // The copy may hold the deletion a node that is down cannot tell.
+    guestEnds = collectGuestEnds([...byUpid.values()].map(v => v.entry), await loadGuestEnds(connection, conn.id))
+  }
+
   const fromHistory = new Set([...byUpid.values()].filter(v => v.fromHistory).map(v => v.entry.upid))
   const scoped = scopeConnectionTasks([...byUpid.values()].map(v => v.entry), {
     connId: conn.id,
     allowedNodes,
-    allowedVmids: ctx.vdcVmids?.get(conn.id),
+    allowedVmids: ctx.vdcVmids ? ctx.vdcVmids.get(conn.id) ?? new Set<string>() : undefined,
+    guestEnds,
     rbacScope,
   })
 
@@ -164,7 +175,8 @@ async function readConnectionArchive(conn: { id: string; name: string; tenantId:
     if (fromHistory.has(entry.upid)) task.fromHistory = true
     // Status is filtered after the summary, so its counters keep showing
     // every status of the window.
-    if (matchesArchiveFilters(task, { ...query, status: 'all' })) out.tasks.push(task)
+    // A vDC tenant does not read its hosts: its search does not answer to their names.
+    if (matchesArchiveFilters(ctx.vdcScope ? { ...task, node: '' } : task, { ...query, status: 'all' })) out.tasks.push(task)
   }
 
   return out
@@ -267,8 +279,11 @@ export async function GET(req: Request) {
       .flatMap(r => r.unavailable)
       .sort((a, b) => a.connectionName.localeCompare(b.connectionName) || a.node.localeCompare(b.node))
 
+    // A vDC tenant reads no host name in the exit status Proxmox wrote.
+    const hostNames = hostNamesOfScope(infra)
+
     return NextResponse.json({
-      data: rows,
+      data: rows.map(row => redactHostNamesIn(row, ['status'], hostNames)),
       meta: {
         total: merged.length,
         page,

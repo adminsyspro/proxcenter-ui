@@ -100,7 +100,7 @@ export default function AutoHaCard({ connId, pveMajorVersion, haGroups }: {
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: autoHaSettings.enabled ? 2 : 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
             <i className="ri-shield-star-line" style={{ fontSize: 20, opacity: 0.7 }} />
-            <Typography variant="subtitle2" fontWeight={700}>Auto-HA</Typography>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>Auto-HA</Typography>
             <Typography variant="caption" sx={{ opacity: 0.5 }}>
               {autoHaSettings.enabled ? t('cluster.autoHaEnabled') : t('cluster.autoHaDisabled')}
             </Typography>
@@ -155,7 +155,7 @@ export default function AutoHaCard({ connId, pveMajorVersion, haGroups }: {
                 onChange={(n) => setAutoHaSettings((prev: any) => ({ ...prev, max_restart: n }))}
                 disabled={!canManageAutoHa}
                 fallback={0}
-                inputProps={{ min: 0, max: 10 }}
+                slotProps={{ htmlInput: { min: 0, max: 10 } }}
                 sx={{ flex: 1 }}
               />
               <NumericTextField
@@ -166,7 +166,7 @@ export default function AutoHaCard({ connId, pveMajorVersion, haGroups }: {
                 onChange={(n) => setAutoHaSettings((prev: any) => ({ ...prev, max_relocate: n }))}
                 disabled={!canManageAutoHa}
                 fallback={0}
-                inputProps={{ min: 0, max: 10 }}
+                slotProps={{ htmlInput: { min: 0, max: 10 } }}
                 sx={{ flex: 1 }}
               />
               <Button

@@ -47,7 +47,9 @@ describe("GET /api/v1/vmware/[id]/vms/[vmid]/copy-interfaces", () => {
   it("returns the adapters of the VM's host with tags, default device and source kind", async () => {
     const res = await callRoute(GET, { params: { id: "c1", vmid: "vm-10936" } })
     expect(res.status).toBe(200)
-    const body = await readJson<{ data: any }>(res)
+    const body = (await readJson(res)) as {
+      data: { hostName: string; source: string; defaultDevice: string; vnics: unknown[] }
+    }
     expect(body.data.hostName).toBe("10.42.0.21")
     expect(body.data.source).toBe("vcenter")
     expect(body.data.defaultDevice).toBe("vmk2")
@@ -93,7 +95,7 @@ describe("GET /api/v1/vmware/[id]/vms/[vmid]/copy-interfaces", () => {
     h.ifaces.mockRejectedValue(new Error("vSphere did not report the host this VM runs on"))
     const res = await callRoute(GET, { params: { id: "c1", vmid: "vm-1" } })
     expect(res.status).toBe(500)
-    expect((await readJson<{ error: string }>(res)).error).toMatch(/did not report the host/)
+    expect((await readJson(res) as { error: string }).error).toMatch(/did not report the host/)
     expect(h.logout).toHaveBeenCalledTimes(1)
   })
 })

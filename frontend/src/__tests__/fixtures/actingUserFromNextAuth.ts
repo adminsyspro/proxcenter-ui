@@ -35,6 +35,8 @@ export function actingUserFromNextAuth() {
       const user = await getActingUser()
       return user ? { user } : null
     },
+    // These mocks sign a session in, never a token.
+    denyTokenMembershipChange: async () => null,
     authorizeAdminRead: async () => {
       const user = await getActingUser()
       if (!user) return { denied: Response.json({ error: "Unauthorized" }, { status: 401 }), isSuperAdmin: false }
@@ -53,6 +55,10 @@ export function actingUserFromNextAuth() {
       }
     },
     ownRolesError: (_writer: unknown, verb: string) => `You cannot ${verb} your own roles`,
+    authorizeRoleChange: async () => {
+      const rbac = (await import("@/lib/rbac")) as unknown as { checkPermission: (permission: string) => Promise<Response | null> }
+      return rbac.checkPermission("admin.rbac")
+    },
     getTokenCaller: async () => null,
   }
 }

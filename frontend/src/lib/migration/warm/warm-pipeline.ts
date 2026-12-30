@@ -12,7 +12,7 @@ import {
   soapWaitForConsolidation, soapFindSnapshotsByNamePrefix, CONSOLIDATION_TIMEOUT_MS, soapGetGuestStaticIpv4,
   SNAPSHOT_REMOVE_TERMINAL_TIMEOUT_MS, soapPowerOffVm, soapConsolidateVmDisks, soapStartConsolidateVmDisks,
 } from "@/lib/vmware/soap"
-import type { SoapSession, EsxiVmConfig, EsxiDiskInfo, GuestStaticIpv4 } from "@/lib/vmware/soap"
+import type { SoapSession, EsxiDiskInfo, ParsedEsxiDiskInfo, GuestStaticIpv4 } from "@/lib/vmware/soap"
 import {
   cbtEligibility, soapEnableCbt, soapDisableCbt, queryAllChangedAreas, soapGetSnapshotChangeIds,
   soapGuestShutdown, soapWaitPoweredOff, soapKeepAlive,
@@ -33,6 +33,7 @@ import type { Extent } from "./extents"
 import { startSoapKeepAlive } from "./session-keepalive"
 import { startJobHeartbeat } from "../job-heartbeat"
 import { resolveWarmZeroRateLimit } from "./zero-rate-target"
+import { newCopyCursor, runCopyWithResume, sumExtents, type CopyCursor } from "./copy-resume"
 import { isCappedPass } from "./copy-rate"
 import { openCopyRateGovernor } from "./copy-rate-governor"
 import { resolveIntegritySettings } from "../integrity-target"
@@ -59,11 +60,15 @@ import { attachDisksAndBoot, releaseTargetVolumes, removeTargetVmOnFailure, unma
 import { awaitNextHoldPass, describeHoldInterval, type HoldTest } from "./hold-wait"
 import { runMigrationTest } from "./migration-test"
 import { catchUpBeforeCutover } from "./catch-up"
+import { describeReportedDrive, reportedSystemDrive } from "../guest-space-report"
 import { conversionNotAppliedMessage, convertGuestAtCutover, GUEST_CONVERSION_ESTIMATE_SEC } from "./guest-conversion"
+import { createCutoverSpaceGate } from "./cutover-space"
 import { guestNicsFromNets } from "./guest-network"
 import { warnIfEl10OnLowCpu } from "../el10-check"
+import { isDatastoreDiskPath, isDatastoreName } from "../vmdk-descriptor"
 import { type SshTarget } from "@/lib/ssh/node-endpoint-core"
-import { OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT } from "./vddk-library"
+import { OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT, resolveVddkLibdir } from "./vddk-library"
+import { assertNodeNotRestarted, dropStaleMappings, forgetNodeBoot } from "./node-boot"
 
 // ── Pure convergence planning (unit-tested) ──
 
@@ -232,7 +237,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
   await registerJob(jobId, prisma)
 
   // OpenVDDK (roadmap#177), unless the job was created with an explicit vddkLibdir.
-  const libdir = config.vddkLibdir || OPENVDDK_DEFAULT_LIBDIR
+  let libdir = OPENVDDK_DEFAULT_LIBDIR
   const budget = config.downtimeBudgetSec ?? 300
   const maxPasses = config.maxPasses ?? 5
   const cutoverMode = config.cutoverMode === "manual" ? "manual" : "auto"
@@ -265,6 +270,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     await updateJob(jobId, "planning")
     await appendStep(jobId, "planning", "Planning")
     await appendLog(jobId, "Warm migration: planning")
+    libdir = resolveVddkLibdir(config.vddkLibdir)
 
     if (!acquireVmLock(vmKey)) {
       throw new Error("A warm migration is already running for this source VM. Wait for it to finish or cancel it before starting another.")
@@ -292,7 +298,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     stopKeepAlive = startSoapKeepAlive(() => soapKeepAlive(soapSession!), SOAP_KEEPALIVE_INTERVAL_MS)
 
     const vmConfigXml = await soapGetVmConfig(soapSession, config.sourceVmId)
-    const vmConfig: EsxiVmConfig = parseVmConfig(vmConfigXml)
+    const vmConfig = parseVmConfig(vmConfigXml)
     // Port group names of distributed-switch NICs, for the bulk network table (ui#1333).
     await soapNameDistributedNics(soapSession, vmConfig.nics)
     // Per-disk choices (#317, lot 2), resolved before anything is sized,
@@ -305,6 +311,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     vmConfig.disks = diskPlan.kept.map(k => k.disk)
     for (const d of vmConfig.disks) {
       if (!d.datastoreName || !d.relativePath) throw new Error(`Disk "${d.label}" has no datastore path: ${d.fileName}`)
+      if (!isDatastoreName(d.datastoreName) || !isDatastoreDiskPath(d.relativePath)) throw new Error(`Disk "${d.label}" has an unusable datastore path: ${JSON.stringify(d.fileName)}`)
     }
     await updateJob(jobId, "planning", {
       sourceVmName: vmConfig.name,
@@ -321,6 +328,10 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     }
     // EL10 on a CPU type below x86-64-v3 does not boot (#1000): say it now.
     await warnIfEl10OnLowCpu({ session: soapSession, vmid: config.sourceVmId, guest: vmConfig, cpuType: config.cpuType, log: m => appendLog(jobId, m, "warn") })
+    // The conversion refuses a guest whose system drive is nearly full: say it
+    // while the drive can still be freed (discussion 1657).
+    const system = config.convertGuest === false ? null : reportedSystemDrive(vmConfig.guestDisks)
+    if (system && system.room !== "enough") await appendLog(jobId, `${describeReportedDrive(system)}. Free up a few GB there before the cutover, or the guest may not be converted`, "warn")
     // vTPM awareness (roadmap#1): say it at planning time, hours before the
     // cutover, so the operator has the BitLocker recovery key ready.
     if (vmConfig.hasVtpm) await appendLog(jobId, vtpmPreflightWarning(), "warn")
@@ -425,7 +436,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     // adapter, in which case the certificate's name never matches and the
     // thumbprint is the only thing the VDDK trusts. A failure names its cause
     // from the node's own OpenSSL (roadmap#175) rather than an empty output.
-    const tp = await executeSSH(config.targetConnectionId, nodeIp, buildThumbprintCmd(copy.server), (THUMBPRINT_TIMEOUT_SEC + 15) * 1000)
+    const tp = await executeSSH(config.targetConnectionId, nodeIp, buildThumbprintCmd(copy.server), (THUMBPRINT_TIMEOUT_SEC + 15) * 1000, { op: 'migration.warm' })
     if (!tp.success && !tp.output) throw new Error(`Could not read the TLS certificate of ${copy.server} from the Proxmox node ${config.targetNode}: ${tp.error || "SSH command failed"}`)
     const thumbprint = parseThumbprintProbe(tp.output, copy.server, config.targetNode)
 
@@ -453,12 +464,12 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     // already exists" when a VM was made outside ProxCenter meanwhile: take a
     // fresh id and retry, unless the operator picked the vmid (their conflict).
     let pveParams = mapEsxiToPveConfig(vmConfig, targetVmid ?? 0, config.targetStorage, config.networkBridge, config.vlanTag, config.cpuType, overrides, { buses })
-    let shellConf: Record<string, any> | undefined
-    for (let attempt = 1; shellConf === undefined; attempt++) {
+    let shell: { vmid: number; conf: Awaited<ReturnType<typeof createTargetVmShell>> } | undefined
+    for (let attempt = 1; shell === undefined; attempt++) {
       if (targetVmid == null) targetVmid = await reserveTargetVmid(pveConn, config.targetConnectionId, jobId)
       pveParams = mapEsxiToPveConfig(vmConfig, targetVmid, config.targetStorage, config.networkBridge, config.vlanTag, config.cpuType, overrides, { buses })
       try {
-        shellConf = await createTargetVmShell(pveConn, config.targetNode, pveParams)
+        shell = { vmid: targetVmid, conf: await createTargetVmShell(pveConn, config.targetNode, pveParams) }
       } catch (e: any) {
         const msg = String(e?.message || e)
         if (config.targetVmid != null || attempt >= 5 || !/already exists/i.test(msg)) throw e
@@ -474,7 +485,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
 
     // ── preparing_disks: allocate a raw block volume per disk on its own storage, zero the thick ones ──
     const provisioned = await provisionBlockTargets({
-      jobId, connectionId: config.targetConnectionId, nodeIp, targetVmid, shellConf,
+      jobId, connectionId: config.targetConnectionId, nodeIp, targetVmid: shell.vmid, shellConf: shell.conf,
       disks: diskPlan.kept.map(k => ({ key: k.disk.deviceKey, capacityBytes: k.disk.capacityBytes, storage: k.storage, storageType: storageTypes.get(k.storage) ?? "" })),
       allocatedVolumes,
       zeroRateLimitMBps: await resolveWarmZeroRateLimit(config.zeroRateLimitMBps, config.targetConnectionId),
@@ -489,23 +500,17 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       capped, jobId, connectionId: config.targetConnectionId, nodeIp, sock, log: (msg, level) => appendLog(jobId, msg, level),
     })
 
-    // Read one disk of a snapshot through VDDK and apply its extents to the target.
-    async function readAndApply(disk: EsxiDiskInfo, diskIndex: number, snapMor: string, extents: Extent[], pass: PassProgress): Promise<number> {
-      const bytes = extents.reduce((s, e) => s + e.length, 0)
-      if (extents.length === 0) return 0
+    // Serve one disk of a snapshot through VDDK for the time of `copyFrom`.
+    async function withDiskReader(disk: ParsedEsxiDiskInfo, snapMor: string, capped: boolean, copyFrom: (nbdDev: string) => Promise<void>): Promise<void> {
       const sock = `/tmp/proxcenter-vddk-${jobId}-${disk.deviceKey}.sock`
       const pwFile = `/tmp/proxcenter-vddk-${jobId}-${disk.deviceKey}.pw`
-      const governor = await openCappedReaderGovernor(sock, isCappedPass(pass.currentStep))
+      const governor = await openCappedReaderGovernor(sock, capped)
       const opts: VddkOpts = { sock, libdir, server: copy.server, user: username, passwordFile: pwFile, thumbprint, moref: config.sourceVmId, diskPath: disk.fileName, snapshot: snapMor, initialRateMbps: governor?.initialMbps }
-      const reader = await startVddkReader(config.targetConnectionId, nodeIp, opts, password).catch(async (e) => { await governor?.stop(); throw e })
+      const reader = await startVddkReader(config.targetConnectionId, nodeIp, opts, password, { cancelled: () => isCancelled(jobId) }).catch(async (e) => { await governor?.stop(); throw e })
       activeReaders.push(reader)
       governor?.start()
       try {
-        await applyExtentsWithProgress({
-          jobId, connectionId: config.targetConnectionId, nodeIp, nbdDev: reader.nbdDev, dev: targetDev.get(disk.deviceKey)!,
-          extents, capacityBytes: disk.capacityBytes, label: "block apply failed", diskIndex, pass,
-        })
-        return bytes
+        await copyFrom(reader.nbdDev)
       } catch (e) {
         throw await withReaderLog(config.targetConnectionId, nodeIp, reader, e)
       } finally {
@@ -514,6 +519,22 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
         const idx = activeReaders.indexOf(reader)
         if (idx >= 0) activeReaders.splice(idx, 1)
       }
+    }
+
+    // Read one disk of a snapshot through VDDK and apply its extents to the target.
+    async function readAndApply(disk: ParsedEsxiDiskInfo, diskIndex: number, snapMor: string, extents: Extent[], pass: PassProgress): Promise<number> {
+      if (extents.length === 0) return 0
+      const copyOnce = (cursor?: CopyCursor) => withDiskReader(disk, snapMor, isCappedPass(pass.currentStep), nbdDev => applyExtentsWithProgress({
+        jobId, connectionId: config.targetConnectionId, nodeIp, nbdDev, dev: targetDev.get(disk.deviceKey)!,
+        extents, capacityBytes: disk.capacityBytes, label: "block apply failed", diskIndex, pass, cursor,
+      }))
+      if (pass.status === "full_copy") {
+        const cursor = newCopyCursor(extents, disk.capacityBytes)
+        await runCopyWithResume({ jobId, label: `Disk ${diskIndex + 1}: full copy`, cursor: () => cursor, run: () => copyOnce(cursor) })
+      } else {
+        await copyOnce()
+      }
+      return sumExtents(extents)
     }
 
     /**
@@ -688,10 +709,17 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       const latest = await readJobConfig(jobId).catch(() => ({} as Record<string, any>))
       return typeof latest.convertGuest === "boolean" ? latest.convertGuest : config.convertGuest !== false
     }
+    const cutoverSpace = createCutoverSpaceGate({
+      jobId, connectionId: config.targetConnectionId, nodeIp, wantsConversion,
+      syncIntervalSec: config.syncIntervalSec, sourceConnectionId: config.sourceConnectionId,
+    })
+    // Before anything irreversible: the source stopped, the converted disks written back, the target attached.
+    const checkNode = () => assertNodeNotRestarted(jobId, config.targetConnectionId, nodeIp)
     // A test of the waiting copy (migration-test.ts): the copied volumes, the
     // conversion and the hardware the cutover would use.
     const migrationTest: HoldTest = {
       run: async () => {
+        await checkNode()
         const convert = await wantsConversion()
         // Boot parameters of a test whose guest conversion did not apply.
         const notConverted = convert ? "failed" : "not-requested"
@@ -716,6 +744,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     }
 
     if (useCbt) {
+      await cutoverSpace.warnBeforeCopy()
       // ── full_copy: pass 0 with the "*" baseline (10→80 on the locked scale) ──
       await updateJob(jobId, "full_copy", { progress: 10 })
       await appendStep(jobId, "full_copy", "Full copy")
@@ -748,7 +777,10 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
         await appendLog(jobId, `Manual cutover: replication will keep running, with a sync every ${await describeHoldInterval(config)}, and the migration will wait for you. Click "Cutover now" when your window opens.`, "info")
       }
       await appendStep(jobId, "delta", "Delta sync")
+      // `pass` counts towards maxPasses; `held` counts the passes run while the node
+      // lacks room for the conversion, which only move the number shown.
       let pass = 0
+      let held = 0
       // The operator asked for the cutover (hold or gate), as opposed to an
       // automatic one decided right after a pass: the copy may be an interval
       // behind, so it is brought up to date before the source stops.
@@ -756,34 +788,44 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       let lastPassEndMs: number | undefined
       while (true) {
         if (isCancelled(jobId)) throw new Error("Migration cancelled")
-        if (isCutoverRequested(jobId)) { await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info"); operatorCutover = true; break }
+        if (isCutoverRequested(jobId) && await cutoverSpace.mayCutOver("operator")) { await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info"); operatorCutover = true; break }
         const tk = Date.now()
-        await updateJob(jobId, "delta_sync", { currentStep: `delta_${pass + 1}` })
+        await updateJob(jobId, "delta_sync", { currentStep: `delta_${pass + held + 1}` })
         // Each delta pass advances through an equal slice of the 80→95 delta
         // window; a run that converges before maxPasses jumps to 95 at cutover.
         // A manual hold has no last pass to aim at, so it parks the bar at 90
         // rather than creeping to 95 and stalling there for hours.
         const deltaWindow: PassWindow = cutoverMode === "manual"
-          ? { status: "delta_sync", currentStep: `delta_${pass + 1}`, rangeStart: 88, rangeEnd: 90 }
+          ? { status: "delta_sync", currentStep: `delta_${pass + held + 1}`, rangeStart: 88, rangeEnd: 90 }
           : {
-            status: "delta_sync", currentStep: `delta_${pass + 1}`,
+            status: "delta_sync", currentStep: `delta_${pass + held + 1}`,
             rangeStart: 80 + (15 * pass) / maxPasses, rangeEnd: 80 + (15 * (pass + 1)) / maxPasses,
           }
         // A failed pass leaves the baseline untouched, so it is retried rather
         // than thrown away with hours of replication (#1028).
-        const deltaBytes = await runDeltaPassWithRetry(jobId, `Delta pass ${pass + 1}`,
-          () => runCbtPass(`delta-${pass + 1}`, dk => diskState.get(dk)!.currentChangeId || "*", deltaWindow))
-        if (deltaBytes === null) { await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info"); operatorCutover = true; break }
+        const deltaBytes = await runDeltaPassWithRetry(jobId, `Delta pass ${pass + held + 1}`,
+          () => runCbtPass(`delta-${pass + held + 1}`, dk => diskState.get(dk)!.currentChangeId || "*", deltaWindow))
+        if (deltaBytes === null) {
+          if (!(await cutoverSpace.mayCutOver("operator"))) continue
+          await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info")
+          operatorCutover = true
+          break
+        }
         copiedBytes += deltaBytes
         lastPassEndMs = Date.now()
         const dsec = Math.max(1, (Date.now() - tk) / 1000)
         throughput = deltaBytes > 0 ? deltaBytes / dsec : throughput
-        await appendLog(jobId, `Delta pass ${pass + 1}: ${(deltaBytes / 1048576).toFixed(1)} MB`)
+        await appendLog(jobId, `Delta pass ${pass + held + 1}: ${(deltaBytes / 1048576).toFixed(1)} MB`)
         const decision = decideNextPass(pass, { deltaBytes, throughputBytesPerSec: throughput }, cfg)
-        await updateJob(jobId, "delta_sync", { currentStep: `delta_${pass + 1}`, projectedDowntimeSec: decision.projectedDowntimeSec, progress: Math.round(deltaWindow.rangeEnd) })
-        if (decision.action === "cutover") break
+        await updateJob(jobId, "delta_sync", { currentStep: `delta_${pass + held + 1}`, projectedDowntimeSec: decision.projectedDowntimeSec, progress: Math.round(deltaWindow.rangeEnd) })
+        if (decision.action === "cutover") {
+          if (await cutoverSpace.mayCutOver("engine")) break
+          held++
+          continue
+        }
         if (decision.action === "operator-gate") {
           await awaitOperatorCutover(jobId, decision.projectedDowntimeSec, budget, maxPasses, { floorSec: cfg.shutdownSec + cfg.bootSec + verifySec })
+          if (!(await cutoverSpace.mayCutOver("operator"))) { held++; continue }
           operatorCutover = true
           break
         }
@@ -792,6 +834,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
         // its migration slot back while it sleeps and takes one again for the
         // next pass (hold-slot); a cutover request is picked up within a second.
         if (cutoverMode === "manual" && !(await awaitNextHoldPass(jobId, config, { durationSec: dsec, deltaBytes, throughputBytesPerSec: copyRateBytesPerSec, budgetSec: budget, fixedDowntimeSec: cfg.shutdownSec + cfg.bootSec + verifySec }, migrationTest))) {
+          if (!(await cutoverSpace.mayCutOver("operator"))) { pass++; continue }
           await appendLog(jobId, "Operator requested cutover — proceeding to final delta", "info")
           operatorCutover = true
           break
@@ -809,6 +852,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       await updateJob(jobId, "cutover", { progress: 95 })
       await appendStep(jobId, "cutover", "Cutover")
       staticIps = await readWindowsStaticIps()
+      await checkNode()
       await cleanShutdownAndConfirm(jobId, powerOffOps,
         "Cutover: requesting clean guest shutdown (VMware Tools)…", "cutover")
       await appendLog(jobId, "Source powered off (confirmed) — applying final delta", "success")
@@ -830,7 +874,11 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       // off for the entire transfer (#587 field feedback).
       await updateJob(jobId, "full_copy", { currentStep: "source_shutdown", progress: 10 })
       await appendStep(jobId, "full_copy", "Full copy (checksum, source powered off)")
+      // The source stops first on this path: nothing is copied yet, so a node without room ends the job here.
+      const short = await cutoverSpace.shortage()
+      if (short) throw new Error(`${short}. The source VM was not stopped: free up space there and start the migration again, or migrate without the guest conversion`)
       staticIps = await readWindowsStaticIps()
+      await checkNode()
       await cleanShutdownAndConfirm(jobId, powerOffOps,
         "Checksum fallback: requesting clean guest shutdown of the source BEFORE the copy — the VM stays powered off until the migration completes (CBT unavailable)…", "full_copy")
       await updateJob(jobId, "full_copy", { progress: 10 })
@@ -839,62 +887,56 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       try {
         for (let i = 0; i < vmConfig.disks.length; i++) {
           const disk = vmConfig.disks[i]
-          const sock = `/tmp/proxcenter-vddk-${jobId}-${disk.deviceKey}.sock`
-          const pwFile = `/tmp/proxcenter-vddk-${jobId}-${disk.deviceKey}.pw`
-          const governor = await openCappedReaderGovernor(sock, true)
-          const opts: VddkOpts = { sock, libdir, server: copy.server, user: username, passwordFile: pwFile, thumbprint, moref: config.sourceVmId, diskPath: disk.fileName, snapshot: snapMor, initialRateMbps: governor?.initialMbps }
-          const reader = await startVddkReader(config.targetConnectionId, nodeIp, opts, password).catch(async (e) => { await governor?.stop(); throw e })
-          activeReaders.push(reader)
-          governor?.start()
-          try {
-            const dev = targetDev.get(disk.deviceKey)!
-            // Per-disk progress windows: unlike runCbtPass there is no upfront
-            // all-disk denominator here (the checksum scan needs each disk's
-            // reader), so each disk gets an equal slice of the 10→80 window —
-            // the first 30% for the scan, the rest for the apply.
-            const win = checksumDiskWindows(i, vmConfig.disks.length)
-            const capGB = (disk.capacityBytes / 1073741824).toFixed(1)
-            // #587 field feedback: this scan ran ~25 min per 60 GB disk (hours on
-            // multi-TB) in total silence — no log line, no progress — and read as
-            // a hang. Announce it and stream its progress below.
-            await appendLog(jobId, `Disk ${i + 1}: scanning source and target block checksums (${capGB} GB) — nothing is copied during this phase; it reads the whole disk and can take a long time`)
-            let lastScanFlush = 0
-            const extents = await detectChangedExtentsByChecksum(config.targetConnectionId, nodeIp, reader.nbdDev, dev, 256 * 1024 * 1024, disk.capacityBytes, {
-              inactivityMs: APPLY_INACTIVITY_MS,
-              cancelled: () => isCancelled(jobId),
-              onProgress: (scannedBlocks, totalBlocks) => {
-                const now = Date.now()
-                if (now - lastScanFlush < PROGRESS_LOG_INTERVAL_MS) return
-                lastScanFlush = now
-                const pct = scaleWarmProgress(win.scanStart, win.scanEnd, scannedBlocks, totalBlocks)
-                const scanPct = totalBlocks > 0 ? Math.round((scannedBlocks / totalBlocks) * 100) : 100
-                // Progress first, then the log line — appendLog stamps each entry
-                // with the job's current progress (#502).
-                void (async () => {
-                  await updateJobLive(jobId, "full_copy", { currentStep: "full_copy", currentDisk: i, progress: pct, transferSpeed: null })
-                  await appendLog(jobId, `Disk ${i + 1}: checksum scan ${scanPct}% (reading source and target)`)
-                })().catch(() => {})
-              },
-            })
-            await applyExtentsWithProgress({
-              jobId, connectionId: config.targetConnectionId, nodeIp, nbdDev: reader.nbdDev, dev,
-              extents, capacityBytes: disk.capacityBytes, label: "checksum apply failed", diskIndex: i,
-              pass: {
-                status: "full_copy", currentStep: "full_copy",
-                rangeStart: win.scanEnd, rangeEnd: win.applyEnd,
-                totalBytes: extents.reduce((s, e) => s + e.length, 0), doneBytes: 0,
-                lastPct: Math.round(win.scanEnd),
-              },
-            })
-            copiedBytes += extents.reduce((s, e) => s + e.length, 0)
-          } catch (e) {
-            throw await withReaderLog(config.targetConnectionId, nodeIp, reader, e)
-          } finally {
-            await governor?.stop()
-            await stopVddkReader(config.targetConnectionId, nodeIp, reader).catch(() => {})
-            const idx = activeReaders.indexOf(reader)
-            if (idx >= 0) activeReaders.splice(idx, 1)
-          }
+          const dev = targetDev.get(disk.deviceKey)!
+          // Per-disk progress windows: unlike runCbtPass there is no upfront
+          // all-disk denominator here (the checksum scan needs each disk's
+          // reader), so each disk gets an equal slice of the 10→80 window —
+          // the first 30% for the scan, the rest for the apply.
+          const win = checksumDiskWindows(i, vmConfig.disks.length)
+          const capGB = (disk.capacityBytes / 1073741824).toFixed(1)
+          // Kept across the attempts: a cut during the copy must not scan the disk again.
+          let extents: Extent[] | null = null
+          let cursor: CopyCursor | null = null
+          await runCopyWithResume({
+            jobId, label: `Disk ${i + 1}: full copy`, cursor: () => cursor,
+            run: () => withDiskReader(disk, snapMor, true, async nbdDev => {
+              if (!extents) {
+                // #587 field feedback: this scan ran ~25 min per 60 GB disk (hours on
+                // multi-TB) in total silence — no log line, no progress — and read as
+                // a hang. Announce it and stream its progress below.
+                await appendLog(jobId, `Disk ${i + 1}: scanning source and target block checksums (${capGB} GB) — nothing is copied during this phase; it reads the whole disk and can take a long time`)
+                let lastScanFlush = 0
+                extents = await detectChangedExtentsByChecksum(config.targetConnectionId, nodeIp, nbdDev, dev, 256 * 1024 * 1024, disk.capacityBytes, {
+                  inactivityMs: APPLY_INACTIVITY_MS,
+                  cancelled: () => isCancelled(jobId),
+                  onProgress: (scannedBlocks, totalBlocks) => {
+                    const now = Date.now()
+                    if (now - lastScanFlush < PROGRESS_LOG_INTERVAL_MS) return
+                    lastScanFlush = now
+                    const pct = scaleWarmProgress(win.scanStart, win.scanEnd, scannedBlocks, totalBlocks)
+                    const scanPct = totalBlocks > 0 ? Math.round((scannedBlocks / totalBlocks) * 100) : 100
+                    // Progress first, then the log line — appendLog stamps each entry
+                    // with the job's current progress (#502).
+                    void (async () => {
+                      await updateJobLive(jobId, "full_copy", { currentStep: "full_copy", currentDisk: i, progress: pct, transferSpeed: null })
+                      await appendLog(jobId, `Disk ${i + 1}: checksum scan ${scanPct}% (reading source and target)`)
+                    })().catch(() => {})
+                  },
+                })
+                cursor = newCopyCursor(extents, disk.capacityBytes)
+              }
+              const totalBytes = sumExtents(extents)
+              await applyExtentsWithProgress({
+                jobId, connectionId: config.targetConnectionId, nodeIp, nbdDev, dev,
+                extents, capacityBytes: disk.capacityBytes, label: "checksum apply failed", diskIndex: i, cursor: cursor!,
+                pass: {
+                  status: "full_copy", currentStep: "full_copy", rangeStart: win.scanEnd, rangeEnd: win.applyEnd,
+                  totalBytes, doneBytes: 0, lastPct: Math.round(win.scanEnd),
+                },
+              })
+              copiedBytes += totalBytes
+            }),
+          })
         }
         // Every disk has been fully applied against the checksum snapshot: the
         // target now holds a consistent bootable image, so failure cleanup must
@@ -951,7 +993,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
       const result = await convertGuestAtCutover({
         jobId, connectionId: config.targetConnectionId, nodeIp, ...conversionInputFor(staticIps),
         devices: vmConfig.disks.map(d => targetDev.get(d.deviceKey) ?? ""),
-        log: (msg, level) => appendLog(jobId, msg, level), isCancelled: () => isCancelled(jobId),
+        log: (msg, level) => appendLog(jobId, msg, level), isCancelled: () => isCancelled(jobId), checkNode,
       })
       if (result.converted) {
         converted = true
@@ -979,9 +1021,10 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     }
 
     await appendStep(jobId, "finish", "Attach and start")
+    await checkNode()
     await unmapTargetVolumes(config.targetConnectionId, nodeIp, allocatedVolumes)
     await attachDisksAndBoot({
-      jobId, pveConn, node: config.targetNode, vmid: targetVmid, diskCount: vmConfig.disks.length,
+      jobId, pveConn, node: config.targetNode, vmid: shell.vmid, diskCount: vmConfig.disks.length,
       diskSlots: bootParams.diskSlots, bootDiskSlot: bootParams.bootDiskSlot, allocatedVolumes,
       startAfterMigration: config.startAfterMigration, convertDisksToQcow2: config.convertDisksToQcow2 === true,
       targetStorage: config.targetStorage,
@@ -1004,6 +1047,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     // Best-effort cleanup: stop readers, remove OUR snapshots (specific MOR), free orphan volumes.
     // An operator who cancelled may have asked to remove the copy on the target too.
     const removeCopies = cancelRemovesTarget(jobId)
+    await dropStaleMappings(jobId, config.targetConnectionId, nodeIp, allocatedVolumes)
     await cleanupOnFailure(jobId, config, soapSession, ourSnapshots, allocatedVolumes, activeReaders, nodeIp).catch(() => {})
     // After the volumes: the VM goes only when it holds no completed copy (#612),
     // and CBT only once our snapshots are gone, which vSphere requires.
@@ -1019,6 +1063,7 @@ export async function runWarmMigration(jobId: string, config: WarmMigrationConfi
     stopKeepAlive?.()
     if (soapSession) await soapLogout(soapSession).catch(() => {})
     unregisterJob(jobId)
+    forgetNodeBoot(jobId)
     if (acquiredVmLock) releaseVmLock(vmKey)
   }
 }
@@ -1131,7 +1176,7 @@ async function cleanupOnFailure(
   // A launch that timed out can still have started nbdkit on the node, with the
   // ESXi password file next to it; no handle tracks it (#1028).
   const sweep = buildJobReaderSweepCmd(jobId)
-  if (nodeIp && sweep) await executeSSH(config.targetConnectionId, nodeIp, sweep).catch(() => {})
+  if (nodeIp && sweep) await executeSSH(config.targetConnectionId, nodeIp, sweep, undefined, { op: 'migration.warm' }).catch(() => {})
   if (session) {
     for (const mor of [...ourSnapshots]) {
       await soapRemoveSnapshot(session, mor, false, { timeoutMs: TERMINAL_SNAPSHOT_REMOVE_TIMEOUT_MS }).catch(() => {})

@@ -181,13 +181,13 @@ function StorageLatencyWidget({ data, loading: dashboardLoading, config, onUpdat
                 key={row.key}
                 title={
                   <Box>
-                    <Typography variant='caption' display='block'>
+                    <Typography variant='caption' sx={{ display: 'block' }}>
                       {t('dashboard.widgetStorageLatency.readWrite', { read: formatLatency(row.read_ms), write: formatLatency(row.write_ms) })}
                     </Typography>
-                    <Typography variant='caption' display='block'>
+                    <Typography variant='caption' sx={{ display: 'block' }}>
                       {t('dashboard.widgetStorageLatency.window', { minutes: index.windowMinutes, avg: formatLatency(row.window_avg_ms), max: formatLatency(row.window_max_ms) })}
                     </Typography>
-                    <Typography variant='caption' display='block'>
+                    <Typography variant='caption' sx={{ display: 'block' }}>
                       {t('dashboard.widgetStorageLatency.guests', { vms: row.vms, disks: row.disks })}
                     </Typography>
                   </Box>

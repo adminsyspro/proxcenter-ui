@@ -808,3 +808,43 @@ describe('OidcConfigTab: delegation switches', () => {
     expect(lastCall('PUT')?.body?.trusted_endpoints).toBe(true)
   })
 })
+
+describe('OidcConfigTab: scoped and pattern rows (roadmap#59)', () => {
+  const PER_VM = { group: 'vm-*', tenant: 'default', vdc: '', role: 'role_viewer', pattern: true, scope: 'tag', target: '*' }
+  const savedRows = async () => {
+    fireEvent.click(saveButton())
+    await screen.findByText('OIDC configuration saved successfully')
+    return JSON.parse(String(lastCall('PUT')?.body?.group_role_mapping))
+  }
+
+  it('sends a saved scoped row back unchanged', async () => {
+    mockFetch(baseConfig({ group_role_mapping: JSON.stringify([PER_VM]) }))
+    renderWithProviders(<OidcConfigTab />)
+    await screen.findByDisplayValue('vm-*')
+    expect(await savedRows()).toEqual([PER_VM])
+  })
+
+  it('narrows a row to a connection picked from the inventory', async () => {
+    mockFetch(baseConfig({ group_role_mapping: JSON.stringify([{ group: 'ops', tenant: 'default', vdc: '', role: 'role_viewer' }]) }), {
+      'GET /api/v1/inventory': () => json({ data: { clusters: [{ id: 'c1', name: 'Lab', nodes: [] }] } }),
+    })
+    renderWithProviders(<OidcConfigTab />)
+    await screen.findByDisplayValue('ops')
+    await pickOption(comboboxShowing('Inherited from role'), 'Connection')
+    fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Connection' }))
+    fireEvent.click(within(await screen.findByRole('listbox')).getByText('Lab'))
+    expect(await savedRows()).toEqual([{ group: 'ops', tenant: 'default', vdc: '', role: 'role_viewer', scope: 'connection', target: 'c1' }])
+  })
+
+  it('offers a customer tenant only the scopes named freely', async () => {
+    mockFetch(baseConfig({
+      tenants: [{ id: 'default', name: 'Provider' }, { id: 't1', name: 'Acme' }],
+      group_role_mapping: JSON.stringify([{ group: 'ops', tenant: 't1', vdc: '', role: 'role_custom' }]),
+    }))
+    renderWithProviders(<OidcConfigTab />)
+    await screen.findByDisplayValue('ops')
+    fireEvent.mouseDown(comboboxShowing('Inherited from role'))
+    const options = within(await screen.findByRole('listbox')).getAllByRole('option').map(o => o.textContent)
+    expect(options).toEqual(['Inherited from role', 'Tag', 'Pool'])
+  })
+})

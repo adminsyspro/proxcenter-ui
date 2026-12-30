@@ -18,7 +18,7 @@ import {
   MAX_EXCEPTION_RULES,
   type ExceptionDraft,
 } from './exceptionModel'
-import { typedServiceCandidates, typedServiceText } from './zoneForm'
+import { servicesAfterEnter, typedServiceCandidates, typedServiceText } from './zoneForm'
 import { byGuestName, guestKey, type PolicyGuest, type ZoneMember } from './zoneModel'
 import { useMicrosegClusterWrite } from './microsegAccess'
 
@@ -192,12 +192,12 @@ function GuestPicker({ label, testId, options, value, taken, takenText, groups, 
             slotProps={{ primary: { noWrap: true }, secondary: { noWrap: true } }}
             sx={{ ...OPTION_TEXT_SX, flex: '0 1 auto' }}
           />
-          <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0, ml: 1 }}>{secondary(option)}</Typography>
+          <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flex: '1 1 0', minWidth: 0, ml: 1 }}>{secondary(option)}</Typography>
           {picked && <Box component='i' className='ri-check-line' aria-hidden sx={{ fontSize: 18, ml: 1, color: 'primary.main', flexShrink: 0 }} />}
         </li>
       )}
       renderInput={params => (
-        <TextField {...params} placeholder={t('guestsPlaceholder')} slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': label } }} />
+        <TextField {...params} placeholder={t('guestsPlaceholder')} slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': label } }} />
       )}
       sx={ONE_LINE_FIELD_SX}
     />
@@ -249,6 +249,17 @@ function ServicePicker({ label, value, helper, error, typedError, disabled, onCh
     onChange(choices)
   }
   const names = value.map(name).join(', ')
+  // The listed services whose name holds the text, or whose ports do once a port is typed, after what the text itself
+  // adds ("Add tcp/8443"). A protocol alone ("tcp") matches no port: Enter would take the first service that runs
+  // over it.
+  const proposals = (typed: string): string[] => {
+    const text = typed.trim().toLowerCase()
+    if (!text) return [...EXCEPTION_SERVICES]
+    const adds = typedServiceCandidates(text).filter(c => !value.includes(c))
+    const withPorts = /\d/.test(text)
+    const listed = EXCEPTION_SERVICES.filter(o => name(o).toLowerCase().includes(text) || (withPorts && exceptionServicePorts(o).includes(text)))
+    return [...adds, ...listed]
+  }
   return (
     <Autocomplete
       multiple
@@ -259,21 +270,11 @@ function ServicePicker({ label, value, helper, error, typedError, disabled, onCh
       size='small'
       fullWidth
       options={[...EXCEPTION_SERVICES] as string[]}
-      // The listed services whose name holds the text, or whose ports do once a port is typed, after what the text
-      // itself adds ("Add tcp/8443"). A protocol alone ("tcp") matches no port: Enter would take the first service
-      // that runs over it.
-      filterOptions={(options, { inputValue }) => {
-        const text = inputValue.trim().toLowerCase()
-        if (!text) return options
-        const adds = typedServiceCandidates(text).filter(c => !value.includes(c))
-        const withPorts = /\d/.test(text)
-        const listed = options.filter(o => name(o).toLowerCase().includes(text) || (withPorts && exceptionServicePorts(o).includes(text)))
-        return [...adds, ...listed]
-      }}
+      filterOptions={(_, { inputValue }) => proposals(inputValue)}
       value={value}
       disabled={disabled}
       getOptionLabel={name}
-      onChange={(_, next) => change(next)}
+      onChange={(_, next, reason) => change(reason === 'createOption' ? servicesAfterEnter(value, typing, proposals(typing)) : next)}
       inputValue={typing}
       onInputChange={(_, text, reason) => {
         setTyping(reason === 'reset' ? '' : text)
@@ -302,7 +303,7 @@ function ServicePicker({ label, value, helper, error, typedError, disabled, onCh
           placeholder={td('gatewayTypeHint')}
           error={typedError || error}
           helperText={typedError ? td('gatewayTypedInvalid') : helper}
-          slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': label }, formHelperText: { sx: HELPER_SX } }}
+          slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': label }, formHelperText: { sx: HELPER_SX } }}
           // A service typed and left without Enter is taken too, so a click on the save does not lose it.
           onBlur={() => {
             if (typing.trim()) change([...value, typing])
@@ -341,7 +342,7 @@ function ClusterRow({ clusters, value, editing, note, disabled, onChange }: {
     ? [...clusters.options, { id: value, name: clusters.name(value) }]
     : clusters.options
   return (
-    <FormRow label={t('cluster')} below={note ? <Typography variant='caption' color='text.secondary' title={note} sx={CAPTION_SX}>{note}</Typography> : null}>
+    <FormRow label={t('cluster')} below={note ? <Typography variant='caption' title={note} sx={{ color: 'text.secondary', ...CAPTION_SX }}>{note}</Typography> : null}>
       <Select
         size='small'
         fullWidth

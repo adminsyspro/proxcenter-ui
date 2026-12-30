@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
 import { renderHook, waitFor, act, cleanup } from '@testing-library/react'
 
 import { useHA } from './useHA'
@@ -19,7 +19,7 @@ function makeParams(over: Partial<any> = {}) {
   }
 }
 
-let fetchSpy: ReturnType<typeof vi.spyOn>
+let fetchSpy: MockInstance<typeof fetch>
 
 beforeEach(() => {
   fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: any, init?: any) => {

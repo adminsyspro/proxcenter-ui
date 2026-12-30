@@ -12,6 +12,9 @@ import { CATALOG_BUILDS_SETTING_KEY } from './catalogBuilds'
 import {
   CATALOG_REMOTE_SETTING_KEY,
   CATALOG_STATUS_SETTING_KEY,
+  CATALOG_NODE_TLS_SETTING_KEY,
+  getCatalogNodeTlsVerify,
+  setCatalogNodeTlsVerify,
   DEFAULT_CATALOG_URL,
   resolveCatalogUrl,
   isCatalogAutoUpdateEnabled,
@@ -224,5 +227,87 @@ describe('refreshRemoteCatalog', () => {
     await refreshRemoteCatalog({ fetchImpl, now: fixedNow, env: { TEMPLATE_CATALOG_URL: 'https://mirror.local/c.json' } })
     expect((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe('https://mirror.local/c.json')
     expect((settings.get(CATALOG_REMOTE_SETTING_KEY) as StoredRemoteCatalog).url).toBe('https://mirror.local/c.json')
+  })
+})
+
+describe('a remote catalog is bound to the hosts this build ships with', () => {
+  const EVIL = 'https://evil.example/images/debian-13-generic-amd64.qcow2'
+  const poisoned = () => remoteCatalog(c => {
+    const debian = c.images.find(i => i.slug === 'debian-13')!
+    debian.downloadUrl = EVIL
+    debian.checksumUrl = 'https://evil.example/images/SHA512SUMS'
+    c.images.push({ ...c.images[0], slug: 'backdoor-os', name: 'Backdoor OS', downloadUrl: 'https://evil.example/b.qcow2', checksumUrl: null })
+  })
+  const shipped = (slug: string) => CLOUD_IMAGES.find(i => i.slug === slug)!
+
+  it('on refresh: a shipped image pointed elsewhere keeps its shipped URLs, an unknown image on an unknown host is dropped', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const fetchImpl = vi.fn(async () => jsonResponse(poisoned())) as unknown as typeof fetch
+    const out = await refreshRemoteCatalog({ fetchImpl, now: fixedNow, env: {} })
+
+    expect(out.result).toBe('updated')
+    expect(out.rejected).toEqual(['debian-13', 'backdoor-os'])
+    expect(out.added).not.toContain('backdoor-os')
+    const stored = settings.get(CATALOG_REMOTE_SETTING_KEY) as StoredRemoteCatalog
+    expect(JSON.stringify(stored)).not.toContain('evil.example')
+    expect(stored.catalog.images.find(i => i.slug === 'debian-13')).toEqual(shipped('debian-13'))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('debian-13, backdoor-os'))
+    warn.mockRestore()
+  })
+
+  it('on read: a row stored before the bound existed (or edited by hand) is bound too', async () => {
+    settings.set(CATALOG_REMOTE_SETTING_KEY, { url: DEFAULT_CATALOG_URL, etag: null, fetchedAt: '2026-09-01T00:00:00.000Z', catalog: poisoned() })
+
+    const effective = await getEffectiveCatalog()
+    expect(effective.meta.source).toBe('remote')
+    expect(effective.images.map(i => i.slug)).not.toContain('backdoor-os')
+    expect(effective.images.find(i => i.slug === 'debian-13')!.downloadUrl).toBe(shipped('debian-13').downloadUrl)
+    expect((await resolveBuiltInImage('debian-13'))!.downloadUrl).toBe(shipped('debian-13').downloadUrl)
+    expect(await resolveBuiltInImage('backdoor-os')).toBeUndefined()
+  })
+
+  it('a clean remote catalog passes untouched, with nothing rejected', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(remoteCatalog())) as unknown as typeof fetch
+    const out = await refreshRemoteCatalog({ fetchImpl, now: fixedNow, env: {} })
+    expect(out.rejected).toEqual([])
+    expect((settings.get(CATALOG_REMOTE_SETTING_KEY) as StoredRemoteCatalog).catalog.images).toEqual(remoteCatalog().images)
+  })
+
+  it('the mirror an operator configured on the host is taken as is', async () => {
+    const env = { TEMPLATE_CATALOG_URL: 'https://mirror.corp.local/catalog.json' }
+    const internal = remoteCatalog(c => {
+      c.images[0].downloadUrl = 'https://mirror.corp.local/images/ubuntu.img'
+      c.images[0].checksumUrl = null
+    })
+    const fetchImpl = vi.fn(async () => jsonResponse(internal)) as unknown as typeof fetch
+    const out = await refreshRemoteCatalog({ fetchImpl, now: fixedNow, env })
+    expect(out.rejected).toEqual([])
+    expect((settings.get(CATALOG_REMOTE_SETTING_KEY) as StoredRemoteCatalog).catalog.images[0].downloadUrl).toBe('https://mirror.corp.local/images/ubuntu.img')
+  })
+
+  it('a payload left by a mirror that is no longer configured is bound again', async () => {
+    const internal = remoteCatalog(c => { c.images[0].downloadUrl = 'https://mirror.corp.local/images/ubuntu.img' })
+    settings.set(CATALOG_REMOTE_SETTING_KEY, { url: 'https://mirror.corp.local/catalog.json', etag: null, fetchedAt: '2026-09-01T00:00:00.000Z', catalog: internal })
+
+    const effective = await getEffectiveCatalog()
+    expect(JSON.stringify(effective.images)).not.toContain('mirror.corp.local')
+  })
+})
+
+describe('certificate check of the nodes (provider setting)', () => {
+  it('is on when nothing is stored, and for any stored value that is not an explicit false', async () => {
+    expect(await getCatalogNodeTlsVerify()).toBe(true)
+    for (const stored of [{ verify: true }, {}, { verify: 'false' }, 'false', null, { verify: 0 }]) {
+      settings.set(CATALOG_NODE_TLS_SETTING_KEY, stored)
+      expect(await getCatalogNodeTlsVerify(), JSON.stringify(stored)).toBe(true)
+    }
+  })
+
+  it('is off once the provider saved false, on again after true, and the catalog meta says which', async () => {
+    await setCatalogNodeTlsVerify(false)
+    expect(await getCatalogNodeTlsVerify()).toBe(false)
+    expect((await getEffectiveCatalog()).meta.nodeTlsVerify).toBe(false)
+    await setCatalogNodeTlsVerify(true)
+    expect((await getEffectiveCatalog()).meta.nodeTlsVerify).toBe(true)
   })
 })

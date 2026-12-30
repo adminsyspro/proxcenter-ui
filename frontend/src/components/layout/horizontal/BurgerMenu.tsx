@@ -7,8 +7,7 @@ import { Box, Popover, Typography, Chip } from '@mui/material'
 import { useTheme, alpha } from '@mui/material/styles'
 
 import { menuData } from '@/@menu/menuData'
-import { useMenuAccess } from '@/hooks/useMenuAccess'
-import { menuEntryVisible } from '@/lib/menu/access'
+import { menuEntryAllowed, useMenuAccess } from '@/@menu/menuAccess'
 
 // Type Imports
 import type { MenuDataItem } from '@menu/types'
@@ -52,18 +51,19 @@ const BurgerMenu = ({ anchorEl, open, onClose }: BurgerMenuProps) => {
   const t = useTranslations()
   const theme = useTheme()
   const access = useMenuAccess()
+  const { hasFeature } = access
 
   const sections = useMemo(() => {
     const data = menuData(t)
     const result: BurgerSection[] = []
 
-    // Same gate as the other menus, but for the licence: here a page it does not
-    // open shows with a lock.
-    const canView = (entry: MenuDataItem) => menuEntryVisible({ ...entry, requiredFeature: undefined }, access)
-    const isLocked = (entry: MenuDataItem) => Boolean(entry.requiredFeature && !access.hasFeature(entry.requiredFeature))
+    // Same rule as the sidebar (@menu/menuAccess), nothing listed before the
+    // rights are known. An unlicensed entry stays listed, shown locked.
+    const allowed = (entry: MenuDataItem) => menuEntryAllowed(entry, access, { feature: false })
+    const isLocked = (entry: MenuDataItem) => Boolean(entry.requiredFeature && !hasFeature(entry.requiredFeature))
 
     for (const item of data) {
-      if (!canView(item)) continue
+      if (!allowed(item)) continue
 
       if (!item.isSection) {
         result.push({
@@ -78,7 +78,7 @@ const BurgerMenu = ({ anchorEl, open, onClose }: BurgerMenuProps) => {
 
       const sectionLocked = isLocked(item)
 
-      const children = (item.children || []).filter(canView).map(child => ({
+      const children = (item.children || []).filter(allowed).map(child => ({
         label: child.label,
         icon: child.icon,
         href: child.href,
@@ -96,7 +96,7 @@ const BurgerMenu = ({ anchorEl, open, onClose }: BurgerMenuProps) => {
     }
 
     return result
-  }, [t, access])
+  }, [t, access, hasFeature])
 
   const handleNavigate = (href?: string, locked?: boolean) => {
     if (locked || !href) return

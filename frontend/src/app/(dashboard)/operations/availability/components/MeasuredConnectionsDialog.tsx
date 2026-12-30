@@ -109,7 +109,7 @@ export default function MeasuredConnectionsDialog({ open, measured, policies, on
       </DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {error && <Alert severity='error'>{error}</Alert>}
-        <Typography variant='body2' color='text.secondary'>{t('description')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('description')}</Typography>
         {body}
         {dropped.length > 0 && (
           <Alert severity='warning'>

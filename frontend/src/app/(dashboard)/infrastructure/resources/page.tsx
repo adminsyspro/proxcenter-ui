@@ -164,7 +164,7 @@ export default function ResourcesPage() {
     <ProviderTenantGuard>
     <EnterpriseGuard requiredFeature={Features.GREEN_METRICS} featureName={t('resources.greenMetricsFeature')}>
       <Box sx={{ p: 3 }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }} flexWrap="wrap" useFlexGap spacing={1}>
+        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', mb: 3 }} useFlexGap spacing={1}>
           <ClusterSelector connections={connections} value={selectedConnection} onChange={setSelectedConnection} />
           <Stack direction="row" spacing={1}>
             <Tooltip title={t('resources.exportPdf')} arrow>

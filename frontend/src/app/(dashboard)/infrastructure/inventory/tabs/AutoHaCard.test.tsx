@@ -110,6 +110,6 @@ describe('AutoHaCard', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sync Now/ }))
 
     expect(await screen.findByText('Permission denied: node.manage')).toBeInTheDocument()
-    expect(document.querySelector('.MuiAlert-standardSuccess')).toBeNull()
+    expect(document.querySelector('.MuiAlert-standard.MuiAlert-colorSuccess')).toBeNull()
   })
 })

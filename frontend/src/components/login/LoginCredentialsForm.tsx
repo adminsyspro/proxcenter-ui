@@ -69,7 +69,7 @@ export default function LoginCredentialsForm({
         sx={{ mb: capsLock ? 1 : 2 }}
         required
         disabled={loading}
-        InputProps={{
+        slotProps={{ input: {
           endAdornment: (
             <InputAdornment position='end'>
               <IconButton
@@ -82,7 +82,7 @@ export default function LoginCredentialsForm({
               </IconButton>
             </InputAdornment>
           ),
-        }}
+        } }}
       />
       {capsLock && (
         <Typography

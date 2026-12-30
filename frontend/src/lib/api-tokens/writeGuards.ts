@@ -290,7 +290,9 @@ async function evaluateGuards(
 
 /**
  * The scopes whose creator rights the call relies on. A write entry names
- * exactly one scope. A read entry accepts any of its scopes, and the token
+ * one scope, or a whole scope and the part of it that covers the route (issue
+ * #1637): the ones the token carries are checked, never the whole scope for a
+ * token that only holds the part. A read entry accepts any of its scopes, and the token
  * may carry several of them, each bringing permissions the handler checks:
  * every scope reading administration data (readsAdminData: the admin read
  * scopes and vdcs:write) the token carries among them is checked, so a scope
@@ -299,10 +301,13 @@ async function evaluateGuards(
  * historical rule (task-status polls with any).
  */
 function creatorCheckedScopesOf(entry: AllowlistEntry, principal: Principal): string[] {
-  if (isWriteEntry(entry)) return entry.requiredScopes.slice(0, 1)
   // A service account token is bound by its account on every scope it uses
   // (issue #1404): each one it carries that opens the entry is checked.
-  if (principal.serviceAccountId) return entry.requiredScopes.filter(scope => principal.scopes?.includes(scope))
+  if (isWriteEntry(entry) || principal.serviceAccountId) {
+    const carried = entry.requiredScopes.filter(scope => principal.scopes?.includes(scope))
+    // getPrincipal already refused a token carrying none; never skip the check on a write.
+    return carried.length > 0 || !isWriteEntry(entry) ? carried : entry.requiredScopes.slice(0, 1)
+  }
   return entry.requiredScopes.filter(scope => principal.scopes?.includes(scope) && readsAdminData(scope))
 }
 

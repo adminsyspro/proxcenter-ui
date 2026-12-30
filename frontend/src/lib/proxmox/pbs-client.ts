@@ -1,7 +1,9 @@
 // src/lib/proxmox/pbs-client.ts
-import { Agent, request } from "undici"
+import { type Agent, request } from "undici"
 
 import { readTimeoutEnv } from "../http/timeoutEnv"
+import { assertPlainApiPath } from "./apiPath"
+import { undiciAgentFor, type TlsTransport, type TlsTrust } from "./tlsTrust"
 
 // Connect timeout: 5s max for the TCP and TLS handshake, as for PVE. Our
 // AbortSignal does not abort during undici's connect phase, so this is what
@@ -22,24 +24,19 @@ export const PBS_DEFAULT_TIMEOUT_MS = readTimeoutEnv("PBS_TIMEOUT_MS", 15_000, "
  */
 export const PBS_SLOW_READ_TIMEOUT_MS = readTimeoutEnv("PBS_SLOW_READ_TIMEOUT_MS", 45_000, "pbs")
 
-// `allowH2: false`: PBS calls were only ever exercised over HTTP/1.1.
-let defaultAgent: Agent | null = null
-let insecureAgent: Agent | null = null
-
-/** The dispatcher of a PBS connection, shared by every request to it. */
-export function getPbsAgent(insecureDev?: boolean): Agent {
-  if (insecureDev) {
-    insecureAgent ??= new Agent({ connect: { rejectUnauthorized: false, timeout: CONNECT_TIMEOUT }, allowH2: false })
-    return insecureAgent
-  }
-  defaultAgent ??= new Agent({ connect: { timeout: CONNECT_TIMEOUT }, allowH2: false })
-  return defaultAgent
+/**
+ * The dispatcher of a PBS connection, shared by every request to it. Built by
+ * tlsTrust.ts from the connection's certificate trust (roadmap#226).
+ */
+export function getPbsAgent(t: TlsTransport): Agent {
+  return undiciAgentFor(t, CONNECT_TIMEOUT)
 }
 
 export type PbsClientOptions = {
   baseUrl: string
   apiToken: string  // Format attendu: user@realm!tokenid:secret (avec :)
   insecureDev?: boolean
+  tls?: TlsTrust | null
 }
 
 /**
@@ -59,6 +56,7 @@ export async function pbsFetch<T>(
 ): Promise<T> {
   if (!opts?.baseUrl) throw new Error("pbsFetch: missing baseUrl")
   if (!opts?.apiToken) throw new Error("pbsFetch: missing apiToken")
+  assertPlainApiPath(path)
 
   const url = `${opts.baseUrl.replace(/\/$/, "")}/api2/json${path}`
 
@@ -96,7 +94,7 @@ export async function pbsFetch<T>(
       method,
       headers,
       body,
-      dispatcher: getPbsAgent(opts.insecureDev),
+      dispatcher: getPbsAgent(opts),
       signal,
     })
     text = await res.body.text()

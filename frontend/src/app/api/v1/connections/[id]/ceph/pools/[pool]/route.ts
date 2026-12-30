@@ -4,7 +4,8 @@ import { withAudit } from '@/lib/audit/withAudit'
 import { isPoolName, parsePoolUpdate } from '@/lib/ceph/poolForm'
 import { findPoolGuestDisks } from '@/lib/ceph/poolGuests'
 import { denyIaasTenantCeph } from '@/lib/ceph/tenantGuard'
-import { cephConnection, checkCephWrite, NO_ONLINE_NODE, onlineCephNode, provisionError } from '@/lib/ceph/provisionRoute'
+import { cephConnection, checkCephWrite, NO_ONLINE_NODE, onlineCephNodes, provisionError } from '@/lib/ceph/provisionRoute'
+import { onCephNode } from '@/lib/ceph/cephNode'
 import { pveFetch } from '@/lib/proxmox/client'
 
 export const runtime = 'nodejs'
@@ -36,13 +37,14 @@ async function handlePut(req: Request, ctx: Ctx) {
     const parsed = parsePoolUpdate(await req.json().catch(() => ({})))
     if (parsed.ok === false) return NextResponse.json({ error: parsed.error }, { status: 400 })
 
-    const node = await onlineCephNode(gate.conn)
-    if (!node) return NO_ONLINE_NODE()
+    const nodes = await onlineCephNodes(gate.conn)
+    if (nodes.length === 0) return NO_ONLINE_NODE()
 
-    const upid = await pveFetch<string>(gate.conn, `/nodes/${encodeURIComponent(node)}/ceph/pool/${encodeURIComponent(pool)}`, {
+    // A node PVE refuses for want of ceph-mon has done nothing: the next one is asked.
+    const { node, value: upid } = await onCephNode(nodes, n => pveFetch<string>(gate.conn, `/nodes/${encodeURIComponent(n)}/ceph/pool/${encodeURIComponent(pool)}`, {
       method: 'PUT',
       body: new URLSearchParams(parsed.params),
-    })
+    }))
     return NextResponse.json({ data: { upid, node } })
   } catch (e: any) {
     return provisionError('pools', e, 'Failed to update the Ceph pool')
@@ -61,10 +63,10 @@ async function handleDelete(req: Request, ctx: Ctx) {
     const gate = await cephConnection(id)
     if (gate.ok === false) return gate.response
 
-    const node = await onlineCephNode(gate.conn)
-    if (!node) return NO_ONLINE_NODE()
+    const nodes = await onlineCephNodes(gate.conn)
+    if (nodes.length === 0) return NO_ONLINE_NODE()
 
-    const guests = await findPoolGuestDisks(gate.conn, node, pool)
+    const guests = await findPoolGuestDisks(gate.conn, nodes[0], pool)
     if (guests.disks.length > 0) {
       return NextResponse.json(
         { error: 'The pool still holds guest disks', code: 'POOL_HAS_GUEST_DISKS', disks: guests.disks },
@@ -79,8 +81,12 @@ async function handleDelete(req: Request, ctx: Ctx) {
     }
 
     const removeStorages = new URL(req.url).searchParams.get('removeStorages') === '1'
-    const path = `/nodes/${encodeURIComponent(node)}/ceph/pool/${encodeURIComponent(pool)}${removeStorages ? '?remove_storages=1' : ''}`
-    const upid = await pveFetch<string>(gate.conn, path, { method: 'DELETE' })
+    // A node PVE refuses for want of ceph-mon has done nothing: the next one is asked.
+    const { node, value: upid } = await onCephNode(nodes, n => pveFetch<string>(
+      gate.conn,
+      `/nodes/${encodeURIComponent(n)}/ceph/pool/${encodeURIComponent(pool)}${removeStorages ? '?remove_storages=1' : ''}`,
+      { method: 'DELETE' },
+    ))
     return NextResponse.json({ data: { upid, node } })
   } catch (e: any) {
     return provisionError('pools', e, 'Failed to delete the Ceph pool')

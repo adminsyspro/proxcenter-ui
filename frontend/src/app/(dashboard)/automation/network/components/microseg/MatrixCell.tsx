@@ -54,12 +54,12 @@ function CellBody({ view, chips, volume }: { view: CellView; chips: number; volu
   return (
     <>
       {view.hits > 0 && (
-        <Typography variant='caption' fontWeight={700} sx={{ position: 'absolute', top: 2, right: 6, color: EDGE_COLORS[view.tone] }}>
+        <Typography variant='caption' sx={{ fontWeight: 700, position: 'absolute', top: 2, right: 6, color: EDGE_COLORS[view.tone] }}>
           {t('hits', { count: view.hits })}
         </Typography>
       )}
       {volume !== null && volume.bytes > 0 && (
-        <Typography variant='caption' color='text.secondary' data-testid='matrix-volume' sx={{ position: 'absolute', top: 2, left: 6 }}>
+        <Typography variant='caption' data-testid='matrix-volume' sx={{ color: 'text.secondary', position: 'absolute', top: 2, left: 6 }}>
           {volumeText(volume, 1)}
         </Typography>
       )}
@@ -149,7 +149,7 @@ export function MatrixCellView({ id, r, c, rowId, colId, view, aria, selected, t
       })}
     >
       {marker && <TargetMarker label={marker} />}
-      {view ? <CellBody view={view} chips={chips} volume={volume ?? null} /> : <Typography variant='caption' color='text.disabled' aria-hidden sx={{ textAlign: 'center' }}>·</Typography>}
+      {view ? <CellBody view={view} chips={chips} volume={volume ?? null} /> : <Typography variant='caption' aria-hidden sx={{ color: 'text.disabled', textAlign: 'center' }}>·</Typography>}
     </Box>
   )
 }

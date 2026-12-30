@@ -8,6 +8,7 @@
 
 import type { PveConn } from '@/lib/connections/getConnection'
 import { pveFetch } from '@/lib/proxmox/client'
+import { isFormerGuestTask, type GuestEnds } from '@/lib/tasks/guestEnds'
 import { isJobOwnedByTenantPools } from '@/lib/vdc/backupJobs'
 
 import { parseVzdumpCommandLine, type VzdumpInvocation } from './vzdumpCommandLine'
@@ -19,14 +20,16 @@ import { isTaskRunning, taskVmids, type RunSummary, type TaskFacts } from './vzd
  * it backed up is in one of the tenant's pools. A RUNNING `--all` or `--pool`
  * task only lists the guests started so far, so it is the tenant's only when
  * it is `--pool` of one of the tenant's pools; otherwise not until it ends.
+ * A task that backed up a guest deleted since is not the tenant's either: its
+ * vmid, given again, names another guest (guestEnds).
  */
-export function tenantOwnsTask(allowedPools: Set<string>, poolByVmid: Map<number, string>) {
+export function tenantOwnsTask(allowedPools: Set<string>, poolByVmid: Map<number, string>, guestEnds: GuestEnds | null = null) {
   const owns = ownsVmid(allowedPools, poolByVmid)
 
   return (facts: TaskFacts): boolean => {
     if (isTaskRunning(facts.task) && !runningSelectionIsTenants(facts.invocation, allowedPools)) return false
     const vmids = taskVmids(facts)
-    return vmids.length > 0 && vmids.every(owns)
+    return vmids.length > 0 && vmids.every(v => owns(v) && !isFormerGuestTask(guestEnds, v, facts.task.starttime))
   }
 }
 
@@ -51,12 +54,13 @@ function runningSelectionIsTenants(invocation: VzdumpInvocation | null, allowedP
  * running task must not be `--all` or another pool's.
  */
 export function tenantMaySeeTaskDetail(
-  detail: { task: { status: string }; log: { commandLine: string | null; guests: Array<{ vmid: number }> } },
+  detail: { task: { status: string; start?: number | null }; log: { commandLine: string | null; guests: Array<{ vmid: number }> } },
   allowedPools: Set<string>,
   poolByVmid: Map<number, string>,
+  guestEnds: GuestEnds | null = null,
 ): boolean {
   const owns = ownsVmid(allowedPools, poolByVmid)
-  if (!detail.log.guests.every(g => owns(g.vmid))) return false
+  if (!detail.log.guests.every(g => owns(g.vmid) && !isFormerGuestTask(guestEnds, g.vmid, detail.task.start))) return false
   if (detail.task.status !== 'running') return true
   const invocation = detail.log.commandLine ? parseVzdumpCommandLine(detail.log.commandLine) : null
 
@@ -86,8 +90,9 @@ export function filterBackupRunsForTenant(
   raw: BackupRunsRaw,
   allowedPools: Set<string>,
   poolByVmid: Map<number, string>,
+  guestEnds: GuestEnds | null = null,
 ): BackupRunsResult {
-  const result = buildBackupRunsResult(raw, tenantOwnsTask(allowedPools, poolByVmid))
+  const result = buildBackupRunsResult(raw, tenantOwnsTask(allowedPools, poolByVmid, guestEnds))
   const manualRuns = result.manual.runs.map(withoutSharedWith)
   const jobs = result.jobs
     .filter(j => isJobOwnedByTenantPools(j, allowedPools))

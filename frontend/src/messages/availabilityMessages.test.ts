@@ -6,8 +6,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 /** Every leaf of an object, as dotted paths. */
 function leaves(obj: Record<string, unknown>, prefix = ''): string[] {
@@ -22,7 +23,7 @@ const markers = (value: string) => [...value.matchAll(/\{(\w+)/g)].map(m => m[1]
 
 const reference = leaves((en as any).availability)
 
-describe('Availability and SLA i18n parity across the 6 served locales', () => {
+describe('Availability and SLA i18n parity across the 7 served locales', () => {
   it('names the page, the three tabs and the five states in English', () => {
     expect(reference).toContain('title')
     for (const t of ['overview', 'policies', 'maintenance']) expect(reference).toContain(`tabs.${t}`)

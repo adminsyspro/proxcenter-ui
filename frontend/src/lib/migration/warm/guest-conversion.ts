@@ -37,14 +37,19 @@
  */
 
 import { executeSSH, shellEscape } from "@/lib/ssh/exec"
+import { INSPECTION_FAILURE_PATTERN, describeInspectionProbe, inspectionProbeScript, isInspectionFailure } from "../inspection-probe"
+import { lowGuestSpaceCause } from "../guest-space"
+import { markConversionCommand, conversionSweepCommand } from "../conversion-sweep"
 import type { SshTarget } from "@/lib/ssh/node-endpoint-core"
 import { NBD_RELEASE_HOLDERS_FN, nbdReleaseHoldersCall } from "../nbd-holders"
 import type { GuestStaticIpv4 } from "@/lib/vmware/soap"
+import { conversionSpaceCommand, conversionSpaceOf, describeSpaceShortage, fullNodeDirectory, type ConversionBaseDir } from "./conversion-space"
 import { buildNetworkPinScript, describeNetworkPinReport, NETWORK_PIN_REPORT, NETWORK_PIN_SCRIPT, parseNetworkPinReport, type GuestNic } from "./guest-network"
 import { unsupportedWindowsReason, VIRT_V2V_MARKERS, windowsUnsupportedByVirtV2v, type VirtV2vSupport } from "./virt-v2v-windows"
 import { virtV2vBackportProbe } from "../virt-v2v-backport"
 import { windowsOnlineDisksCommand, windowsOnlineDisksFailed, windowsOnlineDisksScheduled } from "../windows-online-disks"
 import { stripTrailing } from "@/utils/string"
+import { NodeRestartedError } from "./node-boot"
 
 export { GUEST_CONVERSION_ESTIMATE_SEC } from "./guest-conversion-estimate"
 
@@ -54,15 +59,21 @@ export const GUEST_CONVERSION_TIMEOUT_MS = 30 * 60 * 1000
 const POLL_MS = 3000
 /** A commit takes a fraction of a second once the trims are kept out: polled tighter, it adds no downtime. */
 const COMMIT_POLL_MS = 1000
+const CHECK_NODE_MS = 60_000
 /** How often a commit still running is reported in the job log. */
 const COMMIT_NOTICE_MS = 5 * 60 * 1000
+const NO_SPACE_RE = /no space left on device/i
 const VIRTIO_WIN_ISO = "/usr/share/virtio-win/virtio-win.iso"
 
 export type LogLevel = "info" | "success" | "warn" | "error"
 
-/** Working directory of a job's conversion on the node (overlays, domain XML, log). */
-export function conversionDir(jobId: string): string {
-  return `/tmp/proxcenter-convert-${jobId.replaceAll(/[^A-Za-z0-9_-]/g, "")}`
+/**
+ * Working directory of a job's conversion on the node (overlays, domain XML,
+ * log). On disk by default: /tmp is RAM on PVE 9, and only used when it is the
+ * one with room (conversion-space.ts).
+ */
+export function conversionDir(jobId: string, base: ConversionBaseDir = "/var/tmp"): string {
+  return `${base}/proxcenter-convert-${jobId.replaceAll(/[^A-Za-z0-9_-]/g, "")}`
 }
 
 function xmlEscape(value: string): string {
@@ -187,6 +198,8 @@ export interface ConversionScriptOptions {
   repairNtfs?: boolean
   /** A Windows with data disks: bring them online at first boot (see above). */
   onlineDisks?: boolean
+  /** Directory of the node the working directory is made in (conversionDir's default otherwise). */
+  base?: ConversionBaseDir
 }
 
 const parentDirs = (paths: string[]) => [...new Set(paths.map(p => p.slice(0, p.lastIndexOf("/")) || "/"))]
@@ -206,7 +219,7 @@ export function buildOverlayScript(devices: string[], overlayPaths: string[]): s
 }
 
 export function buildConversionScript(jobId: string, devices: string[], xml: string, netpin?: string, extraArgs: string[] = [], fileXml?: string, opts: ConversionScriptOptions = {}): string {
-  const dir = conversionDir(jobId)
+  const dir = conversionDir(jobId, opts.base)
   const q = shellEscape
   const b64 = (text: string) => q(Buffer.from(text).toString("base64"))
   const paths = opts.overlayPaths
@@ -214,6 +227,7 @@ export function buildConversionScript(jobId: string, devices: string[], xml: str
   const lines = [
     `D=${q(dir)}`,
     'rm -rf "$D"; mkdir -p "$D" || exit 1',
+    markConversionCommand(dir),
     `echo ${b64(xml)} | base64 -d > "$D/guest.xml"`,
     ...(paths ? parentDirs(paths).map(d => `mkdir -p ${q(d)} || { echo 90 > "$D/exit"; exit 0; }`) : []),
     ...devices.map((dev, i) => `qemu-img create -q -f qcow2 -b ${q(dev)} -F raw ${overlayArg(i)} > "$D/overlay.log" 2>&1 || { echo 90 > "$D/exit"; exit 0; }`),
@@ -242,6 +256,11 @@ export function buildConversionScript(jobId: string, devices: string[], xml: str
     `LIBGUESTFS_BACKEND=direct stdbuf -oL virt-v2v-in-place -i libvirtxml "$D/guest.xml" --block-driver virtio-scsi${extraArgs.map(x => ` ${q(x)}`).join("")} --machine-readable < /dev/null > "$D/v2v.log" 2>&1`,
     "RC=$?",
     ...(fileXml ? ["nbd_chain_down"] : []),
+    // No operating system found: say why while the overlays are still there,
+    // read-only, once the NBD chains are down (#1602).
+    `if [ "$RC" != 0 ] && grep -qiE ${q(INSPECTION_FAILURE_PATTERN)} "$D/v2v.log"; then`,
+    `${inspectionProbeScript(devices.map((_, i) => `${dir}/disk${i}.qcow2`), "qcow2")} > "$D/inspect-probe.txt" 2>&1`,
+    "fi",
     ...(opts.onlineDisks ? [
       'if [ "$RC" = 0 ]; then',
       windowsOnlineDisksCommand({ disk: '"$D/disk0.qcow2"', disks: devices.length, localPath: '"$D/online-disks.ps1"', logPath: '"$D/online-disks.log"', format: "qcow2" }),
@@ -258,8 +277,8 @@ export function buildConversionScript(jobId: string, devices: string[], xml: str
  * writes `ok` to `<dir>/commit-exit` when all are in, or `failed <i>` (0-based)
  * at the first that is not, with qemu-img's message in `<dir>/commit.log`.
  */
-export function buildCommitScript(jobId: string, count: number): string {
-  const lines = [`D=${shellEscape(conversionDir(jobId))}`, ': > "$D/commit.log"']
+export function buildCommitScript(jobId: string, count: number, base?: ConversionBaseDir): string {
+  const lines = [`D=${shellEscape(conversionDir(jobId, base))}`, ': > "$D/commit.log"']
   for (let i = 0; i < count; i++) {
     lines.push(`qemu-img commit -q "$D/disk${i}.qcow2" >> "$D/commit.log" 2>&1 || { echo 'failed ${i}' > "$D/commit-exit"; exit 0; }`)
   }
@@ -336,6 +355,10 @@ export function parseConversionOutcome(log: string, exitCode: number | null, vir
     if (/mounted read-only|not cleanly unmounted|Windows Hibernation|Fast Restart/i.test(all)) {
       return { ok: false, os, warnings, reason: "the Windows filesystem was not shut down cleanly (powered off hard because the guest tools were not running, or hibernation / Fast Startup), and virt-v2v does not write to it. Install the guest tools on the source (VMware Tools, XCP-ng Windows PV tools) so the cutover shuts Windows down cleanly" }
     }
+    const lowSpace = lowGuestSpaceCause(all)
+    if (lowSpace) {
+      return { ok: false, os, warnings, reason: `${lowSpace}. Free up a few GB on that drive in the source VM before migrating it with conversion` }
+    }
     const err = [...messages].reverse().find(m => m.type === "error")?.message
       ?? [...plain].reverse().find(l => /error/i.test(l))
       ?? plain.at(-1)
@@ -360,6 +383,7 @@ export function conversionPreflightCommand(): string {
     "( test -f /usr/share/virt-tools/rhsrvany.exe || test -f /usr/share/virt-tools/pvvxsvc.exe ) && echo srvany",
     "command -v qemu-nbd >/dev/null && command -v nbd-client >/dev/null && nbdkit --filter=nozero nbd --version >/dev/null 2>&1 && echo nbd-chain",
     virtV2vSupportCommand(),
+    conversionSpaceCommand(),
     "true",
   ].join("; ")
 }
@@ -466,6 +490,10 @@ export interface GuestConversionInput {
   staticIps?: GuestStaticIpv4[]
   log: (msg: string, level?: LogLevel) => Promise<void>
   isCancelled: () => boolean
+  /** Throws NodeRestartedError once the node restarted: the devices are not the copy any more. */
+  checkNode?: () => Promise<void>
+  /** Time between two checks while a step runs. */
+  checkNodeMs?: number
   pollMs?: number
   timeoutMs?: number
 }
@@ -530,8 +558,8 @@ interface ConversionMode extends ConversionScriptOptions {
 }
 
 async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode): Promise<GuestConversionResult> {
-  const ssh = (cmd: string, timeoutMs?: number) => executeSSH(a.connectionId, a.nodeIp, cmd, timeoutMs)
-  const dir = conversionDir(mode.workId)
+  const ssh = (cmd: string, timeoutMs?: number) => executeSSH(a.connectionId, a.nodeIp, cmd, timeoutMs, { op: 'migration.warm' })
+  let dir = conversionDir(mode.workId)
   const q = shellEscape
   const pollMs = a.pollMs ?? POLL_MS
   const timeoutMs = a.timeoutMs ?? GUEST_CONVERSION_TIMEOUT_MS
@@ -541,10 +569,12 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
   const cleanup = async () => {
     // The script's children first (virt-v2v-in-place, which tears its
     // appliance down on SIGTERM, or qemu-img commit), then the script itself,
-    // then the NBD chains it may have left up.
+    // then an appliance still booting (conversion-sweep.ts), which holds the
+    // NBD devices, then the NBD chains it may have left up.
     if (pid) await ssh(`pkill -TERM -P ${pid}; kill ${pid}`).catch(() => {})
+    if (pid) await ssh(conversionSweepCommand(dir)).catch(() => {})
     if (viaNbd) await ssh(`D=${q(dir)}\n${nbdChainFunctions()}\nnbd_chain_down`).catch(() => {})
-    await ssh(`rm -rf ${q(dir)}`).catch(() => {})
+    await ssh(`${conversionSweepCommand(dir)}; rm -rf ${q(dir)}`).catch(() => {})
   }
   /** Start a detached script on the node and keep its pid for the cleanup. */
   const launch = async (script: string): Promise<string | null> => {
@@ -559,7 +589,14 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
     const out = (r?.output || "").trim()
     return out && out !== "RUNNING" ? out : null
   }
-  const sleep = (ms = pollMs) => new Promise(r => setTimeout(r, ms))
+  let nodeCheckedAt = Date.now()
+  /** Between two reads of a running step, which never ends when the node restarted. A node that only fails to answer is waited for. */
+  const sleep = async (ms = pollMs) => {
+    await new Promise(r => setTimeout(r, ms))
+    if (!a.checkNode || Date.now() - nodeCheckedAt < (a.checkNodeMs ?? CHECK_NODE_MS)) return
+    nodeCheckedAt = Date.now()
+    await a.checkNode().catch(e => { if (e instanceof NodeRestartedError) throw e })
+  }
 
   try {
     const pf = await ssh(conversionPreflightCommand())
@@ -571,6 +608,12 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
     const virtV2v = virtV2vSupportOf(pf.output || "")
     const unsupported = a.isWindows ? windowsUnsupportedByVirtV2v(a.guestOs, virtV2v) : null
     if (unsupported) return { converted: false, reason: unsupportedWindowsReason(unsupported, virtV2v.version) }
+    // Checked before the source was stopped (cutover-space.ts); it may have
+    // filled up since. Nothing is started that could only fail halfway.
+    const space = conversionSpaceOf(pf.output || "", { overlays: !mode.overlayPaths })
+    if (space && !space.ok) return { converted: false, reason: describeSpaceShortage(space) }
+    const base = space?.dir
+    dir = conversionDir(mode.workId, base)
     viaNbd = canKeepTrimsOut(pf.output || "")
 
     const overlays = a.devices.map((_, i) => `${dir}/disk${i}.qcow2`)
@@ -582,7 +625,8 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
     // Windows Server keeps the data disks offline on their new controller (#1173 lab).
     const onlineDisks = a.isWindows && a.devices.length > 1
     const script = buildConversionScript(mode.workId, a.devices, xml, netpin, windowsStaticIpArgs(winIps, targetMacs), viaNbd ? buildConversionXml(domain) : undefined,
-      { overlayPaths: mode.overlayPaths, repairNtfs: mode.repairNtfs, onlineDisks })
+      { overlayPaths: mode.overlayPaths, repairNtfs: mode.repairNtfs, onlineDisks, base })
+    await a.checkNode?.()
     const launchError = await launch(script)
     if (launchError) return { converted: false, reason: `virt-v2v-in-place could not be started: ${launchError}` }
     await a.log(mode.commit
@@ -609,7 +653,17 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
     const outcome = parseConversionOutcome(logOut?.output || "", exitCode, virtV2v)
     // The warning that became the reason is said once, in the caller's line.
     for (const w of outcome.warnings.filter(w => w !== outcome.reason)) await a.log(`Guest conversion: virt-v2v warning: ${w}`, "warn")
-    if (!outcome.ok) return { converted: false, reason: outcome.reason || "conversion failed" }
+    if (!outcome.ok && isInspectionFailure(logOut?.output || "")) {
+      const probe = await ssh(`cat ${q(`${dir}/inspect-probe.txt`)} 2>/dev/null || true`).catch(() => null)
+      if (probe?.output?.trim()) await a.log(describeInspectionProbe(probe.output, "Guest conversion: the inspection"), "warn")
+    }
+    if (!outcome.ok) {
+      // virt-v2v says "No space left on device" without saying where: the
+      // overlays are still there, so the directory that filled up shows.
+      const full = NO_SPACE_RE.test(`${outcome.reason}\n${logOut?.output}`) || exitCode === 90
+        ? fullNodeDirectory((await ssh(conversionSpaceCommand()).catch(() => null))?.output || "") : null
+      return { converted: false, reason: full ? `${full}. Free up space there` : outcome.reason || "conversion failed" }
+    }
     if (!mode.commit) {
       const notes = netpin ? await readNetworkPin(ssh, dir) : describeWindowsStaticIps(winIps, targetMacs)
       if (onlineDisks) notes.push(await readOnlineDisks(ssh, dir, a.devices.length - 1))
@@ -620,7 +674,8 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
     // the one step that writes them: it runs detached, and the guest does not
     // start before it ended, however long it takes (a cancellation stops it,
     // the volumes are then dropped with the job).
-    const commitError = await launch(buildCommitScript(a.jobId, overlays.length))
+    await a.checkNode?.()
+    const commitError = await launch(buildCommitScript(a.jobId, overlays.length, base))
     if (commitError) return { converted: false, reason: `the converted disks could not be written back: ${commitError}` }
     committing = true
     const c0 = Date.now()
@@ -647,6 +702,10 @@ async function runGuestConversion(a: GuestConversionInput, mode: ConversionMode)
     if (onlineDisks) notes.push(await readOnlineDisks(ssh, dir, a.devices.length - 1))
     return { converted: true, os: outcome.os, seconds, ...(notes.length > 0 && { notes }) }
   } catch (e: any) {
+    if (e instanceof NodeRestartedError) {
+      pid = "" // a process id of the previous boot
+      throw e
+    }
     if (String(e?.message || e) === "Migration cancelled") throw e
     return { converted: false, reason: String(e?.message || e), ...(committing && { volumesWritten: true }) }
   } finally {

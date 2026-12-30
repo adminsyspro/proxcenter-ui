@@ -50,7 +50,7 @@ export default function DomainsCard({ domains, tenants, tenantsMissing, onSave, 
 
   const refusalText = ({ code, pools }: DomainRefusal) => {
     if (code === 'domain_in_use') return t('domains.deleteInUse', { pools: (pools ?? []).join(', ') })
-    return t.has(`domains.errors.${code}` as any) ? t(`domains.errors.${code}` as any) : domainFailureText(t as any, code)
+    return t.has(`domains.errors.${code}`) ? t(`domains.errors.${code}`) : domainFailureText(t, code)
   }
 
   const when = (iso: string) => new Date(iso).toLocaleString(locale)

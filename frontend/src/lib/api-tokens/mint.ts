@@ -10,7 +10,7 @@ import { audit } from "@/lib/audit"
 import { generateApiToken } from "./tokenCrypto"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 
-import { ALL_SCOPE_IDS, FLEET_SCOPE_IDS, PROVIDER_ONLY_SCOPE_IDS } from "./scopes"
+import { ALL_SCOPE_IDS, FLEET_SCOPE_IDS, NOT_FOR_VDC_TENANT_SCOPE_IDS, PROVIDER_ONLY_SCOPE_IDS } from "./scopes"
 
 export const DEFAULT_RATE_LIMIT_PER_MIN = 600
 export const DEFAULT_WRITE_RATE_LIMIT_PER_MIN = 60
@@ -42,19 +42,20 @@ function positiveInt(value: unknown, fallback: number): number {
   return value !== undefined && Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback
 }
 
+/** Whether `scopes` is what a token may carry: known scope ids, one at least. */
+export function isScopeList(scopes: unknown): scopes is string[] {
+  return Array.isArray(scopes) && scopes.length > 0 && scopes.every(s => typeof s === "string" && ALL_SCOPE_IDS.includes(s))
+}
+
+export const SCOPE_LIST_ERROR = "scopes must be a non-empty array of known scope ids"
+
 /** Validate the body of a token creation: name, scopes, perimeter, expiry, rate limits. */
 export function parseTokenRequest(body: any): ParsedTokenRequest {
   const name = typeof body?.name === "string" ? body.name.trim() : ""
   if (!name) return refuse("name is required")
 
   const scopes: unknown = body?.scopes
-  if (
-    !Array.isArray(scopes) ||
-    scopes.length === 0 ||
-    scopes.some((s: unknown) => typeof s !== "string" || !ALL_SCOPE_IDS.includes(s))
-  ) {
-    return refuse("scopes must be a non-empty array of known scope ids")
-  }
+  if (!isScopeList(scopes)) return refuse(SCOPE_LIST_ERROR)
 
   let connectionIds: string[] | null = null
   if (body?.connectionIds !== undefined && body?.connectionIds !== null) {
@@ -63,7 +64,7 @@ export function parseTokenRequest(body: any): ParsedTokenRequest {
     }
     connectionIds = body.connectionIds
   }
-  const fleetScope = connectionIds === null ? undefined : (scopes as string[]).find(s => FLEET_SCOPE_IDS.includes(s))
+  const fleetScope = connectionIds === null ? undefined : scopes.find(s => FLEET_SCOPE_IDS.includes(s))
   if (fleetScope) {
     return refuse(`${fleetScope} reaches every connection: it needs a token not restricted to connections`, { scope: fleetScope })
   }
@@ -80,7 +81,7 @@ export function parseTokenRequest(body: any): ParsedTokenRequest {
     request: {
       name,
       description: typeof body?.description === "string" && body.description ? body.description : null,
-      scopes: scopes as string[],
+      scopes,
       connectionIds,
       expiresAt,
       rateLimitPerMin: positiveInt(body?.rateLimitPerMin, DEFAULT_RATE_LIMIT_PER_MIN),
@@ -112,6 +113,20 @@ export function providerOnlyScopeRefusal(scopes: string[], tenantId: string): Re
   if (tenantId === DEFAULT_TENANT_ID) return null
   const scope = scopes.find(s => PROVIDER_ONLY_SCOPE_IDS.includes(s))
   return scope ? { status: 400, body: { error: `${scope} only works on a provider token`, scope } } : null
+}
+
+/** A customer tenant that rents a vDC, as opposed to an MSP one, which owns its connections. */
+export async function isVdcTenant(tenantId: string): Promise<boolean> {
+  if (tenantId === DEFAULT_TENANT_ID) return false
+  const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { operatingModel: true } })
+  return tenant?.operatingModel !== "msp"
+}
+
+/** The refusal of a scope whose routes are closed to a vDC tenant, on such a tenant's token, or null. */
+export async function vdcTenantScopeRefusal(scopes: string[], tenantId: string): Promise<Refusal | null> {
+  const scope = scopes.find(s => NOT_FOR_VDC_TENANT_SCOPE_IDS.includes(s))
+  if (!scope || !(await isVdcTenant(tenantId))) return null
+  return { status: 400, body: { error: `${scope} is not available to a vDC tenant`, scope } }
 }
 
 export type CreateTokenInput = {
@@ -184,12 +199,20 @@ export async function createApiToken(input: CreateTokenInput): Promise<{ token: 
   return { token, secret: generated.secret }
 }
 
+/** What the audit rows say of a token: whose it is, since the row is filed under the tenant of whoever acts. */
+type AuditedToken = { id: string; name: string; tenantId: string; serviceAccountId: string | null }
+
+const ownerOf = (token: AuditedToken) => ({
+  tenantId: token.tenantId,
+  ...(token.serviceAccountId ? { serviceAccountId: token.serviceAccountId } : {}),
+})
+
 /**
  * Delete a token with its audit row, atomically: a credential vanishing with
  * no journal entry would leave nothing to say it ever existed. The prefix is
  * the one identifier that survives the row.
  */
-export async function deleteApiToken(token: { id: string; name: string; tokenPrefix: string }): Promise<void> {
+export async function deleteApiToken(token: AuditedToken & { tokenPrefix: string }): Promise<void> {
   await prisma.$transaction(async tx => {
     await tx.apiToken.delete({ where: { id: token.id } })
     await audit(
@@ -199,16 +222,57 @@ export async function deleteApiToken(token: { id: string; name: string; tokenPre
         resourceType: "api_token",
         resourceId: token.id,
         resourceName: token.name,
-        details: { tokenPrefix: token.tokenPrefix },
+        details: { ...ownerOf(token), tokenPrefix: token.tokenPrefix },
       },
       tx,
     )
   })
 }
 
+export type UpdateScopesInput = {
+  token: AuditedToken
+  /** The scopes the rights were judged on: a token changed meanwhile is left alone. */
+  before: string[]
+  after: string[]
+  select: Record<string, unknown>
+}
+
+/**
+ * Change the scopes of a token, atomically with its audit row; its secret
+ * stays, and the next call follows the new scopes (the lookup by prefix has no
+ * cache). Null when the token changed, or went, since it was read.
+ */
+export async function updateTokenScopes(input: UpdateScopesInput): Promise<unknown> {
+  const { token, before, after } = input
+  const { id } = token
+  return prisma.$transaction(async tx => {
+    const { count } = await tx.apiToken.updateMany({
+      where: { id, revokedAt: null, scopes: { equals: before } },
+      data: { scopes: after },
+    })
+    if (count === 0) return null
+    await audit(
+      {
+        action: "apitoken.update",
+        category: "api_tokens",
+        resourceType: "api_token",
+        resourceId: id,
+        resourceName: token.name,
+        details: {
+          ...ownerOf(token),
+          added: after.filter(s => !before.includes(s)),
+          removed: before.filter(s => !after.includes(s)),
+          scopes: after,
+        },
+      },
+      tx,
+    )
+    return tx.apiToken.findUnique({ where: { id }, select: input.select })
+  })
+}
+
 export type RotateTokenInput = {
-  id: string
-  name: string
+  token: AuditedToken
   /** The prefix that stops authenticating: the audit names it, never a secret. */
   previousPrefix: string
   /** Whoever receives the new secret answers for it, as if they had created the token. */
@@ -230,7 +294,7 @@ export async function rotateApiToken(input: RotateTokenInput): Promise<{ token: 
 
   const token = await prisma.$transaction(async tx => {
     const updated = await tx.apiToken.update({
-      where: { id: input.id },
+      where: { id: input.token.id },
       data: {
         tokenPrefix: generated.prefix,
         tokenHash: generated.hash,
@@ -244,9 +308,9 @@ export async function rotateApiToken(input: RotateTokenInput): Promise<{ token: 
         action: "apitoken.rotate",
         category: "api_tokens",
         resourceType: "api_token",
-        resourceId: input.id,
-        resourceName: input.name,
-        details: { previousPrefix: input.previousPrefix, tokenPrefix: generated.prefix },
+        resourceId: input.token.id,
+        resourceName: input.token.name,
+        details: { ...ownerOf(input.token), previousPrefix: input.previousPrefix, tokenPrefix: generated.prefix },
       },
       tx,
     )

@@ -74,6 +74,21 @@ export const STORAGE_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> = 
       url: { type: "string", description: "Source URL, fetched by the node" },
       content: { type: "string", description: "Content type of the file, e.g. iso, vztmpl, import" },
       filename: { type: "string", description: "Target file name on the storage" },
+      verifyCertificates: {
+        type: "boolean",
+        default: true,
+        description: "Whether the node verifies the certificate of the server. Send false only for an internal server with a self-signed certificate",
+      },
+      checksum: { type: "string", description: "Expected digest of the file, in hexadecimal. Proxmox refuses a file that does not match. Requires checksumAlgorithm" },
+      checksumAlgorithm: { type: "string", enum: ["sha256", "sha384", "sha512"], description: "Algorithm of checksum" },
+    },
+  },
+  OciPullRequest: {
+    type: "object",
+    required: ["reference"],
+    properties: {
+      reference: { type: "string", description: "Image to pull with its tag: `repository:tag`, e.g. nginx:latest or registry.example.com:5000/team/app:1.2" },
+      filename: { type: "string", description: "Target file name on the storage; Proxmox derives one from the reference when absent and normalizes it" },
     },
   },
   AplinfoDownloadRequest: {
@@ -209,6 +224,10 @@ export const STORAGE_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> =
     },
   },
   StorageTaskResponse: taskStarted({ success: { type: "boolean" } }),
+  OciTagsResponse: {
+    type: "object",
+    properties: { data: { ...STRINGS, description: "Tags of the repository, as the registry lists them" } },
+  },
   AplinfoResponse: {
     type: "object",
     properties: { data: { type: "array", items: { type: "object", description: "Proxmox template entry (template, package, os, version, headline...)", additionalProperties: true } } },

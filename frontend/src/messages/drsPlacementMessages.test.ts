@@ -6,8 +6,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 const plainKeys = [
   'placementConstraints',
@@ -47,7 +48,7 @@ const interpolated: Record<string, string> = {
   excludedLocalDisks: '{storages}'
 }
 
-describe('DRS placement constraints i18n parity across the 6 served locales', () => {
+describe('DRS placement constraints i18n parity across the 7 served locales', () => {
   it('every locale spells the guest count as an ICU plural', () => {
     for (const [locale, messages] of Object.entries(locales)) {
       const value: string = messages?.drsPage?.domainGuests

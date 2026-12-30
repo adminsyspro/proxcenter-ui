@@ -140,9 +140,9 @@ export default function LicenseActions({
       {fingerprint && (
         <Tooltip title={
           <Box>
-            <Typography variant='caption' display='block' fontWeight={600}>{copied ? t('settings.licenseFingerprintCopied') : t('settings.licenseInstallFingerprint')}</Typography>
-            <Typography variant='caption' display='block' sx={{ fontFamily: 'JetBrains Mono, monospace', wordBreak: 'break-all' }}>{fingerprint}</Typography>
-            <Typography variant='caption' display='block' sx={{ opacity: 0.8, mt: 0.5 }}>{t('settings.licenseInstallFingerprintHint')}</Typography>
+            <Typography variant='caption' sx={{ display: 'block', fontWeight: 600 }}>{copied ? t('settings.licenseFingerprintCopied') : t('settings.licenseInstallFingerprint')}</Typography>
+            <Typography variant='caption' sx={{ display: 'block', fontFamily: 'JetBrains Mono, monospace', wordBreak: 'break-all' }}>{fingerprint}</Typography>
+            <Typography variant='caption' sx={{ display: 'block', opacity: 0.8, mt: 0.5 }}>{t('settings.licenseInstallFingerprintHint')}</Typography>
           </Box>
         }>
           <IconButton size='small' onClick={() => { void copyFingerprint(fingerprint) }} aria-label={t('settings.licenseCopyFingerprint')}>

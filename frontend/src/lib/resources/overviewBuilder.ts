@@ -1,6 +1,9 @@
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
+import { addMeasuredNodes, applyMeasuredPower, emptyMeasuredPower, type MeasuredPower } from "@/lib/green/measuredPower"
+import { readNodesPower, type NodePower } from "@/lib/green/nodePower"
 import { prisma } from "@/lib/db/prisma"
+import { hasInfraGrant, infraScopeKey, isNodeGranted, isStorageVisible, isWholeConnectionGranted, type RbacInfraScope } from "@/lib/rbac/infraScope"
 import { calculateImprovedPredictions } from "@/app/(dashboard)/infrastructure/resources/algorithms/improvedPrediction"
 import { calculateHealthScoreWithDetails } from "@/app/(dashboard)/infrastructure/resources/algorithms/healthScore"
 import { DEFAULT_HISTORY_WINDOW_DAYS } from "@/app/(dashboard)/infrastructure/resources/algorithms/historyWindow"
@@ -407,12 +410,15 @@ function calculateGreenMetrics(data: {
   runningVms: number
   totalVms: number
   efficiency: number
-}, greenConfig?: typeof DEFAULT_GREEN_CONFIG): {
+}, greenConfig?: typeof DEFAULT_GREEN_CONFIG, measured?: MeasuredPower): {
   power: {
     current: number      // Watts actuels
     max: number          // Watts max théorique
     monthly: number      // kWh/mois
     yearly: number       // kWh/an
+    // Online nodes whose CPU and RAM power was measured (RAPL), out of all online nodes (ui#1607)
+    measuredNodes: number
+    totalNodes: number
   }
   co2: {
     hourly: number       // kg CO₂/heure
@@ -454,15 +460,17 @@ function calculateGreenMetrics(data: {
   // Overhead (disques, réseau, etc.)
   const overheadWatts = config.overheadPerNode * estimatedNodes
   
-  // Consommation IT totale
-  const itWatts = cpuWatts + ramWatts + overheadWatts
+  // Consommation IT totale. CPU et RAM mesurés (RAPL) remplacent l'estimation
+  // des nodes qui ont pu être lus ; l'overhead reste estimé (ui#1607).
+  const itWatts = applyMeasuredPower(cpuWatts + ramWatts, measured) + overheadWatts
   
   // Avec PUE (inclut refroidissement, etc.)
   const totalWatts = itWatts * config.pue
   
   // Consommation max théorique (100% CPU)
   const maxCpuWatts = config.tdpPerCore * totalCpuCapacity
-  const maxWatts = (maxCpuWatts + ramWatts + overheadWatts) * config.pue
+  // A measured node may draw more than the TDP estimate: the ceiling never sits below the reading.
+  const maxWatts = Math.max(totalWatts, (maxCpuWatts + ramWatts + overheadWatts) * config.pue)
   
   // Conversions temporelles
   const wattsToKwhMonth = (w: number) => (w * 24 * 30) / 1000
@@ -527,6 +535,8 @@ function calculateGreenMetrics(data: {
       max: Math.round(maxWatts),
       monthly: Math.round(monthlyKwh),
       yearly: Math.round(yearlyKwh),
+      measuredNodes: measured?.nodes ?? 0,
+      totalNodes: measured?.totalNodes ?? 0,
     },
     co2: {
       hourly: Math.round(hourlyCo2 * 1000) / 1000,
@@ -781,13 +791,34 @@ export type OverviewRequest = {
   tenantId: string
   filterConnectionId?: string
   dateLocale: string
+  // What the caller's grants show of the infrastructure, null when unrestricted.
+  rbacScope: RbacInfraScope | null
+}
+
+type StorageData = ConnectionSnapshot['storages'][number] & { storage: string; node: string; disk: number; maxdisk: number }
+
+// A caller scoped to some clusters or nodes gets the capacity of those, and one
+// who only holds guests gets none. The whole model is built from these reads, so
+// narrowing them narrows every figure and every name of the answer.
+function narrowReads(
+  scope: RbacInfraScope | null,
+  connId: string,
+  reads: { nodes: NodeData[]; vms: VmData[]; storages: StorageData[] },
+): { nodes: NodeData[]; vms: VmData[]; storages: StorageData[] } {
+  if (isWholeConnectionGranted(scope, connId)) return reads
+
+  return {
+    nodes: reads.nodes.filter(n => isNodeGranted(scope, connId, n.node)),
+    vms: reads.vms.filter(vm => isNodeGranted(scope, connId, vm.node)),
+    storages: reads.storages.filter(s => isStorageVisible(scope, connId, { storage: s.storage, shared: !!s.shared, node: s.node, nodes: [s.node] })),
+  }
 }
 
 // The overview page and its PDF report read the same snapshot, so a report drawn
 // right after the page costs Proxmox nothing.
 export async function getResourcesOverview(request: OverviewRequest): Promise<{ data: any }> {
-  const { tenantId, filterConnectionId, dateLocale } = request
-  const cacheKey = `${tenantId}:${filterConnectionId || 'all'}:${dateLocale}`
+  const { tenantId, filterConnectionId, dateLocale, rbacScope } = request
+  const cacheKey = `${tenantId}:${filterConnectionId || 'all'}:${dateLocale}:${infraScopeKey(rbacScope)}`
   const cached = overviewCache.get(cacheKey)
 
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data
@@ -802,7 +833,7 @@ export async function getResourcesOverview(request: OverviewRequest): Promise<{ 
   return responseBody
 }
 
-async function buildResourcesOverview({ prisma, tenantId, filterConnectionId, dateLocale }: OverviewRequest): Promise<{ data: any }> {
+async function buildResourcesOverview({ prisma, tenantId, filterConnectionId, dateLocale, rbacScope }: OverviewRequest): Promise<{ data: any }> {
 
     // Load settings in parallel
     const [greenSettings, resourceThresholds] = await Promise.all([
@@ -812,10 +843,10 @@ async function buildResourcesOverview({ prisma, tenantId, filterConnectionId, da
     const greenConfig = buildGreenConfig(greenSettings)
 
     // Récupérer toutes les connexions PVE
-    const allConnections = await prisma.connection.findMany({
+    const allConnections = (await prisma.connection.findMany({
       where: { type: 'pve' },
       select: { id: true, name: true },
-    })
+    })).filter(c => hasInfraGrant(rbacScope, c.id))
 
     // F4: filter by connectionId if specified
     const connections = filterConnectionId
@@ -865,6 +896,9 @@ async function buildResourcesOverview({ prisma, tenantId, filterConnectionId, da
     let runningVms = 0
     let stoppedVms = 0
     
+    // Puissance mesurée (RAPL) des nodes, lue seulement quand le Green IT est configuré (ui#1607)
+    const measuredPower = emptyMeasuredPower()
+
     // Pour les données RRD agrégées par node
     const allNodesRrdData = new Map<string, Map<string, { cpu: number[], ram: number[] }>>()
     const nodeCapacities = new Map<string, { maxCpu: number, maxMem: number }>()
@@ -916,9 +950,11 @@ async function buildResourcesOverview({ prisma, tenantId, filterConnectionId, da
             pveFetch<any[]>(connData, '/cluster/resources?type=storage', {}, rTimeout),
           ])
           
-          const nodes = nodesResult.status === 'fulfilled' ? nodesResult.value || [] : []
-          const vms = vmsResult.status === 'fulfilled' ? vmsResult.value || [] : []
-          const storages = storageResult.status === 'fulfilled' ? storageResult.value || [] : []
+          const { nodes, vms, storages } = narrowReads(rbacScope, conn.id, {
+            nodes: nodesResult.status === 'fulfilled' ? nodesResult.value || [] : [],
+            vms: vmsResult.status === 'fulfilled' ? vmsResult.value || [] : [],
+            storages: storageResult.status === 'fulfilled' ? storageResult.value || [] : [],
+          })
 
           snapshots.push({ id: conn.id, name: conn.name, nodes, guests: vms, storages })
           const connStorageByDay = new Map<string, number[]>()
@@ -940,6 +976,11 @@ async function buildResourcesOverview({ prisma, tenantId, filterConnectionId, da
             // Stocker la capacité du node
             nodeCapacities.set(nodeKey, { maxCpu: nodeMaxCpu, maxMem: nodeMaxMem })
           }
+
+          // Measured node power over SSH, alongside the RRD reads below rather than after them.
+          const powerRead: Promise<Map<string, NodePower>> = greenSettings
+            ? readNodesPower(connData, onlineNodes.map(node => node.node))
+            : Promise.resolve(new Map())
 
           // Récupérer les données RRD de tous les nodes en parallèle
           const rrdTimeout = { timeoutMs: 10000 }
@@ -967,6 +1008,8 @@ async function buildResourcesOverview({ prisma, tenantId, filterConnectionId, da
               )
             ),
           ])
+
+          addMeasuredNodes(measuredPower, onlineNodes, await powerRead, greenConfig)
 
           // Traiter les résultats RRD des nodes (year — CPU/RAM)
           for (let i = 0; i < onlineNodes.length; i++) {
@@ -1419,13 +1462,17 @@ async function buildResourcesOverview({ prisma, tenantId, filterConnectionId, da
       )
     }).sort((a, b) => a.name.localeCompare(b.name))
 
-    await saveHealthScoreSnapshot(snapshotScore, healthCpuPct, healthRamPct, healthStoragePct, filterConnectionId, tenantId)
+    // The history belongs to the tenant (or to the cluster): a caller who sees a
+    // part of it neither writes a point drawn from that part nor reads it.
+    const wholeView = filterConnectionId ? isWholeConnectionGranted(rbacScope, filterConnectionId) : rbacScope === null
+
+    if (wholeView) await saveHealthScoreSnapshot(snapshotScore, healthCpuPct, healthRamPct, healthStoragePct, filterConnectionId, tenantId)
 
     // Each cluster's own history: recorded from the all-clusters view too, so a
     // cluster gets its daily point even on days nobody opens it alone. The first
     // write of the day wins, whichever view made it.
     if (!filterConnectionId) {
-      await Promise.all(clusters.map(cluster => {
+      await Promise.all(clusters.filter(cluster => isWholeConnectionGranted(rbacScope, cluster.id)).map(cluster => {
         const kpisOfCluster = clusterKpis(cluster)
 
         return saveHealthScoreSnapshot(
@@ -1436,7 +1483,7 @@ async function buildResourcesOverview({ prisma, tenantId, filterConnectionId, da
     }
 
     // F8: Load history
-    const healthScoreHistory = await loadHealthScoreHistory(filterConnectionId, tenantId)
+    const healthScoreHistory = wholeView ? await loadHealthScoreHistory(filterConnectionId, tenantId) : []
 
     const responseBody = {
       data: {
@@ -1482,7 +1529,7 @@ async function buildResourcesOverview({ prisma, tenantId, filterConnectionId, da
           runningVms,
           totalVms,
           efficiency
-        }, greenConfig) : null,
+        }, greenConfig, measuredPower) : null,
         greenConfigured: !!greenSettings,
 
         // F5: Storage per pool (shared once per cluster, local once per node)

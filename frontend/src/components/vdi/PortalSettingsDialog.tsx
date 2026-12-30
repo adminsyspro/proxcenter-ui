@@ -80,7 +80,7 @@ export default function PortalSettingsDialog({ portal, realms, realmsMissing, re
   const attached = opened?.realms ?? []
   const sources = splitSources(cidrs)
   const sourcesChanged = sources.join() !== stored.join()
-  const problem = sourcesChanged ? sourcesProblem(t as any, sources) : null
+  const problem = sourcesChanged ? sourcesProblem(t, sources) : null
   const emptied = sourcesChanged && sources.length === 0
   // What this admin did, against what the dialog showed when it opened.
   const ticked = realmIds.filter(id => !attached.some(r => r.id === id))
@@ -126,8 +126,8 @@ export default function PortalSettingsDialog({ portal, realms, realmsMissing, re
       <DialogTitle>{portal ? `${t('portals.settingsTitle')}: ${portal.name}` : ''}</DialogTitle>
       <DialogContent sx={{ pt: '20px !important' }}>
         <Stack spacing={2.5}>
-          {error && <Alert severity='error'>{vdiErrorText(t as any, error)}</Alert>}
-          <SourcesField value={cidrs} onChange={setCidrs} problem={problem} error={emptied} note={sourcesChanged ? null : storedSourcesNote(t as any, stored)} />
+          {error && <Alert severity='error'>{vdiErrorText(t, error)}</Alert>}
+          <SourcesField value={cidrs} onChange={setCidrs} problem={problem} error={emptied} note={sourcesChanged ? null : storedSourcesNote(t, stored)} />
           <RealmChecks choices={choices} missing={realmsMissing} value={realmIds} onChange={setRealmIds} />
           <TextField
             size='small' label={t('portals.loginMessage')} helperText={t('portals.loginMessageHelp')} value={message}

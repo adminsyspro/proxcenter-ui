@@ -27,7 +27,7 @@ vi.mock('@/lib/api-tokens/scope', () => ({ resolveVisibleConnectionIds: (...a: a
 vi.mock('@/lib/vdc/guestScope', () => ({ checkTenantGuestScope: (...a: any[]) => guestScopeMock(...a) }))
 
 import {
-  authorizeRestoreTarget, denyTokenOutsideRestoreScope, isProviderCaller, requireGuestFileRestoreAdmin, requireGuestFileRestoreUser,
+  authorizeRestoreTarget, denyOutsideRestoreScope, isProviderCaller, requireGuestFileRestoreAdmin, requireGuestFileRestoreUser,
 } from './guard'
 
 beforeEach(() => {
@@ -108,32 +108,36 @@ describe('isProviderCaller', () => {
   })
 })
 
-describe('denyTokenOutsideRestoreScope', () => {
+describe('denyOutsideRestoreScope', () => {
   const conn = { id: 'c1' }
   const target = { connId: 'c1', node: 'pve1', type: 'qemu' as const, vmid: 100 }
   const token = { kind: 'token', tokenId: 't1', tenantId: 'tenant-a', connectionIds: ['c1', 'pbs1'] } as any
 
-  it('leaves a session caller to RBAC alone', async () => {
-    expect(await denyTokenOutsideRestoreScope({ kind: 'session', userId: 'u1', tenantId: 'default', connectionIds: null }, conn as any, target, 'elsewhere')).toBeNull()
+  it('confines a session to the vDC of its tenant, without a token perimeter', async () => {
+    const session = { kind: 'session', userId: 'u1', tenantId: 'tenant-a', connectionIds: null } as any
+    expect(await denyOutsideRestoreScope(session, conn as any, target, 'elsewhere')).toBeNull()
     expect(visibleMock).not.toHaveBeenCalled()
-    expect(guestScopeMock).not.toHaveBeenCalled()
+    expect(guestScopeMock).toHaveBeenCalledWith('tenant-a', conn, 'c1', 'qemu', 'pve1', '100')
+    const refusal = new Response(JSON.stringify({ error: 'Guest not found' }), { status: 404 })
+    guestScopeMock.mockResolvedValue(refusal)
+    expect(await denyOutsideRestoreScope(session, conn as any, target)).toBe(refusal)
   })
 
   it('refuses a token whose target or source connection is outside its perimeter', async () => {
-    const outsideTarget = await denyTokenOutsideRestoreScope(token, conn as any, { ...target, connId: 'c9' })
+    const outsideTarget = await denyOutsideRestoreScope(token, conn as any, { ...target, connId: 'c9' })
     expect(outsideTarget?.status).toBe(403)
     expect(await outsideTarget?.json()).toEqual({ error: 'Connection not in token scope', connection: 'c9' })
-    const outsideSource = await denyTokenOutsideRestoreScope(token, conn as any, target, 'pbs9')
+    const outsideSource = await denyOutsideRestoreScope(token, conn as any, target, 'pbs9')
     expect(await outsideSource?.json()).toEqual({ error: 'Connection not in token scope', connection: 'pbs9' })
     expect(visibleMock).toHaveBeenCalledWith(token)
     expect(guestScopeMock).not.toHaveBeenCalled()
   })
 
   it('confines the target guest to the vDC of the token tenant', async () => {
-    expect(await denyTokenOutsideRestoreScope(token, conn as any, target, 'pbs1')).toBeNull()
+    expect(await denyOutsideRestoreScope(token, conn as any, target, 'pbs1')).toBeNull()
     expect(guestScopeMock).toHaveBeenCalledWith('tenant-a', conn, 'c1', 'qemu', 'pve1', '100')
     const refusal = new Response(JSON.stringify({ error: 'Guest outside your vDC scope' }), { status: 403 })
     guestScopeMock.mockResolvedValue(refusal)
-    expect(await denyTokenOutsideRestoreScope(token, conn as any, target)).toBe(refusal)
+    expect(await denyOutsideRestoreScope(token, conn as any, target)).toBe(refusal)
   })
 })

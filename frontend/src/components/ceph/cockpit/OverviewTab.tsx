@@ -16,6 +16,8 @@ import type { CockpitTabProps } from './CephCockpit'
 import HostMap from './HostMap'
 import { useCephHistory } from './hooks/useCephHistory'
 import { useHostMapView } from './hooks/useHostMapView'
+import { useSiteTolerance } from './hooks/useSiteTolerance'
+import SiteToleranceStrip from './SiteToleranceStrip'
 import { fillColumnLg, SparkLines, TrendSlot, StatTile, TABULAR, ThresholdBar, toneColor, type IoTone } from './ui'
 
 /*
@@ -86,7 +88,7 @@ function RecoveryBanner({ live, onShowPerf, t }: { live: CephLive; onShowPerf: (
       </Box>
       <Box sx={{ flex: '1 1 260px', minWidth: 0 }}>
         <Typography sx={{ fontSize: 13.5, fontWeight: 700 }}>{active ? t('overview.recovery.title') : t('overview.recovery.waiting')}</Typography>
-        <Typography variant='body2' color='text.secondary' sx={TABULAR}>{figures.join(t('ui.separator'))}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary', ...TABULAR }}>{figures.join(t('ui.separator'))}</Typography>
       </Box>
       <Link component='button' type='button' underline='hover' onClick={onShowPerf} sx={{ fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap' }}>
         {t('overview.recovery.showPerf')}
@@ -122,6 +124,7 @@ export default function OverviewTab({ conn, live, inventory, url, enterprise, ra
   const mapView = useHostMapView(url)
   const l = live.live
   const inv = inventory.inventory
+  const sites = useSiteTolerance(conn, inv, l)
 
   const series = useMemo(() => {
     if (range === 'live') return seriesFromBuffer(live.buffer)
@@ -202,7 +205,7 @@ export default function OverviewTab({ conn, live, inventory, url, enterprise, ra
             {trendState !== 'live' && (
               <Box sx={{ mt: 1 }}>
                 {slot(trend !== null, (
-                  <Typography data-testid='raw-trend' component='div' variant='caption' color='text.secondary' sx={{ ...TABULAR, display: 'flex', alignItems: 'center', height: 28 }}>
+                  <Typography data-testid='raw-trend' component='div' variant='caption' sx={{ color: 'text.secondary', ...TABULAR, display: 'flex', alignItems: 'center', height: 28 }}>
                     {trend !== null && t('overview.tiles.trend', {
                       delta: format.number(trend, { maximumFractionDigits: 1, minimumFractionDigits: 1, signDisplay: 'exceptZero' }),
                       period,
@@ -251,6 +254,8 @@ export default function OverviewTab({ conn, live, inventory, url, enterprise, ra
         </Box>
       </Box>
 
+      {inv && <SiteToleranceStrip inventory={inv} state={sites} />}
+
       <Focusable id={FOCUS_IDS.flags}>
         {inv ? (
           <HostMap
@@ -264,6 +269,7 @@ export default function OverviewTab({ conn, live, inventory, url, enterprise, ra
             onProblemOnlyChange={on => url.set({ hosts: on ? 'problem' : 'all' })}
             view={mapView.view}
             onViewChange={mapView.choose}
+            sites={sites.layout}
             action={(
               <Link component='button' type='button' underline='hover' onClick={() => onNavigate({ tab: 'crush' })} sx={{ fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
                 {t('overview.hostMap.crush')}

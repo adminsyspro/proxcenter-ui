@@ -302,7 +302,7 @@ export default function ScheduleDialog({
             type="time"
             value={timeOfDay}
             onChange={(e) => setTimeOfDay(e.target.value)}
-            InputLabelProps={{ shrink: true }}
+            slotProps={{ inputLabel: { shrink: true } }}
             fullWidth
           />
 

@@ -72,7 +72,7 @@ export default function FrequencyPicker({ value, onChange, disabled }: Props) {
             <Typography variant='caption'>{t('siteRecovery.schedule.everyNHours')}</Typography>
             <NumericTextField
               type='number' size='small' fullWidth
-              inputProps={{ min: 1, max: 24 }}
+              slotProps={{ htmlInput: { min: 1, max: 24 } }}
               value={value.everyHours}
               onChange={everyHours => onChange({ ...value, everyHours })}
               fallback={1}
@@ -100,7 +100,7 @@ export default function FrequencyPicker({ value, onChange, disabled }: Props) {
             <Stack direction='row' spacing={1}>
               <NumericTextField
                 type='number' label={t('siteRecovery.schedule.startHour')} size='small'
-                inputProps={{ min: 0, max: 23 }}
+                slotProps={{ htmlInput: { min: 0, max: 23 } }}
                 value={value.windowStart}
                 onChange={windowStart => onChange({ ...value, windowStart })}
                 fallback={0}
@@ -110,7 +110,7 @@ export default function FrequencyPicker({ value, onChange, disabled }: Props) {
               />
               <NumericTextField
                 type='number' label={t('siteRecovery.schedule.endHour')} size='small'
-                inputProps={{ min: 0, max: 23 }}
+                slotProps={{ htmlInput: { min: 0, max: 23 } }}
                 value={value.windowEnd}
                 onChange={windowEnd => onChange({ ...value, windowEnd })}
                 fallback={0}
@@ -127,9 +127,9 @@ export default function FrequencyPicker({ value, onChange, disabled }: Props) {
         <Stack spacing={1.5}>
           <Box>
             <Typography variant='caption'>{t('siteRecovery.schedule.atHours')}</Typography>
-            <Stack direction='row' spacing={1} flexWrap='wrap'>
+            <Stack direction='row' spacing={1} sx={{ flexWrap: 'wrap' }}>
               {value.times.map((time, i) => (
-                <Stack key={i} direction='row' alignItems='center' spacing={0.5}>
+                <Stack key={i} direction='row' sx={{ alignItems: 'center' }} spacing={0.5}>
                   <TextField
                     type='time' size='small' value={time}
                     onChange={e => {

@@ -30,6 +30,20 @@ async function sessionUrlRefusal(): Promise<string | null> {
   return tenantId && (await isNodeUrlFetchRefused(tenantId)) ? "Download URL not available to a vDC tenant" : null
 }
 
+const CHECKSUM_ALGORITHMS = ["sha256", "sha384", "sha512"] as const
+const DIGEST_HEX_LENGTH: Record<string, number> = { sha256: 64, sha384: 96, sha512: 128 }
+
+/** {} when no checksum is asked for, null when the pair is not usable. */
+function checksumParams(checksum: unknown, algorithm: unknown): Record<string, string> | null {
+  if (checksum == null && algorithm == null) return {}
+  if (typeof checksum !== "string" || typeof algorithm !== "string") return null
+  const algo = algorithm.toLowerCase()
+  const expected = DIGEST_HEX_LENGTH[algo]
+  if (!expected || checksum.length !== expected || !/^[0-9a-fA-F]+$/.test(checksum)) return null
+
+  return { checksum: checksum.toLowerCase(), "checksum-algorithm": algo }
+}
+
 // POST /api/v1/connections/{id}/nodes/{node}/storage/{storage}/download-url
 // Download a file from a URL to Proxmox storage (ISO, CT template, etc.)
 async function postHandler(
@@ -53,6 +67,19 @@ async function postHandler(
       )
     }
 
+    // The certificate of the server is verified unless the caller says not to
+    // (an internal server with a self-signed certificate): only an explicit
+    // `false` turns it off. An optional checksum is handed to Proxmox, which
+    // refuses a file that does not match.
+    const verifyCertificates = body.verifyCertificates !== false
+    const integrity = checksumParams(body.checksum, body.checksumAlgorithm)
+    if (integrity === null) {
+      return NextResponse.json(
+        { error: `checksum must be a hexadecimal digest and checksumAlgorithm one of ${CHECKSUM_ALGORITHMS.join(", ")}` },
+        { status: 400 }
+      )
+    }
+
     const urlRefusal = ctx.principal?.kind === "token" ? await tokenUrlRefusal(ctx.principal, url) : await sessionUrlRefusal()
     if (urlRefusal) return NextResponse.json({ error: urlRefusal }, { status: 403 })
 
@@ -71,7 +98,8 @@ async function postHandler(
       filename: targetName,
       node,
       storage,
-      "verify-certificates": "0",
+      "verify-certificates": verifyCertificates ? "1" : "0",
+      ...integrity,
     })
 
     const result = await downloadToStorage(conn, node, storage, params)
@@ -82,7 +110,7 @@ async function postHandler(
       category: "storage",
       resourceType: "storage",
       resourceId: storage,
-      details: { node, connectionId: id, content, filename, url, operation: "download-url" },
+      details: { node, connectionId: id, content, filename, url, operation: "download-url", verifyCertificates, checksumVerified: "checksum" in integrity },
     })
 
     return NextResponse.json({ success: true, data: result })

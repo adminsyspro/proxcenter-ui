@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 
 import { proxyHaJson } from '@/lib/orchestrator/haProxy'
 import { haWriteGuard } from '@/lib/orchestrator/haRoute'
+import { refuseAmbiguousBody } from '@/lib/orchestrator/requestBody'
 import { withAudit } from '@/lib/audit/withAudit'
 
 export const runtime = 'nodejs'
@@ -15,6 +16,8 @@ async function handlePost(request: NextRequest) {
   // wizard retries a deployment.
   let body: Record<string, unknown> = {}
   try { body = await request.json() } catch { /* empty body is OK for retry */ }
+  const ambiguous = refuseAmbiguousBody(body)
+  if (ambiguous) return ambiguous
 
   return proxyHaJson('/ha/deploy', { method: 'POST', body })
 }

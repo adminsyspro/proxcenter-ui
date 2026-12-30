@@ -531,6 +531,9 @@ export const getGuestHardwareTool: CatalogTool = {
     // Proxmox path is ever built from a reference outside their perimeter.
     const guest = resolveGuest(ctx, argString(args, 'guest'))
 
+    // The config, then the guest agent of a running VM (resolveConsumedSpace).
+    ctx.pveBudget?.reserve(guest.connId, guest.kind === 'qemu' && guest.status === 'running' ? 2 : 1)
+
     const conn = await getConnectionById(guest.connId, ctx.tenantId)
     const config = await pveFetch<Record<string, unknown>>(
       conn,

@@ -8,7 +8,7 @@
 import { NextResponse } from "next/server"
 
 import { checkPermission, getRBACContext, PERMISSIONS } from "@/lib/rbac"
-import { getCurrentTenantId } from "@/lib/tenant"
+import { getCurrentTenantId, userHasAccessToTenant } from "@/lib/tenant"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 import { apiSelfServiceRefusal } from "@/lib/api-tokens/selfService"
 
@@ -77,6 +77,16 @@ export async function requireApiTokenAdmin(): Promise<AdminGuardResult> {
   return { ok: true, ctx }
 }
 
+/**
+ * The refusal of a token for another tenant than the caller's, or null: each
+ * customer tenant is opened on its own, so an open one gives no way into a
+ * closed one. The provider mints for any tenant.
+ */
+export async function targetTenantRefusal(targetTenantId: string): Promise<Response | null> {
+  const current = await getCurrentTenantId()
+  return current === DEFAULT_TENANT_ID || current === targetTenantId ? null : apiSelfServiceRefusal(targetTenantId)
+}
+
 /** Whether the caller reaches every tenant's tokens: a super admin, or anyone in the provider tenant (issue #1404). */
 export async function seesEveryTenant(ctx: ApiTokenRbacContext): Promise<boolean> {
   return ctx.isAdmin || (await getCurrentTenantId()) === DEFAULT_TENANT_ID
@@ -86,4 +96,18 @@ export async function seesEveryTenant(ctx: ApiTokenRbacContext): Promise<boolean
 export async function tenantVisibleToCaller(ctx: ApiTokenRbacContext, tenantId: string): Promise<boolean> {
   if (await seesEveryTenant(ctx)) return true
   return tenantId === (await getCurrentTenantId())
+}
+
+/**
+ * The refusal of acting on the token of a tenant the caller is no member of,
+ * or whose tokens the provider manages alone, or null. The provider reaches every tenant's tokens to list and delete them;
+ * what gives access to that tenant's data (a new secret, a new right) takes a
+ * member of it, as creating the token does.
+ */
+export async function tenantMemberRefusal(ctx: ApiTokenRbacContext, tenantId: string): Promise<Response | null> {
+  const closed = await targetTenantRefusal(tenantId)
+  if (closed) return closed
+  if (ctx.isAdmin || tenantId === (await getCurrentTenantId())) return null
+  if (ctx.userId && (await userHasAccessToTenant(ctx.userId, tenantId))) return null
+  return NextResponse.json({ error: "Tenant not accessible" }, { status: 403 })
 }

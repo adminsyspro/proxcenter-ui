@@ -553,7 +553,7 @@ export default function RestoreToGuestDialog({
       <Box>
         <Typography variant='subtitle2' sx={{ mb: 0.5 }}>{t('itemsHeading', { count: items.length })}</Typography>
         {backupLabel && (
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 0.5 }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
             {t('fromBackup', { backup: backupLabel })}
           </Typography>
         )}
@@ -565,17 +565,17 @@ export default function RestoreToGuestDialog({
                 {i.label || i.path}
               </Typography>
               {i.size != null && !i.directory && (
-                <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>{formatBytes(i.size)}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>{formatBytes(i.size)}</Typography>
               )}
             </Box>
           ))}
           {items.length > shownItems.length && (
-            <Typography variant='caption' color='text.secondary'>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>
               {t('moreItems', { count: items.length - shownItems.length })}
             </Typography>
           )}
           {sizeKnown && (
-            <Typography variant='caption' color='text.secondary'>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>
               {t('selectionSize', { size: formatBytes(knownBytes) })}
             </Typography>
           )}
@@ -600,7 +600,7 @@ export default function RestoreToGuestDialog({
             <Box component='li' key={key} {...rest} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <GuestGlyph type={o.type} status={o.status} />
               <Typography variant='body2' noWrap sx={{ flex: 1, minWidth: 0 }}>{o.name}</Typography>
-              <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>
+              <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>
                 {o.vmid} · {o.node}
               </Typography>
             </Box>
@@ -611,22 +611,22 @@ export default function RestoreToGuestDialog({
             {...params}
             label={t('targetGuest')}
             helperText={target ? t('targetGuestHelper', { node: target.node }) : undefined}
-            InputProps={{
-                ...params.InputProps,
+            slotProps={{ ...params.slotProps, input: {
+                ...params.slotProps.input,
                 startAdornment: target
                   ? (
                     <Box sx={{ display: 'flex', alignItems: 'center', pl: 0.5, pr: 0.5 }}>
                       <GuestGlyph type={target.type} status={guestStatus} />
                     </Box>
                   )
-                  : params.InputProps.startAdornment,
+                  : params.slotProps.input.startAdornment,
                 endAdornment: (
                   <>
                     {guestsLoading ? <CircularProgress size={16} /> : null}
-                    {params.InputProps.endAdornment}
+                    {params.slotProps.input.endAdornment}
                   </>
                 ),
-            }}
+            } }}
           />
         )}
         noOptionsText={t('noGuests')}
@@ -654,7 +654,7 @@ export default function RestoreToGuestDialog({
               label={(
                 <Box>
                   <Typography variant='body2'>{t('methodAgent')}</Typography>
-                  <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+                  <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
                     {!settings.agentEnabled
                       ? t('methodDisabledBySettings')
                       : target?.type === 'lxc'
@@ -672,7 +672,7 @@ export default function RestoreToGuestDialog({
               label={(
                 <Box>
                   <Typography variant='body2'>{t('methodSsh')}</Typography>
-                  <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+                  <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
                     {sshAllowed ? t('methodSshHint') : t('methodDisabledBySettings')}
                   </Typography>
                 </Box>
@@ -769,7 +769,7 @@ export default function RestoreToGuestDialog({
               />
             </>
           )}
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
             {t('sshCredentialsNotStored')}
           </Typography>
         </Stack>
@@ -828,7 +828,7 @@ export default function RestoreToGuestDialog({
             label={(
               <Box>
                 <Typography variant='body2'>{t('destinationOriginal')}</Typography>
-                <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
                   {t('destinationOriginalHint')}
                 </Typography>
               </Box>
@@ -841,7 +841,7 @@ export default function RestoreToGuestDialog({
             label={(
               <Box>
                 <Typography variant='body2'>{t('destinationCustom')}</Typography>
-                <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
                   {t('destinationCustomHint')}
                 </Typography>
               </Box>
@@ -913,13 +913,13 @@ export default function RestoreToGuestDialog({
             value={pct ?? (running ? 0 : 100)}
             sx={{ height: 8, borderRadius: 4 }}
           />
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 0.5 }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
             {total > 0
               ? t('bytesProgress', { done: formatBytes(job?.bytesDone || 0), total: formatBytes(total) })
               : t('bytesDone', { done: formatBytes(job?.bytesDone || 0) })}
           </Typography>
           {running && (job?.bytesRead || 0) > (job?.bytesDone || 0) && (
-            <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+            <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
               {t('bytesRead', { read: formatBytes(job?.bytesRead || 0) })}
             </Typography>
           )}
@@ -940,7 +940,7 @@ export default function RestoreToGuestDialog({
 
         {running && job?.currentPath && (
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{t('currentPath')}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('currentPath')}</Typography>
             <Typography variant='body2' noWrap title={job.currentPath} sx={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 12 }}>
               {job.currentPath}
             </Typography>
@@ -950,7 +950,7 @@ export default function RestoreToGuestDialog({
         {job?.error && <Alert severity='error'>{job.error}</Alert>}
 
         {running && (
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{t('keepsRunning')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('keepsRunning')}</Typography>
         )}
 
         <Box>
@@ -971,7 +971,7 @@ export default function RestoreToGuestDialog({
               }}
             >
               {(job?.log || []).length === 0 ? (
-                <Typography variant='caption' color='text.secondary'>{t('logEmpty')}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('logEmpty')}</Typography>
               ) : (
                 (job?.log || []).map((l, idx) => (
                   <Box

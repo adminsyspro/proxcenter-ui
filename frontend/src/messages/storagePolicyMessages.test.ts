@@ -6,8 +6,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 const requiredKeys = [
   'vdc.storagePoliciesTitle',
@@ -40,7 +41,7 @@ const requiredKeys = [
 ]
 
 // vdc.storagePolicyInUse is an ICU plural string (`{count, plural, =1 {...} other {...}}`)
-// in all 6 locales. It is excluded from the plain placeholderSet/sameSet mechanics below
+// in all 7 locales. It is excluded from the plain placeholderSet/sameSet mechanics below
 // because the naive `{[^}]+}` regex would capture the translated plural branches instead
 // of the `{count}` token, and would therefore report a false mismatch on every non-en
 // locale. It gets its own dedicated ICU-shape assertion instead.
@@ -61,7 +62,7 @@ function sameSet(a: Set<string>, b: Set<string>): boolean {
   return a.size === b.size && [...a].every((token) => b.has(token))
 }
 
-describe('vDC storage policy i18n parity across the 6 served locales', () => {
+describe('vDC storage policy i18n parity across the 7 served locales', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     it(`${locale} declares every storage policy key`, () => {
       for (const key of requiredKeys) {

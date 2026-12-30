@@ -44,7 +44,7 @@ export function SectionTitle({ children, first = false }: { children: ReactNode;
   return (
     <Box data-testid='settings-section' sx={{ mt: first ? 0 : 2.5, mb: 1 }}>
       {!first && <Divider data-testid='settings-section-divider' sx={{ mb: 2 }} />}
-      <Typography variant='caption' color='text.primary' sx={SECTION_TITLE_SX}>
+      <Typography variant='caption' sx={{ color: 'text.primary', ...SECTION_TITLE_SX }}>
         {children}
       </Typography>
     </Box>

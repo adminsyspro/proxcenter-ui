@@ -55,6 +55,7 @@ function vmXml(): string {
     prop("config.hardware.numCPU", "2"),
     prop("config.hardware.memoryMB", "4096"),
     prop("runtime.powerState", "poweredOn"),
+    prop("guest.disk", "<GuestDiskInfo><diskPath>/</diskPath><capacity>1000</capacity><freeSpace>400</freeSpace></GuestDiskInfo>"),
     prop("snapshot", `<currentSnapshot type="VirtualMachineSnapshot">snap-1</currentSnapshot><rootSnapshotList><snapshot type="VirtualMachineSnapshot">snap-1</snapshot></rootSnapshotList>`),
     prop("config.hardware.device", devices),
   ].join("")
@@ -66,6 +67,17 @@ beforeEach(() => {
     insecureTLS: true, type: "vmware", subType: null, vmwareDatacenter: null,
   })
   h.soapText = vmXml()
+})
+
+describe("GET /api/v1/vmware/[id]/vms/[vmid] reference", () => {
+  it("refuses a reference that is not a VM id, before the host is reached", async () => {
+    vi.mocked(soapLogin).mockClear()
+    for (const vmid of ["12</urn:obj><urn:obj>", "../x", "a b", ""]) {
+      expect((await callRoute(GET, { params: { id: "conn-1", vmid } })).status).toBe(400)
+    }
+    expect(soapLogin).not.toHaveBeenCalled()
+    expect((await callRoute(GET, { params: { id: "conn-1", vmid: "vm-12" } })).status).toBe(200)
+  })
 })
 
 describe("GET /api/v1/vmware/[id]/vms/[vmid] — disk parsing", () => {
@@ -95,6 +107,11 @@ describe("GET /api/v1/vmware/[id]/vms/[vmid] — disk parsing", () => {
     const body = await readJson<any>(res)
     expect(body?.data?.vmxVersion).toBe("vmx-13")
     expect(body?.data?.snapshotCount).toBe(1)
+  })
+
+  it("returns the free space VMware Tools reported inside the guest (discussion 1657)", async () => {
+    const body = await readJson<any>(await callRoute(GET, { params: { id: "conn-1", vmid: "42" } }))
+    expect(body?.data?.guestDisks).toEqual([{ path: "/", freeBytes: 400 }])
   })
 
   it("404s on a non-VMware connection", async () => {

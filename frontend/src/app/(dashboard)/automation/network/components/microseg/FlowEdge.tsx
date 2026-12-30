@@ -73,7 +73,7 @@ function GuestPairs({ d }: { d: MapEdgeData }) {
   if (!pairs.length) return null
   return (
     <>
-      {d.kind !== 'exception' && <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{t('pairsSampled')}</Typography>}
+      {d.kind !== 'exception' && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('pairsSampled')}</Typography>}
       {pairs.slice(0, TOOLTIP_ROWS).map(p => (
         <Typography key={p.key} variant='caption' sx={{ display: 'block' }}>{t('aria', { from: p.from, to: p.to, services: serviceTokensTitle(p.services) })}</Typography>
       ))}
@@ -133,7 +133,7 @@ export function EdgeVolumeSpark({ d, source, whole = null }: { d: MapEdgeData; s
           </svg>
         )}
       </Box>
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 0.25 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 0.25 }}>
         {whole
           ? t('volumeSparkPair', { from: whole.from || tn('external'), to: whole.to || tn('external'), range: tr(RANGE_LABEL[range]), peak: formatBytes(peak, 1) })
           : t('volumeSpark', { range: tr(RANGE_LABEL[range]), peak: formatBytes(peak, 1) })}
@@ -146,8 +146,8 @@ export function EdgeVolumeSpark({ d, source, whole = null }: { d: MapEdgeData; s
 function Stat({ label, value, testId }: { label: string; value: string; testId?: string }) {
   return (
     <Box sx={{ minWidth: 0 }} data-testid={testId}>
-      <Typography variant='caption' color='text.secondary' noWrap sx={{ display: 'block', lineHeight: 1.3 }}>{label}</Typography>
-      <Typography variant='body2' fontWeight={600} noWrap sx={{ lineHeight: 1.4 }}>{value}</Typography>
+      <Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block', lineHeight: 1.3 }}>{label}</Typography>
+      <Typography variant='body2' noWrap sx={{ fontWeight: 600, lineHeight: 1.4 }}>{value}</Typography>
     </Box>
   )
 }
@@ -247,14 +247,14 @@ export function EdgeDetails({ d, source, target, heading }: { d: MapEdgeData; so
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, p: 1.5, width: 380, maxWidth: '100%' }} data-testid='edge-card'>
       <Box>
-        {heading && <Typography variant='caption' color='text.secondary' noWrap sx={{ display: 'block' }} data-testid='edge-card-heading'>{heading}</Typography>}
+        {heading && <Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block' }} data-testid='edge-card-heading'>{heading}</Typography>}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <Box component='span' aria-hidden sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: d.color, flexShrink: 0 }} />
-          <Typography variant='body2' fontWeight={600} sx={{ minWidth: 0 }}>{title}</Typography>
+          <Typography variant='body2' sx={{ fontWeight: 600, minWidth: 0 }}>{title}</Typography>
         </Box>
-        {d.exceptionCount > 0 && <Typography variant='caption' color='text.secondary' sx={{ display: 'block', pl: 2.25 }}>{t('exceptionsBetween', { count: d.exceptionCount })}</Typography>}
-        {d.draft && <Typography variant='caption' color='text.secondary' sx={{ display: 'block', pl: 2.25 }}>{t('draft')}</Typography>}
-        {sampled && <Typography variant='caption' color='text.secondary' sx={{ display: 'block', pl: 2.25 }}>{t('example', { from: names.short(source), to: names.short(target) })}</Typography>}
+        {d.exceptionCount > 0 && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', pl: 2.25 }}>{t('exceptionsBetween', { count: d.exceptionCount })}</Typography>}
+        {d.draft && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', pl: 2.25 }}>{t('draft')}</Typography>}
+        {sampled && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', pl: 2.25 }}>{t('example', { from: names.short(source), to: names.short(target) })}</Typography>}
       </Box>
       {stats.length > 0 && (
         <Box sx={{ display: 'grid', gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))`, gap: 1, py: 1, borderTop: 1, borderBottom: 1, borderColor: 'divider' }}>
@@ -262,7 +262,7 @@ export function EdgeDetails({ d, source, target, heading }: { d: MapEdgeData; so
         </Box>
       )}
       {spark && <EdgeVolumeSpark d={d} source={spark} whole={whole ? { from: whole.from, to: whole.to } : null} />}
-      {!observed && !measured && !shared && <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{d.kind === 'exception' || !volumeSource ? t('noCounter') : t('volumeNone')}</Typography>}
+      {!observed && !measured && !shared && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{d.kind === 'exception' || !volumeSource ? t('noCounter') : t('volumeNone')}</Typography>}
       <GuestPairs d={d} />
       {listed && <ObservedRows d={d} unknown={to('unknownEndpoint')} />}
       {/* The small print, last: how the figures above are to be read. */}

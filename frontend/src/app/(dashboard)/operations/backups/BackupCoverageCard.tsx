@@ -32,6 +32,7 @@ import {
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import AppDialogTitle from '@/components/ui/AppDialogTitle'
 import NumericTextField from '@/components/ui/NumericTextField'
 import { useToast } from '@/contexts/ToastContext'
@@ -88,6 +89,8 @@ const REASONS = ['no_job', 'not_selected', 'excluded', 'other_node', 'disabled_j
 
 // Guest, cluster, node, reason (takes what is left), action.
 const ROW_COLUMNS = '260px 160px 140px minmax(0, 1fr) 32px'
+// A vDC tenant neither chooses nor reads its hosts: the same row without the node.
+const ROW_COLUMNS_VDC = '260px 160px minmax(0, 1fr) 32px'
 
 // Same toolbar metrics as the rest of the page: a small Select is 38px and a
 // small input 35.86px, so the filter row would not line up otherwise.
@@ -218,7 +221,7 @@ function CoverageSettingsDialog({ onClose, onSaved }: { onClose: () => void; onS
                 control={<Switch checked={alerts} onChange={e => setAlerts(e.target.checked)} />}
                 label={t('backups.coverage.alertsLabel')}
               />
-              <Typography variant='caption' color='text.secondary' sx={{ display: 'block', ml: 6.5 }}>
+              <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', ml: 6.5 }}>
                 {t('backups.coverage.alertsHelp')}
               </Typography>
             </Box>
@@ -268,6 +271,9 @@ interface AddToJobDialogProps {
 
 function AddToJobDialog({ guest, onClose, onAdded, onCreateJob }: AddToJobDialogProps) {
   const t = useTranslations()
+  const isVdcTenant = useIsVdcTenant()
+  // A vDC tenant reads why a job cannot take the guest without the name of a host.
+  const refusalKey = (reason: string) => (isVdcTenant && reason === 'other_node' ? 'other_node_vdc' : reason)
   const { showToast } = useToast()
   const [jobs, setJobs] = useState<Array<{ job: CoverageJob; plan: AddGuestPlan }> | null>(null)
   const [failed, setFailed] = useState(false)
@@ -358,14 +364,14 @@ function AddToJobDialog({ guest, onClose, onAdded, onCreateJob }: AddToJobDialog
                           comment, else what the job does, and keep the id as a tooltip. */}
                       <Typography variant='body2' title={job.id} sx={{ fontWeight: 600 }}>
                         {job.comment || `${job.storage} · ${job.schedule}`}
-                        <Typography component='span' variant='caption' color='text.secondary' sx={{ ml: 1 }}>
-                          {[job.comment ? `${job.schedule} · ${job.storage}` : '', job.node].filter(Boolean).join(' · ')}
+                        <Typography component='span' variant='caption' sx={{ color: 'text.secondary', ml: 1 }}>
+                          {[job.comment ? `${job.schedule} · ${job.storage}` : '', isVdcTenant ? '' : job.node].filter(Boolean).join(' · ')}
                         </Typography>
                       </Typography>
-                      <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+                      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
                         {/* `in`, not `plan.ok`: the build checks without strict null checks, where a boolean tag does not narrow. */}
                         {'reason' in plan
-                          ? t(`backups.coverage.addRefused.${plan.reason}`, { node: job.node || '', pool: job.pool || '' })
+                          ? t(`backups.coverage.addRefused.${refusalKey(plan.reason)}`, { node: job.node || '', pool: job.pool || '' })
                           : t(job.selectionMode === 'all' ? 'backups.coverage.addWillUnexclude' : 'backups.coverage.addWillAppend')}
                       </Typography>
                       {plan.ok && plan.disabled && (
@@ -432,6 +438,8 @@ interface BackupCoverageCardProps {
 
 export default function BackupCoverageCard({ canEditSettings = false, canAddToJob = false, onCreateJob, refreshKey = 0 }: BackupCoverageCardProps) {
   const t = useTranslations()
+  const isVdcTenant = useIsVdcTenant()
+  const rowColumns = isVdcTenant ? ROW_COLUMNS_VDC : ROW_COLUMNS
   const locale = useLocale()
   const theme = useTheme()
   const dark = theme.palette.mode === 'dark'
@@ -489,9 +497,9 @@ export default function BackupCoverageCard({ canEditSettings = false, canAddToJo
     return guests.filter(g =>
       (cluster === ALL || g.connId === cluster) &&
       (reason === ALL || g.reason === reason) &&
-      (!q || `${g.name} ${g.vmid} ${g.node}`.toLowerCase().includes(q))
+      (!q || `${g.name} ${g.vmid} ${isVdcTenant ? '' : g.node}`.toLowerCase().includes(q))
     )
-  }, [guests, cluster, reason, search])
+  }, [guests, cluster, reason, search, isVdcTenant])
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / rowsPerPage))
   const safePage = Math.min(page, pageCount - 1)
@@ -520,7 +528,7 @@ export default function BackupCoverageCard({ canEditSettings = false, canAddToJo
             <i className='ri-shield-check-line' style={{ fontSize: 22, color: theme.palette.primary.main }} />
             <Typography variant='h6'>{t('backups.coverage.title')}</Typography>
             {!loading && summary && (
-              <Typography variant='caption' color='text.secondary' sx={{ whiteSpace: 'nowrap' }}>
+              <Typography variant='caption' sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
                 {t('backups.coverage.coveredOf', { covered: summary.covered, total: summary.total })}
               </Typography>
             )}
@@ -570,7 +578,7 @@ export default function BackupCoverageCard({ canEditSettings = false, canAddToJo
               !error && (
                 <Box sx={{ py: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
                   <i className='ri-checkbox-circle-line' style={{ fontSize: 18, color: theme.palette.success.main }} />
-                  <Typography variant='body2' color='text.secondary'>{t('backups.coverage.allCovered')}</Typography>
+                  <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('backups.coverage.allCovered')}</Typography>
                 </Box>
               )
             ) : (
@@ -611,9 +619,9 @@ export default function BackupCoverageCard({ canEditSettings = false, canAddToJo
                   />
                 </Box>
 
-                <Box sx={{ display: 'grid', gridTemplateColumns: ROW_COLUMNS, columnGap: 2, px: 2, pb: 0.5 }}>
-                  {['colGuest', 'colCluster', 'colNode', 'colReason'].map(k => (
-                    <Typography key={k} variant='caption' color='text.secondary' sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                <Box sx={{ display: 'grid', gridTemplateColumns: rowColumns, columnGap: 2, px: 2, pb: 0.5 }}>
+                  {['colGuest', 'colCluster', ...(isVdcTenant ? [] : ['colNode']), 'colReason'].map(k => (
+                    <Typography key={k} variant='caption' sx={{ color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4 }}>
                       {t(`backups.coverage.${k}`)}
                     </Typography>
                   ))}
@@ -621,7 +629,7 @@ export default function BackupCoverageCard({ canEditSettings = false, canAddToJo
                 </Box>
 
                 {filtered.length === 0 ? (
-                  <Typography variant='body2' color='text.secondary' sx={{ py: 2, textAlign: 'center' }}>
+                  <Typography variant='body2' sx={{ color: 'text.secondary', py: 2, textAlign: 'center' }}>
                     {t('backups.coverage.noMatch')}
                   </Typography>
                 ) : (
@@ -633,7 +641,7 @@ export default function BackupCoverageCard({ canEditSettings = false, canAddToJo
                           key={key}
                           sx={{
                             display: 'grid',
-                            gridTemplateColumns: ROW_COLUMNS,
+                            gridTemplateColumns: rowColumns,
                             columnGap: 2,
                             alignItems: 'center',
                             py: 0.75,
@@ -648,7 +656,7 @@ export default function BackupCoverageCard({ canEditSettings = false, canAddToJo
                             <Typography title={g.name} sx={{ fontWeight: 600, fontSize: '0.875rem', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {g.name}
                             </Typography>
-                            <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>({g.vmid})</Typography>
+                            <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>({g.vmid})</Typography>
                           </Box>
 
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
@@ -658,12 +666,12 @@ export default function BackupCoverageCard({ canEditSettings = false, canAddToJo
                             </Typography>
                           </Box>
 
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                          {!isVdcTenant && <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
                             <NodeGlyph status={g.nodeStatus} dark={dark} dotBorder={dotBorder} />
                             <Typography variant='body2' title={g.node} sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {g.node}
                             </Typography>
-                          </Box>
+                          </Box>}
 
                           <Tooltip title={<ReasonDetails guest={g} t={t} locale={locale} />} placement='bottom-start'>
                             <Typography variant='body2' sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'help' }}>
@@ -706,7 +714,7 @@ export default function BackupCoverageCard({ canEditSettings = false, canAddToJo
             )}
 
             {ignoredParts.length > 0 && (
-              <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 1.5 }}>
+              <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 1.5 }}>
                 {t('backups.coverage.notListed', { items: ignoredParts.join(' · ') })}
               </Typography>
             )}

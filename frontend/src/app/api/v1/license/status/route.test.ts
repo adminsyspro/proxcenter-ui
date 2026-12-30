@@ -103,12 +103,23 @@ describe('GET /api/v1/license/status hides the pairing secrets from non-admins',
     expect(await res.json()).toEqual({ ...upstream, connection: stripped(), offline: false })
   })
 
-  it('strips the secrets outside the provider tenant', async () => {
+  it('gives a tenant only what its interface needs: no licensee, usage, instance or portal of the provider', async () => {
     requireProviderTenantMock.mockImplementation(async () => forbidden())
-    stubUpstream()
+    const full = {
+      ...upstream,
+      customer: { name: 'Trial', email: 'it@example.test' },
+      features: ['dashboard', 'kubernetes'], options: ['api'], expired: false, expires_at: '2027-10-02T19:28:26Z', days_remaining: 294, expiration_warn: false,
+      limits: { max_nodes: 10 }, node_status: { max_nodes: 10, current_nodes: 6, per_license: [{ license_id: 'L1', connections: ['c1', 'c2'] }] },
+      install: { fingerprint: 'HKfo', can_sign: true }, effective_source: { row_id: 'r1', label: 'Trial' }, binding: 'floating', issued_at: '2026-10-02T19:28:26Z',
+      primary_problem: null,
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(full), { status: 200 })))
     const res = await GET()
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ...upstream, connection: stripped(), offline: false })
+    expect(await res.json()).toEqual({
+      licensed: true, edition: 'enterprise', features: ['dashboard', 'kubernetes'], options: ['api'],
+      expired: false, expires_at: '2027-10-02T19:28:26Z', days_remaining: 294, expiration_warn: false, offline: false,
+    })
   })
 
   it('strips the secrets when the permission check itself throws', async () => {
@@ -125,3 +136,26 @@ describe('GET /api/v1/license/status hides the pairing secrets from non-admins',
     expect(checkPermissionMock).not.toHaveBeenCalled()
   })
 })
+
+describe('GET /api/v1/license/status and the K8S add-on quantity', () => {
+  const status = { licensed: true, edition: 'enterprise', options: ['kubernetes'], option_quantities: { kubernetes: 40 } }
+
+  it('keeps option_quantities for the provider side (who manages licences)', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(status), { status: 200 })))
+    const body = await (await GET()).json()
+    expect(body.option_quantities).toEqual({ kubernetes: 40 })
+  })
+
+  it('strips them for a tenant caller, and for a provider user without that right', async () => {
+    requireProviderTenantMock.mockResolvedValue(new Response('no', { status: 403 }))
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify(status), { status: 200 })))
+    let body = await (await GET()).json()
+    expect(body).not.toHaveProperty('option_quantities')
+    expect(body.options).toEqual(['kubernetes'])
+    requireProviderTenantMock.mockResolvedValue(null)
+    checkPermissionMock.mockResolvedValue(new Response('no', { status: 403 }))
+    body = await (await GET()).json()
+    expect(body).not.toHaveProperty('option_quantities')
+  })
+})
+

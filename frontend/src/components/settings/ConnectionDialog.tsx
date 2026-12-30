@@ -3,7 +3,10 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
+import Link from 'next/link'
 import { useTranslations } from 'next-intl'
+
+import { secretRetypeText } from '@/lib/crypto/secretRetypeText'
 import { useTheme } from '@mui/material/styles'
 
 import {
@@ -40,6 +43,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
+import MuiLink from '@mui/material/Link'
 
 import { COUNTRIES, findCountry } from '@/lib/utils/countries'
 import { CountryFlag } from '@/components/ui/CountryFlag'
@@ -54,6 +58,8 @@ import { sudoProfilesFor, type SudoCheck } from '@/lib/ssh/sudo'
 import SudoCheckLines, { NotDeployedLine, profilesAbsentEverywhere, uniformSudoCheck } from './SudoCheckLines'
 import { useLicense, Features } from '@/contexts/LicenseContext'
 import LogCollectionTab from './connection/LogCollectionTab'
+import TlsTrustDialog from './TlsTrustDialog'
+import type { TlsConfirmationView } from '@/lib/connections/tlsTrustService'
 import { isZeroRateLimitValid, ZERO_RATE_LIMIT_MAX_MBPS } from '@/lib/migration/warm/zero-rate'
 import ZeroRateSlider from '@/components/migration/ZeroRateSlider'
 import CopyRateLimitField from '@/components/migration/CopyRateLimitField'
@@ -66,6 +72,8 @@ export type ConnectionFormData = {
   baseUrl: string
   behindProxy: boolean
   insecureTLS: boolean
+  /** PVE/PBS: the certificate fingerprint confirmed in TlsTrustDialog (roadmap#226). */
+  tlsConfirmFingerprint?: string
   hasCeph: boolean
   /** TCP port of the ceph-exporter on the nodes of this PVE cluster (per-OSD I/O in the Ceph cockpit). */
   cephExporterPort: number
@@ -109,7 +117,21 @@ export type ConnectionFormData = {
   ownerTenantId: string
 }
 
-type ConnectionDialogProps = {
+/**
+ * The connection the dialog edits: a row of GET /api/v1/connections, which
+ * hands back null, or a number, where the form holds text.
+ */
+type ConnectionInitialData = Partial<Pick<ConnectionFormData, 'name' | 'baseUrl' | 'behindProxy' | 'insecureTLS' | 'hasCeph' | 'cephExporterPort' | 'sshEnabled' | 'sshPort' | 'sshUser' | 'sshUseSudo'>> & {
+  id?: string
+  latitude?: string | number | null
+  longitude?: string | number | null
+  locationLabel?: string | null
+  sshAuthMethod?: ConnectionFormData['sshAuthMethod'] | null
+  sshKeyConfigured?: boolean
+  sshPassConfigured?: boolean
+}
+
+export type ConnectionDialogProps = {
   open: boolean
   onClose: () => void
   onSave: (data: ConnectionFormData) => Promise<void>
@@ -120,11 +142,7 @@ type ConnectionDialogProps = {
    */
   migrationSourcesConfigured?: boolean
   type: 'pve' | 'pbs' | 'vmware' | 'xcpng' | 'hyperv' | 'nutanix'
-  initialData?: Partial<ConnectionFormData> & { 
-    id?: string
-    sshKeyConfigured?: boolean
-    sshPassConfigured?: boolean 
-  }
+  initialData?: ConnectionInitialData | null
   mode?: 'create' | 'edit'
   /** The tab the dialog opens on (General when absent, or when that tab is not shown for this connection). */
   initialTab?: ConnectionTabId
@@ -239,6 +257,8 @@ export default function ConnectionDialog({
   const [mspTenants, setMspTenants] = useState<{ id: string; name: string }[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // A save the server refused until the certificate is confirmed (roadmap#226).
+  const [tlsPrompt, setTlsPrompt] = useState<{ view: TlsConfirmationView; form: ConnectionFormData; error: string | null } | null>(null)
   const [showSshKey, setShowSshKey] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [tokenId, setTokenId] = useState('')
@@ -341,6 +361,9 @@ export default function ConnectionDialog({
       } else {
         setForm({
           ...defaultFormData,
+          // A new PVE or PBS connection verifies the server certificate
+          // (roadmap#226); the other hypervisors keep their former default.
+          insecureTLS: type !== 'pve' && type !== 'pbs',
           // A new XCP-ng connection targets the pool directly (XAPI): it is the
           // only mode warm migration can use. XO stays available for edits and
           // for anyone who prefers going through Xen Orchestra.
@@ -660,7 +683,30 @@ export default function ConnectionDialog({
       await onSave(finalForm)
       onClose()
     } catch (e: any) {
-      setError(e.message || 'Error saving connection')
+      if (e?.body?.code === 'tls_confirmation_required' && e.body.tls) {
+        setTlsPrompt({ view: e.body.tls, form: finalForm, error: null })
+      } else {
+        setError(secretRetypeText(e?.body, t) || e.message || 'Error saving connection')
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const confirmTls = async (fingerprint: string | null) => {
+    if (!tlsPrompt || !fingerprint) return
+    setSaving(true)
+    try {
+      await onSave({ ...tlsPrompt.form, tlsConfirmFingerprint: fingerprint })
+      setTlsPrompt(null)
+      onClose()
+    } catch (e: any) {
+      if (e?.body?.code === 'tls_confirmation_required' && e.body.tls) {
+        // The certificate changed between the two attempts: show the new one.
+        setTlsPrompt({ view: e.body.tls, form: tlsPrompt.form, error: t('connectionTls.changedMeanwhile') })
+      } else {
+        setTlsPrompt({ ...tlsPrompt, error: e?.message || 'Error saving connection' })
+      }
     } finally {
       setSaving(false)
     }
@@ -690,6 +736,9 @@ export default function ConnectionDialog({
   // no warm hold, so nothing to set here.
   const showMigrationsTab = migrationAvailable && ((type === 'pve' && migrationSourcesConfigured) || isVmware || (isXcpng && !isXcpngXo))
   const showSshTab = !isXcpng && !isHyperv && !isNutanix && !(isVmware && form.subType === 'vcenter')
+  // Site Recovery is Enterprise (ceph_replication): hidden without it; the
+  // replication network already stored is sent back unchanged.
+  const showSiteRecoveryTab = type === 'pve' && hasFeature(Features.CEPH_REPLICATION)
   // How the firewall logs of the cluster reach the micro-segmentation: a
   // setting of an existing Proxmox VE cluster (its nodes are what the
   // forwarders are installed on), under the micro-segmentation licence.
@@ -698,7 +747,7 @@ export default function ConnectionDialog({
     { id: 'general', label: t('settings.connectionTabGeneral'), icon: 'ri-settings-3-line' },
     { id: 'auth', label: t('settings.connectionTabAuth'), icon: 'ri-key-2-line' },
     ...(showSshTab ? [{ id: 'ssh' as const, label: t('settings.connectionTabSsh'), icon: 'ri-terminal-line' }] : []),
-    ...(type === 'pve' ? [{ id: 'siteRecovery' as const, label: t('settings.siteRecovery'), icon: 'ri-refresh-line' }] : []),
+    ...(showSiteRecoveryTab ? [{ id: 'siteRecovery' as const, label: t('settings.siteRecovery'), icon: 'ri-refresh-line' }] : []),
     ...(showMigrationsTab ? [{ id: 'migrations' as const, label: t('settings.connectionTabMigrations'), icon: 'ri-exchange-line' }] : []),
     ...(!isExternalHypervisor ? [{ id: 'location' as const, label: t('settings.location'), icon: 'ri-map-pin-line' }] : []),
     ...(logsConnectionId ? [{ id: 'logs' as const, label: t('settings.connectionTabLogs'), icon: 'ri-file-list-3-line' }] : []),
@@ -825,7 +874,7 @@ export default function ConnectionDialog({
               next-intl's t.rich() via the chunks callbacks below.
             */}
             <Alert severity="info" icon={<i className="ri-information-line" />} sx={{ mb: 2, mt: 0.5 }}>
-              <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+              <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                 {t('settings.vmwareSubtypeNoticeTitle')}
               </Typography>
               <Typography variant="body2" sx={{ mb: 0.5 }}>
@@ -1016,10 +1065,10 @@ export default function ConnectionDialog({
               min={1}
               max={65535}
               sx={{ width: 200 }}
-              InputProps={{
+              slotProps={{ input: {
                 inputProps: { min: 1, max: 65535 },
                 endAdornment: <InfoTooltip text={t('settings.cephExporterPortHelper')} />,
-              }}
+              } }}
               data-testid="connection-ceph-exporter-port"
             />
           </Box>
@@ -1118,7 +1167,7 @@ export default function ConnectionDialog({
               <Box sx={{ mt: 2, p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                   <i className="ri-fingerprint-line" style={{ fontSize: 16, opacity: 0.7 }} />
-                  <Typography variant="body2" fontWeight={600}>TLS fingerprint (SHA256)</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>TLS fingerprint (SHA256)</Typography>
                   <Tooltip
                     arrow
                     slotProps={tooltipSlotProps}
@@ -1143,7 +1192,7 @@ export default function ConnectionDialog({
                     {pbsFingerprint}
                   </Typography>
                 ) : (
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
                     Not captured yet.
                   </Typography>
                 )}
@@ -1182,7 +1231,7 @@ export default function ConnectionDialog({
               >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className="ri-terminal-line" style={{ fontSize: 16, opacity: 0.7 }} />
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {t('settings.tokenSetupGuide')}
                   </Typography>
                 </Box>
@@ -1303,9 +1352,9 @@ export default function ConnectionDialog({
                 min={1}
                 max={65535}
                 sx={{ width: 120 }}
-                InputProps={{
+                slotProps={{ input: {
                   inputProps: { min: 1, max: 65535 }
-                }}
+                } }}
               />
               
               <TextField
@@ -1316,6 +1365,12 @@ export default function ConnectionDialog({
                 placeholder="root"
               />
             </Box>
+            {(type === 'pve' || type === 'pbs') && (form.sshUser || 'root').trim() === 'root' && (
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.75 }}>
+                {t('settings.sshRootRecommendRestricted')}{' '}
+                <MuiLink component={Link} href="/settings?tab=ssh-commands" underline="hover">{t('settings.sshRootRecommendRestrictedLink')}</MuiLink>
+              </Typography>
+            )}
 
             <FormControl fullWidth sx={{ mt: 2 }}>
               <InputLabel>{t('settings.sshAuthMethod')}</InputLabel>
@@ -1355,7 +1410,7 @@ export default function ConnectionDialog({
                       ? t('settings.sshKeyConfiguredHint')
                       : t('settings.sshKeyHint')
                   }
-                  InputProps={{
+                  slotProps={{ input: {
                     sx: { fontFamily: 'monospace', fontSize: '0.85rem' },
                     endAdornment: (
                       <InputAdornment position="end" sx={{ alignSelf: 'flex-start', mt: 1 }}>
@@ -1366,7 +1421,7 @@ export default function ConnectionDialog({
                         </Tooltip>
                       </InputAdornment>
                     )
-                  }}
+                  } }}
                   type={showSshKey ? 'text' : 'password'}
                 />
                 
@@ -1400,7 +1455,7 @@ export default function ConnectionDialog({
                       ? t('settings.sshPasswordConfiguredHint')
                       : undefined
                   }
-                  InputProps={{
+                  slotProps={{ input: {
                     endAdornment: (
                       <InputAdornment position="end">
                         <IconButton onClick={() => setShowPassword(!showPassword)} size="small">
@@ -1408,7 +1463,7 @@ export default function ConnectionDialog({
                         </IconButton>
                       </InputAdornment>
                     )
-                  }}
+                  } }}
                 />
               </Box>
             </Collapse>
@@ -1430,7 +1485,7 @@ export default function ConnectionDialog({
               sx={{ mt: 1, ml: 0 }}
             />
             {form.sshUseSudo && (form.sshUser || 'root').trim() === 'root' && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 1 }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', ml: 1 }}>
                 {t('settings.sshSudoCheck.rootNoEffect')}
               </Typography>
             )}
@@ -1439,13 +1494,13 @@ export default function ConnectionDialog({
             {type === 'pve' && form.sshEnabled && (
               <Box sx={{ mt: 2 }}>
                 <Typography variant='body2' sx={{ fontWeight: 600 }}>{t('settings.sshNodeEndpoints.title')}</Typography>
-                <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 1.5 }}>
+                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
                   {t('settings.sshNodeEndpoints.description')}
                 </Typography>
                 {isEdit && initialData?.id ? (
                   <NodeSshEndpointsEditor connectionId={initialData.id} defaultPort={form.sshPort} />
                 ) : (
-                  <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+                  <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
                     {t('settings.sshNodeEndpoints.newConnectionHint')}
                   </Typography>
                 )}
@@ -1473,7 +1528,7 @@ export default function ConnectionDialog({
                           : (sshTestResult.error || t('settings.sshTestFailed'))}
                       </Typography>
                       {sshTestResult.sudoSkipped === 'root' && (
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
                           {t('settings.sshSudoCheck.rootSkipped')}
                         </Typography>
                       )}
@@ -1513,7 +1568,7 @@ export default function ConnectionDialog({
                                 </Typography>
                               )}
                               {hostKey && (
-                                <Typography variant="caption" color={hostKey.state === 'mismatch' ? 'error' : 'warning.main'}>
+                                <Typography variant="caption" sx={{ color: hostKey.state === 'mismatch' ? 'error.main' : 'warning.main' }}>
                                   - {t(hostKey.state === 'mismatch' ? 'settings.sshHostKeyChanged' : 'settings.sshHostKeyUnconfirmed')}
                                 </Typography>
                               )}
@@ -1554,7 +1609,7 @@ export default function ConnectionDialog({
                         )
                       })}
                       {sshTestResult.sudoRulesPartial && (
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
                           {t('settings.sshSudoCheck.rulesPartial')}
                         </Typography>
                       )}
@@ -1641,7 +1696,7 @@ export default function ConnectionDialog({
                   />
                 </Box>
               ))}
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                 {t(isVmware ? 'settings.migrationLimitsSourceCaption' : 'settings.migrationLimitsTargetCaption')}
               </Typography>
             </Box>
@@ -1668,7 +1723,7 @@ export default function ConnectionDialog({
                 onChange={(_e, v) => handleChange('migrationSyncIntervalSec', SYNC_INTERVAL_STEPS_SEC[v as number])}
                 slotProps={{ input: { 'aria-label': t('settings.migrationSyncInterval'), 'data-testid': 'connection-migrationSyncIntervalSec' } as any }}
               />
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                 {t('settings.migrationSyncIntervalCaption')}
               </Typography>
             </Box>
@@ -1683,7 +1738,7 @@ export default function ConnectionDialog({
                 onChange={v => handleChange('migrationCopyRateLimitPerHostMBps', v)}
                 testId="connection-copy-rate-per-host"
               />
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
                 {t('copyRate.perHostCaption')}
               </Typography>
             </Box>
@@ -1707,7 +1762,7 @@ export default function ConnectionDialog({
                 testId="connection-warm-zero-rate-limit"
                 valueTestId="connection-warm-zero-rate-value"
               />
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                 {t('settings.warmZeroRateLimitCaption')}
               </Typography>
             </Box>
@@ -1748,7 +1803,7 @@ export default function ConnectionDialog({
                 ))}
               </Box>
             )}
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }} data-testid="connection-integrity-cost">
+            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }} data-testid="connection-integrity-cost">
               {form.integrityCheckEnabled
                 ? t('settings.integrityCost', { seconds: estimateIntegritySecondsPerDisk({ enabled: true, regionCount: form.integrityRegionCount, regionSizeMiB: form.integrityRegionSizeMiB }) })
                 : t('settings.integrityOff')}
@@ -1778,7 +1833,7 @@ export default function ConnectionDialog({
                 onChange={e => handleChange('latitude', e.target.value.replaceAll(',', '.'))}
                 placeholder="48.8566"
                 sx={{ flex: 1 }}
-                InputProps={{ inputProps: { min: -90, max: 90, step: 'any' } }}
+                slotProps={{ input: { inputProps: { min: -90, max: 90, step: 'any' } } }}
               />
               <TextField
                 label={t('settings.longitude')}
@@ -1786,7 +1841,7 @@ export default function ConnectionDialog({
                 onChange={e => handleChange('longitude', e.target.value.replaceAll(',', '.'))}
                 placeholder="2.3522"
                 sx={{ flex: 1 }}
-                InputProps={{ inputProps: { min: -180, max: 180, step: 'any' } }}
+                slotProps={{ input: { inputProps: { min: -180, max: 180, step: 'any' } } }}
               />
             </Box>
             <Autocomplete
@@ -1813,14 +1868,14 @@ export default function ConnectionDialog({
                   {...params}
                   label={t('settings.country')}
                   placeholder={t('settings.countryPlaceholder')}
-                  InputProps={{
-                    ...params.InputProps,
+                  slotProps={{ ...params.slotProps, input: {
+                    ...params.slotProps.input,
                     startAdornment: form.country ? (
                       <InputAdornment position="start">
                         <CountryFlag code={form.country} size={20} />
                       </InputAdornment>
                     ) : undefined,
-                  }}
+                  } }}
                 />
               )}
             />
@@ -1851,6 +1906,19 @@ export default function ConnectionDialog({
           {t('common.save')}
         </Button>
       </DialogActions>
+      {tlsPrompt && (
+        <TlsTrustDialog
+          open
+          subject={tlsPrompt.form.baseUrl}
+          kind={isPbs ? 'pbs' : 'pve'}
+          isNew={!tlsPrompt.view.authority}
+          state={{ status: 'confirm', view: tlsPrompt.view }}
+          busy={saving}
+          error={tlsPrompt.error}
+          onConfirm={confirmTls}
+          onClose={() => setTlsPrompt(null)}
+        />
+      )}
     </Dialog>
   )
 }

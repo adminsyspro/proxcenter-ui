@@ -81,6 +81,7 @@ import type { MetricsRangeValue } from '@/components/metrics/MetricsRangeSelecto
 import { useTagColors } from '@/contexts/TagColorContext'
 import { useTenant } from '@/contexts/TenantContext'
 import { useGuestSelection, GuestSelectionBar } from '@/components/GuestSelection'
+import { guestTagsKey, useNewGuestTags, type WrittenGuestTags } from '@/hooks/useWrittenGuestTags'
 import { useMyVdcs } from '@/hooks/useMyVdcs'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
 import { blankVmVdcs } from '@/lib/vdc/blankVms'
@@ -95,11 +96,16 @@ import MigrationDashboard from './MigrationDashboard'
 import { ViewMode, AllVmItem, HostItem, PoolItem, PoolActions, TagItem, NodeIcon, ClusterIcon, StatusIcon } from './InventoryTree'
 import { isVdcPool } from './components/poolMembers'
 import CancelMigrationDialog from './components/CancelMigrationDialog'
+import KubernetesDashboard from './KubernetesDashboard'
+import K8sLoading from '@/components/k8s/K8sLoading'
+import FeatureGuard from '@/components/guards/FeatureGuard'
+import { optionDisplayName } from '@/lib/license/features'
+import { ClusterExplorer } from './k8s/[id]/ClusterExplorer'
 import NetworkDetailPanel from './components/NetworkDetailPanel'
 import TenantVnetDetailPanel from './TenantVnetDetailPanel'
 import TagManager from './components/TagManager'
 import EntityTagManager from './components/EntityTagManager'
-import VmActions from './components/VmActions'
+import VmActions, { TemplateActions } from './components/VmActions'
 import NodeActions from './components/NodeActions'
 import NodeHostBadges from './components/NodeHostBadges'
 import WarmCutoverButton, { canRequestCutover, isAwaitingOperator } from './components/WarmCutoverButton'
@@ -186,6 +192,7 @@ export default function InventoryDetails({
   onVmActionEnd,
   onOptimisticVmStatus,
   onVmTagsChange,
+  writtenVmTags,
   clusterStorages = [],
   externalHypervisors = [],
   externalDialogRequest,
@@ -218,6 +225,8 @@ export default function InventoryDetails({
   onVmActionEnd?: (connId: string, vmid: string) => void
   onOptimisticVmStatus?: (connId: string, vmid: string, status: string) => void
   onVmTagsChange?: (connId: string, vmid: string, tags: string[]) => void
+  /** The tags written from this page, for the panels read before (#1630). */
+  writtenVmTags?: WrittenGuestTags
   clusterStorages?: import('./InventoryTree').TreeClusterStorage[]
   externalHypervisors?: { id: string; name: string; type: string; vms?: { vmid: string; name: string; status: string }[] }[]
   externalDialogRequest?: { type: 'createVm' | 'createLxc'; connId: string; node: string; ts: number } | null
@@ -271,7 +280,10 @@ export default function InventoryDetails({
   // setups. Same gate is used to funnel tenants through the template
   // catalogue instead of the bare-metal Create VM dialog.
   const { currentTenant, loading: tenantLoading, isFullClusterView } = useTenant()
-  const { hasPermission } = useRBAC()
+  const { hasPermission, isAdmin, loading: rbacLoading } = useRBAC()
+  // Same rule as the tree: the Proxmox estate is read with vm.view. Without it
+  // the tree holds Kubernetes alone, and so does the root view.
+  const proxmoxReadable = isAdmin || hasPermission('vm.view')
   const canCreate = hasPermission('vm.create')
   const canManagePools = hasPermission('connection.manage')
   // connectionId → vDC name (tenant IaaS): powers the vDC chip and the vDC
@@ -321,6 +333,10 @@ export default function InventoryDetails({
     refreshData,
     loadVmTrendsBatch,
   } = useDetailData(selection)
+
+  // Tags written from the selection bar while this guest is open (#1630).
+  const openVm = selection?.type === 'vm' ? parseVmId(selection.id) : null
+  useNewGuestTags(openVm ? guestTagsKey(openVm.connId, openVm.vmid) : null, setLocalTags, writtenVmTags)
 
   // The per-host Ceph noout of the selected node (ui#1164): the header chip
   // while the flag is set, and the option of the exit-maintenance dialog.
@@ -808,7 +824,7 @@ export default function InventoryDetails({
     setEditOptionSaving(true)
 
     try {
-      const body = optionSaveBody(editOptionDialog.key, editOptionValue)
+      const body = optionSaveBody(editOptionDialog.key, editOptionValue, editOptionDialog.value)
       
       const res = await fetch(
         `/api/v1/connections/${encodeURIComponent(connId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(vmid)}/config`,
@@ -829,6 +845,10 @@ export default function InventoryDetails({
       const payload = await fetchDetails(selection)
 
       setData(payload)
+      if (editOptionDialog.key === 'tags') {
+        setLocalTags(payload?.tags || [])
+        onVmTagsChange?.(connId, vmid, payload?.tags || [])
+      }
       setEditOptionDialog(null)
     } catch (e: any) {
       console.error('Error saving option:', e)
@@ -837,7 +857,7 @@ export default function InventoryDetails({
     } finally {
       setEditOptionSaving(false)
     }
-  }, [editOptionDialog, editOptionValue, selection])
+  }, [editOptionDialog, editOptionValue, selection, onVmTagsChange])
 
   const { favorites, toggleFavorite } = useFavorites({ propFavorites, propToggleFavorite })
 
@@ -1341,7 +1361,7 @@ export default function InventoryDetails({
   // The guest selection (#1218, power actions roadmap#197) in the Guests, Nodes, Pools and Tags views:
   // the rows of every table share the ids built here.
   const selectableVms = useMemo(
-    () => displayVms.map(vm => ({ id: `${vm.connId}:${vm.node}:${vm.type}:${vm.vmid}`, connId: vm.connId, vmid: vm.vmid, template: vm.template, node: vm.node, type: vm.type, status: vm.status, name: vm.name })),
+    () => displayVms.map(vm => ({ id: `${vm.connId}:${vm.node}:${vm.type}:${vm.vmid}`, connId: vm.connId, vmid: vm.vmid, template: vm.template, node: vm.node, type: vm.type, status: vm.status, name: vm.name, tags: vm.tags })),
     [displayVms],
   )
   const rootGuestSelection = useGuestSelection({
@@ -1609,7 +1629,7 @@ export default function InventoryDetails({
   // ==================== NOTES ====================
   const {
     vmNotes, setVmNotes, notesLoading, notesSaving, notesError,
-    notesEditing, setNotesEditing, loadNotes, saveNotes, resetNotes,
+    notesEditing, setNotesEditing, loadNotes, saveNotes, resetNotes, secureNotes,
   } = useNotes({ selection, detailTab, t })
 
   // ==================== HIGH AVAILABILITY (HA) ====================
@@ -2201,7 +2221,7 @@ return textExts.includes(ext) || imageExts.includes(ext) || fileName.startsWith(
 
   // Charger les mises à jour quand on sélectionne l'onglet Rolling Update
   useEffect(() => {
-    if (selection?.type === 'cluster' && clusterTab === 12 && data?.nodesData?.length > 0) {
+    if (selection?.type === 'cluster' && clusterTab === 12 && data?.nodesData && data.nodesData.length > 0) {
       const connId = selection.id || ''
       // Charger les mises à jour et les VMs locales pour chaque nœud
       data.nodesData.forEach((node: any) => {
@@ -2286,13 +2306,14 @@ return textExts.includes(ext) || imageExts.includes(ext) || fileName.startsWith(
 
   // Poll Ceph perf when viewing a Ceph (rbd/cephfs) storage
   useEffect(() => {
-    const isCephStorage = selection?.type === 'storage' && data?.storageInfo && (data.storageInfo.type === 'rbd' || data.storageInfo.type === 'cephfs')
+    const storageInfo = data?.storageInfo
+    const isCephStorage = selection?.type === 'storage' && storageInfo && (storageInfo.type === 'rbd' || storageInfo.type === 'cephfs')
     if (!isCephStorage) {
       setStorageCephPerf(null)
       setStorageCephPerfHistory([])
       return
     }
-    const connId = data.storageInfo.connId
+    const connId = storageInfo.connId
     // Aborted on cleanup (selection change or storageInfo refresh): a late read
     // for the previous storage never lands in the current history.
     const controller = new AbortController()
@@ -2843,12 +2864,12 @@ return vm?.isCluster ?? false
             justifyContent: 'space-between',
             flexShrink: 0
           }}>
-            <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
               <i className="ri-computer-line" style={{ fontSize: 20, opacity: 0.7 }} />
               {t('inventory.guests')} ({displayVms.length})
             </Typography>
-            <Stack direction="row" spacing={1} alignItems="center">
-              <GuestSelectionBar selection={rootGuestSelection} inline />
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <GuestSelectionBar selection={rootGuestSelection} inline onTagsWritten={onVmTagsChange} />
               {canCreate && !allowLxc && (
                 <Button
                   size="small"
@@ -2944,6 +2965,54 @@ return vm?.isCluster ?? false
     </Box>
   )
 
+  let kubernetesPanel: React.ReactNode = null
+  const rootWithoutProxmox = (!selection || selection.type === 'root') && (rbacLoading || !proxmoxReadable)
+
+  if (selection?.type === 'kubernetes-root') {
+    kubernetesPanel = (
+      <Box sx={{ p: 2.5, height: '100%', overflow: 'auto' }}>
+        <KubernetesDashboard onClusterClick={(sel) => onSelect?.(sel)} onClustersChanged={onRefresh} />
+      </Box>
+    )
+  } else if (selection?.type === 'kubernetes-cluster') {
+    kubernetesPanel = (
+      <Box sx={{ height: '100%', overflow: 'hidden' }}>
+        <ClusterExplorer
+          clusterId={selection.id}
+          initialView={selection.view}
+          initialItem={selection.item}
+          onBack={() => onSelect?.({ type: 'kubernetes-root', id: 'kubernetes-root' })}
+        />
+      </Box>
+    )
+  } else if (rootWithoutProxmox) {
+    // The Proxmox health and estate would be refused: the root shows the
+    // Kubernetes clusters the tree lists.
+    kubernetesPanel = (
+      <Box sx={{ p: 2.5, height: '100%', overflow: 'auto' }}>
+        <KubernetesDashboard onClusterClick={(sel) => onSelect?.(sel)} onClustersChanged={onRefresh} />
+      </Box>
+    )
+  }
+  // The ProxCenter Kubernetes add-on: until the licence is known, the loader;
+  // without the add-on, its upsell in place of anything Kubernetes (the page
+  // sends a cluster selection back to the Kubernetes entry).
+  if (kubernetesPanel && licenseLoading) kubernetesPanel = <K8sLoading />
+  else if (kubernetesPanel && !hasFeature(Features.KUBERNETES)) {
+    kubernetesPanel = (
+      <FeatureGuard
+        feature={Features.KUBERNETES}
+        featureName={optionDisplayName(Features.KUBERNETES)}
+        variant='panel'
+        icon={<img src='/images/kubernetes-logo.svg' alt='' width={56} height={56} />}
+      >
+        {null}
+      </FeatureGuard>
+    )
+  }
+  // Nothing of the Proxmox root before the rights and the licence are known.
+  if (rootWithoutProxmox && (rbacLoading || licenseLoading)) kubernetesPanel = <K8sLoading />
+
   return (
     <Box sx={{ p: selection && selection.type !== 'root' && !selection.type.endsWith('-root') ? 2.5 : 0, width: '100%', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column', fontSize: 13, '& .MuiTypography-body2': { fontSize: '13px !important', fontWeight: '400 !important' }, '& .MuiTypography-body1': { fontSize: '13px !important' }, '& .MuiTypography-caption': { fontSize: '11px !important' } }}>
       {progress}
@@ -2994,7 +3063,7 @@ return vm?.isCluster ?? false
             onHostClick={(sel) => onSelect?.(sel)}
           />
         </Box>
-      ) :
+      ) : kubernetesPanel ?? (
 
       /* Quand sélection root et mode tree: afficher vue hiérarchique collapsable */
       selection?.type === 'root' && viewMode === 'tree' ? (
@@ -3057,6 +3126,7 @@ return vm?.isCluster ?? false
             vdcNameByConn={vdcNameByConn}
             nodeStatuses={nodeStatuses}
             guestSelection={rootGuestSelection}
+            onTagsWritten={onVmTagsChange}
           />
         ) : viewMode === 'pools' && pools.length > 0 ? (
           <GroupedVmsView
@@ -3094,6 +3164,7 @@ return vm?.isCluster ?? false
             vdcNameByConn={vdcNameByConn}
             nodeStatuses={nodeStatuses}
             guestSelection={rootGuestSelection}
+            onTagsWritten={onVmTagsChange}
           />
         ) : viewMode === 'tags' && tags.length > 0 ? (
           <GroupedVmsView
@@ -3118,6 +3189,7 @@ return vm?.isCluster ?? false
             vdcNameByConn={vdcNameByConn}
             nodeStatuses={nodeStatuses}
             guestSelection={rootGuestSelection}
+            onTagsWritten={onVmTagsChange}
           />
         ) : viewMode === 'templates' ? (
 
@@ -3136,9 +3208,9 @@ return vm?.isCluster ?? false
                   justifyContent: 'space-between',
                   gap: 2
                 }}>
-                  <Stack direction="row" spacing={1.5} alignItems="center">
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                     <i className="ri-file-copy-line" style={{ fontSize: 20, opacity: 0.7 }} />
-                    <Typography variant="h6" fontWeight={700}>
+                    <Typography variant="h6" sx={{ fontWeight: 700 }}>
                       {t('inventory.templatesCount', { count: allVms.filter(vm => vm.template).length })}
                     </Typography>
                   </Stack>
@@ -3223,8 +3295,8 @@ return vm?.isCluster ?? false
                   </svg>
                   <Typography 
                     variant="h4" 
-                    fontWeight={900} 
                     sx={{ 
+                      fontWeight: 900,
                       letterSpacing: -1,
                       color: 'text.secondary'
                     }}
@@ -3246,7 +3318,7 @@ return vm?.isCluster ?? false
             )}
           </>
         )
-      ) : null}
+      ) : null)}
 
       {selection && data ? (
         /* Scrolls when the header and summary leave the tabs too little room.
@@ -3292,7 +3364,7 @@ return vm?.isCluster ?? false
                   />
 
                   {/* Nom + meta inline */}
-                  <Typography variant="subtitle1" fontWeight={900} noWrap sx={{ minWidth: 0, flexShrink: 1 }}>
+                  <Typography variant="subtitle1" noWrap sx={{ fontWeight: 900, minWidth: 0, flexShrink: 1 }}>
                     {data.title} <Typography component="span" variant="body2" sx={{ color: 'text.disabled', fontWeight: 400 }}>({vmid})</Typography>
                   </Typography>
                   {/* Favorite star */}
@@ -3403,18 +3475,7 @@ return vm?.isCluster ?? false
                       </IconButton>
                     </MuiTooltip>
                     {data.isTemplate ? (
-                      <>
-                        <MuiTooltip title={t('hardware.clone')}>
-                          <IconButton size="small" onClick={onClone} sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'action.selected' } }}>
-                            <i className="ri-file-copy-line" style={{ fontSize: 18 }} />
-                          </IconButton>
-                        </MuiTooltip>
-                        <MuiTooltip title={t('common.delete')}>
-                          <IconButton size="small" onClick={onDelete} color="error" sx={{ bgcolor: 'action.hover', '&:hover': { bgcolor: 'error.main', color: 'white' } }}>
-                            <i className="ri-delete-bin-line" style={{ fontSize: 18 }} />
-                          </IconButton>
-                        </MuiTooltip>
-                      </>
+                      <TemplateActions onClone={onClone} onDelete={onDelete} />
                     ) : (
                       <VmActions
                         disabled={actionBusy || unlocking}
@@ -3490,7 +3551,7 @@ return vm?.isCluster ?? false
                 />
               ) : null}
 
-              <Typography variant="subtitle1" fontWeight={900}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 900 }}>
                 {data.title}
               </Typography>
 
@@ -3561,7 +3622,7 @@ return vm?.isCluster ?? false
                   }}
                   data-testid="node-maintenance-banner"
                 >
-                  <Typography variant="body2" fontWeight={600} noWrap sx={{ flexShrink: 0 }}>
+                  <Typography variant="body2" noWrap sx={{ fontWeight: 600, flexShrink: 0 }}>
                     {t('inventory.maintenanceInline')}
                   </Typography>
                   <CephNooutChip state={nodeNoout} canManage={hasPermission('node.manage')} inline />
@@ -3581,7 +3642,7 @@ return vm?.isCluster ?? false
 
               {/* Refresh + Boutons Create VM/LXC pour clusters et hosts (hidden when node offline) */}
               {(selection?.type === 'cluster' || (selection?.type === 'node' && data.status !== 'crit')) && (
-                <Stack direction="row" spacing={1} alignItems="center" sx={{ ml: 'auto' }}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', ml: 'auto' }}>
                   {/* Pending updates and subscription of the node, each badge
                       opening its own dialog (admin only). */}
                   {selection?.type === 'node' && (
@@ -3682,7 +3743,7 @@ return vm?.isCluster ?? false
                 alt=""
                 style={{ width: 80, height: 80, opacity: 0.3 }}
               />
-              <Typography variant="h6" fontWeight={700} sx={{ opacity: 0.6 }}>
+              <Typography variant="h6" sx={{ fontWeight: 700, opacity: 0.6 }}>
                 {t('inventory.nodeOffline')}
               </Typography>
               <Typography variant="body2" sx={{ opacity: 0.5, textAlign: 'center', maxWidth: 320 }}>
@@ -3713,7 +3774,7 @@ return vm?.isCluster ?? false
                   <DialogContentText>
                     {t('inventory.confirmExitMaintenance')}
                   </DialogContentText>
-                  <Typography variant="body2" fontWeight={600} sx={{ mt: 1.5 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 600, mt: 1.5 }}>
                     {t('inventory.node')}: {selection?.id ? parseNodeId(selection.id).node : ''}
                   </Typography>
                   {nodeNoout.available && (
@@ -3870,7 +3931,7 @@ return vm?.isCluster ?? false
                 selectedDisk, setSelectedDisk, setEditDiskInitialTab, editDiskInitialTab, handleDetachDisk, setSelectedNetwork, setSelectedPveStorage, setShowCreateSnapshot, setTasksLoaded,
                 setTf, onRrdRangeChange, onRrdWindowSelect, rrdWindow, rrdMeta, setVmNotes, showCreateSnapshot, snapshotActionBusy, snapshotFeatureAvailable, snapshotRowTasks, snapshots,
                 snapshotsError, snapshotsLoading, snapshotTaskBusy, sourceCephAvailable, tags,
-                refreshData, tasks, tasksError, tasksLoading, tf, vmNotes, guestPool, onRefresh}}
+                refreshData, tasks, tasksError, tasksLoading, tf, vmNotes, secureNotes, guestPool, onRefresh}}
             />
           )}
 
@@ -3886,7 +3947,7 @@ return vm?.isCluster ?? false
                 error, expandedClusterNodes, favorites, handleCreateCluster, handleJoinCluster, handleNodeBulkAction, loadVmTrendsBatch,
                 handleSaveClusterNotes, handleTableMigrate, handleTableVmAction, joinClusterDialogOpen, joinClusterInfo,
                 joinClusterPassword, joinInfoDialogOpen, loading, localVmsDialogNode, localVmsDialogOpen,
-                migratingVmIds, newClusterLinks, newClusterName, nodeLocalVms, nodeUpdates,
+                migratingVmIds, onVmTagsChange, writtenVmTags, newClusterLinks, newClusterName, nodeLocalVms, nodeUpdates,
                 cveAvailable, onSelect, primaryColor, rollingUpdateAvailable, rollingUpdateWizardOpen, selection,
                 setClusterActionError, setClusterCephTimeframe, setClusterNotesContent, setClusterNotesEditMode, setClusterTab,
                 setCreateClusterDialogOpen, setDeleteHaGroupDialog, setDeleteHaRuleDialog, setEditingHaGroup, setEditingHaRule,
@@ -3905,7 +3966,7 @@ return vm?.isCluster ?? false
               {...{allVms, canShowRrd, clusterConfigLoaded, clusterConfigLoading, cveAvailable, data, deleteReplicationDialogOpen, deletingReplicationJob,
                 dnsFormData, editDnsDialogOpen, editHostsDialogOpen, editTimeDialogOpen, editingReplicationJob,
                 error, expandedVmsTable, favorites, handleTableMigrate, handleTableVmAction, hosts,
-                hostsFormData, loadClusterConfig, loadVmTrendsBatch, loading, migratingVmIds,
+                hostsFormData, loadClusterConfig, loadVmTrendsBatch, loading, migratingVmIds, onVmTagsChange, writtenVmTags,
                 nodeCephData, nodeCephLoading, nodeCephLogLive, nodeCephSubTab, nodeDisksData,
                 nodeDisksLoading, nodeDisksSubTab, nodeNotesData, nodeNotesEditValue, nodeNotesEditing,
                 nodeNotesLoading, nodeNotesSaving, nodeReplicationData, nodeReplicationLoading, nodeShellData,
@@ -4032,7 +4093,7 @@ return vm?.isCluster ?? false
                         <i className={s.icon} style={{ fontSize: 18, color: s.color }} />
                       </Box>
                       <Box>
-                        <Typography variant="h6" fontWeight={700} fontSize={18} lineHeight={1}>{s.value}</Typography>
+                        <Typography variant="h6" sx={{ fontWeight: 700, fontSize: 18, lineHeight: 1 }}>{s.value}</Typography>
                         <Typography variant="caption" sx={{ opacity: 0.6, fontSize: 10 }}>{s.label}</Typography>
                       </Box>
                     </CardContent>
@@ -4045,22 +4106,22 @@ return vm?.isCluster ?? false
                 {/* Resources summary */}
                 <Card variant="outlined" sx={{ borderRadius: 2 }}>
                   <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                    <Typography variant="body2" fontWeight={700} fontSize={12} sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12, mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
                       <i className="ri-cpu-line" style={{ fontSize: 16, opacity: 0.5 }} />
                       {t('inventoryPage.extDashboard.resources')}
                     </Typography>
                     <Stack spacing={1.5}>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="body2" fontSize={12} sx={{ opacity: 0.7 }}>vCPU</Typography>
-                        <Typography variant="body2" fontSize={12} fontWeight={700}>{totalCpu}</Typography>
+                        <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.7 }}>vCPU</Typography>
+                        <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{totalCpu}</Typography>
                       </Box>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="body2" fontSize={12} sx={{ opacity: 0.7 }}>RAM</Typography>
-                        <Typography variant="body2" fontSize={12} fontWeight={700}>{totalRamGB.toFixed(1)} GB</Typography>
+                        <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.7 }}>RAM</Typography>
+                        <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{totalRamGB.toFixed(1)} GB</Typography>
                       </Box>
                       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Typography variant="body2" fontSize={12} sx={{ opacity: 0.7 }}>{t('inventoryPage.extDashboard.diskUsage')}</Typography>
-                        <Typography variant="body2" fontSize={12} fontWeight={700}>{totalDiskGB.toFixed(1)} GB</Typography>
+                        <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.7 }}>{t('inventoryPage.extDashboard.diskUsage')}</Typography>
+                        <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{totalDiskGB.toFixed(1)} GB</Typography>
                       </Box>
                     </Stack>
                   </CardContent>
@@ -4069,35 +4130,35 @@ return vm?.isCluster ?? false
                 {/* Migration stats */}
                 <Card variant="outlined" sx={{ borderRadius: 2 }}>
                   <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                    <Typography variant="body2" fontWeight={700} fontSize={12} sx={{ mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12, mb: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
                       <i className="ri-swap-line" style={{ fontSize: 16, opacity: 0.5 }} />
                       {t('inventoryPage.extDashboard.migrationStats')}
                     </Typography>
                     {migTotal === 0 ? (
-                      <Typography variant="body2" fontSize={12} sx={{ opacity: 0.4 }}>
+                      <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.4 }}>
                         {t('inventoryPage.extDashboard.noMigrations')}
                       </Typography>
                     ) : (
                       <Stack spacing={1.5}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <Typography variant="body2" fontSize={12} sx={{ opacity: 0.7 }}>{t('inventoryPage.extDashboard.completed')}</Typography>
+                          <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.7 }}>{t('inventoryPage.extDashboard.completed')}</Typography>
                           <Chip size="small" label={migCompleted} sx={{ height: 20, fontSize: 11, fontWeight: 700, bgcolor: 'success.main', color: '#fff', minWidth: 30 }} />
                         </Box>
                         {migFailed > 0 && (
                           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Typography variant="body2" fontSize={12} sx={{ opacity: 0.7 }}>{t('inventoryPage.extDashboard.failed')}</Typography>
+                            <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.7 }}>{t('inventoryPage.extDashboard.failed')}</Typography>
                             <Chip size="small" label={migFailed} sx={{ height: 20, fontSize: 11, fontWeight: 700, bgcolor: 'error.main', color: '#fff', minWidth: 30 }} />
                           </Box>
                         )}
                         {migRunning > 0 && (
                           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Typography variant="body2" fontSize={12} sx={{ opacity: 0.7 }}>{t('inventoryPage.extDashboard.inProgress')}</Typography>
+                            <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.7 }}>{t('inventoryPage.extDashboard.inProgress')}</Typography>
                             <Chip size="small" label={migRunning} sx={{ height: 20, fontSize: 11, fontWeight: 700, bgcolor: 'primary.main', color: 'primary.contrastText', minWidth: 30 }} />
                           </Box>
                         )}
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <Typography variant="body2" fontSize={12} sx={{ opacity: 0.7 }}>{t('inventoryPage.extDashboard.dataTransferred')}</Typography>
-                          <Typography variant="body2" fontSize={12} fontWeight={700}>{totalMigratedGB.toFixed(1)} GB</Typography>
+                          <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.7 }}>{t('inventoryPage.extDashboard.dataTransferred')}</Typography>
+                          <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{totalMigratedGB.toFixed(1)} GB</Typography>
                         </Box>
                       </Stack>
                     )}
@@ -4159,7 +4220,7 @@ return vm?.isCluster ?? false
                   {/* Bulk migration toolbar */}
                   {bulkMigSelected.size > 0 && (
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1, flexShrink: 0, bgcolor: theme.palette.mode === 'dark' ? 'rgba(var(--mui-palette-primary-mainChannel) / 0.08)' : 'rgba(var(--mui-palette-primary-mainChannel) / 0.06)', borderBottom: '1px solid', borderColor: 'divider' }}>
-                      <Typography variant="body2" fontWeight={600} sx={{ fontSize: 12 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 12 }}>
                         {bulkMigSelected.size} VM{bulkMigSelected.size > 1 ? 's' : ''} {t('inventoryPage.esxiMigration.selected')}
                       </Typography>
                       <Box sx={{ flex: 1 }} />
@@ -4178,11 +4239,13 @@ return vm?.isCluster ?? false
                         startIcon={<img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} />}
                         onClick={async () => {
                           if (!vmwareMigrationAvailable) { setUpgradeDialogOpen(true); return }
-                          setBulkMigHostInfo(data.esxiHostInfo)
+                          const hostInfo = data.esxiHostInfo
+                          if (!hostInfo) return
+                          setBulkMigHostInfo(hostInfo)
                           // A batch already in flight from this source (launched from
                           // another tab, or before a reload) is shown instead of the form,
                           // so the same VMs are not queued a second time.
-                          if (!bulkMigBatchRef.current) await loadActiveBulkBatch(data.esxiHostInfo.connectionId)
+                          if (!bulkMigBatchRef.current) await loadActiveBulkBatch(hostInfo.connectionId)
                           setBulkMigOpen(true)
                         }}
                       >
@@ -4201,7 +4264,7 @@ return vm?.isCluster ?? false
                               indeterminate={extVmSelection === 'some'}
                               checked={filteredExtVms.length > 0 && extVmSelection === 'all'}
                               onChange={(e) => setBulkMigSelected(toggleFilteredSelection(bulkMigSelected, filteredExtVms, e.target.checked))}
-                              inputProps={{ 'aria-label': t('inventoryPage.esxiMigration.selectFiltered') }}
+                              slotProps={{ input: { 'aria-label': t('inventoryPage.esxiMigration.selectFiltered') } }}
                             />
                           </TableCell>
                           {([
@@ -4257,7 +4320,7 @@ return vm?.isCluster ?? false
                             <TableCell sx={{ maxWidth: 260 }}>
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                                 <img src={extVmIcon} alt="" width={16} height={16} style={{ opacity: 0.7, flexShrink: 0 }} />
-                                <Typography variant="body2" fontWeight={600} noWrap title={vm.name || vm.vmid}>{vm.name || vm.vmid}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap title={vm.name || vm.vmid}>{vm.name || vm.vmid}</Typography>
                               </Box>
                             </TableCell>
                             <TableCell>
@@ -4392,15 +4455,15 @@ return vm?.isCluster ?? false
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                           <i className="ri-cpu-line" style={{ fontSize: 14, opacity: 0.5 }} />
-                          <Typography variant="body2" fontWeight={600}>{vm.numCPU} vCPU</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>{vm.numCPU} vCPU</Typography>
                         </Box>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                           <i className="ri-ram-line" style={{ fontSize: 14, opacity: 0.5 }} />
-                          <Typography variant="body2" fontWeight={600}>{memGB} GB RAM</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>{memGB} GB RAM</Typography>
                         </Box>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                           <i className="ri-hard-drive-2-line" style={{ fontSize: 14, opacity: 0.5 }} />
-                          <Typography variant="body2" fontWeight={600}>{diskGB} GB disk</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>{diskGB} GB disk</Typography>
                         </Box>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                           <i className="ri-terminal-box-line" style={{ fontSize: 14, opacity: 0.5 }} />
@@ -4450,7 +4513,7 @@ return vm?.isCluster ?? false
                 <Card variant="outlined" sx={{ borderRadius: 2 }}>
                   <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
                     <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
+                      <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
                         <i className="ri-swap-line" style={{ fontSize: 16, color: '#E65100' }} />
                         {t('inventoryPage.esxiMigration.migrationToProxmox')}
                       </Typography>
@@ -4470,7 +4533,7 @@ return vm?.isCluster ?? false
                         <Box sx={{ width: 44, height: 44, borderRadius: 1.5, bgcolor: isXcpngVm ? 'rgba(0,173,181,0.1)' : 'rgba(99,140,28,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', mx: 'auto', mb: 0.5 }}>
                           <img src={extSourceIcon} alt="" width={24} height={24} />
                         </Box>
-                        <Typography variant="caption" fontWeight={600} sx={{ fontSize: 11 }}>{extSourceLabel}</Typography>
+                        <Typography variant="caption" sx={{ fontWeight: 600, fontSize: 11 }}>{extSourceLabel}</Typography>
                         <Typography variant="caption" sx={{ display: 'block', opacity: 0.5, fontSize: 9 }}>{vm.name}</Typography>
                       </Box>
                       <Box sx={{ flex: 1, maxWidth: 160, position: 'relative' }}>
@@ -4483,7 +4546,7 @@ return vm?.isCluster ?? false
                         <Box sx={{ width: 44, height: 44, borderRadius: 1.5, bgcolor: 'rgba(230,81,0,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', mx: 'auto', mb: 0.5 }}>
                           <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={24} height={24} />
                         </Box>
-                        <Typography variant="caption" fontWeight={600} sx={{ fontSize: 11 }}>Proxmox VE</Typography>
+                        <Typography variant="caption" sx={{ fontWeight: 600, fontSize: 11 }}>Proxmox VE</Typography>
                         <Typography variant="caption" sx={{ display: 'block', opacity: 0.5, fontSize: 9 }}>Target</Typography>
                       </Box>
                     </Box>
@@ -4512,16 +4575,16 @@ return vm?.isCluster ?? false
                               style={{ fontSize: 20, color: awaiting ? theme.palette.primary.main : undefined, opacity: awaiting ? 1 : 0.5 }}
                             />
                             <Box sx={{ flex: 1, minWidth: 160 }}>
-                              <Typography variant="body2" fontWeight={700}>
+                              <Typography variant="body2" sx={{ fontWeight: 700 }}>
                                 {isWaitDisplayKey(migWaitTitle) ? t(migWaitTitle) : migWaitTitle}
                               </Typography>
                               {migAwaitingRootChoice && (
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                   {t('inventoryPage.esxiMigration.chooseRootBody')}
                                 </Typography>
                               )}
                               {canCutover && (
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                   {t('inventoryPage.esxiMigration.estimatedDowntime')} ~{Math.round(vmMigJob.projectedDowntimeSec / 60)} min
                                 </Typography>
                               )}
@@ -4566,7 +4629,7 @@ return vm?.isCluster ?? false
                       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleMigPanel('metrics') } }}
                       sx={{ px: 2, py: 1.5, borderBottom: migPanel.metrics ? '1px solid' : 'none', borderColor: 'divider', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', userSelect: 'none' }}
                     >
-                      <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
+                      <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
                         <i className="ri-line-chart-line" style={{ fontSize: 16, opacity: 0.7 }} />
                         {t('inventoryPage.esxiMigration.transferMetrics')}
                         {!migPanel.metrics && vmMigJob && (
@@ -4582,8 +4645,8 @@ return vm?.isCluster ?? false
                           {/* Progress bar */}
                           <Box sx={{ mb: 2 }}>
                             <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                              <Typography variant="caption" color="text.secondary">{t('inventoryPage.esxiMigration.overallProgress')}</Typography>
-                              <Typography variant="caption" fontWeight={700}>{vmMigJob.progress || 0}%</Typography>
+                              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('inventoryPage.esxiMigration.overallProgress')}</Typography>
+                              <Typography variant="caption" sx={{ fontWeight: 700 }}>{vmMigJob.progress || 0}%</Typography>
                             </Box>
                             <LinearProgress
                               variant={!['completed', 'failed', 'cancelled'].includes(vmMigJob.status) && vmMigJob.progress === 0 ? 'indeterminate' : 'determinate'}
@@ -4596,30 +4659,30 @@ return vm?.isCluster ?? false
                           {/* Metrics grid */}
                           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
                             <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)', border: '1px solid', borderColor: 'divider' }}>
-                              <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>{t('inventoryPage.esxiMigration.transferSpeed')}</Typography>
-                              <Typography variant="body2" fontWeight={700}>{vmMigJob.transferSpeed || '—'}</Typography>
+                              <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 10 }}>{t('inventoryPage.esxiMigration.transferSpeed')}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 700 }}>{vmMigJob.transferSpeed || '—'}</Typography>
                             </Box>
                             <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)', border: '1px solid', borderColor: 'divider' }}>
-                              <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>{t('inventoryPage.esxiMigration.disk')}</Typography>
-                              <Typography variant="body2" fontWeight={700}>
+                              <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 10 }}>{t('inventoryPage.esxiMigration.disk')}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 700 }}>
                                 {vmMigJob.currentDisk != null && vmMigJob.totalDisks ? `${vmMigJob.currentDisk} / ${vmMigJob.totalDisks}` : '—'}
                               </Typography>
                             </Box>
                             <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)', border: '1px solid', borderColor: 'divider' }}>
-                              <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>{t('inventoryPage.esxiMigration.transferred')}</Typography>
-                              <Typography variant="body2" fontWeight={700}>
+                              <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 10 }}>{t('inventoryPage.esxiMigration.transferred')}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 700 }}>
                                 {vmMigJob.bytesTransferred ? `${(vmMigJob.bytesTransferred / 1073741824).toFixed(1)} GB` : '—'}
-                                {vmMigJob.totalBytes ? <Typography component="span" variant="caption" color="text.secondary"> / {(vmMigJob.totalBytes / 1073741824).toFixed(1)} GB</Typography> : ''}
+                                {vmMigJob.totalBytes ? <Typography component="span" variant="caption" sx={{ color: 'text.secondary' }}> / {(vmMigJob.totalBytes / 1073741824).toFixed(1)} GB</Typography> : ''}
                               </Typography>
                             </Box>
                             <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)', border: '1px solid', borderColor: 'divider' }}>
-                              <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>{t('inventoryPage.esxiMigration.targetVmid')}</Typography>
-                              <Typography variant="body2" fontWeight={700}>{vmMigJob.targetVmid || '—'}</Typography>
+                              <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 10 }}>{t('inventoryPage.esxiMigration.targetVmid')}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 700 }}>{vmMigJob.targetVmid || '—'}</Typography>
                             </Box>
                             <MuiTooltip title={t('inventoryPage.esxiMigration.estimatedDowntimeHint')}>
                               <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)', border: '1px solid', borderColor: 'divider' }}>
-                                <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>{t('inventoryPage.esxiMigration.estimatedDowntime')}</Typography>
-                                <Typography variant="body2" fontWeight={700}>
+                                <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 10 }}>{t('inventoryPage.esxiMigration.estimatedDowntime')}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700 }}>
                                   {vmMigJob.projectedDowntimeSec != null && ['delta_sync', 'awaiting_cutover'].includes(vmMigJob.status)
                                     ? `~${Math.round(vmMigJob.projectedDowntimeSec / 60)} min`
                                     : '—'}
@@ -4643,7 +4706,7 @@ return vm?.isCluster ?? false
                             })
                             return (
                               <Box sx={{ mt: 2 }}>
-                                <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10, mb: 0.5, display: 'block' }}>{t('inventoryPage.esxiMigration.progressOverTime')}</Typography>
+                                <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 10, mb: 0.5, display: 'block' }}>{t('inventoryPage.esxiMigration.progressOverTime')}</Typography>
                                 <ChartContainer height={70}>
                                   <AreaChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: -20 }}>
                                     <defs>
@@ -4703,7 +4766,7 @@ return vm?.isCluster ?? false
                         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleMigPanel('logs') } }}
                         sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: 1, cursor: 'pointer', userSelect: 'none' }}
                       >
-                        <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
+                        <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
                           <i className="ri-terminal-box-line" style={{ fontSize: 16, opacity: 0.7 }} />
                           {t('inventoryPage.esxiMigration.migrationLogs')}
                           {vmMigJob?.logs?.length > 0 && (
@@ -4755,7 +4818,7 @@ return vm?.isCluster ?? false
                 </Card>
 
                 {/* The same logs, full size: the side panel is too short to read a long run. */}
-                <Dialog open={migLogsFull} onClose={() => setMigLogsFull(false)} maxWidth="lg" fullWidth PaperProps={{ sx: { height: '85vh' } }}>
+                <Dialog open={migLogsFull} onClose={() => setMigLogsFull(false)} maxWidth="lg" fullWidth slotProps={{ paper: { sx: { height: '85vh' } } }}>
                   <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 15 }}>
                     <i className="ri-terminal-box-line" style={{ fontSize: 18, opacity: 0.7 }} />
                     <Box component="span" sx={{ flex: 1 }}>

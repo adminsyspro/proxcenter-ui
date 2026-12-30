@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   grantFindFirst: vi.fn<(...a: any[]) => Promise<any>>(),
   grantCreate: vi.fn<(...a: any[]) => Promise<any>>(),
   grantDeleteMany: vi.fn<(...a: any[]) => Promise<any>>(),
+  grantUpdateMany: vi.fn<(...a: any[]) => Promise<any>>(),
   membership: vi.fn<(...a: any[]) => Promise<any>>(),
 }))
 
@@ -83,6 +84,11 @@ vi.mock('@/lib/auth/requireEnterprise', () => ({ getServerLicense: async () => (
 vi.mock('@/lib/auth/communitySuperAdmin', () => ({ isCommunityDeployment: () => false, hasNonDefaultTenant: async () => true }))
 vi.mock('@/lib/audit', () => ({ audit: (...a: any[]) => h.audit(...a) }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, handler: any) => handler }))
+// The lock and the re-checks under it: users/accountPlacementRace.db.test.ts, with real rows.
+vi.mock('@/lib/auth/accountLock', () => ({
+  sessionStillOpen: async () => true,
+  withAccountLock: async (_id: string, run: (tx: any) => unknown) => run({ user: { update: h.userUpdate }, session: { updateMany: vi.fn() } }),
+}))
 vi.mock('@/lib/db/prisma', () => ({
   prisma: {
     vdc: { count: (...a: any[]) => h.vdcCount(...a) },
@@ -98,9 +104,10 @@ vi.mock('@/lib/db/prisma', () => ({
       findFirst: (...a: any[]) => h.grantFindFirst(...a),
       create: (...a: any[]) => h.grantCreate(...a),
       deleteMany: (...a: any[]) => h.grantDeleteMany(...a),
+      updateMany: (...a: any[]) => h.grantUpdateMany(...a),
     },
     rbacUserPermission: { deleteMany: vi.fn() },
-    $transaction: async (ops: any) => (typeof ops === 'function' ? ops({}) : Promise.all(ops)),
+    $transaction: async (ops: any) => (typeof ops === 'function' ? ops({ rbacUserRole: { deleteMany: h.grantDeleteMany, create: h.grantCreate } }) : Promise.all(ops)),
   },
 }))
 
@@ -109,11 +116,11 @@ import { POST as TENANT_CREATE } from '@/app/api/v1/tenants/route'
 import { DELETE as MEMBER_REMOVE, POST as MEMBER_ADD } from '@/app/api/v1/tenants/[id]/users/route'
 import { DELETE as USER_DELETE, PATCH as USER_UPDATE } from '@/app/api/v1/users/[id]/route'
 import { POST as ASSIGN } from '@/app/api/v1/rbac/assignments/route'
-import { DELETE as REVOKE } from '@/app/api/v1/rbac/assignments/[id]/route'
+import { DELETE as REVOKE, PATCH as REASSIGN } from '@/app/api/v1/rbac/assignments/[id]/route'
 import { FLEET_ONLY } from './writeGuards'
 
 const token = (scope: string, connectionIds: string[] | null = null) => ({
-  kind: 'token', tokenId: 'tok-1', tenantId: 'default', creatorUserId: 'creator', connectionIds, scopes: [scope],
+  kind: 'token', tokenId: 'tok-1', tenantId: 'default', creatorUserId: 'creator', connectionIds, scopes: scope.split(' '),
   permissions: new Set(['admin.tenants', 'admin.users', 'admin.rbac']),
 })
 
@@ -227,7 +234,7 @@ describe('tenants through a tenants:write token', () => {
 
   it('refuses a protected role as unknown', async () => {
     const res = await MEMBER_ADD(
-      call('tenants:write', 'tenant-user-add', 'POST', '/api/v1/tenants/default/users', { userId: 'u2', roleId: 'role_super_admin' }),
+      call('tenants:write rbac:assign', 'tenant-user-add', 'POST', '/api/v1/tenants/default/users', { userId: 'u2', roleId: 'role_super_admin' }),
       params('default'),
     )
     expect(res.status).toBe(404)
@@ -336,5 +343,66 @@ describe('role assignments through a rbac:write token', () => {
     h.grantFindFirst.mockResolvedValue({ ...row, userId: 'u2' })
     expect((await revoke()).status).toBe(200)
     expect(h.grantDeleteMany).toHaveBeenCalledWith({ where: { id: 'a1' } })
+  })
+})
+
+describe('a grant changed by a token that only assigns roles', () => {
+  const future = new Date(Date.now() + 30 * 86400_000)
+  const row = {
+    id: 'a1', userId: 'u2', roleId: 'role_tenant_viewer', tenantId: 'default', scopeType: 'node', scopeTarget: 'c1:pve1', expiresAt: future as Date | null,
+    user: { id: 'u2', email: 'x@x' }, role: { id: 'role_tenant_viewer', name: 'Viewer', color: null, audience: null, permissions: [] },
+  }
+  const change = (scope: string, body: unknown, current: Partial<typeof row> = {}) => {
+    h.grantFindFirst.mockResolvedValue({ ...row, ...current })
+    return REASSIGN(call(scope, 'rbac-assignment-update', 'PATCH', '/api/v1/rbac/assignments/a1', body), params('a1'))
+  }
+  const later = new Date(future.getTime() + 86400_000).toISOString()
+  const sooner = new Date(future.getTime() - 86400_000).toISOString()
+
+  it.each([
+    ['an expiry in the past', { expires_at: '2020-01-01T00:00:00.000Z' }, {}],
+    ['an earlier expiry', { expires_at: sooner }, {}],
+    ['a first expiry', { expires_at: later }, { expiresAt: null }],
+    ['an expiry that is not a date', { expires_at: 'soon' }, {}],
+    ['another role', { role_id: 'role_other' }, {}],
+    ['a scope that leaves the current one', { scope_target: 'c1:pve2' }, {}],
+    ['a narrower scope', { scope_type: 'vm', scope_target: 'c1:pve1:qemu:100' }, {}],
+  ])('needs rbac:revoke for %s', async (_name, body, current) => {
+    const refused = await change('rbac:assign', body, current)
+    expect(refused.status).toBe(403)
+    expect((await refused.json()).requiredScopes).toEqual(['rbac:write', 'rbac:revoke'])
+    expect(h.grantUpdateMany).not.toHaveBeenCalled()
+  })
+
+  it.each(['rbac:write', 'rbac:assign rbac:revoke'])('lets a %s token take a right away', async scope => {
+    expect((await change(scope, { expires_at: '2020-01-01T00:00:00.000Z' })).status).toBe(200)
+    expect(h.grantUpdateMany).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a later expiry', { expires_at: later }],
+    ['no expiry any more', { expires_at: null }],
+    ['a wider scope', { scope_type: 'connection', scope_target: 'c1' }],
+    ['the same values sent back', { role_id: 'role_tenant_viewer', scope_type: 'node', scope_target: 'c1:pve1', expires_at: future.toISOString() }],
+  ])('still accepts %s from rbac:assign', async (_name, body) => {
+    expect((await change('rbac:assign', body)).status).toBe(200)
+    expect(h.grantUpdateMany).toHaveBeenCalledTimes(1)
+  })
+
+  const setRole = (scope: string) =>
+    USER_UPDATE(call(scope, 'user-update', 'PATCH', '/api/v1/users/u2', { roleId: 'role_tenant_viewer' }), params('u2'))
+
+  it('needs rbac:revoke to replace the roles a user holds', async () => {
+    h.grantFindFirst.mockResolvedValue({ id: 'held' })
+    const refused = await setRole('users:update rbac:assign')
+    expect(refused.status).toBe(403)
+    expect((await refused.json()).requiredScopes).toEqual(['rbac:write', 'rbac:revoke'])
+    expect(h.grantDeleteMany).not.toHaveBeenCalled()
+    expect((await setRole('users:update rbac:write')).status).toBe(200)
+    expect(h.grantDeleteMany).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives a role with rbac:assign alone to a user who loses none', async () => {
+    expect((await setRole('users:update rbac:assign')).status).toBe(200)
   })
 })

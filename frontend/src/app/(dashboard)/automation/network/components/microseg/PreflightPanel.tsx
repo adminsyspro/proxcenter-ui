@@ -209,7 +209,7 @@ export default function PreflightPanel({ open, connectionId, clusterIds, anchor,
         {((!shared && !failure && !checks) || (shared && reads.loading)) && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 1 }}>
             <CircularProgress size={18} />
-            <Typography color='text.secondary' noWrap>{t('checking')}</Typography>
+            <Typography sx={{ color: 'text.secondary' }} noWrap>{t('checking')}</Typography>
           </Box>
         )}
         {checks && (

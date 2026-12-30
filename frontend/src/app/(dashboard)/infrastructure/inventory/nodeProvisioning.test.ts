@@ -4,11 +4,11 @@ import { createTranslator } from 'next-intl'
 import en from '@/messages/en.json'
 import { formatBytes } from '@/utils/format'
 
-import { computeNodeProvisioning, describeNodeProvisioning, formatRatio } from './nodeProvisioning'
+import { computeNodeProvisioning, describeNodeProvisioning, formatRatio, type ProvisioningGuest } from './nodeProvisioning'
 
 const CAPACITY = { logicalCpus: 32, memBytes: 128 * 1024 ** 3 }
 
-const guest = (over: Partial<Parameters<typeof computeNodeProvisioning>[0][number]> = {}) => ({
+const guest = (over: Partial<ProvisioningGuest> = {}) => ({
   status: 'running',
   template: false,
   maxcpu: 4,

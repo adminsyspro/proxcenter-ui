@@ -29,16 +29,25 @@ export function tenantSafeError(error: string | null): string | null {
   return error.split(/[:(]/)[0].trim().replace(/[;,]$/, '') || 'The move failed'
 }
 
-export async function listMoves(opts: { tenantId: string; isProvider: boolean; moveId?: string; activeOnly?: boolean; limit?: number }): Promise<MoveStatusDto[]> {
-  const rows = await prisma.vdcMove.findMany({
+/** `visible`: the caller's own grants, a move is shown to who sees its guest, where it left or where it arrived. */
+export async function listMoves(opts: { tenantId: string; isProvider: boolean; moveId?: string; activeOnly?: boolean; limit?: number; visible?: (row: { connId: string; node: string; vmid: number }) => boolean }): Promise<MoveStatusDto[]> {
+  const { visible } = opts
+  const limit = Math.min(opts.limit ?? 50, 200)
+  const found = await prisma.vdcMove.findMany({
     where: {
       ...(opts.isProvider ? {} : { tenantId: opts.tenantId }),
       ...(opts.moveId ? { id: opts.moveId } : {}),
       ...(opts.activeOnly ? { status: { in: ['queued', 'copying', 'finalizing'] } } : {}),
     },
     orderBy: { createdAt: 'desc' },
-    take: Math.min(opts.limit ?? 50, 200),
+    // Filtered after the read: look further back so that a scoped caller fills its page.
+    take: visible ? 200 : limit,
   })
+  const rows = visible
+    ? found.filter((r) =>
+        visible({ connId: r.sourceConnectionId, node: r.sourceNode, vmid: r.vmid }) ||
+        (r.status === 'done' && visible({ connId: r.targetConnectionId, node: r.targetNode, vmid: r.targetVmid }))).slice(0, limit)
+    : found
   const vdcIds = [...new Set(rows.flatMap((r) => [r.sourceVdcId, r.targetVdcId]))]
   const vdcs = vdcIds.length > 0 ? await prisma.vdc.findMany({ where: { id: { in: vdcIds } }, select: { id: true, name: true } }) : []
   const nameOf = new Map(vdcs.map((v) => [v.id, v.name]))

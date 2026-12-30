@@ -121,7 +121,7 @@ function starLook(star: Star, tNode: StarT, tState: StarT, zoneColor: string, tS
       // The same details as on the Groups rendering: where the guest runs (its cluster too, on a shared policy), its addresses.
       tip: (
         <Box>
-          <Typography variant='caption' fontWeight={600} sx={{ display: 'block' }}>{m.name}</Typography>
+          <Typography variant='caption' sx={{ fontWeight: 600, display: 'block' }}>{m.name}</Typography>
           <Typography variant='caption' sx={{ display: 'block' }}>
             {m.cluster ? tNode('guestWhereCluster', { vmid: m.vmid, node: m.node, cluster: m.cluster.name }) : tNode('guestWhere', { vmid: m.vmid, node: m.node })}
           </Typography>

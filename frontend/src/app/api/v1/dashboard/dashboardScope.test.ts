@@ -362,13 +362,13 @@ describe("GET /api/v1/dashboard scope routing", () => {
     expect(mockListSnapshotsInNamespace).not.toHaveBeenCalled()
 
     // The bulk /snapshots endpoint must have been called for both stores
-    const snapshotCalls = mockPbsFetch.mock.calls.filter(([, p]: [any, string]) =>
+    const snapshotCalls = mockPbsFetch.mock.calls.filter(([, p]) =>
       typeof p === "string" && p.includes("/snapshots")
     )
     expect(snapshotCalls.length).toBeGreaterThanOrEqual(2)
 
     // Provider must fetch /status for each datastore and report real capacity (not zeros).
-    const statusCalls = mockPbsFetch.mock.calls.filter(([, p]: [any, string]) =>
+    const statusCalls = mockPbsFetch.mock.calls.filter(([, p]) =>
       typeof p === "string" && p.includes("/status")
     )
     expect(statusCalls.length).toBeGreaterThanOrEqual(2)
@@ -439,7 +439,7 @@ describe("GET /api/v1/dashboard scope routing", () => {
     )
 
     // The bulk /snapshots endpoint must NOT have been called (namespace path used instead)
-    const bulkSnapshotCalls = mockPbsFetch.mock.calls.filter(([, p]: [any, string]) =>
+    const bulkSnapshotCalls = mockPbsFetch.mock.calls.filter(([, p]) =>
       typeof p === "string" && p.includes("/snapshots")
     )
     expect(bulkSnapshotCalls).toHaveLength(0)
@@ -460,7 +460,7 @@ describe("GET /api/v1/dashboard scope routing", () => {
 
     // IaaS must NOT expose datastore-wide capacity (cross-tenant storage leak guard).
     // The /status endpoint must never be called for IaaS — capacity is zeroed out.
-    const statusCalls = mockPbsFetch.mock.calls.filter(([, p]: [any, string]) =>
+    const statusCalls = mockPbsFetch.mock.calls.filter(([, p]) =>
       typeof p === "string" && p.includes("/status")
     )
     expect(statusCalls).toHaveLength(0)
@@ -557,7 +557,7 @@ describe("orchestrator alerts (#1012)", () => {
 
 describe("Ceph of a shared cluster (IaaS tenant)", () => {
   const conn = { id: "p1", name: "PVE 1", type: "pve", hasCeph: true, tenantId: "default" }
-  const cephStatus = {
+  const cephStatus: Record<string, unknown> = {
     health: { status: "HEALTH_WARN", checks: { OSD_DOWN: {} } },
     pgmap: { num_pgs: 128, bytes_total: 1000, bytes_used: 500, read_bytes_sec: 10, write_bytes_sec: 20 },
     osdmap: { num_osds: 3, num_up_osds: 2, num_in_osds: 3 },
@@ -607,6 +607,28 @@ describe("Ceph of a shared cluster (IaaS tenant)", () => {
     expect(baseAlerts.filter((a: any) => a.sourceType === "ceph")).toEqual([])
   })
 
+  it("iaas: no host list nor host capacity, the resources are its own guests", async () => {
+    mockGetServerSession.mockResolvedValue({ user: { id: "u1", tenantId: "tenant-iaas" } })
+    getInfraMock.mockResolvedValue({
+      kind: "iaas",
+      vdcScope: {
+        connectionIds: new Set(["p1"]),
+        pbsConnectionIds: new Set(),
+        nodesByConnection: new Map([["p1", new Set(["n1"])]]),
+        poolsByConnection: new Map([["p1", new Set(["pool-a"])]]),
+        pbsNamespacesByConnection: new Map(),
+      },
+    })
+    globalFindMany.mockResolvedValue([conn])
+
+    const { body } = await run()
+
+    expect(body.data.nodes).toEqual([])
+    expect(body.data.summary.nodes).toBe(0)
+    expect(body.data.resources).toMatchObject({ cpuCores: 0, memMax: 0, storageMax: 0 })
+    expect(JSON.stringify(body.data)).not.toMatch(/"uptime"/)
+  })
+
   it("provider: the same cluster keeps its Ceph block, health and alert", async () => {
     getInfraMock.mockResolvedValue({ kind: "provider" })
     globalFindMany.mockResolvedValue([conn])
@@ -618,6 +640,20 @@ describe("Ceph of a shared cluster (IaaS tenant)", () => {
     expect(body.data.cephClusters).toHaveLength(1)
     expect(body.data.clusters[0].cephHealth).toBe("HEALTH_WARN")
     expect(baseAlerts.filter((a: any) => a.sourceType === "ceph")).toHaveLength(1)
+  })
+
+  it("reads the OSD grid on a node that carries a monitor, not on the Ceph client node listed first (ui#1617)", async () => {
+    getInfraMock.mockResolvedValue({ kind: "provider" })
+    globalFindMany.mockResolvedValue([conn])
+    // n1 is online and listed first, but the monmap names n2 only.
+    cephStatus.monmap = { mons: [{ name: "n2" }] }
+    try {
+      const { cephPaths } = await run()
+      expect(cephPaths).toContain("/nodes/n2/ceph/osd")
+      expect(cephPaths).not.toContain("/nodes/n1/ceph/osd")
+    } finally {
+      delete cephStatus.monmap
+    }
   })
 
   it("msp: its own cluster keeps its Ceph block", async () => {

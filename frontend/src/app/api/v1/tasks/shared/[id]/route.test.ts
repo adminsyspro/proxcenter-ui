@@ -94,7 +94,7 @@ describe("GET /api/v1/tasks/shared/[id]", () => {
     h.global.migrationJob.findUnique.mockResolvedValue(job())
     h.global.user.findUnique.mockResolvedValue({ name: "Alice", email: "a@x" })
     const res = await callRoute(GET, { method: "GET", params: { id: "job-1" } })
-    const body = await readJson(res)
+    const body = (await readJson(res)) as { data: Record<string, unknown> }
     expect(res.status).toBe(200)
     expect(body.data.id).toBe("job-1")
     expect(body.data.createdByName).toBe("Alice")

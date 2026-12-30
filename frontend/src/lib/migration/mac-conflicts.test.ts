@@ -28,7 +28,7 @@ describe("findTargetMacConflicts", () => {
     ].join("\n") })
     const r = await findTargetMacConflicts({}, target, ["BC:24:11:00:00:01", "BC:24:11:00:00:02", "BC:24:11:00:00:03"])
     expect(r).toEqual({ ok: true, conflicts: [{ mac: "BC:24:11:00:00:01", vmid: 104 }, { mac: "BC:24:11:00:00:02", vmid: 210 }] })
-    expect(h.exec).toHaveBeenCalledWith("tgt", { host: "10.0.0.1", port: 22 }, GUEST_MACS_COMMAND, 30_000, { readOnly: true })
+    expect(h.exec).toHaveBeenCalledWith("tgt", { host: "10.0.0.1", port: 22 }, GUEST_MACS_COMMAND, 30_000, { op: "guest.macs", readOnly: true })
   })
 
   it("fails when the node cannot be read", async () => {

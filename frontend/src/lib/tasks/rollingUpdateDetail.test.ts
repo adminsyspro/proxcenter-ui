@@ -6,6 +6,7 @@ import es from '@/messages/es.json'
 import fr from '@/messages/fr.json'
 import ko from '@/messages/ko.json'
 import zhCN from '@/messages/zh-CN.json'
+import zhTW from '@/messages/zh-TW.json'
 
 import { rollingUpdateDetail, rollingUpdateNeutralDetail } from './rollingUpdateDetail'
 
@@ -60,7 +61,7 @@ describe('rollingUpdateDetail', () => {
   })
 
   it('every served locale declares both lines with their placeholders', () => {
-    for (const [locale, messages] of Object.entries({ en, fr, de, es, ko, 'zh-CN': zhCN })) {
+    for (const [locale, messages] of Object.entries({ en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW })) {
       const t = translatorFor(messages)
 
       expect(t('jobsPage.rollingDetailCurrent', { node: 'pveX', done: 1, total: 3 }), locale).toMatch(/pveX.*1\/3/)

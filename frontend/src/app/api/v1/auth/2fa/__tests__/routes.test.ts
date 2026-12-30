@@ -40,6 +40,12 @@ vi.mock("next-auth", () => ({ getServerSession: getServerSessionMock }))
 vi.mock("@/lib/auth/config", () => ({ authOptions: {} }))
 vi.mock("next-auth/jwt", () => ({ getToken: getTokenMock, encode: encodeMock }))
 
+// The lock and the re-check under it: accountPlacementRace.db.test.ts, with real rows.
+vi.mock("@/lib/auth/currentSession", () => ({ currentSid: async () => "sid" }))
+vi.mock("@/lib/auth/accountLock", () => ({
+  sessionStillOpen: async () => true,
+  withAccountLock: async (_id: string, run: (tx: any) => unknown) => transactionMock(run),
+}))
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
     user: { findUnique: userFindUniqueMock },

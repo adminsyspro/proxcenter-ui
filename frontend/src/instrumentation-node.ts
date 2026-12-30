@@ -11,10 +11,13 @@ import { Agent, setGlobalDispatcher } from 'undici'
 
 import { startAuditRetentionSweeper } from '@/lib/audit/retentionSweeper'
 import { startSessionSweeper } from '@/lib/auth/sessionSweeper'
+import { startUserAccessSweeper } from '@/lib/k8s/userAccess/sweeper'
+import { startRelayRetentionSweeper } from '@/lib/k8s/relay/retention'
 import { startHostHistorySampler } from '@/lib/platform/history'
 import { backfillEmailLogos } from '@/lib/branding/emailLogo'
 import { importDiskAssets } from '@/lib/branding/importDiskAssets'
 import { prisma } from '@/lib/db/prisma'
+import { getTrustedProxies } from '@/lib/net/clientIp'
 import { sealLegacyPbsTokenSecrets } from '@/lib/db/vdcPbsBindings'
 import { startBatchPump } from '@/lib/migration/batch-scheduler'
 import { startVdcMoveReconciler } from '@/lib/vdc/move/runner'
@@ -26,6 +29,8 @@ import { startCatalogRefresher } from '@/lib/templates/catalogRefresher'
 import { isCatalogAutoUpdateEnabled } from '@/lib/templates/catalogStore'
 import { startVdcUsageSampler } from '@/lib/vdc/usageHistory/sampler'
 import { startGpuUsageSampler } from '@/lib/gpu/billing/sampler'
+import { loadKeyring, startKeyringHeartbeat } from '@/lib/crypto/keyring/keyring'
+import { startKeyMigration } from '@/lib/crypto/keyring/migrationScheduler'
 import { startVdiReconciler } from '@/lib/vdi/reconcilerRuntime'
 import { startTlsListener } from '@/lib/tls/bootstrap'
 import { startTlsReconciler } from '@/lib/tls/reconciler'
@@ -37,7 +42,21 @@ export async function registerNode(): Promise<void> {
   // Agents in lib/ pin `allowH2: false` themselves (see lib/http/insecure-fetch.ts).
   setGlobalDispatcher(new Agent({ allowH2: false }))
 
+  globalThis.__proxcenterTrustedProxies = getTrustedProxies
+
   if (process.env.DEMO_MODE === 'true') return
+
+  // The data keys must be in memory before anything decrypts (the PBS
+  // secret sealing below, the TLS key, every connection). A failure keeps
+  // the boot going on the legacy key; the heartbeat retries every 30 s.
+  try {
+    await loadKeyring()
+  } catch (err) {
+    console.error('[startup] keyring load failed:', (err as Error).message)
+  }
+  startKeyringHeartbeat()
+  // Moves the stored secrets to the active data key, a minute at a time.
+  startKeyMigration()
 
   try {
     const root = path.join(process.cwd(), 'data', 'uploads')
@@ -97,6 +116,23 @@ export async function registerNode(): Promise<void> {
     // Boot must never depend on this: the rows stay in place and the next
     // boot retries starting the sweeper.
     console.error('[startup] session sweeper failed to start (non-fatal):', err)
+  }
+
+  try {
+    // Keeps the personal kubectl accesses in step with the rights of their
+    // users (an assignment that expires, an SSO sync, a token past its
+    // lifetime). One empty read per pass when nobody holds an access.
+    startUserAccessSweeper()
+  } catch (err) {
+    console.error('[startup] Kubernetes user access sweeper failed to start (non-fatal):', err)
+  }
+
+  try {
+    // The kubectl relay's ended sessions kept as long as each cluster says.
+    // One replica purges, under a lease.
+    startRelayRetentionSweeper()
+  } catch (err) {
+    console.error('[startup] kubectl relay retention sweeper failed to start (non-fatal):', err)
   }
 
   try {

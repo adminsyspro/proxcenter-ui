@@ -37,6 +37,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   { id: "vm.config.nic.vlan", name: "vm.config.nic.vlan", category: "vm", description: "Explicitly allow tenant NIC VLAN tag and trunk changes", isDangerous: true },
   { id: "vm.config.hardware", name: "vm.config.hardware", category: "vm", description: "Modify CPU, memory, disks, PCI and USB devices", isDangerous: true },
   { id: "vm.config.boot", name: "vm.config.boot", category: "vm", description: "Change boot order, BIOS and machine type" },
+  { id: "vm.notes.secure", name: "vm.notes.secure", category: "vm", description: "Read and write the encrypted secure notes of a VM (the tenant passphrase is still required)" },
   { id: "vm.delete", name: "vm.delete", category: "vm", description: "Delete a VM", isDangerous: true },
   { id: "vm.create", name: "vm.create", category: "vm", description: "Create a new VM", isDangerous: true },
 
@@ -102,12 +103,18 @@ export const ALL_PERMISSIONS: Permission[] = [
   { id: "admin.apitokens.view", name: "admin.apitokens.view", category: "admin", description: "View API tokens and service accounts, never their secrets (implied by admin.apitokens)" },
   { id: "admin.settings.identity", name: "admin.settings.identity", category: "admin", description: "Manage the identity provider connection of customer tenants (implied by admin.settings)", isDangerous: true },
 
+  // Kubernetes
+  { id: "k8s.view", name: "k8s.view", category: "k8s", description: "View Kubernetes clusters" },
+  { id: "k8s.manage", name: "k8s.manage", category: "k8s", description: "Manage Kubernetes clusters", isDangerous: true },
+  { id: "k8s.provision", name: "k8s.provision", category: "k8s", description: "Deploy Kubernetes clusters onto Proxmox and destroy their VMs", isDangerous: true },
+  { id: "k8s.exec", name: "k8s.exec", category: "k8s", description: "Open a shell in a pod's containers and read their files", isDangerous: true },
+  { id: "k8s.namespaces", name: "k8s.namespaces", category: "k8s", description: "Create and delete the namespaces of a Kubernetes project" },
+
   // SDN / VNet
   { id: "sdn.vnet.view", name: "sdn.vnet.view", category: "sdn", description: "List and view VNets in own vDCs" },
   { id: "sdn.vnet.create", name: "sdn.vnet.create", category: "sdn", description: "Create new VNets in own vDCs" },
-  { id: "sdn.vnet.edit", name: "sdn.vnet.edit", category: "sdn", description: "Edit VNet metadata and firewall toggle" },
+  { id: "sdn.vnet.edit", name: "sdn.vnet.edit", category: "sdn", description: "Edit VNet description and DNS servers (the firewall switch stays with the provider)" },
   { id: "sdn.vnet.delete", name: "sdn.vnet.delete", category: "sdn", description: "Delete VNets that have no NIC attached", isDangerous: true },
-  { id: "sdn.vnet.firewall", name: "sdn.vnet.firewall", category: "sdn", description: "CRUD firewall rules, ipsets, aliases per VNet", isDangerous: true },
   // VDI (roadmap#285)
   { id: "vdi.manage", name: "vdi.manage", category: "vdi", description: "Manage VDI pools, their desktops, entitlements and sessions", isDangerous: true },
 ]
@@ -150,6 +157,7 @@ export const ROLES: RoleSeed[] = [
       // backup.view before their own keys were enforced.
       "backup.restore", "backup.delete",
       "events.view", "tasks.view", "alerts.view", "automation.view", "reports.view", "reports.manage",
+      "k8s.view",
     ],
   },
   {
@@ -160,6 +168,8 @@ export const ROLES: RoleSeed[] = [
     permissions: [
       "vm.view", "vm.console", "vm.start", "vm.stop", "vm.restart", "vm.suspend",
       "vm.snapshot", "vm.backup", "vm.clone", "vm.migrate", "vm.config", "vm.delete", "vm.create",
+      // #1596: secure notes, encrypted in the browser with the tenant passphrase.
+      "vm.notes.secure",
       "storage.view", "storage.content", "storage.upload", "storage.delete",
       "node.view", "node.console", "node.manage", "connection.view",
       // backup.delete: PBS snapshot delete was reachable through backup.view
@@ -167,6 +177,7 @@ export const ROLES: RoleSeed[] = [
       "backup.view", "backup.restore", "backup.delete",
       "events.view", "tasks.view", "storage.admin",
       "alerts.view", "alerts.manage", "automation.view", "automation.manage", "reports.view", "reports.manage",
+      "k8s.view", "k8s.manage",
     ],
   },
   {
@@ -177,6 +188,7 @@ export const ROLES: RoleSeed[] = [
     permissions: [
       "vm.view", "node.view", "connection.view", "storage.view", "storage.content", "backup.view",
       "events.view", "alerts.view", "automation.view", "reports.view", "tasks.view",
+      "k8s.view",
     ],
   },
   {
@@ -207,6 +219,8 @@ export const ROLES: RoleSeed[] = [
       "vm.snapshot", "vm.backup", "vm.clone", "vm.migrate", "vm.config", "vm.delete", "vm.create",
       // #1335: move a VM between the tenant's own vDCs, quotas checked on the target.
       "vm.move_vdc",
+      // #1596: secure notes, encrypted in the browser with the tenant passphrase.
+      "vm.notes.secure",
       "node.view", "connection.view",
       // issue #920: the vDC ISO library is the tenant's own, guarded to its
       // storages by guardTenantStorageWrite.
@@ -221,7 +235,7 @@ export const ROLES: RoleSeed[] = [
       "alerts.view", "alerts.manage",
       "events.view", "tasks.view",
       "reports.view", "reports.manage",
-      "sdn.vnet.view", "sdn.vnet.create", "sdn.vnet.edit", "sdn.vnet.delete", "sdn.vnet.firewall",
+      "sdn.vnet.view", "sdn.vnet.create", "sdn.vnet.edit", "sdn.vnet.delete",
       // roadmap#285: the VDI pools of the tenant's vDCs.
       "vdi.manage",
     ],
@@ -258,5 +272,40 @@ export const ROLES: RoleSeed[] = [
       "reports.view",
       "sdn.vnet.view",
     ],
+  },
+  {
+    id: "role_k8s_viewer",
+    name: "Kubernetes Viewer",
+    description: "View Kubernetes clusters",
+    color: "#3b82f6",
+    permissions: ["k8s.view"],
+  },
+  {
+    id: "role_k8s_operator",
+    name: "Kubernetes Operator",
+    description: "Manage Kubernetes clusters",
+    color: "#f59e0b",
+    permissions: ["k8s.view", "k8s.manage", "k8s.provision", "k8s.exec"],
+  },
+  {
+    id: "role_k8s_project_owner",
+    name: "Kubernetes Project Owner",
+    description: "Manage a Kubernetes project: its namespaces and everything in them",
+    color: "#7c3aed",
+    permissions: ["k8s.view", "k8s.manage", "k8s.exec", "k8s.namespaces"],
+  },
+  {
+    id: "role_k8s_project_member",
+    name: "Kubernetes Project Member",
+    description: "Deploy and operate the workloads of a Kubernetes project's namespaces",
+    color: "#0ea5e9",
+    permissions: ["k8s.view", "k8s.manage", "k8s.exec"],
+  },
+  {
+    id: "role_k8s_project_viewer",
+    name: "Kubernetes Project Viewer",
+    description: "View the namespaces of a Kubernetes project",
+    color: "#64748b",
+    permissions: ["k8s.view"],
   },
 ]

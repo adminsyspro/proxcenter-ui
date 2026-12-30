@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server'
 import { pveFetch } from '@/lib/proxmox/client'
 import { isVmConfigNotFoundError } from '@/lib/proxmox/locateVm'
 import { fetchTaskLog, fetchTaskLogTail, TASK_LOG_MAX_LINES } from '@/lib/proxmox/taskLog'
-import { isMoveTaskType, isTaskLogEnd, parseMoveProgress, upidStartSec } from '@/lib/tasks/moveProgress'
+import { migrationPlan, mirrorsLocalDisks, type MigrationPlan } from '@/lib/tasks/migrationPlan'
+import { isMoveTaskType, isTaskLogEnd, parseDurationSec, parseMoveProgress, PVE_DURATION, upidStartSec } from '@/lib/tasks/moveProgress'
 import { extractTaskFailureReason } from '@/lib/proxmox/taskFailureReason'
 import { getConnectionById, type PveConn } from '@/lib/connections/getConnection'
 import { formatBytes as formatSize } from '@/utils/format'
@@ -16,7 +17,9 @@ import { prisma } from '@/lib/db/prisma'
 import { checkTenantGuestScope } from '@/lib/vdc/guestScope'
 import { getTenantInfrastructureScope } from '@/lib/tenant/infraScope'
 import { withAudit } from '@/lib/audit/withAudit'
+import { isFormerGuestTask, tenantGuestEnds } from '@/lib/tasks/guestEnds'
 import { findStoredTask, type StoredTask } from '@/lib/tasks/history'
+import { redactHostNamesIn, tenantHostNames } from '@/lib/vdc/hostNames'
 
 export const runtime = 'nodejs'
 
@@ -45,10 +48,12 @@ async function handleSourceVmCleanupAfterMigration(args: {
   connectionId: string
   node: string
   vmid: string
+  /** `lxc` for a vzmigrate task, `qemu` otherwise. */
+  guestType: 'qemu' | 'lxc'
 }): Promise<void> {
-  const { connection, connectionId, node, vmid } = args
+  const { connection, connectionId, node, vmid, guestType } = args
   // vmid comes from the PVE task status `id`; re-derive it before it can reach
-  // the `qm unlock ${vmid}` shell command below (defence-in-depth against a
+  // the `qm/pct unlock ${vmid}` shell command below (defence-in-depth against a
   // crafted upstream task id).
   let safeVmid: string
   try {
@@ -61,14 +66,14 @@ async function handleSourceVmCleanupAfterMigration(args: {
   try {
     vmConfig = await pveFetch<any>(
       connection,
-      `/nodes/${encodeURIComponent(node)}/qemu/${encodeURIComponent(vmid)}/config`
+      `/nodes/${encodeURIComponent(node)}/${guestType}/${encodeURIComponent(vmid)}/config`
     )
   } catch (err: any) {
     if (isVmConfigNotFoundError(err)) {
       // Intra-cluster qmigrate already cleaned the source up.
       return
     }
-    console.warn(`[task-api] Could not read source VM ${vmid} config:`, err?.message)
+    console.warn(`[task-api] Could not read source guest ${vmid} config:`, err?.message)
     return
   }
 
@@ -77,15 +82,15 @@ async function handleSourceVmCleanupAfterMigration(args: {
       const { executeSSH } = await import('@/lib/ssh/exec')
       const { resolveNodeSshEndpoint } = await import('@/lib/ssh/node-endpoint')
       const nodeIp = await resolveNodeSshEndpoint(connection, node)
-      const { asRoot } = await import('@/lib/ssh/sudo')
-      const result = await executeSSH(connectionId, nodeIp, asRoot(`qm unlock ${safeVmid}`))
+      const { guestUnlockCommand } = await import('@/lib/ssh/nodeCommands')
+      const result = await executeSSH(connectionId, nodeIp, guestUnlockCommand(guestType, safeVmid), undefined, { op: 'guest.unlock' })
       if (result.success) {
-        console.log(`[task-api] Auto-unlocked VM ${vmid} on ${node} after cross-cluster migration`)
+        console.log(`[task-api] Auto-unlocked ${guestType === 'lxc' ? 'container' : 'VM'} ${vmid} on ${node} after cross-cluster migration`)
       } else {
-        console.warn(`[task-api] SSH unlock failed for VM ${vmid}:`, result.error)
+        console.warn(`[task-api] SSH unlock failed for guest ${vmid}:`, result.error)
       }
     } catch (unlockErr: any) {
-      console.warn(`[task-api] Could not auto-unlock VM ${vmid}:`, unlockErr?.message)
+      console.warn(`[task-api] Could not auto-unlock guest ${vmid}:`, unlockErr?.message)
     }
   }
 }
@@ -160,7 +165,40 @@ function formatSpeed(bytesPerSec: number): string {
 return `${(bytesPerSec / (1024 * 1024 * 1024)).toFixed(1)} GiB/s`
 }
 
-function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; message: string; speed: string; eta: string } {
+// One read of the guest configuration per followed migration and per minute,
+// shared by every poll of every viewer; an unreadable one is not retried sooner.
+const PLAN_CONFIG_TTL_MS = 60_000
+const planConfigs = new Map<string, { expiresAt: number; config: Promise<Record<string, unknown> | null> }>()
+
+function planConfig(connection: PveConn, node: string, vmid: string, upid: string): Promise<Record<string, unknown> | null> {
+  const now = Date.now()
+  for (const [key, entry] of planConfigs) if (entry.expiresAt <= now) planConfigs.delete(key)
+
+  const key = `${connection.id}:${upid}`
+  const known = planConfigs.get(key)
+  if (known) return known.config
+
+  const config = pveFetch<Record<string, unknown>>(connection, `/nodes/${encodeURIComponent(node)}/qemu/${encodeURIComponent(vmid)}/config`)
+    .catch((e: unknown) => {
+      console.warn('[task-api] No size for the disks of a migrating guest:', vmid, e instanceof Error ? e.message : e)
+      return null
+    })
+  planConfigs.set(key, { expiresAt: now + PLAN_CONFIG_TTL_MS, config })
+
+  return config
+}
+
+/** What a running live migration with local disks moves in all; undefined for any other one. */
+async function planOfRunningMigration(connection: PveConn, node: string, status: TaskStatus, upid: string, logs: TaskLogEntry[]): Promise<MigrationPlan | undefined> {
+  const lines = logs.map(l => l?.t || '')
+  if (status.type !== 'qmigrate' || !status.id || !mirrorsLocalDisks(lines)) return undefined
+
+  const config = await planConfig(connection, node, status.id, upid)
+
+  return config ? migrationPlan(lines, config) : undefined
+}
+
+function parseMigrationProgress(logs: TaskLogEntry[], plan?: MigrationPlan): { progress: number; message: string; speed: string; eta: string } {
   if (!logs || !Array.isArray(logs) || logs.length === 0) {
     return { progress: 0, message: 'Starting...', speed: '', eta: '' }
   }
@@ -180,7 +218,10 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
   }
 
   // Regex patterns
-  const transferRegex = /(drive-\S+|scsi\d+|virtio\d+|ide\d+|sata\d+|efidisk\d+):\s*transferred\s+([\d.]+)\s*([a-z_]\w*)\s+of\s+([\d.]+)\s*([a-z_]\w*)\s*\(([\d.]+)%\)(?:\s+in\s+(\d+)s)?/i
+  const transferRegex = new RegExp(
+    String.raw`((?:scsi|virtio|ide|sata|efidisk)\d+|drive-\S+):\s*transferred\s+([\d.]+)\s*([a-z_]\w*)\s+of\s+([\d.]+)\s*([a-z_]\w*)\s*\(([\d.]+)%\)(?:\s+in\s+(${PVE_DURATION}))?`,
+    'i',
+  )
   const diskReadyRegex = /(drive-\S+(?!\S)|scsi\d+(?!\d)|virtio\d+(?!\d)|ide\d+(?!\d)|sata\d+(?!\d)|efidisk\d+(?!\d))\D*(\d[\d.]*)\s*([a-z_]\w*)\b.*ready$/i
   const liveProgressRegex = /migration active.*?transferred\s+([\d.]+)\s*([a-z_]\w*)\s+of\s+([\d.]+)\s*([a-z_]\w*)\s+VM-state,?\s*([\d.]+)\s*([a-z_]\w*)\/s/i
   const avgSpeedRegex = /average migration speed:\s*([\d.]+)\s*([a-z_]\w*)\/s/i
@@ -224,10 +265,10 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
     const transferMatch = transferRegex.exec(text)
 
     if (transferMatch) {
-      const diskName = transferMatch[1]
+      const diskName = transferMatch[1].replace(/^drive-/, '')
       const transferred = parseSize(transferMatch[2], transferMatch[3])
       const total = parseSize(transferMatch[4], transferMatch[5])
-      const timeInSec = transferMatch[7] ? Number.parseInt(transferMatch[7]) : 0
+      const timeInSec = parseDurationSec(transferMatch[7] || '') ?? 0
 
       const existingDisk = state.disks.get(diskName)
       const prevTransferred = existingDisk?.transferredBytes || 0
@@ -287,6 +328,7 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
     // Début migration live
     if (liveStartRegex.test(text)) {
       state.phase = 'live'
+      state.currentSpeed = 0
       state.message = 'Live memory migration...'
       continue
     }
@@ -398,26 +440,21 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
   // Calcul des totaux
   let totalBytes = 0
   let transferredBytes = 0
-  let weightedSpeed = 0
-  let speedCount = 0
 
   state.disks.forEach(disk => {
     totalBytes += disk.totalBytes
     transferredBytes += disk.transferredBytes
-
-    if (disk.speed > 0) {
-      weightedSpeed += disk.speed
-      speedCount++
-    }
   })
 
-  // Ajouter la RAM si en phase live ou après
-  if (state.phase === 'live' || state.phase === 'finalizing' || state.phase === 'completed') {
-    if (state.liveTotalSize > 0) {
-      totalBytes += state.liveTotalSize
-      transferredBytes += state.liveTransferred
-    }
-  }
+  // The disks whose copy has not begun, and the memory, which goes last: a
+  // short transfer may never log its size.
+  plan?.disks.forEach((bytes, name) => {
+    if (!state.disks.has(name)) totalBytes += bytes
+  })
+  const ramBytes = state.liveTotalSize || plan?.ramBytes || 0
+  totalBytes += ramBytes
+  // Zero pages are not counted as transferred: once done, the memory is whole.
+  transferredBytes += state.phase === 'finalizing' || state.phase === 'completed' ? ramBytes : state.liveTransferred
 
   state.totalSize = totalBytes
   state.totalTransferred = transferredBytes
@@ -433,18 +470,15 @@ function parseMigrationProgress(logs: TaskLogEntry[]): { progress: number; messa
 
     // Ajuster selon la phase (la finalisation prend peu de temps)
     if (state.phase === 'finalizing') {
-      progress = Math.max(baseProgress, 95)
+      progress = Math.min(Math.max(baseProgress, 95), 99) // 100 only once Proxmox says it is over
     } else {
       progress = baseProgress * 0.95 // Laisser 5% pour la finalisation
     }
   }
 
-  // Calcul de la vitesse moyenne
-  if (state.averageSpeed > 0) {
-    state.currentSpeed = state.averageSpeed
-  } else if (speedCount > 0) {
-    state.currentSpeed = weightedSpeed / speedCount
-  }
+  // Proxmox copies one disk at a time, then the memory: the speed is the one of
+  // the newest line, never an average with the disks already copied.
+  if (state.averageSpeed > 0) state.currentSpeed = state.averageSpeed
 
   // Calcul ETA
   let eta = -1
@@ -669,9 +703,14 @@ async function taskOutsideVdcScope(
       return sameNode && (await startedByCaller(principal, upid)) ? null : outside()
     }
     const refused = await checkTenantGuestScope(principal.tenantId, connection, connectionId, null, node, task.vmid, true)
-    // null: inside the vDC (or not a vDC tenant). A 503 (scope unverifiable) is returned as is.
+    // null: inside the vDC, or not a vDC tenant. The VMID may still be one given again.
     // 404 is a guest gone (or another tenant's): its destroy task may be ours.
-    if (!refused || (refused.status !== 403 && refused.status !== 404)) return refused
+    if (!refused) {
+      const former = isFormerGuestTask(await tenantGuestEnds(connection, connectionId, principal.tenantId), task.vmid, upidStartSec(upid))
+      return former && !(await startedByCaller(principal, upid)) ? outside() : null
+    }
+    // A 503 (scope unverifiable) is returned as is.
+    if ((refused.status !== 403 && refused.status !== 404)) return refused
     return (await startedByCaller(principal, upid)) ? null : outside()
   } catch {
     return NextResponse.json({ error: 'Unable to verify guest vDC scope' }, { status: 503 })
@@ -736,6 +775,21 @@ function storedTaskResponse(t: StoredTask, node: string) {
   }
 }
 
+/**
+ * The task as its caller may read it: a vDC tenant reads no host name in the
+ * log, the exit status or the failure reason. `upid` and `node` stay whole,
+ * the client sends them back to follow the task.
+ */
+async function taskForCaller<T extends { exitstatus: string | null; failureReason: string | null; message: string; logs: { n: number; t: string }[] }>(task: T) {
+  const hostNames = await tenantHostNames()
+  if (!hostNames) return task
+
+  return {
+    ...redactHostNamesIn(task, ['exitstatus', 'failureReason', 'message'], hostNames),
+    logs: task.logs.map(line => redactHostNamesIn(line, ['t'], hostNames)),
+  }
+}
+
 async function handler(
   req: Request,
   { params, principal }: { params: Promise<{ connectionId: string; node: string; upid: string }>; principal?: Principal }
@@ -768,7 +822,7 @@ async function handler(
     const query = new URL(req.url).searchParams
     if (query.get('tail') === '1') return tailProgressResponse(connection, node, decodedUpid, query.get('from'))
 
-    // Reading a finished migration releases the source lock (SSH qm unlock):
+    // Reading a finished migration releases the source lock (SSH qm/pct unlock):
     // a token only triggers that side effect when it may migrate.
     const mayReleaseMigrationLock = !isToken || !!principal.scopes?.includes('vms:migrate')
 
@@ -783,7 +837,7 @@ async function handler(
       console.error('Failed to fetch task status:', e)
       const stored = await findStoredTask(connectionId, node, decodedUpid)
 
-      if (stored) return NextResponse.json(storedTaskResponse(stored, node))
+      if (stored) return NextResponse.json(await taskForCaller(storedTaskResponse(stored, node)))
 
       return NextResponse.json({ error: `Failed to fetch task status: ${e.message}` }, { status: 500 })
     }
@@ -830,7 +884,7 @@ async function handler(
         const vmid = status?.id || ''
         if (mayReleaseMigrationLock && vmid && (taskType === 'qmigrate' || taskType.includes('migrate'))) {
           await handleSourceVmCleanupAfterMigration({
-            connection, connectionId, node, vmid,
+            connection, connectionId, node, vmid, guestType: taskType === 'vzmigrate' ? 'lxc' : 'qemu',
           })
         }
       } else if (exit.includes('received interrupt') || exit.includes('interrupted by user')) {
@@ -846,7 +900,7 @@ async function handler(
           const vmid = status?.id || ''
           if (mayReleaseMigrationLock && vmid && (taskType === 'qmigrate' || taskType.includes('migrate'))) {
             await handleSourceVmCleanupAfterMigration({
-              connection, connectionId, node, vmid,
+              connection, connectionId, node, vmid, guestType: taskType === 'vzmigrate' ? 'lxc' : 'qemu',
             })
           }
         } else {
@@ -866,7 +920,7 @@ async function handler(
       const taskType = status?.type || ''
 
       if (taskType.includes('migrate') || taskType === 'qmigrate' || taskType === 'vzmigrate') {
-        progressData = parseMigrationProgress(logs)
+        progressData = parseMigrationProgress(logs, await planOfRunningMigration(connection, node, status, decodedUpid, logs))
       } else if (isMoveTaskType(taskType)) {
         progressData = parseMoveTaskProgress(logs, duration)
       } else {
@@ -903,7 +957,7 @@ async function handler(
       logs: truncatedLogs.map(l => ({ n: l?.n || 0, t: l?.t || '' }))
     }
 
-    return NextResponse.json(response)
+    return NextResponse.json(await taskForCaller(response))
   } catch (error: any) {
     console.error('Error in task details API:', error)
 

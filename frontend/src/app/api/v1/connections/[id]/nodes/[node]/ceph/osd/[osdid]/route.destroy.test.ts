@@ -14,7 +14,11 @@ vi.mock('@/lib/proxmox/client', () => ({ pveFetch: vi.fn<(...args: any[]) => Pro
 vi.mock('@/lib/rbac', () => ({ checkPermission: vi.fn<(...args: any[]) => Promise<any>>(), PERMISSIONS: { STORAGE_ADMIN: 'storage.admin' } }))
 vi.mock('@/lib/ssh/node-endpoint', () => ({ resolveNodeSshEndpoint: vi.fn(async () => ({ host: '10.42.0.102', port: 22 })) }))
 vi.mock('@/lib/ssh/verify-node-target', () => ({ verifyNodeTarget: vi.fn(async () => ({ ok: true })), sshTargetError: (_n: string, _t: unknown, f?: string) => f ?? 'unreachable' }))
-vi.mock('@/lib/ceph/detachedPveceph', async (orig) => ({ ...(await orig<typeof import('@/lib/ceph/detachedPveceph')>()), sudoAllows: vi.fn(), runDetached: vi.fn(), followDetachedTask: vi.fn() }))
+// The route asks sudoCheck, which carries the verdict of the sudoAllows mock.
+vi.mock('@/lib/ceph/detachedPveceph', async (orig) => {
+  const sudoAllows = vi.fn()
+  return { ...(await orig<typeof import('@/lib/ceph/detachedPveceph')>()), sudoAllows, sudoCheck: async (...a: unknown[]) => ({ verdict: await sudoAllows(...a) }), runDetached: vi.fn(), followDetachedTask: vi.fn() }
+})
 vi.mock('@/lib/audit', () => ({ audit: vi.fn() }))
 
 import { DELETE } from './route'

@@ -5,8 +5,10 @@ const drawer = (skin: Skin): ThemeComponents => ({
   MuiDrawer: {
     defaultProps: {
       ...(skin === 'bordered' && {
-        PaperProps: {
-          elevation: 0
+        slotProps: {
+          paper: {
+            elevation: 0
+          }
         }
       })
     },

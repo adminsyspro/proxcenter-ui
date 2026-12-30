@@ -4,7 +4,7 @@
  * They are injected into the MUI palette (see lib/theme/globalThemePalette.ts),
  * so every component that reads the palette (background.paper, divider,
  * text.*, primary, alpha(theme.palette...)) follows the theme. The class
- * overrides of components/theme/index.jsx only carry the effects of a theme
+ * overrides of components/theme/index.tsx only carry the effects of a theme
  * (glass, neumorphic shadows, glows, borders), never its colours.
  *
  * The ProxCenter theme ('default') has no tokens: it keeps the core palette.

@@ -21,7 +21,7 @@ describe('verifyNodeTarget', () => {
     const r = await verifyNodeTarget('c1', conn, 'pve1', '203.0.113.10')
     expect(r).toEqual({ ok: true })
     // The probe only reads, so it runs on a cluster outside the license too (roadmap#58).
-    expect(executeSSHMock).toHaveBeenCalledWith('c1', '203.0.113.10', 'hostname -s', undefined, { readOnly: true, asAccount: true })
+    expect(executeSSHMock).toHaveBeenCalledWith('c1', '203.0.113.10', 'hostname -s', undefined, { op: 'connection.test', readOnly: true, asAccount: true })
   })
 
   it('matches on the short label when node is an FQDN', async () => {
@@ -88,5 +88,22 @@ describe('sshTargetError', () => {
   it('has a generic default when no fallback is given for a public target', async () => {
     const { sshTargetError } = await import('./verify-node-target')
     expect(sshTargetError('pve1', '203.0.113.10')).toMatch(/pve1/)
+  })
+
+  // ui#1559: every failure on a private address read as "behind NAT", the
+  // real reason dropped, even for a node ProxCenter had reached the day before.
+  it('keeps the NAT hint for a private target that did not answer, with the reason', async () => {
+    const { sshTargetError } = await import('./verify-node-target')
+    for (const reason of ['connect ETIMEDOUT 10.0.0.5:22', 'connect EHOSTUNREACH 10.0.0.5:22', 'Timed out while waiting for handshake', 'SSH connection timeout (30s)', 'dial tcp 10.0.0.5:22: i/o timeout']) {
+      const message = sshTargetError('pve1', '10.0.0.5', reason)
+      expect(message).toMatch(/private address/)
+      expect(message).toContain(reason)
+    }
+  })
+  it('gives the real reason, without the NAT hint, when a private target answered', async () => {
+    const { sshTargetError } = await import('./verify-node-target')
+    for (const reason of ['All configured authentication methods failed', 'orchestrator connection lost while the command may still be running: fetch failed', 'Failed to start upgrade']) {
+      expect(sshTargetError('pve1', '10.0.0.5', reason)).toBe(reason)
+    }
   })
 })

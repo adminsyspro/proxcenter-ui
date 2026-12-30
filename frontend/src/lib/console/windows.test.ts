@@ -1,13 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   PARK_AFTER_MS,
   consoleKey,
   consoleUrl,
+  openConsolePopup,
   consoleWindows,
   frontWindow,
   guestType,
   initialConsoleWindows,
+  kubectlTarget,
   ranks,
   type ConsoleTarget,
   type ConsoleWindowsAction,
@@ -123,6 +125,27 @@ describe('console windows', () => {
       .toBe('/spice/console.html?connId=c&type=qemu&node=pve1&vmid=101')
   })
 
+  it('consoleUrl tells the page of a vDC tenant to label itself without the host', () => {
+    expect(consoleUrl({ connId: 'c', type: 'qemu', node: 'pve1', vmid: '101' }, true, true))
+      .toBe('/novnc/console.html?connId=c&type=qemu&node=pve1&vmid=101&embedded=1&nohost=1')
+    expect(consoleUrl({ connId: 'c', type: 'qemu', node: 'pve1', vmid: '101', protocol: 'spice' }, false, true))
+      .toBe('/spice/console.html?connId=c&type=qemu&node=pve1&vmid=101&nohost=1')
+  })
+
+  it('openConsolePopup opens that page in a window of its own, with or without the host label', () => {
+    const openSpy = vi.fn()
+    vi.stubGlobal('window', { open: openSpy })
+
+    openConsolePopup({ connId: 'c', type: 'qemu', node: 'pve1', vmid: '101' })
+    openConsolePopup({ connId: 'c', type: 'qemu', node: 'pve1', vmid: '101', protocol: 'spice' }, true)
+
+    expect(openSpy.mock.calls.map(c => [c[0], c[1]])).toEqual([
+      ['/novnc/console.html?connId=c&type=qemu&node=pve1&vmid=101', 'console-101'],
+      ['/spice/console.html?connId=c&type=qemu&node=pve1&vmid=101&nohost=1', 'console-spice-101'],
+    ])
+    vi.unstubAllGlobals()
+  })
+
   it('close removes the window and frees its node for the next one', () => {
     const a = vm('101'), b = vm('102')
     const s = run(open(a), open(b), { type: 'close', key: consoleKey(a) })
@@ -184,3 +207,23 @@ describe('console windows', () => {
     expect(win(s, a).w).toBeGreaterThan(10)
   })
 })
+
+describe('kubectl console windows', () => {
+  it('opens a cluster console as a window of its own, never parked, and never as a popup', () => {
+    const k = kubectlTarget('cl-1', 'prod', 'shop')
+    expect(k).toEqual({ connId: 'cl-1', type: 'kubectl', node: 'kubectl', vmid: 'cl-1', name: 'prod', namespace: 'shop' })
+    let s = run(open(k), open(vm('101')))
+    expect(win(s, k)).toMatchObject({ type: 'kubectl', name: 'prod', namespace: 'shop', link: 'connecting' })
+    s = consoleWindows(s, { type: 'linkUp', key: consoleKey(k) })
+    s = consoleWindows(s, { type: 'minimize', key: consoleKey(k), now: 0 })
+    s = consoleWindows(s, { type: 'park', now: PARK_AFTER_MS })
+    expect(win(s, k).link).toBe('live')
+
+    const popup = vi.fn()
+    vi.stubGlobal('window', { open: popup })
+    openConsolePopup(k)
+    expect(popup).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+})
+

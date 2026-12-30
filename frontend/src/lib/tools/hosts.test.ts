@@ -30,7 +30,8 @@ vi.mock('@/lib/rbac', () => ({
   checkPermission: async () => (h.denied ? { status: 403 } : null),
 }))
 
-import { clearHostsCache, getCveExposureTool, getHaStatusTool, getHostMaintenanceTool, MAX_MAINTENANCE_HOSTS } from './hosts'
+import { clearPveReads } from './pveReads'
+import { getCveExposureTool, getHaStatusTool, getHostMaintenanceTool, MAX_MAINTENANCE_HOSTS } from './hosts'
 
 const node = (name: string, over: Record<string, unknown> = {}) => ({
   connId: 'c1', cluster: 'PVE-PROD', name, status: 'online', cpuPct: 1, memPct: 1, memUsedGb: 1, memTotalGb: 8, ...over,
@@ -59,7 +60,7 @@ beforeEach(() => {
   // a running clock made the remaining days flip between 11 and 12.
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-01T12:00:00Z'))
-  clearHostsCache()
+  clearPveReads()
   h.licensed = true
   h.denied = false
   h.orchestratorFetch.mockReset()
@@ -165,6 +166,13 @@ describe('get_cve_exposure', () => {
     expect(res.mostSevere[0]).toMatchObject({ cve: 'CVE-1', host: 'pve1', fixedIn: '3.0.2' })
     expect(res.perHost.map((p: any) => p.host)).toEqual(['pve1', 'pve2'])
     expect(JSON.stringify(res)).not.toContain('secret')
+  })
+
+  it('keeps the scanner error of a host out of an answer that leaves ProxCenter', async () => {
+    h.orchestratorFetch.mockResolvedValue({ ...scan, nodes: [{ node: 'pve1', error: 'ssh: dial tcp 10.0.0.5:22 refused' }] })
+
+    expect(((await getCveExposureTool.execute({}, ctx())) as any).perHost[0].error).toContain('10.0.0.5')
+    expect(((await getCveExposureTool.execute({}, { ...ctx(), external: true })) as any).perHost[0].error).toBe('This host could not be scanned.')
   })
 
   it('scans once per question and keeps the scan six hours', async () => {

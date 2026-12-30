@@ -202,7 +202,7 @@ export default function HaClusterDashboard() {
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
             <Box>
               <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{t('syncMode')}</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                 {currentSyncStrict ? t('syncStrictDesc') : t('syncAvailabilityDesc')}
               </Typography>
             </Box>

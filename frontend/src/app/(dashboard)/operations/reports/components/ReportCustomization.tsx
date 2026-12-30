@@ -384,8 +384,7 @@ export default function ReportCustomization({ languages }: ReportCustomizationPr
               value={draft.coverSubtitle}
               onChange={e => update('coverSubtitle', e.target.value)}
               placeholder={t('reports.customization.coverSubtitlePlaceholder')}
-              inputProps={{ maxLength: TEXT_LIMITS.coverSubtitle }}
-              InputLabelProps={{ shrink: true }}
+              slotProps={{ htmlInput: { maxLength: TEXT_LIMITS.coverSubtitle }, inputLabel: { shrink: true } }}
               fullWidth
             />
             <TextField
@@ -394,7 +393,7 @@ export default function ReportCustomization({ languages }: ReportCustomizationPr
               value={draft.coverNote}
               onChange={e => update('coverNote', e.target.value)}
               helperText={t('reports.customization.coverNoteHelp')}
-              inputProps={{ maxLength: TEXT_LIMITS.coverNote }}
+              slotProps={{ htmlInput: { maxLength: TEXT_LIMITS.coverNote } }}
               multiline
               minRows={3}
               fullWidth
@@ -414,8 +413,7 @@ export default function ReportCustomization({ languages }: ReportCustomizationPr
               value={draft.headerText}
               onChange={e => update('headerText', e.target.value)}
               helperText={t('reports.customization.headerTextHelp', { appToken: '{app}', reportToken: '{report}' })}
-              inputProps={{ maxLength: TEXT_LIMITS.headerText }}
-              InputLabelProps={{ shrink: true }}
+              slotProps={{ htmlInput: { maxLength: TEXT_LIMITS.headerText }, inputLabel: { shrink: true } }}
               fullWidth
             />
             <TextField
@@ -424,8 +422,7 @@ export default function ReportCustomization({ languages }: ReportCustomizationPr
               value={draft.footerText}
               onChange={e => update('footerText', e.target.value)}
               helperText={t('reports.customization.footerTextHelp')}
-              inputProps={{ maxLength: TEXT_LIMITS.footerText }}
-              InputLabelProps={{ shrink: true }}
+              slotProps={{ htmlInput: { maxLength: TEXT_LIMITS.footerText }, inputLabel: { shrink: true } }}
               fullWidth
             />
             <FormControlLabel
@@ -455,10 +452,9 @@ export default function ReportCustomization({ languages }: ReportCustomizationPr
               minRows={8}
               maxRows={20}
               fullWidth
-              InputProps={{
+              slotProps={{ input: {
                 sx: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: '0.8125rem' },
-              }}
-              inputProps={{ 'aria-label': t('reports.customization.customCss') }}
+              }, htmlInput: { 'aria-label': t('reports.customization.customCss') } }}
               spellCheck={false}
             />
           </CardContent>

@@ -14,6 +14,7 @@ import {
   expandScopes,
   ADMIN_WRITE_SCOPE_IDS, FLEET_SCOPE_IDS,
   readsAdminData,
+  SCOPE_PARTS, PROVIDER_ONLY_SCOPE_IDS, carriesScope, partsOfScope, withScopeParts,
 } from './scopes'
 import { ALL_PERMISSIONS } from '../../../prisma/roleCatalogue'
 
@@ -32,13 +33,16 @@ describe('scope to permission resolver (spec section 7)', () => {
     expect(SCOPE_DEFINITIONS['rbac:read']).toEqual(['admin.rbac.view'])
     expect(SCOPE_DEFINITIONS['users:read']).toEqual(['admin.users.view'])
     expect(SCOPE_DEFINITIONS['identity:read']).toEqual(['admin.apitokens.view', 'admin.settings.view'])
-    expect(READ_SCOPE_IDS).toHaveLength(13)
+    expect(SCOPE_DEFINITIONS['k8s:read']).toEqual(['k8s.view'])
+    expect(SCOPE_DEFINITIONS['mcp:use']).toEqual([])
+    expect(READ_SCOPE_IDS).toHaveLength(15)
     expect(Object.keys(READ_SCOPE_DEFINITIONS)).toEqual(READ_SCOPE_IDS)
   })
 
-  it('offers 32 scopes: 13 read and 19 write', () => {
-    expect(ALL_SCOPE_IDS).toHaveLength(32)
-    expect(WRITE_SCOPE_IDS).toHaveLength(19)
+  it('offers 54 scopes: 15 read and 39 write, 18 of them parts of a whole write scope', () => {
+    expect(ALL_SCOPE_IDS).toHaveLength(54)
+    expect(WRITE_SCOPE_IDS).toHaveLength(39)
+    expect(Object.keys(SCOPE_PARTS).flatMap(partsOfScope)).toHaveLength(18)
     expect(ALL_SCOPE_IDS).toEqual([...READ_SCOPE_IDS, ...WRITE_SCOPE_IDS])
     expect(Object.keys(SCOPE_DEFINITIONS)).toEqual(ALL_SCOPE_IDS)
   })
@@ -46,10 +50,12 @@ describe('scope to permission resolver (spec section 7)', () => {
   // Issue #1360: the admin reads are creator-checked like a write scope, and
   // map only the read-only children of the admin rights.
   it('checks the creator of exactly the admin read scopes, and of every write scope', () => {
-    expect(CREATOR_CHECKED_READ_SCOPE_IDS).toEqual(['tenants:read', 'vdcs:read', 'ipam:read', 'rbac:read', 'users:read', 'identity:read'])
+    expect(CREATOR_CHECKED_READ_SCOPE_IDS).toEqual(['tenants:read', 'vdcs:read', 'ipam:read', 'rbac:read', 'users:read', 'identity:read', 'k8s:read', 'reports:read', 'mcp:use'])
     for (const id of CREATOR_CHECKED_READ_SCOPE_IDS) expect(isCreatorCheckedScope(id), id).toBe(true)
     for (const id of WRITE_SCOPE_IDS) expect(isCreatorCheckedScope(id), id).toBe(true)
-    for (const id of ['vms:read', 'nodes:read', 'reports:read']) expect(isCreatorCheckedScope(id), id).toBe(false)
+    for (const id of ['vms:read', 'nodes:read']) expect(isCreatorCheckedScope(id), id).toBe(false)
+    // Opens what every tenant costs (vDC showback): the creator must hold reports.view.
+    expect(isCreatorCheckedScope('reports:read')).toBe(true)
     expect(isCreatorCheckedScope('nope:read')).toBe(false)
     for (const id of CREATOR_CHECKED_READ_SCOPE_IDS) {
       for (const key of SCOPE_DEFINITIONS[id]) {
@@ -141,7 +147,54 @@ describe('scope to permission resolver (spec section 7)', () => {
       'users:write': ['admin.users.view', 'admin.users'],
       'rbac:write': ['admin.rbac.view', 'admin.rbac'],
       'identity:write': ['admin.apitokens.view', 'admin.apitokens', 'admin.settings.view', 'admin.settings.identity'],
+      'k8s:write': ['k8s.view', 'k8s.manage', 'k8s.namespaces'],
+      'k8s:provision': ['k8s.view', 'k8s.provision'],
+      'storage:upload': ['storage.view', 'storage.content', 'storage.upload', 'connection.view'],
+      'storage:config': ['storage.view', 'storage.content', 'connection.view', 'connection.manage', 'backup.view'],
+      'storage:delete': ['storage.view', 'storage.content', 'storage.delete', 'connection.view'],
+      'vdcs:manage': ['admin.settings.view', 'admin.settings.vdcs'],
+      'vdcs:evpn': ['admin.settings.view', 'admin.settings.vdcs'],
+      'vdcs:policies': ['admin.settings.view', 'admin.settings.vdcs'],
+      'vdcs:delete': ['admin.settings.view', 'admin.settings.vdcs'],
+      'tenants:manage': ['admin.tenants.view', 'admin.tenants'],
+      'tenants:members': ['admin.tenants.view', 'admin.tenants'],
+      'tenants:delete': ['admin.tenants.view', 'admin.tenants'],
+      'users:create': ['admin.users.view', 'admin.users'],
+      'users:update': ['admin.users.view', 'admin.users'],
+      'users:delete': ['admin.users.view', 'admin.users'],
+      'rbac:assign': ['admin.rbac.view', 'admin.rbac'],
+      'rbac:revoke': ['admin.rbac.view', 'admin.rbac'],
+      'identity:accounts': ['admin.apitokens.view', 'admin.apitokens'],
+      'identity:tokens': ['admin.apitokens.view', 'admin.apitokens'],
+      'identity:idp': ['admin.settings.view', 'admin.settings.identity'],
     })
+  })
+
+  // Issue #1637: a part is a narrower grant than its whole, never a wider one.
+  it('a part carries no permission its whole does not, and the whole stands for all its parts', () => {
+    for (const whole of Object.keys(SCOPE_PARTS)) {
+      const wholeKeys = expandScopes([whole])
+      for (const part of partsOfScope(whole)) {
+        expect([...expandScopes([part])].filter(key => !wholeKeys.has(key)), part).toEqual([])
+        expect(carriesScope([whole], part), part).toBe(true)
+        expect(carriesScope([part], whole), part).toBe(false)
+        expect(isCreatorCheckedScope(part), part).toBe(true)
+      }
+      expect(carriesScope(partsOfScope(whole), whole), whole).toBe(false)
+    }
+    expect(carriesScope(['storage:upload'], 'storage:delete')).toBe(false)
+    expect(partsOfScope('vms:write')).toEqual([])
+    expect(partsOfScope('constructor')).toEqual([])
+    expect(withScopeParts(['rbac:read', 'rbac:write'])).toEqual(['rbac:read', 'rbac:write', 'rbac:assign', 'rbac:revoke'])
+  })
+
+  it('a part keeps the limits of its whole: fleet-wide, provider only', () => {
+    for (const whole of Object.keys(SCOPE_PARTS)) {
+      for (const part of partsOfScope(whole)) {
+        expect(FLEET_SCOPE_IDS.includes(part), part).toBe(FLEET_SCOPE_IDS.includes(whole))
+        expect(PROVIDER_ONLY_SCOPE_IDS.includes(part), part).toBe(PROVIDER_ONLY_SCOPE_IDS.includes(whole))
+      }
+    }
   })
 
   it('vms:nic is the one write scope that carries the NIC mac and vlan keys (roadmap#265)', () => {
@@ -165,8 +218,9 @@ describe('scope to permission resolver (spec section 7)', () => {
       // Service accounts, their tokens and the tenant IdP connections (issue #1404).
       'identity:write': ['admin.apitokens.view', 'admin.apitokens', 'admin.settings.view', 'admin.settings.identity'],
     }
-    expect(Object.keys(ADMIN_KEYS)).toEqual([...ADMIN_WRITE_SCOPE_IDS])
-    const allowedAdmin = (scope: string, key: string) => (ADMIN_KEYS[scope] ?? []).includes(key)
+    expect(withScopeParts(Object.keys(ADMIN_KEYS))).toEqual([...ADMIN_WRITE_SCOPE_IDS])
+    const wholeOf = (scope: string) => Object.keys(SCOPE_PARTS).find(whole => partsOfScope(whole).includes(scope)) ?? scope
+    const allowedAdmin = (scope: string, key: string) => (ADMIN_KEYS[wholeOf(scope)] ?? []).includes(key)
     const forbidden = (key: string) =>
       key.startsWith('admin.') ||
       key.startsWith('automation.') ||
@@ -192,7 +246,9 @@ describe('scope to permission resolver (spec section 7)', () => {
   })
 
   it('flags the destructive scopes', () => {
-    expect([...DESTRUCTIVE_SCOPE_IDS]).toEqual(['vms:delete', 'backups:delete'])
+    expect([...DESTRUCTIVE_SCOPE_IDS]).toEqual([
+      'vms:delete', 'backups:delete', 'k8s:provision', 'storage:delete', 'vdcs:delete', 'tenants:delete', 'users:delete',
+    ])
     for (const id of DESTRUCTIVE_SCOPE_IDS) expect(isWriteScope(id)).toBe(true)
   })
 
@@ -200,9 +256,10 @@ describe('scope to permission resolver (spec section 7)', () => {
     expect(expandScopes(['vms:snapshot'])).toEqual(new Set(['vm.view', 'connection.view', 'vm.snapshot']))
   })
 
-  it('the admin write scopes are the fleet scopes, and readsAdminData covers them with the admin read scopes', () => {
-    expect([...ADMIN_WRITE_SCOPE_IDS]).toEqual(['vdcs:write', 'tenants:write', 'users:write', 'rbac:write', 'identity:write'])
-    expect([...FLEET_SCOPE_IDS]).toEqual([...ADMIN_WRITE_SCOPE_IDS])
+  it('the fleet scopes are the admin write scopes and the Kubernetes ones, and readsAdminData covers the admin ones with the admin read scopes', () => {
+    expect([...ADMIN_WRITE_SCOPE_IDS]).toEqual(withScopeParts(['vdcs:write', 'tenants:write', 'users:write', 'rbac:write', 'identity:write']))
+    // A Kubernetes cluster belongs to a tenant, not to a connection.
+    expect([...FLEET_SCOPE_IDS]).toEqual([...ADMIN_WRITE_SCOPE_IDS, 'k8s:read', 'k8s:write', 'k8s:provision'])
     for (const id of ADMIN_WRITE_SCOPE_IDS) {
       expect(isWriteScope(id), id).toBe(true)
       expect(readsAdminData(id), id).toBe(true)

@@ -95,7 +95,8 @@ export async function openBackup<T = unknown>(raw: string, passphrase: string): 
 
   let plain: Buffer
   try {
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.iv, 'base64'))
+    // A truncated tag is refused instead of checked on its prefix (Node 24).
+    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.iv, 'base64'), { authTagLength: 16 })
     decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'))
     plain = Buffer.concat([decipher.update(Buffer.from(envelope.data, 'base64')), decipher.final()])
   } catch {

@@ -18,6 +18,10 @@ describe('getDateLocale', () => {
     expect(getDateLocale('zh-CN')).toBe('zh-CN')
   })
 
+  it('maps "zh-TW" to "zh-TW"', () => {
+    expect(getDateLocale('zh-TW')).toBe('zh-TW')
+  })
+
   it('maps "ko" to "ko-KR"', () => {
     expect(getDateLocale('ko')).toBe('ko-KR')
   })

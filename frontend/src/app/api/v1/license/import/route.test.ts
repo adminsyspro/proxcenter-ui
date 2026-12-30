@@ -34,7 +34,7 @@ describe('POST /api/v1/license/import', () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ id: 'imp-1', license_id: 'LIC-1' }) })
     const res = await callRoute(await importPOST(), { body: { license: 'BLOB', connection_id: 'c-a' } })
     expect(res.status).toBe(200)
-    expect((await readJson(res)).id).toBe('imp-1')
+    expect((await readJson(res) as { id: string }).id).toBe('imp-1')
     const sent = JSON.parse(fetchMock.mock.calls[0][1].body)
     expect(sent).toEqual({ license: 'BLOB', connection_id: 'c-a' })
   })

@@ -27,6 +27,29 @@ export function buildStopCopyCmd(devices: string[]): string {
   return parts.join("; ")
 }
 
+/** What buildEndCopyCmd prints once nothing writes the target any more. */
+export const COPY_STOPPED = "copy-stopped"
+/** Budget of buildEndCopyCmd, which gives up by itself after about 20 s. */
+export const END_COPY_TIMEOUT_MS = 60_000
+
+/**
+ * End the block apply writing `targetDev` and confirm it is gone. A copy given
+ * up on this side (SSH cut, inactivity guard) can still run on the node, and its
+ * late writes would land over a resumed copy or a later delta. It matches the
+ * dd, and the shell that runs one dd per extent, on the target they write, never
+ * on the NBD device: that one may already serve another job. A dd that does not
+ * end is waiting for its source, hence the KILL after 10 s.
+ */
+export function buildEndCopyCmd(targetDev: string): string {
+  // Wider than DEVICE_RE: an LVM name may hold a "+", a ZFS one a ":".
+  if (!/^\/dev\/[A-Za-z0-9/_.:+-]+$/.test(targetDev)) throw new Error(`cannot check for a copy still running to ${targetDev}`)
+  const dev = targetDev.replace(/[.+]/g, "[$&]")
+  return `p="[d]d if='?/dev/nbd[0-9]+'? of='?${dev}'? "; pkill -f "$p"; i=0; ` +
+    // Only pgrep's "no match" (1) is a confirmation, never one of its errors.
+    `while :; do pgrep -f "$p" >/dev/null; [ $? -eq 1 ] && { echo ${COPY_STOPPED}; exit 0; }; ` +
+    `i=$((i+1)); [ $i -eq 10 ] && pkill -KILL -f "$p"; [ $i -ge 20 ] && { echo copy-still-running; exit 1; }; sleep 1; done`
+}
+
 /**
  * Watch a running command: once `cancelled()` turns true, call `stop` once.
  * `fired()` tells the caller the command ended because of it; `done()` ends

@@ -309,6 +309,8 @@ function makeProps(overrides: Partial<InventoryDialogsProps> = {}): InventoryDia
     setMigConvertToQcow2: vi.fn(),
     migDiskPaths: '',
     setMigDiskPaths: vi.fn(),
+    migCpuType: 'x86-64-v2-AES',
+    setMigCpuType: vi.fn(),
     migTempStorage: '',
     setMigTempStorage: vi.fn(),
     migV2vRoot: '',
@@ -1063,6 +1065,15 @@ describe('InventoryDialogs', () => {
     expect(screen.getByText('Upgrade Plan')).toBeInTheDocument()
   })
 
+  it('upgradeDialog: names the source hypervisor and shows its logo', () => {
+    const props = makeProps({ upgradeDialogOpen: true, esxiMigrateVm: { vmid: 'vm1', name: 'web', connId: 'nx1', connName: 'nx', hostType: 'nutanix' } })
+    renderWithProviders(<InventoryDialogs {...props} />)
+
+    expect(screen.getByText('Nutanix → Proxmox VE')).toBeInTheDocument()
+    const dialog = screen.getByText('Enterprise Plan Required').closest('[role="dialog"]') as HTMLElement
+    expect(dialog.querySelector('img')).toHaveAttribute('src', '/images/nutanix-logo.svg')
+  })
+
   // 15. confirmAction
   it('confirmAction dialog: shows title and message; OK button fires onConfirm', () => {
     const onConfirm = vi.fn().mockResolvedValue(undefined)
@@ -1367,8 +1378,48 @@ describe('migration dialog options', () => {
     expect(within(panel).getByTestId('mig-convert-guest-missing').textContent).toContain('turn off "Convert the guest at cutover"')
   })
 
+  it('holds the launch while the node has no room to convert the guest, and releases it once checked again', async () => {
+    const GB = 1024 ** 3
+    let freeBytes = 0
+    server.use(
+      http.post('*/api/v1/migrations/preflight', async ({ request }) => {
+        const body = await request.json() as any
+        return HttpResponse.json({
+          ok: true, missing: [], kind: 'vddk', vddkSetupAvailable: true, libdir: '/usr/lib/openvddk',
+          guestConversion: { linux: [], windows: [], space: { ok: freeBytes >= 2 * GB, dir: '/var/tmp', freeBytes, requiredBytes: 2 * GB } },
+          space: { storage: body.targetStorage, availableBytes: 100 * GB, requiredBytes: body.requiredDiskBytes, sufficient: true },
+        })
+      }),
+    )
+    renderWithProviders(
+      <OptionsHarness
+        vm={WARM_VM}
+        dialogOverrides={{
+          migType: 'warm', migConvertGuest: true, migTargetStorage: 'san-lvm', migStorages: [THICK_LVM, ZFS],
+          migTargetConn: CONN_ID, migTargetNode: NODE_NAME,
+          esxiMigrateVm: { ...WARM_VM, status: 'poweredOn' },
+          migPveConnections: [{ id: CONN_ID, name: 'pve-lab', sshEnabled: true }],
+        }}
+      />,
+    )
+    fireEvent.click(screen.getByText('harness-open-single'))
+    const row = await screen.findByTestId('mig-convert-guest-space')
+    expect(row.textContent).toContain('/var/tmp: 0.0 GB free, 2.0 GB needed')
+    expect(row.textContent).toContain('turn off "Convert the guest at cutover"')
+    expect(screen.getByTestId('mig-warm-prereqs').textContent).toContain('cannot run this warm migration')
+    expect(screen.queryByTestId('mig-convert-guest-ready')).toBeNull()
+    expect(screen.getByRole('button', { name: /^Review$/ })).toBeDisabled()
+
+    freeBytes = 9 * GB
+    fireEvent.click(within(row).getByRole('button', { name: 'Check again' }))
+    expect((await screen.findByTestId('mig-convert-guest-ready')).textContent).toContain('ready, 9.0 GB free in /var/tmp')
+    expect(screen.queryByTestId('mig-convert-guest-space')).toBeNull()
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Review$/ })).toBeEnabled())
+  })
+
   it('shows a green checklist with both checks passed when nothing is missing', async () => {
     server.use(
+      http.get(`*/api/v1/vmware/${CONN_ID}/vms/:vmid`, () => HttpResponse.json({ data: { disks: [], guestDisks: [{ path: 'C:\\', freeBytes: 1e10 }, { path: '/', freeBytes: 1e10 }] } })),
       http.post('*/api/v1/migrations/preflight', async ({ request }) => {
         const body = await request.json() as any
         return HttpResponse.json({
@@ -1389,7 +1440,7 @@ describe('migration dialog options', () => {
     )
     fireEvent.click(screen.getByText('harness-open-single'))
     const panel = await screen.findByTestId('mig-warm-prereqs')
-    expect(panel.className).toContain('MuiAlert-standardSuccess')
+    expect(panel.className).toContain('MuiAlert-colorSuccess')
     expect(within(panel).getByText(/is ready for warm migration/)).toBeTruthy()
     expect(within(panel).getByTestId('mig-warm-prereq-runtime').textContent).toContain('OpenVDDK 0.7.5 found')
     expect(within(panel).getByTestId('mig-convert-guest-ready').textContent).toContain('ready')
@@ -1695,6 +1746,37 @@ describe('migration dialog options', () => {
     renderWithProviders(<InventoryDialogs {...bulkProps('warm')} />)
     expect(screen.queryByText('Temporary Storage')).not.toBeInTheDocument()
     expect(screen.queryByText(/Insufficient space/)).not.toBeInTheDocument()
+  })
+
+  // #1575: an offline migration from vCenter offers the guest conversion; off,
+  // virt-v2v never runs, so its packages stop being asked for.
+  it('offers the guest conversion on a cold vCenter migration and drops the virt-v2v packages when it is off', () => {
+    const missingV2v = { ...PREFLIGHT_TEMP_TOO_SMALL, virtV2vInstalled: false }
+    const props = (migConvertGuest: boolean) => makeProps({
+      esxiMigrateVm: VCENTER_VM, migType: 'cold', migConvertGuest, migTempStorage: '/tmp', vcenterPreflight: missingV2v,
+    })
+    const { unmount } = renderWithProviders(<InventoryDialogs {...props(true)} />)
+    expect(screen.getByText('Convert the guest')).toBeInTheDocument()
+    expect(screen.getByTestId('mig-convert-guest').querySelector('input')).toBeChecked()
+    expect(screen.getByText('virt-v2v')).toBeInTheDocument()
+    unmount()
+
+    renderWithProviders(<InventoryDialogs {...props(false)} />)
+    expect(screen.getByTestId('mig-convert-guest').querySelector('input')).not.toBeChecked()
+    expect(screen.queryByText('virt-v2v')).not.toBeInTheDocument()
+    // the disks are still downloaded there, so the temporary storage stays
+    expect(screen.getAllByText('Temporary Storage').length).toBeGreaterThan(0)
+  })
+
+  it('offers the cold switch on a direct ESXi host for a Windows guest only', () => {
+    const { unmount } = renderWithProviders(<InventoryDialogs {...makeProps({ esxiMigrateVm: ESXI_VM, migType: 'cold' })} />)
+    expect(screen.queryByTestId('mig-convert-guest')).not.toBeInTheDocument()
+    unmount()
+
+    renderWithProviders(<InventoryDialogs {...makeProps({
+      esxiMigrateVm: { ...ESXI_VM, hostType: 'vmware', guestOS: 'Microsoft Windows Server 2022 (64-bit)' }, migType: 'cold',
+    })} />)
+    expect(screen.getByText('Convert the guest')).toBeInTheDocument()
   })
 
   it('forwards convertDisksToQcow2=true in the single-VM migration request', async () => {
@@ -2390,7 +2472,7 @@ describe('bulk migration batch on the server', () => {
 
     it('is on the log panel of a single migration too, without VM names', async () => {
       renderWithProviders(<InventoryDialogs {...makeProps({
-        esxiMigrateVm: { vmid: 'vm-9', name: 'web-1', status: 'poweredOff', hostType: 'vmware', connectionId: 'esxi-1' }, migJobId: 'job-1',
+        esxiMigrateVm: { vmid: 'vm-9', name: 'web-1', status: 'poweredOff', hostType: 'vmware', connId: 'esxi-1', connName: 'ESXi1' }, migJobId: 'job-1',
         migJob: { id: 'job-1', status: 'transferring', progress: 20, logs: [{ ts: at(4), level: 'info', msg: 'copying' }] },
       })} />)
       fireEvent.click(await screen.findByTestId('copy-migration-logs'))

@@ -13,7 +13,11 @@ vendor: ProxCenter
 homepage: https://proxcenter.io
 license: Commercial
 depends:
-  - postgresql (>= 15)
+  # The local PostgreSQL, configured before this package so that the postinst
+  # can prepare the database. A server that uses a dedicated PostgreSQL
+  # installs postgresql-client instead (pg_dump, pg_restore, psql), then can
+  # remove the local server without removing ProxCenter.
+  - postgresql (>= 15) | postgresql-client (>= 15)
   - adduser
   - openssl
   - iproute2
@@ -30,6 +34,9 @@ contents:
     type: tree
   - src: ${HERE}/bin/frontend-prestart
     dst: /usr/lib/proxcenter/frontend/bin/prestart
+    file_info: {mode: 0755}
+  - src: ${HERE}/bin/database-guard
+    dst: /usr/lib/proxcenter/frontend/bin/database-guard
     file_info: {mode: 0755}
   - src: /var/lib/proxcenter/frontend/data
     dst: /usr/lib/proxcenter/frontend/data

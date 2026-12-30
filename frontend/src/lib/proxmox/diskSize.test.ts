@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { GIB, parsePveSize, pveDriveSize } from './diskSize'
+import { GIB, formatPveSize, parsePveSize, pveDriveSize } from './diskSize'
 
 describe('parsePveSize', () => {
   it.each([
@@ -37,5 +37,19 @@ describe('pveDriveSize', () => {
   it('returns 0 without a size option', () => {
     expect(pveDriveSize('none,media=cdrom')).toBe(0)
     expect(pveDriveSize(undefined)).toBe(0)
+  })
+})
+
+describe('formatPveSize', () => {
+  it.each([
+    [528 * 1024, '528K'],
+    [20 * GIB, '20G'],
+    [2 * 1024 ** 4, '2T'],
+    [1.5 * GIB, '1536M'],
+    [1048577, '1048577'],
+    [0, '0'],
+  ])('writes %s as %s', (bytes, size) => {
+    expect(formatPveSize(bytes)).toBe(size)
+    expect(parsePveSize(size)).toBe(bytes)
   })
 })

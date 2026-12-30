@@ -310,9 +310,9 @@ return `${mins}m`
       <CardContent sx={{ p: 1.5 }}>
         {/* Header seulement pour les Clusters (pas pour les VMs ni les hosts) */}
         {!showConsole && !hostInfo ? (
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1, gap: 1, flexWrap: 'wrap' }}>
-            <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: 'wrap' }}>
-              {kindLabel !== 'DATASTORE' && <Typography fontWeight={500}>{t('inventory.summary')}</Typography>}
+          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1, gap: 1, flexWrap: 'wrap' }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              {kindLabel !== 'DATASTORE' && <Typography sx={{ fontWeight: 500 }}>{t('inventory.summary')}</Typography>}
               <Chip size="small" label={kindLabel} variant="outlined" />
               {kindLabel !== 'DATASTORE' && (vmState ? (
                 <Chip

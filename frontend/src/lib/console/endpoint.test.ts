@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // The IaaS tenant gate of the routes driven here is covered by lib/tenant/iaasGuard.routes.test.ts (roadmap#189).
 vi.mock("@/lib/tenant/iaasGuard", () => ({ denyIaasTenant: async () => null }))
+// The grant of the console (roadmap#298) has its own tests (rightsCheck.test.ts).
+vi.mock('@/lib/console/rightsCheck', () => ({ createConsoleGrant: async () => ({ id: 'g1' }) }))
 
 import { pveFetch } from '../proxmox/client'
 import { setNodeIps, incrementFailures } from '../cache/nodeIpCache'

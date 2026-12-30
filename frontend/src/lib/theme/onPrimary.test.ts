@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { deepmerge } from '@mui/utils'
-import { createTheme, lighten, darken, getContrastRatio } from '@mui/material/styles'
+import { createTheme, lighten, darken, getContrastRatio, type ThemeOptions } from '@mui/material/styles'
 
 import defaultCoreTheme from '@core/theme'
 
@@ -90,7 +90,7 @@ describe('contrast maths', () => {
 })
 
 describe('theme primary.contrastText', () => {
-  // Mirrors components/theme/index.jsx: the branded primary is merged over the
+  // Mirrors components/theme/index.tsx: the branded primary is merged over the
   // core theme with main/light/dark only, leaving contrastText to MUI. This
   // locks that behaviour: hardcoding contrastText in colorSchemes.js would send
   // white text back onto light primaries, which is issue #460.
@@ -111,7 +111,7 @@ describe('theme primary.contrastText', () => {
       cssVariables: { colorSchemeSelector: 'data' }
     }
 
-    return createTheme(deepmerge(defaultCoreTheme({ skin: 'default' }, 'light', 'ltr'), branded))
+    return createTheme(deepmerge<ThemeOptions>({}, deepmerge(defaultCoreTheme({ skin: 'default' }, 'light', 'ltr'), branded)))
   }
 
   it.each([...DARK_ENOUGH_FOR_WHITE, ...TOO_LIGHT_FOR_WHITE])(

@@ -3,6 +3,7 @@
  */
 
 import { MIGRATION_CPU_TYPE_DEFAULT } from "./cpu-type"
+import { toPveVmName } from "./pveVmName"
 import { decodeXmlText } from "@/lib/vmware/soap"
 import { applyHardwareOverrides, buildNetValue, resolveNicTarget, targetNicMac, type MigrationTargetOverrides } from "./target-overrides"
 
@@ -22,29 +23,12 @@ export interface V2vVmConfig {
   hasVtpm?: boolean
 }
 
-function trimDotsAndDashes(value: string): string {
-  let start = 0
-  let end = value.length
-  while (start < end && (value[start] === '.' || value[start] === '-')) start++
-  while (end > start && (value[end - 1] === '.' || value[end - 1] === '-')) end--
-  return value.slice(start, end)
-}
-
 /**
- * Sanitize VM name for Proxmox DNS compatibility:
- * - Replace non-alphanumeric (except . and -) with -
- * - Collapse consecutive dashes
- * - Trim leading/trailing dashes and dots
- * - Max 63 chars
+ * The VM name from the virt-v2v domain XML: a disk extension virt-v2v kept
+ * from the disk file name goes, the rest follows PVE's name grammar.
  */
 function sanitizeName(raw: string): string {
-  let name = trimDotsAndDashes(raw
-    .replace(/\.(vhdx|vhd|vmdk|qcow2|raw|img|vdi)$/i, '') // strip disk extensions
-    .replaceAll(/[^a-zA-Z0-9.\-]/g, '-')
-    .replaceAll(/-{2,}/g, '-'))
-    .substring(0, 63)
-
-  return name || 'vm'
+  return toPveVmName(raw.replace(/\.(vhdx|vhd|vmdk|qcow2|raw|img|vdi)$/i, ''))
 }
 
 /**

@@ -95,6 +95,35 @@ describe('LogsTab', () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => u === '/api/v1/connections/c1/ceph/log?node=pve2')).toBe(true))
   })
 
+  it('never shows the lines of the node before under the name of a node that cannot be read, and lets another be picked (ui#1617)', async () => {
+    const lines = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url: string) => {
+      if (new URL(url, 'http://x').searchParams.get('node') === 'pve2') return { ok: false, status: 500, json: async () => ({ error: 'binary not installed: /usr/bin/ceph-mon' }) }
+      return lines(url)
+    })
+    renderWithProviders(<LogsTab conn='c1' />)
+    await waitFor(() => expect(rows()).toHaveLength(3))
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Node' }))
+    fireEvent.click(await screen.findByRole('option', { name: /pve2/ }))
+    expect(await screen.findByText('The Ceph log could not be read.')).toBeInTheDocument()
+    expect(screen.queryAllByRole('row').filter(r => r.getAttribute('data-id'))).toHaveLength(0)
+    expect(screen.getByRole('combobox', { name: 'Node' })).toHaveTextContent('pve2')
+
+    // The picker stays: back to the node that answers.
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Node' }))
+    fireEvent.click(await screen.findByRole('option', { name: /pve1/ }))
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    expect(screen.queryByText('The Ceph log could not be read.')).not.toBeInTheDocument()
+  })
+
+  it('says the log could not be read, with no node to pick, when no node can serve it', async () => {
+    fetchMock.mockImplementation(async () => ({ ok: false, status: 500, json: async () => ({ error: 'No online node' }) }))
+    renderWithProviders(<LogsTab conn='c1' />)
+    expect(await screen.findByText('The Ceph log could not be read.')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Node' })).toHaveAttribute('aria-disabled', 'true')
+  })
+
   it('fits the page as the Events page does: the grid sits in a slot of its own and pages its lines', async () => {
     renderWithProviders(<LogsTab conn='c1' />)
     await waitFor(() => expect(rows()).toHaveLength(3))

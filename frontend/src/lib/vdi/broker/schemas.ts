@@ -1,6 +1,6 @@
 /**
  * Messages of the /broker/v1 routes (roadmap#285, lot 1a). The routes parse
- * request bodies with these schemas, and scripts/gen-broker-schema.mjs turns
+ * request bodies with these schemas, and scripts/gen-broker-schema.ts turns
  * them into broker-v1.schema.json, which schema.test.ts holds equal to the
  * portal's contract (proxcenter-vdi, contract/broker-v1.schema.json).
  *

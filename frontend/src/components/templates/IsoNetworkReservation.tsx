@@ -65,9 +65,9 @@ export default function IsoNetworkReservation({
 
   return (
     <Box sx={{ mt: 2.5, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1.5, bgcolor: (theme) => alpha(theme.palette.warning.main, 0.04) }}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
         <Box component="i" className="ri-flashlight-line" sx={{ fontSize: 18, color: 'warning.main' }} />
-        <Typography variant="subtitle2" fontWeight={700}>{t('templates.deploy.iso.networkReservationTitle')}</Typography>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{t('templates.deploy.iso.networkReservationTitle')}</Typography>
         {loading && <CircularProgress size={14} sx={{ ml: 'auto' }} />}
       </Stack>
       <Alert severity="warning" variant="outlined" sx={{ mb: 1.5, fontSize: '0.8rem' }} icon={<i className="ri-information-line" style={{ fontSize: 16 }} />}>
@@ -115,14 +115,14 @@ export default function IsoNetworkReservation({
           label={t('templates.deploy.iso.staticGateway')}
           value={subnet.gateway}
           fullWidth
-          InputProps={{ readOnly: true }}
+          slotProps={{ input: { readOnly: true } }}
         />
         <TextField
           size="small"
           label={t('templates.deploy.iso.staticDns')}
           value={(subnet.dnsServers || []).join(', ')}
           fullWidth
-          InputProps={{ readOnly: true }}
+          slotProps={{ input: { readOnly: true } }}
           placeholder="—"
         />
       </Box>

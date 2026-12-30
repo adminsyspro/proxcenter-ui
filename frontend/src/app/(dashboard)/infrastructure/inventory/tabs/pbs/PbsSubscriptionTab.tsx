@@ -129,7 +129,7 @@ export default function PbsSubscriptionTab({ pbsId }: PbsSubscriptionTabProps) {
           flexWrap: 'wrap',
         }}
       >
-        <Typography fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
           <i className="ri-vip-crown-line" style={{ fontSize: 18, opacity: 0.7 }} />
           {t('inventory.pbsTabSubscription')}
         </Typography>
@@ -225,7 +225,7 @@ export default function PbsSubscriptionTab({ pbsId }: PbsSubscriptionTabProps) {
                       {t('inventory.pbsSubscriptionKey')}
                     </TableCell>
                     <TableCell>
-                      <Stack direction="row" spacing={1} alignItems="center">
+                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                         <Typography variant="body2">
                           {maskKey(sub.key, showKey)}
                         </Typography>

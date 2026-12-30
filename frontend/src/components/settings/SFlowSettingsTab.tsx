@@ -76,7 +76,7 @@ const SUMMARY_STATES: TelemetryState[] = ['receiving', 'awaiting', 'missing', 'i
 function DialogLine({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: '200px minmax(0, 1fr)', alignItems: 'center', gap: 2, py: 0.75 }}>
-      <Typography variant='body2' color='text.secondary'>{label}</Typography>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>{label}</Typography>
       <Box sx={{ minWidth: 0 }}>{children}</Box>
     </Box>
   )
@@ -171,11 +171,11 @@ export default function SFlowSettingsTab() {
     agentsBody = (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, pb: 2 }}>
         <CircularProgress size={16} />
-        <Typography variant='body2' color='text.secondary'>{t('common.loading')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('common.loading')}</Typography>
       </Box>
     )
   } else if (nodeAgents.length === 0) {
-    agentsBody = <Typography variant='body2' color='text.secondary' sx={{ px: 2, pb: 2 }} data-testid='sflow-no-node'>{t('settings.sflow.noNode')}</Typography>
+    agentsBody = <Typography variant='body2' sx={{ color: 'text.secondary', px: 2, pb: 2 }} data-testid='sflow-no-node'>{t('settings.sflow.noNode')}</Typography>
   } else {
     agentsBody = (
       <TableContainer sx={{ px: 1, pb: 1.5 }}>
@@ -196,7 +196,7 @@ export default function SFlowSettingsTab() {
                     <TableCell colSpan={10} sx={{ py: 0.5, border: 0, bgcolor: 'action.hover' }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <i className='ri-server-line' style={{ fontSize: 13, opacity: 0.6 }} aria-hidden />
-                        <Typography variant='caption' fontWeight={700} color='text.secondary' sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>{connName}</Typography>
+                        <Typography variant='caption' sx={{ fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5 }}>{connName}</Typography>
                         <Chip label={t('settings.sflow.nodes', { count: rows.length })} size='small' variant='outlined' sx={{ height: 18, fontSize: '0.6rem' }} />
                       </Box>
                     </TableCell>
@@ -228,7 +228,7 @@ export default function SFlowSettingsTab() {
                         <Tooltip title={verdict?.detail || (chip.kind === 'configured' && agent.sflowConfigured ? t('networkFlows.telemetryNotEvaluated') : '')}>
                           <Chip data-testid={`telemetry-${agent.node}`} data-state={chip.kind} label={t(`networkFlows.${chip.labelKey}`)} size='small' color={chip.color} variant={chip.variant} sx={{ height: 20, fontSize: '0.65rem' }} />
                         </Tooltip>
-                        {agent.portMapError && <Typography variant='caption' display='block' sx={{ color: 'warning.main', fontSize: '0.65rem', mt: 0.25 }}>{agent.portMapError}</Typography>}
+                        {agent.portMapError && <Typography variant='caption' sx={{ display: 'block', color: 'warning.main', fontSize: '0.65rem', mt: 0.25 }}>{agent.portMapError}</Typography>}
                       </TableCell>
                       <TableCell sx={{ py: 0.75, fontSize: '0.75rem', color: 'text.secondary' }}>{agent.sflowTarget || '-'}</TableCell>
                       <TableCell sx={{ py: 0.75, fontSize: '0.75rem', color: 'text.secondary' }}>{agent.sflowSampling ? `1:${agent.sflowSampling}` : '-'}</TableCell>
@@ -263,13 +263,13 @@ export default function SFlowSettingsTab() {
 
   return (
     <Box data-testid='sflow-settings' sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <Typography variant='body2' color='text.secondary'>{t('settings.sflow.description')}</Typography>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('settings.sflow.description')}</Typography>
 
       {collectorOff && (
         <Alert severity='warning' data-testid='sflow-collector-off'>
           <AlertTitle sx={{ fontWeight: 700 }}>{t('networkFlows.collectorOffTitle')}</AlertTitle>
           <Typography variant='body2'>{t('networkFlows.collectorOffDesc')}</Typography>
-          <Typography variant='caption' color='text.secondary'>{t('networkFlows.collectorOffHint')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('networkFlows.collectorOffHint')}</Typography>
         </Alert>
       )}
 
@@ -278,7 +278,7 @@ export default function SFlowSettingsTab() {
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, px: 2, py: 1.5 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
               <i className='ri-radar-line' style={{ fontSize: 16 }} aria-hidden />
-              <Typography variant='subtitle2' fontWeight={700}>{t('networkFlows.sflowAgents')}</Typography>
+              <Typography variant='subtitle2' sx={{ fontWeight: 700 }}>{t('networkFlows.sflowAgents')}</Typography>
               <Chip label={nodeAgents.length} size='small' sx={{ height: 20, fontSize: '0.65rem', fontWeight: 700 }} />
               {collectorOn && summary.map(state => {
                 const chip = telemetryChip({ hasOvs: true, sflowConfigured: true }, { state } as Parameters<typeof telemetryChip>[1], true)
@@ -338,7 +338,7 @@ export default function SFlowSettingsTab() {
                   <strong>{a.node}</strong> ({a.agent_ip}): {a.detail}
                 </Typography>
               ))}
-              {missing.length > 0 && !health?.alerts_enabled && <Typography variant='caption' color='text.secondary'>{t('networkFlows.telemetryAlertsOff')}</Typography>}
+              {missing.length > 0 && !health?.alerts_enabled && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('networkFlows.telemetryAlertsOff')}</Typography>}
             </Alert>
           )}
           {unmatched.length > 0 && (
@@ -358,7 +358,7 @@ export default function SFlowSettingsTab() {
           {t('networkFlows.configureSflowTitle')}
         </DialogTitle>
         <DialogContent>
-          <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }}>{t('networkFlows.configureSflowDesc')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary', mb: 1 }}>{t('networkFlows.configureSflowDesc')}</Typography>
           <DialogLine label={t('networkFlows.collectorTarget')}>
             <Tooltip title={t('networkFlows.collectorTargetHelp')} placement='top'>
               <TextField fullWidth size='small' value={collectorTarget} onChange={e => setCollectorTarget(e.target.value)} placeholder='10.0.0.1:6343' slotProps={{ htmlInput: { 'aria-label': t('networkFlows.collectorTarget') } }} />

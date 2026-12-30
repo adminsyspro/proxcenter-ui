@@ -1054,7 +1054,7 @@ describe.each(['win11', 'l26'])('a %s copy in convert', ostype => {
     const writes = pve.writes().length
     await pass(); await pass()
     expect(await row(id)).toMatchObject({ step: 'error', error: 'build_interrupted', errorDetail })
-    expect(audits().map(a => a.details.phase)).not.toContain('done')
+    expect(audits().map(a => a.details?.phase)).not.toContain('done')
     // A pool may clone it already.
     expect(pve.writes()).toHaveLength(writes)
   }

@@ -104,3 +104,15 @@ describe('HaNodeCard promote tooltip', () => {
     expect(logged).not.toMatch(/disabled button child to the Tooltip/)
   })
 })
+
+describe('HaNodeCard VIP', () => {
+  it('shows the VIP with the roles, where it can wrap, on the node that holds it only', () => {
+    const { rerender } = renderWithProviders(<HaNodeCard member={MEMBER} maintenance={false} vipAddress='10.0.0.10' onSwitchover={vi.fn()} />)
+
+    const vip = screen.getByText('VIP 10.0.0.10').closest('.MuiChip-root')!
+
+    expect(vip.parentElement).toContainElement(screen.getByText('streaming'))
+    rerender(<HaNodeCard member={MEMBER} maintenance={false} onSwitchover={vi.fn()} />)
+    expect(screen.queryByText(/^VIP/)).not.toBeInTheDocument()
+  })
+})

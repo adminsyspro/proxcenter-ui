@@ -217,7 +217,7 @@ export default function RestoreDrillScheduleDialog({ schedule, pbsConnections, o
               onChange={e => update({ name: e.target.value })}
               error={!!err('name')}
               helperText={err('name')}
-              inputProps={{ maxLength: SCHEDULE_LIMITS.nameMax + 1 }}
+              slotProps={{ htmlInput: { maxLength: SCHEDULE_LIMITS.nameMax + 1 } }}
               sx={{ flex: 1 }}
             />
             <FormControlLabel
@@ -276,8 +276,8 @@ export default function RestoreDrillScheduleDialog({ schedule, pbsConnections, o
                 getOptionLabel={o => (o.name ? `${o.vmid} ${o.name}` : String(o.vmid))}
                 onChange={(_e, list) => update({ vmids: list.map(v => v.vmid) })}
                 noOptionsText={t(`${S}.form.noVms`)}
-                renderTags={(list, getTagProps) => list.map((o, index) => {
-                  const { key, ...tagProps } = getTagProps({ index })
+                renderValue={(list, getItemProps) => list.map((o, index) => {
+                  const { key, ...tagProps } = getItemProps({ index })
                   return <Chip key={key} size='small' label={o.name ? `${o.vmid} ${o.name}` : String(o.vmid)} {...tagProps} />
                 })}
                 renderInput={params => (
@@ -330,7 +330,7 @@ export default function RestoreDrillScheduleDialog({ schedule, pbsConnections, o
           <Box>
             <Typography variant='subtitle2' sx={{ mb: 1 }}>{t(`${S}.form.recurrence`)}</Typography>
             <BackupSchedulePicker value={form.calendar} onChange={(v: string) => update({ calendar: v })} structuredOnly />
-            <Typography variant='caption' color={err('calendar') ? 'error' : 'text.secondary'} sx={{ display: 'block', mt: 0.5 }}>
+            <Typography variant='caption' sx={{ color: err('calendar') ? 'error.main' : 'text.secondary', display: 'block', mt: 0.5 }}>
               {err('calendar') || t(`${S}.form.calendarHint`)}
             </Typography>
           </Box>

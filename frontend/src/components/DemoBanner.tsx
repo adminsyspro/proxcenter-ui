@@ -1,6 +1,7 @@
 'use client'
 
 import { Box, Typography } from '@mui/material'
+import { useTranslations } from 'next-intl'
 
 import { BANNER_ROW_MIN_HEIGHT } from './broadcast/bannerHeight'
 
@@ -15,6 +16,7 @@ export function isDemoMode(): boolean {
  * --top-banner-height. Rendering is unchanged for the user.
  */
 export default function DemoBanner() {
+  const t = useTranslations('demoMode')
   if (!isDemoMode()) return null
 
   return (
@@ -31,7 +33,7 @@ export default function DemoBanner() {
     >
       <i className='ri-information-line' style={{ fontSize: 16 }} />
       <Typography variant='caption' sx={{ fontWeight: 600, fontSize: '0.8rem', color: 'inherit' }}>
-        Demo Mode — Data shown is simulated. Actions are read-only.
+        {t('banner')}
       </Typography>
     </Box>
   )

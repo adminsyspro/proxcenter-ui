@@ -34,8 +34,9 @@ export function useWidgetVisibility(): WidgetVisibility {
       Array.isArray(hiddenWidgetIds) ? hiddenWidgetIds : [],
     )
 
+    // Nothing is granted before the rights and the tenant are known.
     if (loading || tenantLoading) {
-      return { hasInfraScope: true, hiddenWidgets, loading: true }
+      return { hasInfraScope: false, hiddenWidgets, loading: true }
     }
 
     // IaaS/vDC tenants get the cloud-style abstraction: nodes / clusters are

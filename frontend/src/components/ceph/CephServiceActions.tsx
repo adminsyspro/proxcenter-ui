@@ -232,12 +232,12 @@ export function CephServiceActionsCell({
           {target.kind === 'mon' && <Alert severity="warning">{t('cephService.monQuorumWarning')}</Alert>}
 
           {target.kind === 'osd' && !unsafe && (
-            <Typography variant="caption" color="text.secondary">{t('cephService.osdOkToStopHint')}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('cephService.osdOkToStopHint')}</Typography>
           )}
 
           {unsafe && (
             <Alert severity="error" data-testid="ceph-not-ok-to-stop">
-              <Typography variant="body2" fontWeight={600}>{t('cephService.notOkToStop', { service })}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('cephService.notOkToStop', { service })}</Typography>
               <Typography variant="body2">
                 {okToStop?.message && t('cephService.notOkToStopUnknown')}
                 {!okToStop?.message && pgCount > 0 && t('cephService.notOkToStopPgs', { count: pgCount })}

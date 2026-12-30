@@ -65,7 +65,7 @@ function ScopeChips({ policy }: Readonly<{ policy: PolicyItem }>) {
   const hidden = labels.slice(SHOWN_LABELS)
 
   if (labels.length === 0 && policy.guests.length === 0) {
-    return <Typography variant='body2' color='text.secondary'>{t('policies.noScope')}</Typography>
+    return <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('policies.noScope')}</Typography>
   }
 
   return (
@@ -101,7 +101,7 @@ export default function PolicyRow({ policy, canManage, onEdit, onDelete, onConfi
   let detail
   if (error) detail = <Alert severity='warning'>{t('error.generic')}</Alert>
   else if (isLoading || !data) detail = <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}><CircularProgress size={20} aria-label={t('loading')} /></Box>
-  else if (data.results.length === 0) detail = <Typography variant='body2' color='text.secondary'>{t('policies.noGuests')}</Typography>
+  else if (data.results.length === 0) detail = <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('policies.noGuests')}</Typography>
   else detail = <PolicyGuests guests={data.results} connectionNames={data.connectionNames ?? {}} target={policy.target} to={data.to} />
 
   return (
@@ -124,7 +124,7 @@ export default function PolicyRow({ policy, canManage, onEdit, onDelete, onConfi
         <TableCell><Typography variant='body2' noWrap>{target(policy.target)}</Typography></TableCell>
         <TableCell>
           {availability === null
-            ? <Typography variant='body2' color='text.secondary'>{t('connection.notMeasured')}</Typography>
+            ? <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('connection.notMeasured')}</Typography>
             : <Measure text={rate(availability)} value={availability} color={barColor} />}
         </TableCell>
         <TableCell>
@@ -136,12 +136,12 @@ export default function PolicyRow({ policy, canManage, onEdit, onDelete, onConfi
                 color={barColor}
               />
             )
-            : <Typography variant='body2' color='text.secondary'>-</Typography>}
+            : <Typography variant='body2' sx={{ color: 'text.secondary' }}>-</Typography>}
         </TableCell>
         <TableCell>
           <Typography variant='body2' noWrap>{t('policies.guestCount', { count: policy.guestCount })}</Typography>
           {belowTarget !== undefined && belowTarget > 0 && (
-            <Typography variant='caption' color='error.main' noWrap sx={{ display: 'block' }}>{t('policies.belowTarget', { count: belowTarget })}</Typography>
+            <Typography variant='caption' noWrap sx={{ color: 'error.main', display: 'block' }}>{t('policies.belowTarget', { count: belowTarget })}</Typography>
           )}
           {(policy.unmeasuredGuests ?? 0) > 0 && (
             <Tooltip describeChild title={t(onConfigure ? 'policies.unmeasuredHint' : 'policies.unmeasuredHintAsk')}>

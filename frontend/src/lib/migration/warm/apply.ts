@@ -5,7 +5,9 @@ import { createDdProgressAccumulator } from "./dd-progress"
 import type { Extent } from "./extents"
 import type { WarmStatus } from "./types"
 import { updateJobLive, appendLog, isCancelled } from "./job-control"
-import { buildStopCopyCmd, watchCancel } from "./cancel-watch"
+import { buildEndCopyCmd, buildStopCopyCmd, COPY_STOPPED, END_COPY_TIMEOUT_MS, watchCancel } from "./cancel-watch"
+import { copyFailureText, createDdExtentTracker, cursorDoneBytes, newCopyCursor, type CopyCursor } from "./copy-resume"
+import { assertNodeNotRestarted } from "./node-boot"
 import { type SshTarget } from "@/lib/ssh/node-endpoint-core"
 
 // Long-running SSH operations (block apply, checksum scan) need a generous timeout.
@@ -81,6 +83,16 @@ export function warmFinalTransfer(capacities: number[], copiedBytes: number): { 
   return { totalBytes: whole(capacities.reduce((s, c) => s + (c || 0), 0)), bytesTransferred: whole(copiedBytes) }
 }
 
+// Targets whose last copy failed on this side: it may still write on the node.
+const unconfirmedCopies = new Set<string>()
+
+/** Before writing a target again, make sure its failed copy is over on the node. */
+async function endPreviousCopy(jobId: string, connectionId: string, nodeIp: SshTarget, dev: string): Promise<void> {
+  const res = await executeSSH(connectionId, nodeIp, buildEndCopyCmd(dev), END_COPY_TIMEOUT_MS, { op: 'migration.warm' })
+  if (!res.success || !res.output?.includes(COPY_STOPPED)) throw new Error(`the previous copy to ${dev} is still running on the node`)
+  unconfirmedCopies.delete(`${jobId} ${dev}`)
+}
+
 // Apply a disk's changed extents to its target. buildApplyCommands splits the
 // dd batch into one or more commands, each bounded so no single command
 // exceeds the OS argument-length limit (see MAX_APPLY_CMD_BYTES) — a large
@@ -88,10 +100,12 @@ export function warmFinalTransfer(capacities: number[], copiedBytes: number): { 
 // "EOF" (#445). We run the commands in order and stop on the first failure,
 // so the original abort-on-first-error (`set -e`) semantics hold across the
 // split. `label` distinguishes the delta/full path from the checksum path.
+// With a `cursor` only its remaining extents are copied, and it is left holding
+// what a failure did not copy, for the next attempt (copy-resume.ts).
 export async function applyExtentsWithProgress(a: {
   jobId: string; connectionId: string; nodeIp: SshTarget
   nbdDev: string; dev: string; extents: Extent[]; capacityBytes: number
-  label: string; diskIndex: number; pass: PassProgress
+  label: string; diskIndex: number; pass: PassProgress; cursor?: CopyCursor
 }): Promise<void> {
   const { jobId, connectionId, nodeIp, nbdDev, dev, extents, capacityBytes, label, diskIndex, pass } = a
   // Live progress: accumulate dd's status=progress counters off the stream —
@@ -102,6 +116,8 @@ export async function applyExtentsWithProgress(a: {
   // executeSSH's inactivity guard, which resets on every byte — so a moving
   // copy is never cut off and a stalled one fails within APPLY_INACTIVITY_MS
   // instead of hanging to the 12h cap.
+  const cursor = a.cursor ?? newCopyCursor(extents, capacityBytes)
+  const doneBefore = pass.doneBytes + cursorDoneBytes(cursor)
   const accumulate = createDdProgressAccumulator()
   const startedAt = Date.now()
   let lastFlush = 0
@@ -113,7 +129,7 @@ export async function applyExtentsWithProgress(a: {
     if (lastFlush === 0 && now - startedAt < FIRST_READOUT_DELAY_MS && p.seconds * 1000 < FIRST_READOUT_DELAY_MS) return
     if (now - lastFlush < PROGRESS_LOG_INTERVAL_MS) return
     lastFlush = now
-    const passBytes = Math.min(pass.doneBytes + p.bytes, pass.totalBytes)
+    const passBytes = Math.min(doneBefore + p.bytes, pass.totalBytes)
     const pct = Math.max(pass.lastPct, scaleWarmProgress(pass.rangeStart, pass.rangeEnd, passBytes, pass.totalBytes))
     pass.lastPct = pct
     // Progress first, then the log line — appendLog stamps each entry with
@@ -123,19 +139,40 @@ export async function applyExtentsWithProgress(a: {
       await appendLog(jobId, `Disk ${diskIndex + 1}: copying ${(passBytes / 1073741824).toFixed(1)} GB at ${(p.bytesPerSec / 1048576).toFixed(0)} MB/s`)
     })().catch(() => {})
   }
-  for (const { script, bytes } of buildApplyCommands(nbdDev, dev, extents, capacityBytes)) {
+  if (unconfirmedCopies.has(`${jobId} ${dev}`)) {
+    await assertNodeNotRestarted(jobId, connectionId, nodeIp)
+    await endPreviousCopy(jobId, connectionId, nodeIp, dev)
+  }
+  const commands = buildApplyCommands(nbdDev, dev, cursor.remaining, capacityBytes)
+  for (const [i, { script, bytes, extents: commandExtents }] of commands.entries()) {
+    const after = commands.slice(i + 1).flatMap(c => c.extents)
+    const tracker = createDdExtentTracker(commandExtents)
+    await assertNodeNotRestarted(jobId, connectionId, nodeIp)
     // The budget grows with the command's bytes: under a copy rate cap a large
     // disk takes longer than the former fixed 12 h (copy-rate.ts).
     if (isCancelled(jobId)) throw new Error("Migration cancelled")
     // A cancellation stops the running dd instead of waiting for the end of the command.
-    const watch = watchCancel({ cancelled: () => isCancelled(jobId), stop: () => executeSSH(connectionId, nodeIp, buildStopCopyCmd([nbdDev])) })
+    const watch = watchCancel({ cancelled: () => isCancelled(jobId), stop: () => executeSSH(connectionId, nodeIp, buildStopCopyCmd([nbdDev]), undefined, { op: 'migration.warm' }) })
+    // Until this command reports its success, the node may still be writing.
+    unconfirmedCopies.add(`${jobId} ${dev}`)
     let res: Awaited<ReturnType<typeof executeSSH>>
     try {
-      res = await executeSSH(connectionId, nodeIp, script, applyTimeoutMs(bytes), { inactivityMs: APPLY_INACTIVITY_MS, onData })
+      res = await executeSSH(connectionId, nodeIp, script, applyTimeoutMs(bytes), {
+        op: 'migration.warm', inactivityMs: APPLY_INACTIVITY_MS, onData: chunk => { tracker.push(chunk); onData(chunk) },
+      })
+    } catch (e) {
+      cursor.remaining = [...tracker.remaining(), ...after]
+      throw e
     } finally {
       watch.done()
     }
-    if (watch.fired() || isCancelled(jobId)) throw new Error("Migration cancelled")
+    cursor.remaining = res.success ? after : [...tracker.remaining(), ...after]
+    if (res.success) unconfirmedCopies.delete(`${jobId} ${dev}`)
+    if (watch.fired() || isCancelled(jobId)) {
+      // The copy was stopped above, and this job writes nothing more.
+      unconfirmedCopies.delete(`${jobId} ${dev}`)
+      throw new Error("Migration cancelled")
+    }
     // Surface res.output first, like the thick-zero step does (#946). The apply
     // script redirects each dd's stderr into stdout, so the real cause ("Input/output
     // error" on the nbd source, "No space left on device" on the target) lands in
@@ -143,6 +180,6 @@ export async function applyExtentsWithProgress(a: {
     // the orchestrator's "command failed: Process exited with status 1" wrapper on the
     // brokered one. Preferring error meant the brokered path NEVER showed the reason,
     // and #946 cost three round trips with the customer to recover a line we already had.
-    if (!res.success) throw new Error(`${label} on disk ${diskIndex + 1}: ${res.output || res.error}`)
+    if (!res.success) throw new Error(`${label} on disk ${diskIndex + 1}: ${copyFailureText(res.output || "", res.error)}`)
   }
 }

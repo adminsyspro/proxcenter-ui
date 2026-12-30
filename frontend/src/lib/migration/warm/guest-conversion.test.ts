@@ -2,13 +2,19 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 
 vi.mock("@/lib/ssh/exec", async (importActual) => ({ ...(await importActual<typeof import("@/lib/ssh/exec")>()), executeSSH: vi.fn() }))
 
+import { NodeRestartedError } from "./node-boot"
 import { executeSSH } from "@/lib/ssh/exec"
+import { conversionSweepCommand } from "../conversion-sweep"
 import { virtV2vBackportProbe } from "../virt-v2v-backport"
+import { conversionSpaceCommand } from "./conversion-space"
 import {
   buildCommitScript, buildConversionScript, buildConversionXml, canKeepTrimsOut, conversionDir, conversionNotAppliedMessage, conversionPreflightCommand,
   buildOverlayScript, convertGuestAtCutover, convertGuestForTest, describeWindowsStaticIps, testConversionDir, missingConversionPrereqs, nbdChainFunctions, parseConversionOutcome, virtV2vSupportOf, windowsStaticIpArgs,
   GUEST_CONVERSION_ESTIMATE_SEC,
 } from "./guest-conversion"
+
+/** The last command of every conversion: what it left running, then its directory. */
+const cleanupOf = (dir: string) => `${conversionSweepCommand(dir)}; rm -rf '${dir}'`
 
 const msg = (type: string, message: string) => JSON.stringify({ message, timestamp: "2026-10-19T08:35:37+02:00", type })
 
@@ -70,6 +76,14 @@ describe("parseConversionOutcome", () => {
     expect(parseConversionOutcome("", 3).reason).toBe("virt-v2v-in-place exited with code 3")
   })
 
+  it("says the full drive is inside the guest (discussion 1657)", () => {
+    const log = msg("error", "not enough free space for conversion on filesystem ‘/’.  20.0 MB free < 100 MB needed")
+    expect(parseConversionOutcome(log, 1)).toMatchObject({
+      ok: false,
+      reason: "the system drive inside the source VM (C: on Windows, / on Linux) is nearly full: 20.0 MB free, and the conversion needs at least 100 MB there. Free up a few GB on that drive in the source VM before migrating it with conversion",
+    })
+  })
+
   it("names the overlay failure and an unfinished run", () => {
     expect(parseConversionOutcome("", 90).reason).toBe("the conversion overlay could not be created on the node")
     expect(parseConversionOutcome("", null).reason).toBe("virt-v2v-in-place did not finish")
@@ -111,12 +125,13 @@ describe("buildConversionXml", () => {
 describe("buildConversionScript", () => {
   it("overlays every device, converts with virtio-scsi and stdin closed, and records the exit code", () => {
     const script = buildConversionScript("job-1", ["/dev/rbd3", "/dev/pve/vm-1-disk-1"], "<domain/>")
-    expect(script).toContain("D='/tmp/proxcenter-convert-job-1'")
+    expect(script).toContain("D='/var/tmp/proxcenter-convert-job-1'")
     expect(script).toContain("qemu-img create -q -f qcow2 -b '/dev/rbd3' -F raw \"$D/disk0.qcow2\"")
     expect(script).toContain("-b '/dev/pve/vm-1-disk-1' -F raw \"$D/disk1.qcow2\"")
     expect(script).toContain("echo 90 > \"$D/exit\"")
     expect(script).toMatch(/virt-v2v-in-place -i libvirtxml "\$D\/guest\.xml" --block-driver virtio-scsi --machine-readable < \/dev\/null/)
-    expect(script.trim().endsWith('RC=$?\necho $RC > "$D/exit"')).toBe(true)
+    // The probe of a failed inspection (#1602) is the only thing between the run and its exit code.
+    expect(script).toMatch(/\nRC=\$\?\nif \[ "\$RC" != 0 \] && grep -qiE '[^']+' "\$D\/v2v\.log"; then\n\([\s\S]+\n\) > "\$D\/inspect-probe\.txt" 2>&1\nfi\necho \$RC > "\$D\/exit"$/)
     expect(script).not.toContain("virt-customize")
     // The domain XML travels base64-encoded, so no quoting can break it.
     expect(script).toContain(Buffer.from("<domain/>").toString("base64"))
@@ -133,7 +148,7 @@ describe("buildConversionScript", () => {
     expect(lines[pin]).toContain('sh "/bin/sh /root/.proxcenter-netpin.sh" : download /root/.proxcenter-netpin.txt "$D/netpin.txt"')
     expect(lines[pin]).not.toMatch(/\|\||&&|exit/)
     expect(script).toContain(Buffer.from("#!/bin/sh\necho pinned\n").toString("base64"))
-    expect(buildConversionScript("job-1", ["/dev/rbd3"], "<domain/>")).not.toContain("guestfish")
+    expect(buildConversionScript("job-1", ["/dev/rbd3"], "<domain/>")).not.toContain("netpin.sh")
   })
 
   it("schedules the data disks online after a successful run, on the overlays once the NBD chains are down (lab 22/10)", () => {
@@ -163,11 +178,25 @@ describe("buildConversionScript", () => {
     // A chain that cannot come up: the direct overlays, said to the caller.
     expect(script).toContain('  nbd_chain_down; mv "$D/guest-file.xml" "$D/guest.xml"; echo fallback > "$D/nbd-fallback"')
     expect(at(/^RC=\$\?$/)).toBe(at(/virt-v2v-in-place/) + 1)
-    expect(lines.slice(-2)).toEqual(["nbd_chain_down", 'echo $RC > "$D/exit"'])
+    expect(lines[at(/^RC=\$\?$/) + 1]).toBe("nbd_chain_down")
+    expect(at(/^if \[ "\$RC" != 0 \]/)).toBe(at(/^RC=\$\?$/) + 2)
+    expect(lines.at(-1)).toBe('echo $RC > "$D/exit"')
   })
 
   it("keeps the job id out of the shell", () => {
-    expect(conversionDir("a;b$(c)")).toBe("/tmp/proxcenter-convert-abc")
+    expect(conversionDir("a;b$(c)")).toBe("/var/tmp/proxcenter-convert-abc")
+  })
+
+  it("examines the overlays read-only when the inspection found no system, before the exit code (#1602)", () => {
+    const script = buildConversionScript("job-1", ["/dev/rbd3", "/dev/rbd4"], "<nbd/>", undefined, [], "<file/>", { onlineDisks: true })
+    const lines = script.split("\n")
+    const at = (re: RegExp) => lines.findIndex(l => re.test(l))
+    expect(lines[at(/^if \[ "\$RC" != 0 \]/)]).toBe(`if [ "$RC" != 0 ] && grep -qiE 'No root device found in this operating system image|inspection could not detect the source guest' "$D/v2v.log"; then`)
+    expect(script).toContain("guestfish --listen --ro --format=qcow2 -a '/var/tmp/proxcenter-convert-job-1/disk0.qcow2' -a '/var/tmp/proxcenter-convert-job-1/disk1.qcow2'")
+    // once the NBD chains are down, before the data-disk step and the exit code
+    expect(at(/^if \[ "\$RC" != 0 \]/)).toBeGreaterThan(at(/^nbd_chain_down$/))
+    expect(at(/^if \[ "\$RC" != 0 \]/)).toBeLessThan(at(/^if \[ "\$RC" = 0 \]; then$/))
+    expect(lines[at(/^\) > "\$D\/inspect-probe\.txt" 2>&1$/) + 1]).toBe("fi")
   })
 })
 
@@ -191,7 +220,7 @@ describe("NBD chains and commit (#1169)", () => {
 
   it("commits the overlays in order and says which one failed", () => {
     expect(buildCommitScript("j1", 2).split("\n")).toEqual([
-      "D='/tmp/proxcenter-convert-j1'",
+      "D='/var/tmp/proxcenter-convert-j1'",
       ': > "$D/commit.log"',
       `qemu-img commit -q "$D/disk0.qcow2" >> "$D/commit.log" 2>&1 || { echo 'failed 0' > "$D/commit-exit"; exit 0; }`,
       `qemu-img commit -q "$D/disk1.qcow2" >> "$D/commit.log" 2>&1 || { echo 'failed 1' > "$D/commit-exit"; exit 0; }`,
@@ -258,7 +287,7 @@ describe("conversion prerequisites", () => {
 describe("convertGuestAtCutover", () => {
   const ssh = vi.mocked(executeSSH)
   const ok = (output = "") => ({ success: true, output })
-  const log = vi.fn(async () => {})
+  const log = vi.fn(async (_msg: string, _level?: string) => {})
   const base = {
     jobId: "j1", connectionId: "c1", nodeIp: "10.0.0.1", name: "r9", firmware: "efi" as const, isWindows: false,
     devices: ["/dev/rbd3"], log, isCancelled: () => false, pollMs: 1,
@@ -268,7 +297,7 @@ describe("convertGuestAtCutover", () => {
   const launches = () => commands().filter(c => c.startsWith("nohup bash"))
 
   /** Answer the node like the lab did: prerequisites, launches, exit files, log. */
-  function node(opts: { prereqs?: string; launch?: string; exit?: string[]; log?: string; commit?: string[]; fallback?: boolean; onlineDisks?: string } = {}) {
+  function node(opts: { prereqs?: string; launch?: string; exit?: string[]; log?: string; commit?: string[]; fallback?: boolean; onlineDisks?: string; probe?: string } = {}) {
     const exits = [...(opts.exit ?? ["RUNNING", "0"])]
     const commits = [...(opts.commit ?? ["RUNNING", "ok"])]
     const next = (list: string[]) => list.length > 1 ? list.shift()! : list[0]
@@ -281,6 +310,7 @@ describe("convertGuestAtCutover", () => {
       if (cmd.startsWith("cat ") && cmd.includes("v2v.log")) return ok(opts.log ?? rockyOk)
       if (cmd.startsWith("tail ") && cmd.includes("commit.log")) return ok("qemu-img: Could not write: No space left on device\n")
       if (cmd.startsWith("cat ") && cmd.includes("online-disks.exit")) return ok(opts.onlineDisks ?? "0\n\n")
+      if (cmd.startsWith("cat ") && cmd.includes("inspect-probe.txt")) return ok(opts.probe ?? "")
       return ok()
     })
   }
@@ -288,6 +318,32 @@ describe("convertGuestAtCutover", () => {
   beforeEach(() => {
     ssh.mockReset()
     log.mockClear()
+  })
+
+  // After a restart the device path and the process ids of the node mean something else.
+  it.each([
+    ["before the overlays are opened", 0, 0],
+    ["before the converted disks are written back", 1, 1],
+  ])("stops for good when the node restarted %s", async (_when, okChecks, expectedLaunches) => {
+    node()
+    let checks = 0
+    const checkNode = async () => { if (checks++ >= okChecks) throw new NodeRestartedError() }
+    await expect(convertGuestAtCutover({ ...base, checkNode })).rejects.toBeInstanceOf(NodeRestartedError)
+    expect(launches()).toHaveLength(expectedLaunches)
+  })
+
+  it("notices a restart while it waits for the disks to be written back, and kills no process of the new boot", async () => {
+    node({ commit: ["RUNNING"] })
+    const checkNode = async () => { if (launches().length === 2) throw new NodeRestartedError() }
+    await expect(convertGuestAtCutover({ ...base, checkNode, checkNodeMs: 1 })).rejects.toBeInstanceOf(NodeRestartedError)
+    expect(launches()).toHaveLength(2)
+    expect(commands().some(c => c.startsWith("pkill -TERM -P"))).toBe(false)
+  })
+
+  it("goes on waiting when the node only fails to answer the check", async () => {
+    node({ commit: ["RUNNING", "RUNNING", "RUNNING", "ok"] })
+    const checkNode = async () => { if (launches().length === 2) throw new Error("connect ETIMEDOUT") }
+    expect((await convertGuestAtCutover({ ...base, checkNode, checkNodeMs: 1 })).converted).toBe(true)
   })
 
   it("does not run virt-v2v on a Windows release it does not know (#1173)", async () => {
@@ -320,7 +376,7 @@ describe("convertGuestAtCutover", () => {
     expect(launches()).toHaveLength(2)
     expect(launches()[1]).toContain('qemu-img commit -q "$D/disk0.qcow2"')
     expect(commands().filter(c => c.startsWith("cat ") && c.includes("/commit-exit"))).toHaveLength(2)
-    expect(commands().at(-1)).toBe("rm -rf '/tmp/proxcenter-convert-j1'")
+    expect(commands().at(-1)).toBe(cleanupOf("/var/tmp/proxcenter-convert-j1"))
     // Both processes ended on their own: nothing to kill, no chain to take down.
     expect(commands().some(c => c.startsWith("pkill") || c.includes("nbd_chain_down"))).toBe(false)
   })
@@ -331,12 +387,12 @@ describe("convertGuestAtCutover", () => {
     expect(r.converted).toBe(true)
     const conversion = launches()[0]
     expect(conversion).toContain("nbd_chain_up 0")
-    expect(conversion).toContain(Buffer.from(buildConversionXml({ name: "r9", firmware: "efi", overlays: ["/tmp/proxcenter-convert-j1/disk0.qcow2"], viaNbd: true })).toString("base64"))
-    expect(conversion).toContain(Buffer.from(buildConversionXml({ name: "r9", firmware: "efi", overlays: ["/tmp/proxcenter-convert-j1/disk0.qcow2"] })).toString("base64"))
+    expect(conversion).toContain(Buffer.from(buildConversionXml({ name: "r9", firmware: "efi", overlays: ["/var/tmp/proxcenter-convert-j1/disk0.qcow2"], viaNbd: true })).toString("base64"))
+    expect(conversion).toContain(Buffer.from(buildConversionXml({ name: "r9", firmware: "efi", overlays: ["/var/tmp/proxcenter-convert-j1/disk0.qcow2"] })).toString("base64"))
     const down = commands().findIndex(c => c.endsWith("\nnbd_chain_down"))
     expect(down).toBeGreaterThan(-1)
-    expect(commands()[down].startsWith("D='/tmp/proxcenter-convert-j1'\n")).toBe(true)
-    expect(down).toBeLessThan(commands().indexOf("rm -rf '/tmp/proxcenter-convert-j1'"))
+    expect(commands()[down].startsWith("D='/var/tmp/proxcenter-convert-j1'\n")).toBe(true)
+    expect(down).toBeLessThan(commands().indexOf(cleanupOf("/var/tmp/proxcenter-convert-j1")))
     expect(log.mock.calls.some(c => /could not be attached through NBD/.test(String(c[0])))).toBe(false)
   })
 
@@ -374,8 +430,8 @@ describe("convertGuestAtCutover", () => {
     node()
     const read = ssh.getMockImplementation()!
     let n = 0
-    ssh.mockImplementation(async (c: string, nd: any, cmd: string) =>
-      cmd.startsWith("nohup bash") && ++n === 2 ? { success: false, output: "", error: "Connection reset" } : read(c, nd, cmd))
+    ssh.mockImplementation(async (c: string, nd: any, cmd: string, t?: number, o?: any) =>
+      cmd.startsWith("nohup bash") && ++n === 2 ? { success: false, output: "", error: "Connection reset" } : read(c, nd, cmd, t, o))
     expect(await convertGuestAtCutover(base)).toEqual({ converted: false, reason: "the converted disks could not be written back: Connection reset" })
   })
 
@@ -403,6 +459,29 @@ describe("convertGuestAtCutover", () => {
     expect(log.mock.calls.filter(c => /no virtio drivers available/.test(String(c[0])))).toHaveLength(0)
   })
 
+  it("says why the inspection found no operating system, from the probe of the overlays (#1602)", async () => {
+    const noRoot = [msg("message", "Inspecting the source"), msg("error", "inspection could not detect the source guest (or physical machine).\n\nNo root device found in this operating system image.")].join("\n")
+    const probe = ["fs /dev/sda2", "root /dev/sda2 Windows/etc/bin/share/", "dir /dev/sda2 /etc", "dir /dev/sda2 /bin", "dir /dev/sda2 /share",
+      "path /dev/sda2 /windows /Windows dir", "path /dev/sda2 /windows/system32 /Windows/System32 dir",
+      "path /dev/sda2 /windows/system32/config /Windows/System32/config dir", "path /dev/sda2 /windows/system32/cmd.exe /Windows/System32/cmd.exe file"].join("\n")
+    node({ log: noRoot, exit: ["1"], probe })
+    const r = await convertGuestAtCutover({ ...base, isWindows: true })
+    expect(r).toEqual({ converted: false, reason: "inspection could not detect the source guest (or physical machine). No root device found in this operating system image." })
+    expect(log).toHaveBeenCalledWith("Guest conversion: the inspection found no operating system: on /dev/sda2, the root of C: holds the folders etc, bin and share, which libguestfs takes for a Linux /usr/local, so it never looks for Windows there. Rename or move them in the source guest, then migrate again", "warn")
+    expect(commands().some(c => c.startsWith("qemu-img commit"))).toBe(false)
+  })
+
+  it("adds nothing when the probe left no report, and only reads it after an inspection failure (#1602)", async () => {
+    const noRoot = msg("error", "No root device found in this operating system image.")
+    node({ log: noRoot, exit: ["1"] })
+    await convertGuestAtCutover({ ...base, isWindows: true })
+    expect(log).not.toHaveBeenCalledWith(expect.stringMatching(/found no operating system/), expect.anything())
+    ssh.mockReset()
+    node({ log: win2025, probe: "fs /dev/sda1" })
+    await convertGuestAtCutover({ ...base, isWindows: true })
+    expect(commands().some(c => c.startsWith("cat ") && c.includes("inspect-probe.txt"))).toBe(false)
+  })
+
   it("stops before anything runs when the node lacks a prerequisite", async () => {
     node({ prereqs: "v2v-in-place" })
     const r = await convertGuestAtCutover({ ...base, isWindows: true })
@@ -413,6 +492,39 @@ describe("convertGuestAtCutover", () => {
   it("refuses a volume without a device", async () => {
     node()
     expect((await convertGuestAtCutover({ ...base, devices: ["/dev/rbd3", ""] })).reason).toBe("a target volume has no block device on the node")
+  })
+
+  // Tokens of conversion-space.ts, as the node prints them with the prerequisites.
+  const space = (varTmp: number, tmp: number) => `v2v-in-place\nv2v-space=/var/tmp,${varTmp},/\nv2v-space=/tmp,${tmp},/tmp\n`
+  const GiB = 1024 ** 3
+
+  it("works in /tmp when only that one has the room, from the overlays to the cleanup", async () => {
+    node({ prereqs: space(2.5 * GiB, 8 * GiB) })
+    expect((await convertGuestAtCutover(base)).converted).toBe(true)
+    expect(launches()).toHaveLength(2)
+    expect(launches().every(c => c.includes("'/tmp/proxcenter-convert-j1'") || c.includes("/tmp/proxcenter-convert-j1"))).toBe(true)
+    expect(commands().some(c => c.includes("/var/tmp/proxcenter-convert-j1"))).toBe(false)
+    expect(commands().at(-1)).toBe(cleanupOf("/tmp/proxcenter-convert-j1"))
+  })
+
+  it("starts nothing when the node has no room, and says what is missing where", async () => {
+    node({ prereqs: space(300 * 1024 ** 2, 8 * GiB) })
+    expect(await convertGuestAtCutover(base)).toEqual({ converted: false, reason: "/var/tmp on the target node has 300 MB free and the guest conversion needs 5.0 GB" })
+    expect(launches()).toHaveLength(0)
+  })
+
+  it("names the directory of the node that filled up instead of virt-v2v's bare message", async () => {
+    node({ exit: ["2"], log: "virt-v2v-in-place: error: libguestfs error: write: No space left on device" })
+    const answered = ssh.getMockImplementation()!
+    ssh.mockImplementation((async (...a: any[]) => a[2] === conversionSpaceCommand() ? ok("v2v-space=/var/tmp,0,/\nv2v-space=/tmp,8589934592,/tmp\n") : (answered as any)(...a)) as any)
+    expect((await convertGuestAtCutover(base)).reason).toBe("/var/tmp on the target node is full (0 MB free). Free up space there")
+  })
+
+  it("keeps virt-v2v's message when the node has room: the guest's own disk is the full one", async () => {
+    node({ exit: ["2"], log: "virt-v2v-in-place: error: libguestfs error: write: No space left on device" })
+    const answered = ssh.getMockImplementation()!
+    ssh.mockImplementation((async (...a: any[]) => a[2] === conversionSpaceCommand() ? ok(space(8 * GiB, 8 * GiB)) : (answered as any)(...a)) as any)
+    expect((await convertGuestAtCutover(base)).reason).toBe("libguestfs error: write: No space left on device")
   })
 
   it("reports a launch that returned no process id", async () => {
@@ -431,8 +543,11 @@ describe("convertGuestAtCutover", () => {
   it("rethrows a cancellation after stopping the conversion", async () => {
     node({ exit: ["RUNNING"] })
     await expect(convertGuestAtCutover({ ...base, isCancelled: () => true })).rejects.toThrow("Migration cancelled")
-    expect(commands()).toContain("pkill -TERM -P 4242; kill 4242")
-    expect(commands().at(-1)).toBe("rm -rf '/tmp/proxcenter-convert-j1'")
+    // the booting appliance holds the NBD devices: it goes before they are detached
+    const stop = commands().indexOf("pkill -TERM -P 4242; kill 4242")
+    expect(stop).toBeGreaterThan(-1)
+    expect(commands()[stop + 1]).toBe(conversionSweepCommand("/var/tmp/proxcenter-convert-j1"))
+    expect(commands().at(-1)).toBe(cleanupOf("/var/tmp/proxcenter-convert-j1"))
   })
 
   it("says which disks were already written when a commit fails, and that the volumes were written", async () => {
@@ -454,8 +569,8 @@ describe("convertGuestAtCutover", () => {
   it("pins a Linux guest's interfaces and logs it once the conversion is committed (#1000 follow-up)", async () => {
     node()
     const read = ssh.getMockImplementation()!
-    ssh.mockImplementation(async (c: string, n: any, cmd: string) =>
-      cmd.startsWith("cat ") && cmd.includes("netpin.txt") ? ok("pinned ens33 00:50:56:9c:c0:8f\n") : read(c, n, cmd))
+    ssh.mockImplementation(async (c: string, n: any, cmd: string, t?: number, o?: any) =>
+      cmd.startsWith("cat ") && cmd.includes("netpin.txt") ? ok("pinned ens33 00:50:56:9c:c0:8f\n") : read(c, n, cmd, t, o))
     const r = await convertGuestAtCutover({ ...base, nics: [{ mac: "00:50:56:9c:c0:8f", names: ["ens33"] }] })
     expect(r.converted).toBe(true)
     expect(commands().find(c => c.startsWith("nohup"))).toContain("guestfish")
@@ -465,8 +580,8 @@ describe("convertGuestAtCutover", () => {
   it("says so when the pinning left no report", async () => {
     node()
     const read = ssh.getMockImplementation()!
-    ssh.mockImplementation(async (c: string, n: any, cmd: string) =>
-      cmd.startsWith("cat ") && cmd.includes("netpin.txt") ? ok("FAILED\nguestfish: no operating system was found") : read(c, n, cmd))
+    ssh.mockImplementation(async (c: string, n: any, cmd: string, t?: number, o?: any) =>
+      cmd.startsWith("cat ") && cmd.includes("netpin.txt") ? ok("FAILED\nguestfish: no operating system was found") : read(c, n, cmd, t, o))
     const r = await convertGuestAtCutover({ ...base, nics: [{ mac: "00:50:56:9c:c0:8f", names: [] }] })
     expect(r.notes).toEqual([{ msg: "Guest network: the interface names could not be pinned (guestfish: no operating system was found); check the network settings after the first boot", level: "warn" }])
   })
@@ -474,7 +589,7 @@ describe("convertGuestAtCutover", () => {
   it("never pins a Windows guest, nor logs anything about it when the conversion fails", async () => {
     node()
     await convertGuestAtCutover({ ...base, isWindows: true, nics: [{ mac: "00:50:56:9c:c0:8f", names: ["ens33"] }] })
-    expect(commands().find(c => c.startsWith("nohup"))).not.toContain("guestfish")
+    expect(commands().find(c => c.startsWith("nohup"))).not.toContain("netpin.sh")
     node({ log: win2025 })
     expect(await convertGuestAtCutover({ ...base, nics: [{ mac: "00:50:56:9c:c0:8f", names: ["ens33"] }] })).not.toHaveProperty("notes")
   })
@@ -484,7 +599,7 @@ describe("convertGuestAtCutover", () => {
     const ip = { mac: "00:50:56:9c:a1:f0", address: "10.42.0.239", prefixLength: 24, gateway: "10.42.0.1", dns: ["1.1.1.1"], extraAddresses: 0 }
     const r = await convertGuestAtCutover({ ...base, isWindows: true, nics: [{ mac: "00:50:56:9c:a1:f0", names: [] }], staticIps: [ip] })
     const launch = commands().find(c => c.startsWith("nohup"))!
-    expect(launch).not.toContain("guestfish")
+    expect(launch).not.toContain("netpin.sh")
     expect(launch).toContain("--mac")
     expect(r.notes).toEqual([{ msg: "Guest network: the static IPv4 configuration of 00:50:56:9c:a1:f0 (10.42.0.239/24, gateway 10.42.0.1, DNS 1.1.1.1) is set again on the new adapter at the first boot", level: "success" }])
   })
@@ -618,8 +733,8 @@ describe("conversion on the overlays of a migration test", () => {
     expect(all).not.toContain("qemu-img commit")
     expect(all).toContain("ntfsfix")
     expect(all).toContain(paths[1])
-    const removals = ssh.mock.calls.map(c => String(c[2])).filter(c => c.startsWith("rm -rf"))
-    expect(removals).toEqual([`rm -rf '${testConversionDir("j1")}'`])
-    expect(testConversionDir("j1")).toBe("/tmp/proxcenter-convert-j1-test")
+    const removals = ssh.mock.calls.map(c => String(c[2])).filter(c => c.includes("; rm -rf "))
+    expect(removals).toEqual([cleanupOf(testConversionDir("j1"))])
+    expect(testConversionDir("j1")).toBe("/var/tmp/proxcenter-convert-j1-test")
   })
 })

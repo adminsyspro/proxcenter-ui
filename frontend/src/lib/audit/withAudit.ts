@@ -7,10 +7,14 @@
 //
 // A route that calls audit() itself keeps its richer row: audit() flips the
 // request's scope (lib/audit/scope.ts) and the wrapper then writes nothing.
-// The wrapper never alters the response and never throws on its own; an
-// audit write that fails is logged and the response goes out unchanged.
+// The wrapper never throws on its own; an audit write that fails is logged
+// and the response goes out unchanged. It alters one thing in a response: a
+// refusal read by a vDC tenant loses the host names it carries, since such a
+// tenant neither chooses nor reads its hosts (lib/vdc/hostNames). The row
+// keeps the whole text, for the provider.
 
 import { redactReplacer } from "@/lib/syslog/format"
+import { withoutHostNamesInErrorResponse } from "@/lib/vdc/hostNames"
 
 import { audit, type AuditAction, type AuditCategory, type AuditStatus } from "./index"
 import { auditScope, type AuditScope } from "./scope"
@@ -29,11 +33,17 @@ export interface AuditRouteSpec {
   /** JSON body field holding a human name (e.g. 'name'). */
   resourceNameBodyField?: string
   /**
-   * Leave the request body out of the row. For a route with free-text fields
-   * where a secret may be pasted by mistake (a private key with a certificate):
-   * redaction only knows the names of the fields.
+   * Leave the request body out of the row, its name kept (`resourceNameBodyField`).
+   * For a route with free-text fields where a secret may be pasted by mistake
+   * (a private key with a certificate): redaction only knows the names of the
+   * fields.
    */
   omitRequest?: boolean
+  /**
+   * Keep no request body in the row: for a body whose credentials no key name
+   * reveals (a KMS login, a Vault role_id with its secret_id).
+   */
+  omitRequestBody?: boolean
 }
 
 // Loose on purpose: routes take NextRequest, a required ctx, and a few return synchronously.
@@ -75,7 +85,7 @@ export function withAudit<H extends RouteHandler>(spec: AuditRouteSpec, handler:
         req,
         spec,
         params: await resolveParams(ctx),
-        body: await captureJsonBody(req),
+        body: spec.omitRequestBody ? undefined : await captureJsonBody(req),
       }
 
       let res: Response
@@ -90,7 +100,9 @@ export function withAudit<H extends RouteHandler>(spec: AuditRouteSpec, handler:
       }
 
       // No actor behind a 401, and a redirect is not an outcome.
-      if (scope.explicit || res.status === 401 || (res.status >= 300 && res.status < 400)) return res
+      if (scope.explicit || res.status === 401 || (res.status >= 300 && res.status < 400)) {
+        return withoutHostNamesInErrorResponse(res)
+      }
 
       const failed = res.status >= 400
       await writeRow(captured, {
@@ -98,7 +110,7 @@ export function withAudit<H extends RouteHandler>(spec: AuditRouteSpec, handler:
         httpStatus: res.status,
         errorMessage: failed ? await responseError(res) : undefined,
       })
-      return res
+      return withoutHostNamesInErrorResponse(res)
     })
   }
 

@@ -105,7 +105,7 @@ export default function MapToolbar({ view, onView, lead, filters, onFilters, add
       {view !== undefined && onView && <ViewSwitch view={view} onView={onView} />}
       {lead}
       <Box role='group' aria-label={t('filters.title')} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-        <Typography variant='body2' color='text.secondary' sx={{ mr: 0.5 }}>{t('filters.title')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary', mr: 0.5 }}>{t('filters.title')}</Typography>
         {FILTERS.map(f => (
           <FormControlLabel
             key={f.key}
@@ -135,15 +135,15 @@ export default function MapToolbar({ view, onView, lead, filters, onFilters, add
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
           <Swatch color={EDGE_COLORS.allowed} dash='dotted' />
-          <Typography variant='caption' color='text.secondary'>{t('legend.draft')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('legend.draft')}</Typography>
         </Box>
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
           <Swatch color={EDGE_COLORS.exception} dash='dashed' />
-          <Typography variant='caption' color='text.secondary'>{t('legend.exception')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('legend.exception')}</Typography>
         </Box>
         <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
           <Swatch color={EDGE_COLORS.outside} dash='dashed' />
-          <Typography variant='caption' color='text.secondary'>{t('legend.outside')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('legend.outside')}</Typography>
         </Box>
       </Box>
     </Box>

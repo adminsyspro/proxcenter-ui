@@ -37,23 +37,23 @@ function GuestLine({ guest, onOpenVm }: { guest: PlanGuest; onOpenVm: (vm: VmIde
       onClick={() => onOpenVm({ id: guest.id, name: guest.name, node, connId, type, vmid })}
       sx={{ width: '100%', justifyContent: 'stretch', py: 0.5, px: 1, borderRadius: 1, '&:hover': { bgcolor: 'action.hover' } }}
     >
-      <Stack direction="row" alignItems="center" spacing={1.5} sx={{ width: '100%', minWidth: 0 }}>
+      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', width: '100%', minWidth: 0 }}>
         <GuestGlyph type={type} status={guest.status} dotBorder={theme.palette.background.paper} />
-        <Typography variant="body2" fontWeight={600} noWrap sx={{ width: { xs: 'auto', md: 240 }, flex: { xs: 1, md: 'none' }, minWidth: 0, textAlign: 'left' }}>{guest.name}</Typography>
-        <Stack direction="row" alignItems="center" spacing={0.75} sx={{ width: 140, flexShrink: 0, display: { xs: 'none', sm: 'flex' } }}>
+        <Typography variant="body2" noWrap sx={{ fontWeight: 600, width: { xs: 'auto', md: 240 }, flex: { xs: 1, md: 'none' }, minWidth: 0, textAlign: 'left' }}>{guest.name}</Typography>
+        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', width: 140, flexShrink: 0, display: { xs: 'none', sm: 'flex' } }}>
           <NodeGlyph status="online" dark={dark} dotBorder={theme.palette.background.paper} />
-          <Typography variant="body2" color="text.secondary" noWrap>{guest.node}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>{guest.node}</Typography>
         </Stack>
         <Box sx={{ flex: 1, display: { xs: 'none', md: 'block' } }} />
-        <Typography variant="body2" color="text.secondary" noWrap sx={{ width: 150, flexShrink: 0, textAlign: 'right' }}>{allocation(guest.vcpu, guest.ramBytes)}</Typography>
+        <Typography variant="body2" noWrap sx={{ color: 'text.secondary', width: 150, flexShrink: 0, textAlign: 'right' }}>{allocation(guest.vcpu, guest.ramBytes)}</Typography>
         {guest.targetVcpu !== undefined && (
           <>
-            <Typography variant="body2" color="text.secondary" noWrap sx={{ width: 120, flexShrink: 0, textAlign: 'right', display: { xs: 'none', md: 'block' } }}>
+            <Typography variant="body2" noWrap sx={{ color: 'text.secondary', width: 120, flexShrink: 0, textAlign: 'right', display: { xs: 'none', md: 'block' } }}>
               {`CPU ${guest.cpuPct}% · RAM ${guest.ramPct}%`}
             </Typography>
-            <Stack direction="row" alignItems="center" spacing={0.5} sx={{ width: 170, flexShrink: 0, justifyContent: 'flex-end' }}>
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', width: 170, flexShrink: 0, justifyContent: 'flex-end' }}>
               <i className="ri-arrow-right-line" style={{ fontSize: 14, color: COLORS.success }} />
-              <Typography variant="body2" fontWeight={600} noWrap sx={{ color: COLORS.success }}>{allocation(guest.targetVcpu, guest.targetRamBytes ?? 0)}</Typography>
+              <Typography variant="body2" noWrap sx={{ fontWeight: 600, color: COLORS.success }}>{allocation(guest.targetVcpu, guest.targetRamBytes ?? 0)}</Typography>
             </Stack>
           </>
         )}
@@ -67,13 +67,13 @@ function NodeLine({ node }: { node: PlanNode }) {
   const dark = theme.palette.mode === 'dark'
 
   return (
-    <Stack direction="row" alignItems="center" spacing={1.5} sx={{ py: 0.5, px: 1 }}>
+    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', py: 0.5, px: 1 }}>
       <NodeGlyph status={node.online ? 'online' : 'offline'} dark={dark} dotBorder={theme.palette.background.paper} />
-      <Typography variant="body2" fontWeight={600} noWrap sx={{ width: { xs: 'auto', md: 240 }, flex: { xs: 1, md: 'none' }, minWidth: 0 }}>{node.name}</Typography>
+      <Typography variant="body2" noWrap sx={{ fontWeight: 600, width: { xs: 'auto', md: 240 }, flex: { xs: 1, md: 'none' }, minWidth: 0 }}>{node.name}</Typography>
       <Box sx={{ flex: 1, display: { xs: 'none', md: 'block' } }} />
-      <Typography variant="body2" color="text.secondary" noWrap sx={{ width: 90, textAlign: 'right' }}>{`RAM ${Math.round(node.ramPct)}%`}</Typography>
-      <Typography variant="body2" color="text.secondary" noWrap sx={{ width: 90, textAlign: 'right' }}>{`CPU ${Math.round(node.cpuPct)}%`}</Typography>
-      <Typography variant="body2" color="text.secondary" noWrap sx={{ width: 90, textAlign: 'right' }}>{`${node.vcpuRatio}:1`}</Typography>
+      <Typography variant="body2" noWrap sx={{ color: 'text.secondary', width: 90, textAlign: 'right' }}>{`RAM ${Math.round(node.ramPct)}%`}</Typography>
+      <Typography variant="body2" noWrap sx={{ color: 'text.secondary', width: 90, textAlign: 'right' }}>{`CPU ${Math.round(node.cpuPct)}%`}</Typography>
+      <Typography variant="body2" noWrap sx={{ color: 'text.secondary', width: 90, textAlign: 'right' }}>{`${node.vcpuRatio}:1`}</Typography>
     </Stack>
   )
 }
@@ -96,15 +96,15 @@ function PlanRow({ item, onOpenVm }: { item: PlanItem; onOpenVm: (vm: VmIdentity
 
   return (
     <Box sx={{ borderBottom: '1px solid', borderColor: 'divider', '&:last-of-type': { borderBottom: 0 } }}>
-      <Stack direction="row" alignItems="center" spacing={1.5} onClick={() => setOpen(prev => !prev)} sx={{ py: 1, cursor: 'pointer' }}>
+      <Stack direction="row" spacing={1.5} onClick={() => setOpen(prev => !prev)} sx={{ alignItems: 'center', py: 1, cursor: 'pointer' }}>
         <Box sx={{ width: 28, height: 28, borderRadius: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: alpha(COLORS.primary, 0.1), color: COLORS.primary, flexShrink: 0 }}>
           <i className={KIND_ICON[item.kind]} style={{ fontSize: 16 }} />
         </Box>
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography variant="body2" fontWeight={700} noWrap>{t(`resources.optimization.kind.${item.kind}`, params)}</Typography>
-          <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>{t(`resources.optimization.finding.${item.kind}`, params)}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>{t(`resources.optimization.kind.${item.kind}`, params)}</Typography>
+          <Typography variant="caption" noWrap sx={{ color: 'text.secondary', display: 'block' }}>{t(`resources.optimization.finding.${item.kind}`, params)}</Typography>
         </Box>
-        <Typography variant="body2" fontWeight={600} noWrap sx={{ width: 190, flexShrink: 0, textAlign: 'right', display: { xs: 'none', sm: 'block' } }}>{gain}</Typography>
+        <Typography variant="body2" noWrap sx={{ fontWeight: 600, width: 190, flexShrink: 0, textAlign: 'right', display: { xs: 'none', sm: 'block' } }}>{gain}</Typography>
         <Chip size="small" label={t(`resources.optimization.priority.${item.priority}`)} sx={{ width: 84, flexShrink: 0, fontWeight: 600, bgcolor: alpha(color, 0.12), color }} />
         <IconButton size="small" aria-expanded={open} aria-label={t(open ? 'resources.cockpit.collapse' : 'resources.cockpit.expand')}>
           <i className={open ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'} style={{ fontSize: 18 }} />

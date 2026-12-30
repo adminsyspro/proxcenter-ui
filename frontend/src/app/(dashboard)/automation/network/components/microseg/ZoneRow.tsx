@@ -151,7 +151,7 @@ function MemberLine({ member, busy, onRemove }: { member: ZoneMember; busy: bool
         ? <StatusIcon type='vm' vmType={guest.type} status={guest.status} />
         : <i className='ri-question-line' style={{ opacity: 0.6 }} />}
       <TruncatedText text={name} sx={{ flex: '0 1 auto' }} />
-      <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }}>{where}</Typography>
+      <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flex: '1 1 0', minWidth: 0 }}>{where}</Typography>
       {member.pending && <Chip size='small' color='warning' variant='outlined' label={t('memberPending')} sx={{ flexShrink: 0 }} />}
       <MemberOriginChip member={member} />
       <MemberChangeChip member={member} />
@@ -171,9 +171,9 @@ function FlowLines({ title, flows, zonesById, flowDiff, onEditFlow, onDeleteFlow
   const { canWrite } = useMicrosegWrite()
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{title}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{title}</Typography>
       {flows.length === 0
-        ? <Typography variant='body2' color='text.disabled'>{t('zone.noFlows')}</Typography>
+        ? <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t('zone.noFlows')}</Typography>
         : flows.map(flow => (
           <Box key={flow.id} sx={{ display: 'flex', minHeight: 32, alignItems: 'center', gap: 0.5, minWidth: 0 }}>
             <FlowSummary flow={flow} zonesById={zonesById} />
@@ -204,13 +204,13 @@ export function ZoneDetails({ zone, members, membersKnown, flows, zonesById, onA
     <Box sx={{ px: 2, pb: 1.5, minWidth: 0, display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: { xs: 1.5, md: 3 } }}>
       <Box component='section' sx={{ minWidth: 0 }} aria-label={t('membersTitle')}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', flex: 1 }}>{t('membersTitle')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', flex: 1 }}>{t('membersTitle')}</Typography>
           <WriteTip allowed={canAssign}>
             <Button size='small' startIcon={<i className='ri-add-circle-line' />} disabled={!canAssign} onClick={() => onAssign(zone)}>{t('assign')}</Button>
           </WriteTip>
         </Box>
-        {membersKnown && members.length === 0 && <Typography variant='body2' color='text.disabled'>{t('noMembers')}</Typography>}
-        {!membersKnown && <Typography variant='body2' color='text.disabled'>{t('membersUnknown')}</Typography>}
+        {membersKnown && members.length === 0 && <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t('noMembers')}</Typography>}
+        {!membersKnown && <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t('membersUnknown')}</Typography>}
         {paged.rows.map(m => <MemberLine key={memberId(m)} member={m} busy={!!removeBusy} onRemove={exclude => onRemoveMember(m.ref, m.connectionId, exclude)} />)}
         <PolicyPager count={paged.count} page={paged.page} size={paged.size} onPage={paged.setPage} />
       </Box>

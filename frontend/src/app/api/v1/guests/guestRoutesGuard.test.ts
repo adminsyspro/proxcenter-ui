@@ -46,7 +46,13 @@ vi.mock("@/lib/rbac", () => ({
   checkPermission: checkPermissionMock,
   buildVmResourceId: (connId: string, node: string, type: string, vmid: string) =>
     `${connId}:${node}:${type}:${vmid}`,
-  PERMISSIONS: { VM_VIEW: "vm.view", VM_CONFIG: "vm.config" },
+  PERMISSIONS: { VM_VIEW: "vm.view", VM_CONFIG: "vm.config", VM_NOTES_SECURE: "vm.notes.secure" },
+}))
+
+// The notes GET also says whether the caller may read the secure notes block
+// (#1596), which reads the principal: a session caller here.
+vi.mock("@/lib/auth/principal", () => ({
+  getPrincipal: async () => ({ ok: true, principal: { kind: "session", userId: "u1", tenantId: "default" } }),
 }))
 
 vi.mock("@/lib/connections/getConnection", () => ({
@@ -144,7 +150,7 @@ describe("guest proxy routes check a permission before touching a connection", (
     const res = await callRoute(notesGet, { params: { vmid: VM_KEY }, method: "GET" })
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ data: { content: "hello" } })
+    expect(await res.json()).toEqual({ data: { content: "hello", hasSecret: false, secret: null, secureAllowed: true } })
   })
 
   // The qemu shortcut answers without any lookup, so the permission check has

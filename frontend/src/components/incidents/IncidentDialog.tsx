@@ -130,7 +130,7 @@ export default function IncidentDialog({ open, incidentId, seedAlertId, onClose,
   } else {
     body = (
       <Box sx={{ p: 6, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
-        <Typography variant='body2' color='text.secondary'>{t('empty.none')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('empty.none')}</Typography>
         {canManage && seedAlertId && <Button variant='contained' onClick={openIncident}>{t('empty.open')}</Button>}
       </Box>
     )

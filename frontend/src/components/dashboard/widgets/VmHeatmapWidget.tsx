@@ -151,12 +151,12 @@ function ConnectionFilter({ connections, selected, onChange }: HeatmapConnection
       <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => setAnchorEl(null)} slotProps={{ paper: { sx: { maxHeight: 300 } } }}>
         <MenuItem dense onClick={() => { onChange([]); setAnchorEl(null) }}>
           <Checkbox size='small' checked={allSelected} sx={{ p: 0, mr: 1 }} />
-          <ListItemText primaryTypographyProps={{ fontSize: '0.8571rem' }}>All</ListItemText>
+          <ListItemText slotProps={{ primary: { sx: { fontSize: '0.8571rem' } } }}>All</ListItemText>
         </MenuItem>
         {connections.map(c => (
           <MenuItem key={c.id} dense onClick={() => handleToggle(c.id)}>
             <Checkbox size='small' checked={allSelected || selected.includes(c.id)} sx={{ p: 0, mr: 1 }} />
-            <ListItemText primaryTypographyProps={{ fontSize: '0.8571rem' }}>{c.name}</ListItemText>
+            <ListItemText slotProps={{ primary: { sx: { fontSize: '0.8571rem' } } }}>{c.name}</ListItemText>
           </MenuItem>
         ))}
       </Menu>

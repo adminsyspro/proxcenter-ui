@@ -47,7 +47,7 @@ export function leaseNotificationMessage(
   }
 
   if (portalReachable && connection?.lease_warn) {
-    return { key: 'license.leaseExpiring', values: { days: connection.lease_days_remaining } }
+    return { key: 'license.leaseExpiring', values: { days: connection.lease_days_remaining ?? 0 } }
   }
 
   return null

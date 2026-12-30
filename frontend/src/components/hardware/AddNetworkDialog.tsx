@@ -29,6 +29,7 @@ import AppDialogTitle from '@/components/ui/AppDialogTitle'
 import { useNicIdentityPermissions } from '@/hooks/useNicIdentityPermissions'
 import { normalizeVlanTrunks, trunksHelper } from './vlanTrunks'
 import VlanTrunksPicker from './VlanTrunksPicker'
+import NicFirewallControl from './NicFirewallControl'
 import { SMALL_SELECT_SX } from '@/components/settings/destinations/DestinationDialogParts'
 import BridgePicker from './BridgePicker'
 import { FALLBACK_BRIDGES, bridgeEntryOption, toBridgeEntries, type BridgeEntry } from './bridgeChoices'
@@ -279,7 +280,7 @@ return match ? Number.parseInt(match[1]) : -1
               helperText={!canEditVlan ? t('hardware.nicVlanPermissionRequired') : undefined}
               onChange={(e) => setVlanTag(e.target.value)}
               type="number"
-              inputProps={{ min: 1, max: 4094 }}
+              slotProps={{ htmlInput: { min: 1, max: 4094 } }}
             />
             <VlanTrunksPicker
               value={canEditVlan ? vlanTrunks : ''}
@@ -376,11 +377,7 @@ return match ? Number.parseInt(match[1]) : -1
               left edge of its column (no MUI negative margin, the Stack resets
               it on some children only). */}
           <Box sx={{ display: 'grid', gridTemplateColumns: isLxc ? 'repeat(2, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))', columnGap: 2, rowGap: 0.5 }}>
-            <FormControlLabel
-              sx={CHECKBOX_ROW_SX}
-              control={<Checkbox checked={firewall} onChange={(e) => setFirewall(e.target.checked)} size="small" />}
-              label="Firewall"
-            />
+            <NicFirewallControl sx={CHECKBOX_ROW_SX} checked={firewall} onChange={setFirewall} label="Firewall" newNic />
             <FormControlLabel
               sx={CHECKBOX_ROW_SX}
               control={<Checkbox checked={disconnect} onChange={(e) => setDisconnect(e.target.checked)} size="small" />}
@@ -403,7 +400,7 @@ return match ? Number.parseInt(match[1]) : -1
                   value={rateLimit}
                   onChange={(e) => setRateLimit(e.target.value)}
                   type="number"
-                  inputProps={{ min: 0 }}
+                  slotProps={{ htmlInput: { min: 0 } }}
                 />
                 <TextField
                   size="small"
@@ -412,7 +409,7 @@ return match ? Number.parseInt(match[1]) : -1
                   value={mtu}
                   onChange={(e) => setMtu(e.target.value)}
                   type="number"
-                  inputProps={{ min: 576, max: 65535 }}
+                  slotProps={{ htmlInput: { min: 576, max: 65535 } }}
                 />
               </Box>
               {isLxc ? (
@@ -427,7 +424,7 @@ return match ? Number.parseInt(match[1]) : -1
                   value={multiqueue}
                   onChange={(e) => setMultiqueue(e.target.value)}
                   type="number"
-                  inputProps={{ min: 0, max: 64 }}
+                  slotProps={{ htmlInput: { min: 0, max: 64 } }}
                   fullWidth
                 />
               )}

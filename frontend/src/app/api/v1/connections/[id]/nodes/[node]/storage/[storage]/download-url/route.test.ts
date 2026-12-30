@@ -82,6 +82,48 @@ describe("POST download-url: RBAC (#920)", () => {
   })
 })
 
+describe("POST download-url: what the node is told to verify", () => {
+  const sentToPve = () => new URLSearchParams(pveFetchMock.mock.calls.find(([, path]) => path.endsWith('/download-url'))?.[2].body.toString())
+  const DIGEST = "ab".repeat(32)
+
+  it("has the node verify the server certificate by default, and sends no checksum when none is given", async () => {
+    const res = await callRoute(POST, { method: "POST", params: PARAMS, body: BODY })
+    expect(res.status).toBe(200)
+    expect(sentToPve().get("verify-certificates")).toBe("1")
+    expect(sentToPve().has("checksum")).toBe(false)
+  })
+
+  it.each([[0], ["false"], [null], [undefined], [true]])("keeps the verification on for verifyCertificates = %j", async (value) => {
+    await callRoute(POST, { method: "POST", params: PARAMS, body: { ...BODY, verifyCertificates: value } })
+    expect(sentToPve().get("verify-certificates")).toBe("1")
+  })
+
+  it("turns the verification off only on an explicit false", async () => {
+    await callRoute(POST, { method: "POST", params: PARAMS, body: { ...BODY, verifyCertificates: false } })
+    expect(sentToPve().get("verify-certificates")).toBe("0")
+  })
+
+  it("hands a checksum to Proxmox, lower-cased, with its algorithm", async () => {
+    const res = await callRoute(POST, { method: "POST", params: PARAMS, body: { ...BODY, checksum: DIGEST.toUpperCase(), checksumAlgorithm: "SHA256" } })
+    expect(res.status).toBe(200)
+    expect(sentToPve().get("checksum")).toBe(DIGEST)
+    expect(sentToPve().get("checksum-algorithm")).toBe("sha256")
+  })
+
+  it.each([
+    ["a checksum without an algorithm", { checksum: DIGEST }],
+    ["an algorithm without a checksum", { checksumAlgorithm: "sha256" }],
+    ["a digest of the wrong length", { checksum: DIGEST, checksumAlgorithm: "sha512" }],
+    ["a weak algorithm", { checksum: "d41d8cd98f00b204e9800998ecf8427e", checksumAlgorithm: "md5" }],
+    ["a digest that is not hexadecimal", { checksum: "z".repeat(64), checksumAlgorithm: "sha256" }],
+    ["an extra parameter smuggled in the digest", { checksum: `${DIGEST}&verify-certificates=0`, checksumAlgorithm: "sha256" }],
+  ])("400s on %s and never reaches PVE", async (_label, extra) => {
+    const res = await callRoute(POST, { method: "POST", params: PARAMS, body: { ...BODY, ...extra } })
+    expect(res.status).toBe(400)
+    expect(pveFetchMock).not.toHaveBeenCalled()
+  })
+})
+
 describe("POST download-url: tenant write guard sees the filename", () => {
   it("passes the target filename and content type to guardTenantStorageWrite and proceeds when allowed", async () => {
     const res = await callRoute(POST, { method: "POST", params: PARAMS, body: BODY })

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const db = vi.hoisted(() => ({
   tenant: { findMany: vi.fn() },
-  userTenant: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), delete: vi.fn(), update: vi.fn() },
+  userTenant: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), delete: vi.fn(), update: vi.fn() },
   rbacUserRole: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(), groupBy: vi.fn() },
   rbacUserPermission: { findFirst: vi.fn() },
   rbacServiceDeskAssignment: { findUnique: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
@@ -48,6 +48,7 @@ beforeEach(() => {
   db.rbacUserRole.findMany.mockResolvedValue([])
   db.userTenant.findUnique.mockResolvedValue(null)
   db.userTenant.findFirst.mockResolvedValue(null)
+  db.userTenant.findMany.mockResolvedValue([])
   db.rbacUserRole.findFirst.mockResolvedValue(null)
   db.rbacUserPermission.findFirst.mockResolvedValue(null)
   db.$transaction.mockImplementation(async (fn: any) => fn(db))
@@ -145,6 +146,92 @@ describe('syncServiceDeskAssignment', () => {
     await syncServiceDeskAssignment('sda_1', { now: NOW })
 
     expect(db.userTenant.delete).not.toHaveBeenCalled()
+  })
+
+  describe('the provider membership of a service desk account (ui#1540)', () => {
+    // u1 was created in the provider view: a member of default, its landing tenant, with no grant there.
+    const memberships = () => {
+      const rows = new Map<string, { isDefault: boolean; joinedAt: Date }>([['default', { isDefault: true, joinedAt: new Date('2026-01-01') }]])
+      db.userTenant.findUnique.mockImplementation(async ({ where }: any) => {
+        const row = rows.get(where.userId_tenantId.tenantId)
+        return row ? { userId: 'u1', isDefault: row.isDefault } : null
+      })
+      db.userTenant.findFirst.mockImplementation(async ({ where }: any) => {
+        if (where.isDefault) return [...rows.values()].some(r => r.isDefault) ? { userId: 'u1' } : null
+        const other = [...rows.entries()].filter(([id]) => id !== where.tenantId?.not).sort((a, b) => a[1].joinedAt.getTime() - b[1].joinedAt.getTime())[0]
+        return other ? { tenantId: other[0] } : null
+      })
+      db.userTenant.findMany.mockImplementation(async ({ where }: any) =>
+        [...rows.keys()].filter(id => id !== where.tenantId?.not).map(tenantId => ({ tenantId })),
+      )
+      db.userTenant.create.mockImplementation(async ({ data }: any) => rows.set(data.tenantId, { isDefault: data.isDefault, joinedAt: data.joinedAt }))
+      db.userTenant.delete.mockImplementation(async ({ where }: any) => rows.delete(where.userId_tenantId.tenantId))
+      db.userTenant.update.mockImplementation(async ({ where, data }: any) => Object.assign(rows.get(where.userId_tenantId.tenantId)!, data))
+      return rows
+    }
+
+    it('leaves the provider tenant once the assignment reaches a customer tenant, which becomes the landing tenant', async () => {
+      db.rbacServiceDeskAssignment.findUnique.mockResolvedValue(assignment())
+      const rows = memberships()
+
+      await syncServiceDeskAssignment('sda_1', { now: NOW })
+
+      expect(db.userTenant.delete).toHaveBeenCalledWith({ where: { userId_tenantId: { userId: 'u1', tenantId: 'default' } } })
+      expect([...rows.keys()]).toEqual(['t1', 't2'])
+      expect(rows.get('t1')!.isDefault).toBe(true)
+    })
+
+    it('keeps the provider tenant while a grant stands there, and for a super admin', async () => {
+      db.rbacServiceDeskAssignment.findUnique.mockResolvedValue(assignment())
+      memberships()
+      db.rbacUserRole.findFirst.mockImplementation(async ({ where }: any) => (where.tenantId === 'default' ? { id: 'assign_viewer' } : null))
+      await syncServiceDeskAssignment('sda_1', { now: NOW })
+      expect(db.userTenant.delete).not.toHaveBeenCalled()
+
+      db.rbacUserRole.findFirst.mockImplementation(async ({ where }: any) => (where.roleId === 'role_super_admin' ? { id: 'sa' } : null))
+      await syncServiceDeskAssignment('sda_1', { now: NOW })
+      expect(db.userTenant.delete).not.toHaveBeenCalled()
+    })
+
+    it('brings the account back to the provider tenant once no customer tenant grants it anything', async () => {
+      db.rbacServiceDeskAssignment.findUnique.mockResolvedValue(null)
+      db.rbacUserRole.findMany.mockResolvedValue([
+        { id: 'sd_sda_1_t1', tenantId: 't1', userId: 'u1' },
+        { id: 'sd_sda_1_t2', tenantId: 't2', userId: 'u1' },
+      ])
+      const rows = memberships()
+      rows.clear()
+      rows.set('t1', { isDefault: true, joinedAt: NOW }).set('t2', { isDefault: false, joinedAt: NOW })
+
+      await syncServiceDeskAssignment('sda_1', { now: NOW })
+
+      expect([...rows.entries()]).toEqual([['default', { isDefault: true, joinedAt: NOW }]])
+    })
+
+    it('stays in its customer tenants while one of them still grants it something', async () => {
+      db.rbacServiceDeskAssignment.findUnique.mockResolvedValue(null)
+      db.rbacUserRole.findMany.mockResolvedValue([{ id: 'sd_sda_1_t1', tenantId: 't1', userId: 'u1' }])
+      const rows = memberships()
+      rows.clear()
+      rows.set('t1', { isDefault: true, joinedAt: NOW }).set('t2', { isDefault: false, joinedAt: NOW })
+      db.rbacUserRole.findFirst.mockImplementation(async ({ where }: any) =>
+        where.tenantId === 't2' || where.tenantId?.in?.includes('t2') ? { id: 'sd_sda_2_t2' } : null,
+      )
+
+      await syncServiceDeskAssignment('sda_1', { now: NOW })
+
+      expect([...rows.keys()]).toEqual(['t2'])
+      expect(rows.get('t2')!.isDefault).toBe(true)
+    })
+
+    it('keeps the provider tenant while the assignment reaches no customer tenant', async () => {
+      db.rbacServiceDeskAssignment.findUnique.mockResolvedValue(assignment({ role: role({ publications: [] }) }))
+      memberships()
+
+      await syncServiceDeskAssignment('sda_1', { now: NOW })
+
+      expect(db.userTenant.delete).not.toHaveBeenCalled()
+    })
   })
 
   it('never drops the membership of a super admin, nor one that is already gone', async () => {

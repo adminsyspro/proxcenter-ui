@@ -14,7 +14,7 @@ import { EmptyState, PagedTable, SectionCard, UsageBar, focusRowSx, type RowFocu
 function LoadCell({ pct, warning, critical, online }: { pct: number; warning: number; critical: number; online: boolean }) {
   return (
     <TableCell>
-      {online ? <UsageBar pct={pct} warning={warning} critical={critical} /> : <Typography variant="body2" color="text.disabled">-</Typography>}
+      {online ? <UsageBar pct={pct} warning={warning} critical={critical} /> : <Typography variant="body2" sx={{ color: 'text.disabled' }}>-</Typography>}
     </TableCell>
   )
 }
@@ -61,18 +61,18 @@ export default function NodeHeatmap({ nodes, thresholds, showClusters, focus }: 
                         {newCluster && (
                           <TableRow>
                             <TableCell colSpan={6} sx={{ pl: 2.5, py: 0.75, bgcolor: 'action.hover', borderTop: index > 0 ? '1px solid' : undefined, borderColor: 'divider' }}>
-                              <Stack direction="row" alignItems="center" spacing={1}>
+                              <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
                                 <ClusterIcon nodes={clusterNodes} />
-                                <Typography variant="body2" fontWeight={700}>{node.connectionName}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700 }}>{node.connectionName}</Typography>
                               </Stack>
                             </TableCell>
                           </TableRow>
                         )}
                         <TableRow key={`row:${isFocused(node) ? focus?.nonce : 0}`} hover sx={focusRowSx(isFocused(node))}>
                           <TableCell sx={{ pl: showClusters ? 5 : 2.5, whiteSpace: 'nowrap' }}>
-                            <Stack direction="row" alignItems="center" spacing={1}>
+                            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
                               <NodeIcon status={node.online ? 'online' : 'offline'} size={14} />
-                              <Typography variant="body2" fontWeight={600} noWrap>{node.node}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{node.node}</Typography>
                             </Stack>
                           </TableCell>
                           <LoadCell pct={node.cpuPct} warning={thresholds.cpu.warning} critical={thresholds.cpu.critical} online={node.online} />

@@ -12,8 +12,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 function flatten(obj: Record<string, unknown>, prefix = ''): Record<string, string> {
   const out: Record<string, string> = {}
@@ -39,7 +40,7 @@ function hintCodesInSource(): string[] {
   return [...codes].sort((a, b) => a.localeCompare(b))
 }
 
-describe('settings.connectionCheck i18n parity across the 6 served locales', () => {
+describe('settings.connectionCheck i18n parity across the 7 served locales', () => {
   const enFlat = flatten(en.settings.connectionCheck)
   const codes = hintCodesInSource()
 

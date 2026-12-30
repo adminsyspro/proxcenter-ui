@@ -163,6 +163,26 @@ describe("startVddkReader", () => {
     expect(mockSSH).toHaveBeenCalledTimes(2)
   })
 
+  it("gives up the attach at once when the migration is cancelled", async () => {
+    vi.useFakeTimers()
+    try {
+      let cancelled = false
+      let refuse: (v: unknown) => void = () => {}
+      mockSSH.mockReset()
+        .mockResolvedValueOnce({ success: true, output: "1" })
+        .mockResolvedValueOnce({ success: true, output: "EXISTS" })
+        .mockImplementationOnce(() => new Promise(r => { refuse = r }))
+        .mockImplementation(async (_c: string, _ip: string, cmd?: string) => { if (cmd?.includes("pkill")) refuse({ success: false, output: "" }); return { success: true, output: "" } })
+      const run = startVddkReader("c", "10.0.0.1", {
+        sock: "/tmp/proxcenter-vddk-j-1.sock", libdir: "/l", server: "s", user: "u", passwordFile: "/tmp/proxcenter-vddk-j-1.pw", thumbprint: "AA", moref: "1", diskPath: "[d] a.vmdk",
+      }, "pw", { intervalMs: 0, cancelled: () => cancelled }).then(() => null, (e: Error) => e)
+      await vi.advanceTimersByTimeAsync(10_000)
+      cancelled = true
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect((await run)?.message).toBe("Migration cancelled")
+    } finally { vi.useRealTimers() }
+  })
+
   it("throws when no free device could be attached", async () => {
     // Every candidate was busy (or lost to a race): the command exits non-zero
     // with NBD_ALLOC_FAILED and no NBD_DEV line, so no device is returned.

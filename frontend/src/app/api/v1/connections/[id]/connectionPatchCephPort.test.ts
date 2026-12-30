@@ -4,6 +4,8 @@ import { callRoute } from '../../../../../__tests__/setup/route-test'
 
 const { findUniqueMock, updateMock } = vi.hoisted(() => ({ findUniqueMock: vi.fn(), updateMock: vi.fn() }))
 
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock('@/lib/connections/ownerPrisma', async () => ({ getConnectionOwnerPrisma: (await import('@/lib/tenant')).getSessionPrisma }))
 vi.mock('@/lib/tenant', () => ({
   getSessionPrisma: async () => ({ connection: { findUnique: findUniqueMock, update: updateMock } }),
   getCurrentTenantId: async () => 'default',

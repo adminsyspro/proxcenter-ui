@@ -212,7 +212,7 @@ function NoGpu({ consoles }: { consoles: number }) {
       <Typography variant='subtitle1' sx={{ fontWeight: 700 }}>
         {t('noneTitle')}
       </Typography>
-      <Typography variant='body2' color='text.secondary' sx={{ maxWidth: 640 }}>
+      <Typography variant='body2' sx={{ color: 'text.secondary', maxWidth: 640 }}>
         {t('noneText', { consoles })}
       </Typography>
     </Box>

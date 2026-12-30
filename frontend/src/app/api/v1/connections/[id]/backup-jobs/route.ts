@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 
 import { applyMaxfilesTranslation, extractKeepLastFromPruneBackups } from "@/lib/backups/prune"
 import { namespaceMismatchResponse, storageNamespace } from "@/lib/backups/pbsNamespace"
+import { jobTargetError } from "@/lib/backups/jobTargets"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { buildStorageResourceId, checkPermission, filterStoragesByGrant, getRequestStorageGrantPerimeter, PERMISSIONS } from "@/lib/rbac"
@@ -275,6 +276,8 @@ async function postHandler(req: Request, ctx: RouteContext) {
     if (!id) {
       return NextResponse.json({ error: "Missing connection ID" }, { status: 400 })
     }
+    const targetError = jobTargetError(body)
+    if (targetError) return NextResponse.json({ error: targetError }, { status: 400 })
 
     // RBAC check - permission de créer des backup jobs, judged on the
     // destination storage (issue #921): a connection grant covers every
@@ -311,7 +314,8 @@ async function postHandler(req: Request, ctx: RouteContext) {
     // tenant's vDC pools on this connection AND keep the targeted
     // storage / node / fleecing storage / PBS namespace inside the
     // same vDC. Provider can use any selectionMode the original payload
-    // offers.
+    // offers. A tenant job needs no node: its pool is its whole reach, and
+    // the vDC form sends none.
     const tenantId = await getCurrentTenantId()
     const scope = maskingScope(await getTenantInfrastructureScope(tenantId))
     const allowedPools = await getAllowedJobPools(tenantId, id)
@@ -319,16 +323,6 @@ async function postHandler(req: Request, ctx: RouteContext) {
       const poolError = validateTenantJobBody(body, allowedPools)
       if (poolError) {
         return NextResponse.json({ error: poolError }, { status: 403 })
-      }
-      // Tenants must pin a node at create time. validateTenantJobInfra
-      // only enforces "non-empty + in vDC" when `node` is in the body;
-      // create requests that omit it would otherwise produce a
-      // cluster-wide PVE backup job that runs on nodes outside the vDC.
-      if (typeof body.node !== 'string' || body.node.length === 0) {
-        return NextResponse.json(
-          { error: 'Tenants must pin the backup job to a vDC node — set "node" in the request body.' },
-          { status: 403 },
-        )
       }
       const infraError = validateTenantJobInfra(body, scope, id)
       if (infraError) {

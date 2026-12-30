@@ -10,13 +10,18 @@ import { iaasConnectionView } from "@/lib/connections/iaasView"
 import { cephVisibleTo } from "@/lib/ceph/tenantVisibility"
 import { encryptSecret, decryptSecret } from "@/lib/crypto/secret"
 import { checkPermission, PERMISSIONS, getRBACContext, getRbacInfraScope, filterVisibleConnections, getGuestVisibleConnectionIds } from "@/lib/rbac"
+import { INFRA_VIEW_PERMISSIONS } from "@/lib/rbac/infraPermissions"
 import { createConnectionSchema } from "@/lib/schemas"
 import { tenantBaseUrlRefusal } from "@/lib/net/base-url-guard"
 import { pbsFetch } from "@/lib/proxmox/pbs-client"
 import { pveFetch } from "@/lib/proxmox/client"
+import { detectCeph } from "@/lib/ceph/cephNode"
 import { orchestratorFetch } from "@/lib/orchestrator/client"
 import { discoverNodeIps } from "@/lib/proxmox/discoverNodeIps"
 import { captureFingerprint } from "@/lib/proxmox/pbsFingerprint"
+import { tlsTrustColumns, type TlsTrust } from "@/lib/proxmox/tlsTrust"
+import { TlsProbeError } from "@/lib/proxmox/tlsCapture"
+import { TlsConfirmationRequired, confirmationResponseBody, confirmingActor, establishTrust } from "@/lib/connections/tlsTrustService"
 import { testXcpngConnection, xcpngDefaultUser, xcpngSubTypeOf, type XcpngSubType } from "@/lib/xcpng/source"
 import { normalizeXapiBaseUrl } from "@/lib/xcpng/xapi-client"
 import { hasServerFeature } from "@/lib/auth/requireEnterprise"
@@ -62,10 +67,10 @@ export async function GET(req: Request) {
     // is O(1). Null means unrestricted (admin or global-scope grant).
     const rbacCtx = await getRBACContext()
     const rbacScope = rbacCtx && !rbacCtx.isAdmin
-      ? await getRbacInfraScope(rbacCtx.userId, rbacCtx.tenantId)
+      ? await getRbacInfraScope(rbacCtx.userId ?? rbacCtx.principal, rbacCtx.tenantId, INFRA_VIEW_PERMISSIONS)
       : null
 
-    let prisma: typeof globalPrisma | Awaited<ReturnType<typeof getSessionPrisma>>
+    let prisma: typeof globalPrisma
     if (infra.kind === "provider") {
       prisma = globalPrisma
     } else if (infra.kind === "msp") {
@@ -79,10 +84,6 @@ export async function GET(req: Request) {
       }
     }
 
-    // `prisma` is a union type (global | session); passing it directly to the
-    // deeply-overloaded findMany generic trips TS2589. The concrete row type
-    // is declared here so downstream mapping is fully typed without relying on
-    // Prisma's generic inference across the union.
     interface ConnectionRow {
       id: string
       name: string
@@ -99,6 +100,11 @@ export async function GET(req: Request) {
       locationLabel: string | null
       country: string | null
       fingerprint: string | null
+      tlsTrustKind: string | null
+      tlsTrustFingerprint: string | null
+      tlsCheckName: boolean
+      tlsConfirmedBy: string | null
+      tlsConfirmedAt: Date | null
       sshEnabled: boolean
       sshPort: number
       sshUser: string
@@ -117,10 +123,7 @@ export async function GET(req: Request) {
       hosts: { id: string; node: string; ip: string | null; enabled: boolean }[]
     }
 
-    // Both clients are typed as the base PrismaClient (getTenantPrisma says
-    // why), so the tenant client is assignable as is.
-    const typedPrisma: typeof globalPrisma = prisma
-    const connections: ConnectionRow[] = await typedPrisma.connection.findMany({
+    const connections: ConnectionRow[] = await prisma.connection.findMany({
       where: Object.keys(where).length > 0 ? where : undefined,
       orderBy: { createdAt: "desc" },
       select: {
@@ -139,6 +142,12 @@ export async function GET(req: Request) {
         locationLabel: true,
         country: true,
         fingerprint: true,
+        // Certificate trust for the list's lock icon (roadmap#226), never the PEM.
+        tlsTrustKind: true,
+        tlsTrustFingerprint: true,
+        tlsCheckName: true,
+        tlsConfirmedBy: true,
+        tlsConfirmedAt: true,
         sshEnabled: true,
         sshPort: true,
         sshUser: true,
@@ -265,7 +274,7 @@ async function handlePost(req: Request) {
       sshKey, sshPassphrase, sshPassword, sshUseSudo, replicationNetwork,
       warmZeroRateLimitMBps,
       integrityCheckEnabled, integrityRegionCount, integrityRegionSizeMiB,
-      ownerTenantId,
+      ownerTenantId, tlsConfirmFingerprint,
     } = parseResult.data
 
     // Create-with-owner (provider-only): the NOC can create a connection
@@ -334,6 +343,24 @@ async function handlePost(req: Request) {
       locationLabel: locationLabel ?? null,
       country: country ?? null,
     }
+
+    // Certificate trust of a verified PVE/PBS connection (roadmap#226). Read
+    // before anything is sent: until the operator has confirmed the
+    // certificate the server presented, the token stays here and the answer
+    // is 409 with what the confirmation window shows.
+    let tlsTrust: TlsTrust | null = null
+    if ((type === 'pve' || type === 'pbs') && !insecureTLS) {
+      if (!apiToken) return NextResponse.json({ error: "API token is required" }, { status: 400 })
+      try {
+        tlsTrust = await establishTrust({ type, baseUrl, apiToken, confirmFingerprint: tlsConfirmFingerprint })
+      } catch (e) {
+        if (e instanceof TlsConfirmationRequired) return NextResponse.json(confirmationResponseBody(e), { status: 409 })
+        if (e instanceof TlsProbeError) return NextResponse.json({ error: e.message }, { status: 400 })
+        throw e
+      }
+      Object.assign(data, tlsTrustColumns(tlsTrust, tlsTrust ? await confirmingActor() : null))
+    }
+    const transport = { baseUrl, apiToken, insecureDev: insecureTLS, tls: tlsTrust }
 
     // ceph-exporter port: PVE only; the column default (9926) covers the rest.
     if (type === 'pve') data.cephExporterPort = cephExporterPort
@@ -405,7 +432,7 @@ async function handlePost(req: Request) {
     // Validate PVE credentials before saving + auto-detect Ceph
     if (type === 'pve') {
       try {
-        await pveFetch({ baseUrl, apiToken, insecureDev: insecureTLS }, "/version")
+        await pveFetch(transport, "/version")
       } catch (e: any) {
         return NextResponse.json(
           { error: `PVE authentication failed: ${e?.message || 'Unable to connect'}` },
@@ -413,36 +440,26 @@ async function handlePost(req: Request) {
         )
       }
 
-      // Auto-detect Ceph: probe the first online node
-      try {
-        const nodes = await pveFetch<any[]>({ baseUrl, apiToken, insecureDev: insecureTLS }, "/nodes")
-        const onlineNode = nodes?.find((n: any) => n.status === 'online') || nodes?.[0]
+      // Auto-detect Ceph, on a node that has ceph-mon, not on a Ceph client node (ui#1617)
+      const ceph = await detectCeph(transport)
 
-        if (onlineNode) {
-          const cephStatus = await pveFetch<any>(
-            { baseUrl, apiToken, insecureDev: insecureTLS },
-            `/nodes/${encodeURIComponent(onlineNode.node)}/ceph/status`
-          ).catch((e: any) => {
-            console.log(`[ceph-detect] Ceph probe failed on ${onlineNode.node}: ${e?.message || 'unknown error'}`)
-            return null
-          })
-
-          data.hasCeph = !!(cephStatus?.health)
-          console.log(`[ceph-detect] Ceph detection result: ${data.hasCeph} (node: ${onlineNode.node})`)
-        } else {
-          console.log('[ceph-detect] No online node found for Ceph probe')
-        }
-      } catch (e: any) {
-        // If probe fails, leave hasCeph as false
-        console.log(`[ceph-detect] Ceph detection failed: ${e?.message || 'unknown error'}`)
+      if (!ceph) {
+        // If the nodes cannot be listed, leave hasCeph as false
+        console.log('[ceph-detect] Ceph detection failed: the nodes could not be listed')
         data.hasCeph = false
+      } else if (ceph.node) {
+        if (ceph.error) console.log(`[ceph-detect] Ceph probe failed on ${ceph.node}: ${ceph.error}`)
+        data.hasCeph = ceph.hasCeph
+        console.log(`[ceph-detect] Ceph detection result: ${data.hasCeph} (node: ${ceph.node})`)
+      } else {
+        console.log('[ceph-detect] No online node found for Ceph probe')
       }
     }
 
     // Validate PBS credentials before saving
     if (type === 'pbs') {
       try {
-        await pbsFetch({ baseUrl, apiToken, insecureDev: insecureTLS }, "/version")
+        await pbsFetch(transport, "/version")
       } catch (e: any) {
         return NextResponse.json(
           { error: `PBS authentication failed: ${e?.message || 'Unable to connect'}` },
@@ -508,7 +525,10 @@ async function handlePost(req: Request) {
     // is unreachable or the cert probe fails, the connection is still
     // saved with fingerprint=null and the user can re-capture later via
     // ConnectionDialog → "Capture fingerprint".
-    if (type === 'pbs') {
+    if (type === 'pbs' && tlsTrust?.kind === 'certificate') {
+      // The certificate the operator confirmed: no second, unverified read.
+      data.fingerprint = tlsTrust.fingerprint
+    } else if (type === 'pbs') {
       try {
         data.fingerprint = await captureFingerprint(baseUrl)
       } catch (e: any) {
@@ -557,6 +577,7 @@ async function handlePost(req: Request) {
         type, 
         baseUrl, 
         insecureTLS, 
+        tlsTrust: tlsTrust ? { kind: tlsTrust.kind, fingerprint: tlsTrust.fingerprint, checkName: tlsTrust.checkName } : null,
         hasCeph,
         sshEnabled,
         sshPort: sshEnabled ? sshPort : undefined,
@@ -574,7 +595,7 @@ async function handlePost(req: Request) {
     // Discover node IPs for failover (non-blocking, after connection is saved)
     if (type === 'pve') {
       discoverNodeIps(
-        { baseUrl, apiToken, insecureDev: insecureTLS, id: created.id },
+        { ...transport, id: created.id },
         created.id
       ).catch(() => {})
     }

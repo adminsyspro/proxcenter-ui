@@ -124,7 +124,7 @@ describe('CephNooutOption', () => {
 
     expect(screen.getByTestId('ceph-noout-unsafe')).toHaveTextContent('Stopping the OSDs of this node is not safe right now')
     expect(screen.getByTestId('ceph-noout-unsafe')).toHaveTextContent('33 placement group(s) that would go offline')
-    expect(screen.getByTestId('ceph-noout-health')).toHaveClass('MuiAlert-standardError')
+    expect(screen.getByTestId('ceph-noout-health')).toHaveClass('MuiAlert-standard MuiAlert-colorError')
     expect(screen.getByTestId('blocked')).toHaveTextContent('true')
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'I understand, proceed anyway' }))

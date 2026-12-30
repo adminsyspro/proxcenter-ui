@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": [
+      "es2023"
+    ],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": [
+      "node"
+    ],
+    "allowJs": true,
+    "checkJs": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true
+  },
+  "include": [
+    "*.mts",
+    "scripts/**/*.mts"
+  ],
+  "exclude": [
+    "node_modules",
+    "**/*.test.mts"
+  ],
+  "files": [
+    "start.js",
+    "scripts/secure-notes-recover.mjs",
+    "src/types/tls.d.ts"
+  ]
+}

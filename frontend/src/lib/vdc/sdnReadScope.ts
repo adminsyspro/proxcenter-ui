@@ -36,7 +36,7 @@ export function keepOwnVnets<T extends { vnet?: unknown }>(vnets: T[], own: Set<
 }
 
 /** Zones that hold at least one of `vnets` (already restricted to the caller). */
-export function keepZonesOf<T extends { zone?: unknown }>(zones: T[], vnets: Array<{ zone?: unknown }>): T[] {
+export function keepZonesOf<T extends { zone?: unknown }>(zones: T[], vnets: Array<{ vnet?: unknown; zone?: unknown }>): T[] {
   const used = new Set(vnets.map((v) => v?.zone).filter((z): z is string => typeof z === "string"))
   return zones.filter((z) => typeof z?.zone === "string" && used.has(z.zone))
 }

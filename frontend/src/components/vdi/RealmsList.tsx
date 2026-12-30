@@ -135,7 +135,7 @@ export default function RealmsList({ realms, tenants, tenantId, onTenant, onCrea
       <Dialog open={!!remove} onClose={() => setRemove(null)} maxWidth='xs' fullWidth>
         <DialogTitle>{remove ? t('realms.deleteTitle', { name: remove.name }) : ''}</DialogTitle>
         <DialogContent sx={{ pt: '20px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {removeError && <Alert severity='error'>{vdiErrorText(t as any, removeError)}</Alert>}
+          {removeError && <Alert severity='error'>{vdiErrorText(t, removeError)}</Alert>}
           <Typography variant='body2'>{t('realms.deleteConfirm', { count: remove?.userCount ?? 0 })}</Typography>
         </DialogContent>
         <DialogActions>

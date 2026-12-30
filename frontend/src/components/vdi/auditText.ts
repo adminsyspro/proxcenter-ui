@@ -1,6 +1,6 @@
 import { domainFailureKey } from './types'
 
-type Translate = { (key: any, values?: Record<string, string>): string; has: (key: any) => boolean }
+type Translate = { (key: string, values?: Record<string, string>): string; has: (key: string) => boolean }
 
 /** What the dialogs say of their own refusals, where the text of the pools would be wrong. */
 const OWN_TEXT: Record<string, string> = {

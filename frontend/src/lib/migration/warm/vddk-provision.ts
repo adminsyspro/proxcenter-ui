@@ -247,7 +247,7 @@ export async function provisionWarmNode(
 
   const proxy = await readNodeDownloadProxy(connectionId)
   const command = `bash -c ${shellEscape(buildOpenVddkInstallScript({ libdir, proxy }))}`
-  const res = await executeSSH(connectionId, nodeIp, command, PROVISION_TIMEOUT_MS)
+  const res = await executeSSH(connectionId, nodeIp, command, PROVISION_TIMEOUT_MS, { op: 'migration.warm' })
   if (!res.success) {
     throw new Error(
       `Warm-migration node provisioning failed on ${node} (${formatSshEndpoint(nodeIp)}): ${provisionFailureDetail(res.error, res.output)}${downloadRouteNote(proxy)}`,

@@ -62,9 +62,9 @@ export default function TagStyleSection({
       <CardContent sx={{ p: 2 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
           <i className="ri-price-tag-3-line" style={{ fontSize: 18, color: theme.palette.primary.main }} />
-          <Typography variant="subtitle1" fontWeight={700}>{t('dcSettingsTagStyleTitle')}</Typography>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('dcSettingsTagStyleTitle')}</Typography>
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
           {t('dcSettingsTagStyleDesc')}
         </Typography>
 
@@ -112,14 +112,14 @@ export default function TagStyleSection({
         <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('dcSettingsTagColors')}</Typography>
 
         {tagColors.length === 0 && (
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>
             {t('dcSettingsNoOverrides')}
           </Typography>
         )}
 
         <Stack spacing={1} sx={{ mb: 1.5 }}>
           {tagColors.map((entry, i) => (
-            <Stack key={i} direction="row" spacing={1} alignItems="center">
+            <Stack key={i} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <TextField
                 size="small"
                 label={t('dcSettingsTagName')}
@@ -128,7 +128,7 @@ export default function TagStyleSection({
                 sx={{ width: 160 }}
               />
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <Typography variant="caption" color="text.secondary">{t('dcSettingsTagBg')}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('dcSettingsTagBg')}</Typography>
                 <input
                   type="color"
                   value={entry.bg}
@@ -137,7 +137,7 @@ export default function TagStyleSection({
                 />
               </Box>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <Typography variant="caption" color="text.secondary">{t('dcSettingsTagFg')}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('dcSettingsTagFg')}</Typography>
                 <input
                   type="color"
                   value={entry.fg}

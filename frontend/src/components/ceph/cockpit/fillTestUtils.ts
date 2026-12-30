@@ -1,7 +1,9 @@
 /*
    jsdom has no layout: what a test can check is the CSS the component asked
    for. `lgStyle` collects the declarations that apply to an element from the
-   `lg` media rules (min-width 1200 px) of the emotion style sheets.
+   `lg` media rules (min-width 1200 px) of the emotion style sheets. A shorthand
+   comes back as its longhands (`flex` as `flex-grow`, `flex-shrink`, `flex-basis`),
+   the only names a CSSStyleDeclaration lists.
 */
 
 const LG_QUERY = /min-width:\s*1200px/
@@ -49,5 +51,8 @@ export function lgStyle(el: Element): Record<string, string> {
   return out
 }
 
+/** `flex: 1 1 auto`, as the longhands `lgStyle` reads. */
+export const FLEX_FILL = { 'flex-grow': '1', 'flex-shrink': '1', 'flex-basis': 'auto' }
+
 /** A node of the fill chain: it grows into the free height and lays its children out in a column. */
-export const FILL_COLUMN = { flex: '1 1 auto', 'min-height': '0px', display: 'flex', 'flex-direction': 'column' }
+export const FILL_COLUMN = { ...FLEX_FILL, 'min-height': '0px', display: 'flex', 'flex-direction': 'column' }

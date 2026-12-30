@@ -55,13 +55,13 @@ export default function ApplyResult({ run, guests, hideSteps = false }: Props) {
       {notes.length > 0 && <Notice severity='info' text={t('notes', { list: notes.join('; ') })} />}
       {!hideSteps && failed.length > 0 && (
         <Box>
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{t('failedSection')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('failedSection')}</Typography>
           <PlanSteps steps={failed} guests={guests} />
         </Box>
       )}
       {!hideSteps && notRun.length > 0 && (
         <Box>
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{t('notRunSection')}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('notRunSection')}</Typography>
           <PlanSteps steps={notRun} guests={guests} />
         </Box>
       )}

@@ -10,7 +10,7 @@ const { requestMock, authorizeMock, getConnectionByIdMock, checkPermissionMock }
 vi.mock('undici', () => ({ request: requestMock }))
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }))
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: getConnectionByIdMock }))
-vi.mock('@/lib/proxmox/client', () => ({ getInsecureAgent: () => undefined }))
+vi.mock('@/lib/proxmox/tlsTrust', () => ({ undiciAgentFor: () => undefined }))
 vi.mock('@/lib/rbac', () => ({
   checkPermission: checkPermissionMock,
   PERMISSIONS: { BACKUP_VIEW: 'backup.view' },

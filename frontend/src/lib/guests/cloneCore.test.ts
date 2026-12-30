@@ -1,7 +1,8 @@
 /**
  * roadmap#285: the clone of the guest route, callable outside any request
- * (the VDI reconciler). No after(), no cookies: the caller hands its tenant
- * and a defer() for the work that waits on the PVE task.
+ * (the VDI reconciler). No after(), no cookies: the caller hands its tenant,
+ * names it around the call (runWithBackgroundTenant), and gives a defer() for
+ * the work that waits on the PVE task.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -32,6 +33,8 @@ vi.mock('@/lib/vdc/vnets', async (io) => ({
 }))
 vi.mock('@/lib/gpu/vdcGuard', async (io) => ({ ...(await io<typeof import('@/lib/gpu/vdcGuard')>()), tenantAddsGpu: async () => 'none' }))
 
+import { runWithBackgroundTenant } from '@/lib/tenant/background'
+
 import { cloneGuestCore } from './cloneCore'
 
 const vdc = { vdcId: 'vdc-1', poolName: 'vdc-msp-pool', quota: { maxVms: 20 }, storagePolicies: [] }
@@ -58,11 +61,11 @@ function clonePost() {
 describe('cloneGuestCore', () => {
   it('clones a linked copy into the vDC pool without any request context', async () => {
     const deferred: Array<() => Promise<void>> = []
-    const r = await cloneGuestCore({
+    const r = await runWithBackgroundTenant('t-msp', () => cloneGuestCore({
       conn: { id: 'c1' }, connectionId: 'c1', type: 'qemu', node: 'pve1', vmid: '28600',
       body: { newid: 28610, name: 'vdi-sales-1', full: 0 }, tenantId: 't-msp',
       defer: fn => { deferred.push(fn) },
-    })
+    }))
 
     expect(r).toMatchObject({ ok: true, upid: expect.stringContaining("qmclone") })
     expect(clonePost().get('pool')).toBe('vdc-msp-pool')

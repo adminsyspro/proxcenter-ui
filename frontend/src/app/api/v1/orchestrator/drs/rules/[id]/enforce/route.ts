@@ -20,7 +20,7 @@ async function handlePost(
     const client = getOrchestratorClient()
 
     // Verify rule belongs to tenant
-    if (!(await mayActOnDrsRule(client, id))) {
+    if (!(await mayActOnDrsRule(client, id, PERMISSIONS.AUTOMATION_EXECUTE))) {
       return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
     }
 

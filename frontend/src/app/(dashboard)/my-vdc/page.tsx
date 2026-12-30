@@ -70,11 +70,11 @@ export default function MyVdcPage() {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [loadVdcs])
 
-  if (loading) return <Box p={3}>{t('common.loading')}</Box>
-  if (error) return <Box p={3}><Alert severity="error">{error}</Alert></Box>
+  if (loading) return <Box sx={{ p: 3 }}>{t('common.loading')}</Box>
+  if (error) return <Box sx={{ p: 3 }}><Alert severity="error">{error}</Alert></Box>
   if (vdcs.length === 0) {
     return (
-      <Box p={3}>
+      <Box sx={{ p: 3 }}>
         <Typography variant="h5" gutterBottom>{t('myVdc.title')}</Typography>
         <Alert severity="info">{t('myVdc.noVdcs')}</Alert>
       </Box>
@@ -101,7 +101,7 @@ export default function MyVdcPage() {
     return (
       <Box sx={{ px: 3, pb: 3, pt: 0 }}>
         <Typography variant="h5">{t('vdc.title')}</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2.5 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5, mb: 2.5 }}>
           {t('myVdc.grid.summary', { vdcs: activeVdcs.length, vms: totalVms })}
         </Typography>
         <Box sx={{ display: 'grid', gap: 2 }}>

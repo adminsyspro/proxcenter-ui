@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   session: vi.fn(),
   orchestrator: vi.fn(),
   getAlert: vi.fn(),
+  rbacScope: vi.fn(),
 }))
 
 vi.mock('next-auth', () => ({ getServerSession: () => m.session() }))
@@ -25,7 +26,7 @@ vi.mock('@/lib/tenant/infraScope', () => ({
 vi.mock('@/lib/rbac', () => ({
   PERMISSIONS: { ALERTS_VIEW: 'alerts.view', ALERTS_MANAGE: 'alerts.manage', ADMIN_SETTINGS: 'admin.settings' },
   checkPermission: async () => null,
-  getCurrentRbacInfraScope: async () => null,
+  getCurrentRbacInfraScope: () => m.rbacScope(),
 }))
 vi.mock('@/lib/alerts/visibility', () => ({
   isAlertVisibleToTenant: async (a: { id: string }) => !a.id.startsWith('hidden'),
@@ -46,6 +47,7 @@ import { POST as postAlert } from './[id]/alerts/route'
 import { DELETE as deleteAlert } from './[id]/alerts/[alertId]/route'
 import { GET as getCandidates } from './[id]/candidates/route'
 import { GET as getOne, PATCH } from './[id]/route'
+import { GET as byAlerts } from './by-alerts/route'
 import { GET as getList, POST as postIncident } from './route'
 import { POST as forOutages } from './for-outages/route'
 import { POST as closeIncident } from './[id]/close/route'
@@ -65,6 +67,7 @@ beforeEach(() => {
   m.session.mockResolvedValue({ user: { id: 'u1', email: 'ops@lab', tenantId: 'default' } })
   m.getAlert.mockImplementation(async (id: string) => ({ data: { id } }))
   m.orchestrator.mockResolvedValue(mixed())
+  m.rbacScope.mockResolvedValue(null)
 })
 
 const ids = (alerts: { id: string }[]) => alerts.map(a => a.id)
@@ -168,5 +171,29 @@ describe('an incident without any visible alert', () => {
     expect((await callRoute(PATCH as any, { method: 'PATCH', params: { id: 'i2' }, body: { title: 'T' } })).status).toBe(404)
     expect((await callRoute(closeIncident as any, { method: 'POST', params: { id: 'i2' } })).status).toBe(404)
     expect((await callRoute(postIncident as any, { body: { alert_id: 'a1' } })).status).toBe(404)
+  })
+})
+
+describe('GET /incidents/by-alerts', () => {
+  const summary = (id: string) => ({ id, title: 'T', status: 'open', comment_count: 0 })
+  const all = { a1: summary('i1'), hidden1: summary('i1'), hidden2: summary('i2'), a3: summary('gone') }
+  const call = async () => (await callRoute(byAlerts as any, { searchParams: { ids: Object.keys(all).join(',') } })).json()
+
+  beforeEach(() => {
+    m.orchestrator.mockImplementation(async (path: string) => {
+      if (path.startsWith('/incidents/by-alerts')) return { incidents: all }
+      if (path === '/incidents/gone') throw new Error('Orchestrator 404: {"error":"no"}')
+      return path === '/incidents/i1' ? mixed() : { id: 'i2', alert_count: 1, alerts: [{ id: 'hidden2' }] }
+    })
+  })
+
+  it('names the incidents of the alerts a scoped caller sees', async () => {
+    m.rbacScope.mockResolvedValue({ connectionIds: new Set(['c1']) })
+    expect(await call()).toEqual({ incidents: { a1: all.a1 } })
+  })
+
+  it('answers a caller without perimeter in one call', async () => {
+    expect(await call()).toEqual({ incidents: all })
+    expect(m.orchestrator).toHaveBeenCalledTimes(1)
   })
 })

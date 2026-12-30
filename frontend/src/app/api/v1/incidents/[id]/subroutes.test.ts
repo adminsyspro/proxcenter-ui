@@ -32,6 +32,8 @@ vi.mock('@/lib/orchestrator/client', async orig => ({
 vi.mock('@/lib/incidents/alertVisibility', () => ({
   refuseInvisibleAlert: (...a: unknown[]) => m.refuseAlert(...a),
   visibleIncident: (...a: unknown[]) => m.visible(...a),
+  // Its own test: ../visibility.test.ts.
+  visibleIncidentsByAlert: async (v: unknown) => v,
   incidentViewResponse: async (v: unknown, _p: unknown, init?: ResponseInit) => NextResponse.json(v, init),
 }))
 vi.mock('@/lib/incidents/slaCoverage', () => ({ slaCoverage: (...a: unknown[]) => m.coverage(...a) }))

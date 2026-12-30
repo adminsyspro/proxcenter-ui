@@ -44,6 +44,7 @@ function dest(overrides: Partial<SyslogDestination> = {}): SyslogDestination {
     format: 'rfc5424',
     framing: 'newline',
     facility: 13,
+    hostname: '',
     categories: [],
     tls: { verify: true, ca: '', serverName: '' },
     ...overrides,
@@ -450,6 +451,19 @@ const redact = (value: unknown): Record<string, unknown> =>
   JSON.parse(JSON.stringify(value, redactReplacer)) as Record<string, unknown>
 
 describe('redaction before leaving the box', () => {
+  it('masks a whole YAML or values document: a Secret pasted in it would land in the audit log', () => {
+    const out = redact({
+      mode: 'import',
+      dryRun: true,
+      namespace: 'shop',
+      yaml: 'apiVersion: v1\nkind: Secret\nstringData:\n  password: PT-AUDIT-CANARI\n',
+      manifest: 'kind: Secret',
+      values: 'adminPass: x',
+      valuesContent: 'token: y',
+    })
+    expect(out).toEqual({ mode: 'import', dryRun: true, namespace: 'shop', yaml: REDACTED, manifest: REDACTED, values: REDACTED, valuesContent: REDACTED })
+  })
+
   it('masks passwords, secrets, tokens and keys but keeps identifiers and names', () => {
     const out = redact({
       sshPassEnc: 'gAAAA-encrypted',
@@ -482,10 +496,21 @@ describe('redaction before leaving the box', () => {
   })
 
   it('isSensitiveKey draws the line the tests above rely on', () => {
-    for (const k of ['sshPassEnc', 'passphrase', 'client_secret', 'api-key', 'refreshToken', 'cookie', 'otp', 'keyPem', 'hmacKey', 'credentials', 'keyring']) {
+    for (const k of ['sshPassEnc', 'passphrase', 'client_secret', 'api-key', 'refreshToken', 'cookie', 'otp', 'keyPem', 'hmacKey', 'credentials', 'keyring', 'kubeconfig', 'talosconfig', 'Kubeconfig']) {
       expect(isSensitiveKey(k), k).toBe(true)
     }
     for (const k of ['apiTokenId', 'token_id', 'secretName', 'passwordEnabled', 'tokenCount', 'host', 'port']) {
+      expect(isSensitiveKey(k), k).toBe(false)
+    }
+  })
+
+  // A Vault AppRole secret_id is a password whose name ends in "id": it logs in
+  // with the role_id (roadmap#311 security review).
+  it('isSensitiveKey masks a secret id despite its id suffix', () => {
+    for (const k of ['secret_id', 'secretId', 'SECRET-ID', 'PROXCENTER_KEK_VAULT_SECRET_ID']) {
+      expect(isSensitiveKey(k), k).toBe(true)
+    }
+    for (const k of ['secretName', 'token_id', 'roleId', 'clientId']) {
       expect(isSensitiveKey(k), k).toBe(false)
     }
   })

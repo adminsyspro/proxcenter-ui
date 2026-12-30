@@ -7,8 +7,12 @@ export interface FrameworkControl {
   family: string
 }
 
-export interface FrameworkDef {
-  id: FrameworkId
+/** A framework only Kubernetes clusters are assessed against (the Kubernetes audit). */
+export const K8S_FRAMEWORK_ID = 'cis-kubernetes' as const
+export type FrameworkRef = FrameworkId | typeof K8S_FRAMEWORK_ID
+
+export interface FrameworkDef<Id extends FrameworkRef = FrameworkId> {
+  id: Id
   name: string
   version: string
   sourceUrl: string

@@ -6,6 +6,8 @@ import { normalizeGroupGrantMapping } from './groupMapping'
 
 function makeConfig(mapping: Record<string, string>, defaultRole = 'role_viewer'): OidcConfig {
   return {
+    id: 'default',
+    tenantId: 'default',
     enabled: true,
     providerName: 'SSO',
     issuerUrl: 'https://idp.example.com',
@@ -25,6 +27,15 @@ function makeConfig(mapping: Record<string, string>, defaultRole = 'role_viewer'
     groupMappingStrategy: 'first_match',
     showLocalLogin: true,
     forceSsoRedirect: false,
+    requireVerifiedEmail: false,
+    idpVerifiesEmail: false,
+    requireGroup: false,
+    proxyUrl: null,
+    proxyUsername: null,
+    proxyPassword: null,
+    proxyBypass: null,
+    allowedDomains: [],
+    strictUrls: false,
   }
 }
 
@@ -233,9 +244,9 @@ describe('syncOidcRoleAssignment — admin takeover from the Users dialog', () =
     const db = makeDbWithRows({ id: 'oidc_previous' }, { id: 'oidc_previous' })
     await syncOidcRoleAssignment(db, baseParams({ groups: ['unmapped'] }))
 
-    // The owned provider row is revoked...
+    // The owned provider row is revoked, with any row the other directory left...
     expect(db.rbacUserRole.deleteMany).toHaveBeenCalledWith({
-      where: { userId: 'u1', tenantId: 'default', id: { startsWith: 'oidc_' } },
+      where: { userId: 'u1', tenantId: 'default', OR: [{ id: { startsWith: 'oidc_' } }, { id: { startsWith: 'ldap_' } }] },
     })
     // ...and no provider role is handed back.
     expect(db.rbacUserRole.create).not.toHaveBeenCalled()

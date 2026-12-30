@@ -37,7 +37,7 @@ const select: ThemeComponents = {
           transform: 'rotate(180deg)'
         },
         '& ~ i, & ~ svg': iconStyles(theme),
-        '&.MuiInputBase-inputSizeSmall': {
+        '.MuiInputBase-sizeSmall > &': {
           '& ~ i, & ~ svg': {
             height: '1.375rem',
             width: '1.375rem'

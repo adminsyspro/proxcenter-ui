@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock("@/lib/tenant/iaasGuard", () => ({ denyIaasTenant: async () => null }))
 
 const {
-  headersMock, getPrincipalMock, infraMock, checkPermissionMock, creatorMock, auditMock, getSettingMock, setSettingMock, pveFetchMock,
+  headersMock, getPrincipalMock, infraMock, checkPermissionMock, creatorMock, auditMock, getSettingMock, setSettingMock, pveFetchMock, connectionMock,
 } = vi.hoisted(() => ({
   headersMock: vi.fn<() => Promise<Headers>>(),
   getPrincipalMock: vi.fn<(...a: any[]) => Promise<any>>(),
@@ -25,6 +25,7 @@ const {
   getSettingMock: vi.fn<(...a: any[]) => Promise<any>>(),
   setSettingMock: vi.fn<(...a: any[]) => Promise<void>>(),
   pveFetchMock: vi.fn<(...a: any[]) => Promise<any>>(),
+  connectionMock: vi.fn<(...a: any[]) => Promise<any>>(),
 }))
 
 vi.mock('next/headers', () => ({ headers: headersMock }))
@@ -42,7 +43,10 @@ vi.mock('@/lib/tenant', () => ({
   getTenantConnectionIds: async () => new Set(['c1', 'c2']),
   DEFAULT_TENANT_ID: 'default',
 }))
-vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async (id: string) => ({ id, baseUrl: 'https://pve', apiToken: 't' }) }))
+vi.mock('@/lib/connections/getConnection', async io => ({
+  ...await io<typeof import('@/lib/connections/getConnection')>(),
+  getConnectionById: (...a: any[]) => connectionMock(...a),
+}))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (...a: any[]) => pveFetchMock(...a) }))
 vi.mock('@/lib/db/settings', () => ({
   getSetting: (...a: any[]) => getSettingMock(...a),
@@ -84,6 +88,7 @@ beforeEach(() => {
   auditMock.mockResolvedValue('audit-1')
   getSettingMock.mockResolvedValue({ enabled: true, state: 'started' })
   pveFetchMock.mockResolvedValue([])
+  connectionMock.mockImplementation(async (id: string) => ({ id, baseUrl: 'https://pve', apiToken: 't' }))
 })
 
 describe('Auto-HA writes with an API token limited to c1', () => {
@@ -139,6 +144,16 @@ describe('Auto-HA writes with a session', () => {
     expect((await sessionSync()).status).toBe(403)
     expect(setSettingMock).not.toHaveBeenCalled()
     expect(pveFetchMock).not.toHaveBeenCalled()
+  })
+
+  it('a connection the tenant does not own reads as absent, and nothing is read nor stored', async () => {
+    connectionMock.mockRejectedValue(new Error('Connection not found: c2'))
+    for (const answer of [await sessionPut(), await sessionSync()]) {
+      expect(answer.status).toBe(404)
+      expect(await answer.json()).toEqual({ error: 'Connection not found' })
+    }
+    expect(getSettingMock).not.toHaveBeenCalled()
+    expect(setSettingMock).not.toHaveBeenCalled()
   })
 
   it('a connection-scoped holder writes and applies the Auto-HA of that connection', async () => {

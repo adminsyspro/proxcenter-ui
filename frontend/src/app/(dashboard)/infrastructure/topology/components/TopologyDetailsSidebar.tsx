@@ -52,10 +52,10 @@ function UsageBar({ label, value, statusColor }: { label: string; value: number;
   return (
     <Box sx={{ mb: 1.5 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-        <Typography variant='caption' color='text.secondary'>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>
           {label}
         </Typography>
-        <Typography variant='caption' fontWeight={600}>
+        <Typography variant='caption' sx={{ fontWeight: 600 }}>
           {(value * 100).toFixed(1)}%
         </Typography>
       </Box>
@@ -141,7 +141,7 @@ function VmRrdCharts({ connectionId, nodeName, vmType, vmid }: {
 
   if (series.length === 0) {
     return (
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block', textAlign: 'center', py: 1 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', textAlign: 'center', py: 1 }}>
         {t('noRrdData')}
       </Typography>
     )
@@ -200,7 +200,7 @@ function HostRrdCharts({ connectionId, nodeName }: {
 
   if (series.length === 0) {
     return (
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block', textAlign: 'center', py: 1 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', textAlign: 'center', py: 1 }}>
         {t('noRrdData')}
       </Typography>
     )
@@ -221,7 +221,7 @@ function HostRrdCharts({ connectionId, nodeName }: {
       />
       {/* Server Load chart (not percentage, auto domain) */}
       <Box>
-        <Typography fontWeight={700} fontSize={13} sx={{ mb: 0.5 }}>
+        <Typography sx={{ fontWeight: 700, fontSize: 13, mb: 0.5 }}>
           {t('serverLoad')}
         </Typography>
         <Box sx={{ width: '100%', height: 130 }}>
@@ -285,7 +285,7 @@ function CollapsibleSection({ title, defaultExpanded = true, children }: {
           className={expanded ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'}
           style={{ fontSize: 16, color: 'inherit' }}
         />
-        <Typography variant='caption' fontWeight={600} color='text.secondary'>
+        <Typography variant='caption' sx={{ fontWeight: 600, color: 'text.secondary' }}>
           {title}
         </Typography>
       </Box>
@@ -331,16 +331,16 @@ function VmRrdDetail({ guest, connectionId, nodeName, onBack }: {
           className={vmType === 'lxc' ? 'ri-instance-line' : 'ri-computer-line'}
           style={{ fontSize: 20, color: statusColor }}
         />
-        <Typography variant='subtitle1' fontWeight={700}>
+        <Typography variant='subtitle1' sx={{ fontWeight: 700 }}>
           {guest.name || `VM ${vmid}`}
         </Typography>
       </Box>
 
       <Box sx={{ display: 'flex', gap: 2, mb: 1.5 }}>
-        <Typography variant='caption' color='text.secondary'>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>
           VMID: <strong>{vmid}</strong>
         </Typography>
-        <Typography variant='caption' color='text.secondary'>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>
           Type: <strong>{vmType.toUpperCase()}</strong>
         </Typography>
         <Typography variant='caption' sx={{ color: statusColor, fontWeight: 600 }}>
@@ -391,28 +391,28 @@ function ClusterDetails({ data }: { data: ClusterNodeData }) {
     <>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
         <i className='ri-server-line' style={{ fontSize: 20, color: getStatusColor(data.status) }} />
-        <Typography variant='subtitle1' fontWeight={700}>
+        <Typography variant='subtitle1' sx={{ fontWeight: 700 }}>
           {data.label}
         </Typography>
       </Box>
-      <Typography variant='caption' color='text.secondary' display='block' sx={{ mb: 1.5 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
         {data.host}
       </Typography>
       <Divider sx={{ mb: 1.5 }} />
       <Box sx={{ display: 'flex', gap: 3, mb: 1.5 }}>
         <Box>
-          <Typography variant='caption' color='text.secondary'>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>
             {t('nodes')}
           </Typography>
-          <Typography variant='h6' fontWeight={700}>
+          <Typography variant='h6' sx={{ fontWeight: 700 }}>
             {data.nodeCount}
           </Typography>
         </Box>
         <Box>
-          <Typography variant='caption' color='text.secondary'>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>
             {t('vms')}
           </Typography>
-          <Typography variant='h6' fontWeight={700}>
+          <Typography variant='h6' sx={{ fontWeight: 700 }}>
             {data.vmCount}
           </Typography>
         </Box>
@@ -468,7 +468,7 @@ function HostDetails({ data, connections }: { data: HostNodeData; connections: I
             bgcolor: getStatusColor(data.status),
           }}
         />
-        <Typography variant='subtitle1' fontWeight={700}>
+        <Typography variant='subtitle1' sx={{ fontWeight: 700 }}>
           {data.label}
         </Typography>
       </Box>
@@ -477,10 +477,10 @@ function HostDetails({ data, connections }: { data: HostNodeData; connections: I
       {/* Stats row */}
       <Box sx={{ display: 'flex', gap: 3, mb: 1.5 }}>
         <Box>
-          <Typography variant='caption' color='text.secondary'>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>
             {t('uptime')}
           </Typography>
-          <Typography variant='body1' fontWeight={600}>
+          <Typography variant='body1' sx={{ fontWeight: 600 }}>
             {formatUptime(data.uptime)}
           </Typography>
         </Box>
@@ -537,10 +537,10 @@ function HostDetails({ data, connections }: { data: HostNodeData; connections: I
 
                     {/* Name + VMID */}
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography variant='caption' fontWeight={600} noWrap sx={{ display: 'block', lineHeight: 1.3 }}>
+                      <Typography variant='caption' noWrap sx={{ fontWeight: 600, display: 'block', lineHeight: 1.3 }}>
                         {guest.name || `VM ${vmid}`}
                       </Typography>
-                      <Typography variant='caption' color='text.secondary' sx={{ fontSize: 10 }}>
+                      <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: 10 }}>
                         #{vmid}
                       </Typography>
                     </Box>
@@ -579,15 +579,15 @@ function VmDetails({ data }: { data: VmNodeData }) {
           className={data.vmType === 'lxc' ? 'ri-instance-line' : 'ri-computer-line'}
           style={{ fontSize: 20, color: statusColor }}
         />
-        <Typography variant='subtitle1' fontWeight={700}>
+        <Typography variant='subtitle1' sx={{ fontWeight: 700 }}>
           {data.label}
         </Typography>
       </Box>
       <Box sx={{ display: 'flex', gap: 2, mb: 1.5 }}>
-        <Typography variant='caption' color='text.secondary'>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>
           VMID: <strong>{data.vmid}</strong>
         </Typography>
-        <Typography variant='caption' color='text.secondary'>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>
           Type: <strong>{data.vmType.toUpperCase()}</strong>
         </Typography>
         <Typography variant='caption' sx={{ color: statusColor, fontWeight: 600 }}>
@@ -614,27 +614,27 @@ function VmSummaryDetails({ data }: { data: VmSummaryNodeData }) {
 
   return (
     <>
-      <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 1.5 }}>
+      <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 1.5 }}>
         {t('vmCount', { count: data.total })}
       </Typography>
-      <Typography variant='caption' color='text.secondary' display='block' sx={{ mb: 0.5 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>
         {t('host')}: <strong>{data.nodeName}</strong>
       </Typography>
       <Divider sx={{ mb: 1.5 }} />
       <Box sx={{ display: 'flex', gap: 3 }}>
         <Box>
-          <Typography variant='caption' color='text.secondary'>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>
             {t('running')}
           </Typography>
-          <Typography variant='h6' fontWeight={700} color='success.main'>
+          <Typography variant='h6' sx={{ fontWeight: 700, color: 'success.main' }}>
             {data.running}
           </Typography>
         </Box>
         <Box>
-          <Typography variant='caption' color='text.secondary'>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>
             {t('stopped')}
           </Typography>
-          <Typography variant='h6' fontWeight={700} color='error.main'>
+          <Typography variant='h6' sx={{ fontWeight: 700, color: 'error.main' }}>
             {data.stopped}
           </Typography>
         </Box>
@@ -651,10 +651,10 @@ function VmSummaryDetails({ data }: { data: VmSummaryNodeData }) {
 function SegmentField({ label, value }: { label: string; value: string | number }) {
   return (
     <Box>
-      <Typography variant='caption' color='text.secondary'>
+      <Typography variant='caption' sx={{ color: 'text.secondary' }}>
         {label}
       </Typography>
-      <Typography variant='body1' fontWeight={600}>
+      <Typography variant='body1' sx={{ fontWeight: 600 }}>
         {value}
       </Typography>
     </Box>
@@ -675,7 +675,7 @@ function SegmentHeader({ data, vmCount }: { data: TopologySegmentFields & { labe
     <>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
         <i className={segmentIcon(data.segmentKey, data.vnet)} style={{ fontSize: 20, color }} />
-        <Typography variant='subtitle1' fontWeight={700}>
+        <Typography variant='subtitle1' sx={{ fontWeight: 700 }}>
           {data.segmentKey === NO_SEGMENT_KEY ? t('noVlan') : data.label}
         </Typography>
       </Box>
@@ -708,16 +708,16 @@ function VlanContainerDetails({ data }: { data: VlanContainerNodeData }) {
       <SegmentHeader data={data} vmCount={data.vms.length} />
       {data.subnet && (
         <Box sx={{ mb: 1.5 }}>
-          <Typography variant='caption' color='text.secondary'>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>
             Subnet
           </Typography>
-          <Typography variant='body2' fontWeight={600} fontFamily='JetBrains Mono, monospace'>
+          <Typography variant='body2' sx={{ fontWeight: 600, fontFamily: 'JetBrains Mono, monospace' }}>
             {data.subnet}
           </Typography>
         </Box>
       )}
       <Divider sx={{ mb: 1 }} />
-      <Typography variant='caption' fontWeight={600} color='text.secondary' sx={{ mb: 0.5, display: 'block' }}>
+      <Typography variant='caption' sx={{ fontWeight: 600, color: 'text.secondary', mb: 0.5, display: 'block' }}>
         {t('virtualMachines')}
       </Typography>
       <Box sx={{ flex: 1, overflow: 'auto' }}>
@@ -747,15 +747,15 @@ function VlanContainerDetails({ data }: { data: VlanContainerNodeData }) {
               style={{ fontSize: 14, color: getVmStatusColor(vm.vmStatus), flexShrink: 0 }}
             />
             <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography variant='caption' fontWeight={600} noWrap sx={{ display: 'block', lineHeight: 1.3 }}>
+              <Typography variant='caption' noWrap sx={{ fontWeight: 600, display: 'block', lineHeight: 1.3 }}>
                 {vm.name}
               </Typography>
               <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
-                <Typography variant='caption' color='text.secondary' sx={{ fontSize: 10 }}>
+                <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: 10 }}>
                   #{vm.vmid}
                 </Typography>
                 {vm.ip && (
-                  <Typography variant='caption' fontFamily='JetBrains Mono, monospace' sx={{ fontSize: 10, color: 'primary.main' }}>
+                  <Typography variant='caption' sx={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 10, color: 'primary.main' }}>
                     {vm.ip}
                   </Typography>
                 )}
@@ -779,25 +779,25 @@ function TagGroupDetails({ data }: { data: TagGroupNodeData }) {
     <>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
         <i className='ri-price-tag-3-line' style={{ fontSize: 20, color: '#7b1fa2' }} />
-        <Typography variant='subtitle1' fontWeight={700}>
+        <Typography variant='subtitle1' sx={{ fontWeight: 700 }}>
           {data.tag === '__none__' ? t('noTag') : data.label}
         </Typography>
       </Box>
       <Divider sx={{ mb: 1.5 }} />
       <Box sx={{ display: 'flex', gap: 3, mb: 1.5 }}>
         <Box>
-          <Typography variant='caption' color='text.secondary'>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>
             {t('host')}
           </Typography>
-          <Typography variant='body1' fontWeight={600}>
+          <Typography variant='body1' sx={{ fontWeight: 600 }}>
             {data.nodeName}
           </Typography>
         </Box>
         <Box>
-          <Typography variant='caption' color='text.secondary'>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>
             {t('vms')}
           </Typography>
-          <Typography variant='body1' fontWeight={600}>
+          <Typography variant='body1' sx={{ fontWeight: 600 }}>
             {data.vmCount}
           </Typography>
         </Box>
@@ -817,33 +817,33 @@ function ProxCenterDetails({ data }: { data: ProxCenterNodeData }) {
     <>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
         <i className='ri-dashboard-3-line' style={{ fontSize: 20, color: '#F29221' }} />
-        <Typography variant='subtitle1' fontWeight={700}>
+        <Typography variant='subtitle1' sx={{ fontWeight: 700 }}>
           {data.label}
         </Typography>
       </Box>
       <Divider sx={{ mb: 1.5 }} />
       <Box sx={{ display: 'flex', gap: 3, mb: 1.5 }}>
         <Box>
-          <Typography variant='caption' color='text.secondary'>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>
             {t('totalClusters')}
           </Typography>
-          <Typography variant='h6' fontWeight={700}>
+          <Typography variant='h6' sx={{ fontWeight: 700 }}>
             {data.clusterCount}
           </Typography>
         </Box>
         <Box>
-          <Typography variant='caption' color='text.secondary'>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>
             {t('nodes')}
           </Typography>
-          <Typography variant='h6' fontWeight={700}>
+          <Typography variant='h6' sx={{ fontWeight: 700 }}>
             {data.totalNodes}
           </Typography>
         </Box>
         <Box>
-          <Typography variant='caption' color='text.secondary'>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>
             {t('vms')}
           </Typography>
-          <Typography variant='h6' fontWeight={700}>
+          <Typography variant='h6' sx={{ fontWeight: 700 }}>
             {data.totalVms}
           </Typography>
         </Box>
@@ -906,7 +906,7 @@ export default function TopologyDetailsSidebar({ node, onClose, connections }: T
     >
       {/* Header */}
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1.5 }}>
-        <Typography variant='subtitle2' fontWeight={600} color='text.secondary'>
+        <Typography variant='subtitle2' sx={{ fontWeight: 600, color: 'text.secondary' }}>
           {t('details')}
         </Typography>
         <IconButton size='small' onClick={onClose}>

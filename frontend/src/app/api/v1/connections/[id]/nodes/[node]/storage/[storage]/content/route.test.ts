@@ -32,6 +32,8 @@ vi.mock("@/lib/rbac", () => ({
   filterStoragesByGrant: (items: any[], p: any, of: (i: any) => string) => (p?.restricted ? items.filter((i: any) => p.storages.has(of(i))) : items),
   checkPermission: (...a: any[]) => checkPermissionMock(...a),
   guestPerimeterAllows: (...a: any[]) => guestPerimeterAllowsMock(...a),
+  getRBACContext: async () => ({ principal: { kind: "session" }, tenantId: "provider-tenant" }),
+  loadGuestVisibilityCheck: async () => (guest: any) => guest.vmid === 100,
   PERMISSIONS: { VM_VIEW: "vm.view", STORAGE_CONTENT: "storage.content" },
 }))
 vi.mock("@/lib/connections/getConnection", () => ({
@@ -51,12 +53,15 @@ vi.mock("@/lib/tenant/infraScope", () => ({
 // (prisma.tenant.findMany), the real helper running on this mock.
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
+    vdcPbsPveStorage: { findFirst: (...a: any[]) => bindingMock(...a) },
     tenant: {
       findUnique: (...a: any[]) => tenantFindUniqueMock(...a),
       findMany: (...a: any[]) => tenantFindManyMock(...a),
     },
   },
 }))
+
+const { bindingMock } = vi.hoisted(() => ({ bindingMock: vi.fn() }))
 
 const PARAMS = { id: "conn-1", node: "pve1", storage: "local" }
 const QUERY = { content: "iso" }
@@ -72,6 +77,7 @@ beforeEach(() => {
   getTenantInfrastructureScopeMock.mockReset().mockResolvedValue({ kind: "provider" })
   // provider: no vDC mask, so neither the storage gate nor the slug lookup runs.
   maskingScopeMock.mockReset().mockReturnValue(null)
+  bindingMock.mockReset().mockResolvedValue(null)
   tenantFindUniqueMock.mockReset().mockResolvedValue({ slug: "acme" })
   tenantFindManyMock.mockReset().mockResolvedValue([
     { id: "provider-tenant", slug: "provider" },
@@ -117,6 +123,29 @@ describe("GET .../nodes/[node]/storage/[storage]/content", () => {
     expect(res.status).toBe(200)
     expect(json.data).toEqual(ISOS)
     expect(guestPerimeterAllowsMock).toHaveBeenCalledWith("conn-1", "storage.content")
+    // No disk nor backup in the answer: the guests are not even read.
+    expect(pveFetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows a flat-scoped caller the volumes of its own guests only, the holder of the storage all of them", async () => {
+    const volumes = [...ISOS,
+      { volid: "local:vm-100-disk-0", content: "images", vmid: 100 },
+      { volid: "local:vm-101-disk-0", content: "images", vmid: 101 },
+      { volid: "local:backup/vzdump-qemu-101-2026_12_01-00_00_00.vma.zst", content: "backup", vmid: 101 },
+      { volid: "local:lost", content: "images" },
+    ]
+    let guests: unknown = [{ type: "qemu", vmid: 100, node: "pve1" }, { type: "qemu", vmid: 101, node: "pve1" }]
+    pveFetchMock.mockImplementation(async (_conn: unknown, path: string) => (path.startsWith("/cluster/resources") ? guests : volumes))
+    const GET = (await import("./route")).GET as Parameters<typeof callRoute>[0]
+    const list = async () => (await (await callRoute(GET, { params: PARAMS })).json()).data
+
+    expect(await list()).toEqual(volumes)
+    checkPermissionMock.mockResolvedValue(Response.json({ error: "forbidden" }, { status: 403 }))
+    guestPerimeterAllowsMock.mockResolvedValue(true)
+    expect(await list()).toEqual(volumes.slice(0, 2))
+    // Guests that cannot be read: an error, never the whole listing.
+    guests = null
+    expect((await callRoute(GET, { params: PARAMS })).status).toBe(503)
   })
 })
 
@@ -129,13 +158,15 @@ describe("GET .../content — tenant scope with an ISO library (#894)", () => {
     { volid: "lib:iso/debian.iso", content: "iso" },
     { volid: "lib:iso/custom-acme-own.iso", content: "iso" },
     { volid: "lib:iso/custom-other-x.iso", content: "iso" },
-    { volid: "lib:vm-100-disk-0", content: "images" },
+    { volid: "lib:vm-100-disk-0", content: "images", vmid: 100 },
   ]
   // `storage:iso/file.iso` -> `file.iso`, `storage:vm-100-disk-0` -> `vm-100-disk-0`
   const names = (data: any[]) => data.map((i) => String(i.volid).replace(/^[^:]+:/, "").split("/").pop())
 
   function tenantScope() {
     return {
+      connectionIds: new Set(["conn-1"]),
+      poolsByConnection: new Map([["conn-1", new Set(["pool-acme"])]]),
       nodesByConnection: new Map([["conn-1", new Set(["pve1"])]]),
       storagesByConnection: new Map([["conn-1", new Set(["data", "lib"])]]),
       writableStoragesByConnection: new Map([["conn-1", new Set(["data"])]]),
@@ -143,12 +174,19 @@ describe("GET .../content — tenant scope with an ISO library (#894)", () => {
     }
   }
 
+  /** What the storage holds; the cluster has guest 100 of the tenant and guest 200 of another one. */
+  function listed(items: any[]) {
+    pveFetchMock.mockImplementation(async (_c: any, path: string) => path.startsWith("/cluster/resources")
+      ? [{ type: "qemu", vmid: 100, node: "pve1", pool: "pool-acme" }, { type: "qemu", vmid: 200, node: "pve1", pool: "pool-other" }]
+      : items)
+  }
+
   beforeEach(() => {
     getCurrentTenantIdMock.mockResolvedValue("tenant-acme")
     getTenantInfrastructureScopeMock.mockResolvedValue({ kind: "iaas", vdcScope: tenantScope() })
     maskingScopeMock.mockReturnValue(tenantScope())
     tenantFindUniqueMock.mockResolvedValue({ slug: "acme" })
-    pveFetchMock.mockResolvedValue(LISTING)
+    listed(LISTING)
   })
 
   it("on the library: keeps provider files and the tenant's own uploads, drops another tenant's uploads and every non-ISO item", async () => {
@@ -196,7 +234,7 @@ describe("GET .../content — tenant scope with an ISO library (#894)", () => {
   })
 
   it("on a plain vDC storage: only the tenant's own uploads survive among the ISOs", async () => {
-    pveFetchMock.mockResolvedValue(LISTING.map((i) => ({ ...i, volid: i.volid.replace(/^lib:/, "data:") })))
+    listed(LISTING.map((i) => ({ ...i, volid: i.volid.replace(/^lib:/, "data:") })))
 
     const GET = (await import("./route")).GET as Parameters<typeof callRoute>[0]
     const res = await callRoute(GET, { params: { ...PARAMS, storage: "data" }, searchParams: QUERY })
@@ -204,6 +242,43 @@ describe("GET .../content — tenant scope with an ISO library (#894)", () => {
 
     expect(res.status).toBe(200)
     expect(names(json.data)).toEqual(["custom-acme-own.iso", "vm-100-disk-0"])
+  })
+
+  it("on a plain vDC storage: only the disks and the backups of the tenant's own guests are listed", async () => {
+    const listing = [
+      { volid: "data:vm-100-disk-0", content: "images", vmid: 100 },
+      { volid: "data:vm-200-disk-0", content: "images", vmid: 200 },
+      { volid: "data:lun0", content: "images" },
+      { volid: "data:subvol-100-disk-0", content: "rootdir", vmid: "100" },
+      { volid: "data:backup/vzdump-qemu-100-2026_01_01-00_00_00.vma.zst", content: "backup", vmid: 100 },
+      { volid: "data:backup/vzdump-qemu-200-2026_01_01-00_00_00.vma.zst", content: "backup", vmid: 200 },
+      { volid: "data:vztmpl/debian.tar.zst", content: "vztmpl" },
+    ]
+    listed(listing)
+
+    const GET = (await import("./route")).GET as Parameters<typeof callRoute>[0]
+    const res = await callRoute(GET, { params: { ...PARAMS, storage: "data" } })
+
+    expect((await res.json()).data.map((i: any) => i.volid)).toEqual([listing[0], listing[3], listing[4], listing[6]].map(i => i.volid))
+    // The storage of its own PBS namespace holds its backups only, guests deleted since included.
+    bindingMock.mockResolvedValue({ id: "b1" })
+    const bound = await callRoute(GET, { params: { ...PARAMS, storage: "data" } })
+    expect((await bound.json()).data.filter((i: any) => i.content === "backup")).toHaveLength(2)
+  })
+
+  it("hides the backups older than the VM that bears their VMID, all of them when its config cannot be read", async () => {
+    const backup = (vmid: number, ctime: number) => ({ volid: `data:backup/${vmid}-${ctime}`, content: "backup", vmid, ctime })
+    const guests = [100, 101, 102].map(vmid => ({ type: vmid === 102 ? "lxc" : "qemu", vmid, node: "pve1", pool: "pool-acme" }))
+    pveFetchMock.mockImplementation(async (_c: unknown, path: string) => {
+      if (path.startsWith("/cluster/resources")) return guests
+      if (path === "/nodes/pve1/qemu/100/config") return { meta: "creation-qemu=11.0.0,ctime=1000" }
+      if (path.endsWith("/config")) throw new Error("no answer")
+      return [backup(100, 999), backup(100, 1000), backup(101, 5000), backup(102, 1)]
+    })
+    const GET = (await import("./route")).GET as Parameters<typeof callRoute>[0]
+    const res = await callRoute(GET, { params: { ...PARAMS, storage: "data" } })
+    // 102 is a container: it carries no creation date.
+    expect((await res.json()).data).toEqual([backup(100, 1000), backup(102, 1)])
   })
 
   it("403s on a storage outside the tenant scope without calling PVE", async () => {
@@ -215,7 +290,8 @@ describe("GET .../content — tenant scope with an ISO library (#894)", () => {
   })
 
   it("tolerates a scope without the library map (pre-#894 shape): owner-only filter applies", async () => {
-    const legacy = { storagesByConnection: new Map([["conn-1", new Set(["lib"])]]) }
+    const { connectionIds, nodesByConnection, poolsByConnection } = tenantScope()
+    const legacy = { connectionIds, nodesByConnection, poolsByConnection, storagesByConnection: new Map([["conn-1", new Set(["lib"])]]) }
     maskingScopeMock.mockReturnValue(legacy)
 
     const GET = (await import("./route")).GET as Parameters<typeof callRoute>[0]

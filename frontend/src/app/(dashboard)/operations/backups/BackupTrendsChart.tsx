@@ -146,7 +146,7 @@ export default function BackupTrendsChart({ pbsId }: { pbsId: string }) {
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2, flexWrap: 'wrap', gap: 1 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-line-chart-line' style={{ fontSize: 20, color: theme.palette.primary.main }} />
-            <Typography variant='subtitle1' fontWeight={700}>{t('backups.trendsTitle')}</Typography>
+            <Typography variant='subtitle1' sx={{ fontWeight: 700 }}>{t('backups.trendsTitle')}</Typography>
           </Box>
           <Box sx={{ display: 'flex', gap: 1 }}>
             <ToggleButtonGroup size='small' value={mode} exclusive onChange={(_, v: TrendMode | null) => v && setMode(v)}>
@@ -242,7 +242,7 @@ export default function BackupTrendsChart({ pbsId }: { pbsId: string }) {
             {/* Pie chart */}
             {pieData.length > 0 && (
               <Box sx={{ width: { xs: '100%', md: 200 }, height: 280, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                <Typography variant='caption' fontWeight={700} sx={{ opacity: 0.6, textTransform: 'uppercase', letterSpacing: 0.5, mb: 1 }}>
+                <Typography variant='caption' sx={{ fontWeight: 700, opacity: 0.6, textTransform: 'uppercase', letterSpacing: 0.5, mb: 1 }}>
                   {t('backups.trendsDistribution')}
                 </Typography>
                 <ChartContainer height={200}>

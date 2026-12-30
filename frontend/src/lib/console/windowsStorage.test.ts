@@ -80,3 +80,17 @@ describe('console windows storage', () => {
     expect(() => clearConsoleWindows()).not.toThrow()
   })
 })
+
+describe('kubectl console windows across a reload', () => {
+  it('keeps a kubectl window and its namespace, and the namespace of nothing else', () => {
+    const storage = memoryStorage()
+    const s = [
+      { type: 'open' as const, target: { connId: 'cl-1', type: 'kubectl' as const, node: 'kubectl', vmid: 'cl-1', name: 'prod', namespace: 'shop' }, viewport: { w: 1600, h: 900 } },
+      { type: 'open' as const, target: { connId: 'c', type: 'qemu' as const, node: 'pve1', vmid: '101', namespace: 'stray' }, viewport: { w: 1600, h: 900 } },
+    ].reduce(consoleWindows, initialConsoleWindows)
+    saveConsoleWindows(storage, 'u1', s)
+    const back = loadConsoleWindows(storage, 'u1')
+    expect(back.map(w => [w.type, w.vmid, w.namespace])).toEqual([['kubectl', 'cl-1', 'shop'], ['qemu', '101', undefined]])
+  })
+})
+

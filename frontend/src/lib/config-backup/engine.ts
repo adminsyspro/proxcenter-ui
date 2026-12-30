@@ -49,7 +49,7 @@ const quote = (ident: string) => `"${ident.replaceAll('"', '""')}"`
 // Raw queries do not go through the adapter's schema option, they run on the
 // connection's search_path. Every engine call therefore runs in a transaction
 // that pins search_path to the schema the application uses.
-function inSchema<T>(
+export function inSchema<T>(
   db: PrismaClient,
   schema: string,
   fn: (tx: Prisma.TransactionClient) => Promise<T>,

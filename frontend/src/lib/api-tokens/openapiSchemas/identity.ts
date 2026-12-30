@@ -79,7 +79,7 @@ export const IDENTITY_REQUEST_SCHEMAS: Record<string, Record<string, unknown>> =
     type: "object",
     properties: {
       ...OIDC_SETTINGS,
-      client_secret: { type: "string", description: "Omitted: the stored secret is kept" },
+      client_secret: { type: "string", description: "Omitted: the stored secret is kept, for the servers it was saved for" },
       proxy_password: { type: "string", description: "Omitted: the stored one is kept" },
       group_role_mapping: {
         type: "array",
@@ -137,7 +137,7 @@ export const IDENTITY_RESPONSE_SCHEMAS: Record<string, Record<string, unknown>> 
           configured: { type: "boolean" },
           trusted_endpoints: { type: "boolean" },
           ...OIDC_SETTINGS,
-          group_role_mapping: { type: "string", description: "JSON array of { group, tenant, vdc, role }" },
+          group_role_mapping: { type: "string", description: "JSON array of { group, tenant, vdc, role }, each row with an optional pattern (true: one * in the group matches any text), scope (tag, pool, node or connection) and target" },
           hasClientSecret: { type: "boolean", description: "Whether a secret is stored; never the secret" },
           callback_url: { type: "string", description: "Redirect URI to register at the IdP" },
           login_url: { type: "string" },

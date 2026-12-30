@@ -44,6 +44,24 @@ describe('listMoves', () => {
     expect(move.error).toContain('10.42.0.111')
   })
 
+  it('shows a scoped caller the moves of the guests it sees, looking past its page', async () => {
+    const mine = { ...ROW, id: 'mine', vmid: 200, targetVmid: 300, sourceNode: 'pve1' }
+    const seen = vi.fn((row: { connId: string; node: string; vmid: number }) => row.connId === 'conn-a' && row.vmid === 200)
+    h.moveFindMany.mockResolvedValue([{ ...ROW, sourceNode: 'pve1' }, mine, { ...mine, id: 'older' }])
+
+    const moves = await listMoves({ tenantId: 'default', isProvider: true, limit: 1, visible: seen })
+    expect(moves.map(m => m.id)).toEqual(['mine'])
+    expect(h.moveFindMany).toHaveBeenCalledWith(expect.objectContaining({ take: 200 }))
+    expect(seen).toHaveBeenCalledWith({ connId: 'conn-a', node: 'pve1', vmid: 200 })
+  })
+
+  it('counts the target side only once the guest arrived: its VMID may be another guest until then', async () => {
+    const visible = (row: { connId: string; vmid: number }) => row.connId === 'conn-b' && row.vmid === 105
+    expect(await listMoves({ tenantId: 'default', isProvider: true, visible })).toEqual([])
+    h.moveFindMany.mockResolvedValue([{ ...ROW, status: 'done' }])
+    expect((await listMoves({ tenantId: 'default', isProvider: true, visible })).map(m => m.id)).toEqual(['m1'])
+  })
+
   it('reads no vDC when there is no move', async () => {
     h.moveFindMany.mockResolvedValue([])
     expect(await listMoves({ tenantId: 'acme', isProvider: false })).toEqual([])

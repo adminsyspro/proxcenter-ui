@@ -15,11 +15,24 @@
 //
 // Client-safe on purpose: imported by the restore dialogs.
 
+import { isZoneTag } from '@/lib/proxmox/tagAccess'
+
 /** The guest's real tags. PVE separates them with `;`, `,` or spaces, and an
  *  empty override leaves a blank `tags:` line that holds no tag at all. */
 export function parseGuestTags(raw: unknown): string[] {
   if (typeof raw !== 'string') return []
   return raw.split(/[;,\s]+/).map(tag => tag.trim()).filter(Boolean)
+}
+
+/** The prefix of the micro-segmentation tags, which a tenant's restore leaves on the guest it overwrites. */
+async function zonePrefixOf(connectionId: string, fetchImpl: typeof fetch): Promise<string | null> {
+  try {
+    const res = await fetchImpl(`/api/v1/connections/${encodeURIComponent(connectionId)}/tag-access`, { cache: 'no-store' })
+    const prefix = res.ok ? (await res.json())?.data?.zonePrefix : null
+    return typeof prefix === 'string' && prefix ? prefix : null
+  } catch {
+    return null
+  }
 }
 
 export type RestoredTagsCheck =
@@ -55,6 +68,7 @@ export async function checkRestoredTagsOmitted({
 }: CheckArgs): Promise<RestoredTagsCheck> {
   const url = `/api/v1/connections/${encodeURIComponent(connectionId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(String(vmid))}/config`
   let last: RestoredTagsCheck = { status: 'unknown', error: 'not checked' }
+  let zonePrefix: string | undefined
 
   for (let attempt = 0; attempt < Math.max(1, attempts); attempt++) {
     if (attempt > 0) await sleep(delayMs)
@@ -65,7 +79,12 @@ export async function checkRestoredTagsOmitted({
         last = { status: 'unknown', error: json?.error || `HTTP ${res.status}` }
         continue
       }
-      const tags = parseGuestTags(json?.data?.tags)
+      let tags = parseGuestTags(json?.data?.tags)
+      if (tags.length > 0) {
+        zonePrefix ??= (await zonePrefixOf(connectionId, fetchImpl)) ?? ''
+        const prefix = zonePrefix
+        if (prefix) tags = tags.filter(tag => !isZoneTag(tag, prefix))
+      }
       if (tags.length === 0) return { status: 'clean' }
       last = { status: 'kept', tags }
     } catch (e: any) {

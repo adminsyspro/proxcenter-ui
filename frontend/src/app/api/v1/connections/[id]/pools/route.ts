@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { licenseExcludedResponse } from '@/lib/api/response'
 
 import { pveFetch, PveApplicationError } from '@/lib/proxmox/client'
-import { getConnectionById } from '@/lib/connections/getConnection'
+import { getConnectionById, type PveConn } from '@/lib/connections/getConnection'
 import { checkPermission, getRequestGuestScopePerimeter, PERMISSIONS } from "@/lib/rbac"
 import { audit } from '@/lib/audit'
 import { invalidateInventoryCache } from '@/lib/cache/inventoryCache'
@@ -98,7 +98,10 @@ return NextResponse.json(
  * Shared preamble of the write methods: connection.manage on the connection,
  * a well-formed pool id, and the connection itself.
  */
-async function resolveWrite(ctx: Ctx, poolid: unknown) {
+async function resolveWrite(
+  ctx: Ctx,
+  poolid: unknown,
+): Promise<{ error: NextResponse } | { connId: string; conn: PveConn; poolid: string }> {
   // Pools are the provider's cluster layout: an IaaS tenant never writes them.
   const iaasDenied = await denyIaasTenant()
   if (iaasDenied) return { error: iaasDenied }

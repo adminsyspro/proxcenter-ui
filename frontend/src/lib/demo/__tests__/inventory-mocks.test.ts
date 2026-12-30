@@ -100,6 +100,8 @@ describe('inventory demo mocks: SDN and networks', () => {
     expect(storages.data.length).toBeGreaterThan(0)
     expect(storages.data.every((s: any) => s.content.includes('images'))).toBe(true)
     expect((await demoGet(`${PROD}/nodes/pve-node-03/check-sshfs`)).data.installed).toBe(true)
+    // The K8S deploy wizard picks its image datastore among the storages that take imports.
+    expect((await demoGet(`${PROD}/nodes/pve-node-03/storages?content=import`)).data.map((s: any) => s.storage)).toEqual(['local'])
   })
 })
 

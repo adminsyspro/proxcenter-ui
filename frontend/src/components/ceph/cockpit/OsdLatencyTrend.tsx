@@ -25,7 +25,7 @@ export default function OsdLatencyTrend({ points, session }: { points: readonly 
   const format = useFormatter()
 
   if (!points || points.length < 2) {
-    return <Typography component='span' data-testid='osd-trend-collecting' variant='caption' color='text.disabled' sx={{ whiteSpace: 'nowrap' }}>{t('osd.trend.collecting')}</Typography>
+    return <Typography component='span' data-testid='osd-trend-collecting' variant='caption' sx={{ color: 'text.disabled', whiteSpace: 'nowrap' }}>{t('osd.trend.collecting')}</Typography>
   }
 
   const w = latencyWindow(points)

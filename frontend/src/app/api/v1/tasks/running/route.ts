@@ -72,6 +72,7 @@ function formatTaskType(type: string): string {
     'aptupdate': 'APT Update',
     'imgcopy': 'Image Copy',
     'download': 'Download',
+    'ociregistrypull': 'OCI Image Pull',
     'srvreload': 'Reload Service',
     'srvrestart': 'Restart Service',
     'cephcreateosd': 'Create Ceph OSD',
@@ -189,7 +190,8 @@ export async function GET() {
           // Filtrer uniquement les tâches en cours
           // Une tâche est "en cours" si elle n'a pas de endtime ET pas de status (ou status vide)
           const allowedNodes = vdcScope?.nodesByConnection.get(conn.id)
-          const allowedVmids = vdcVmids?.get(conn.id)
+          // A connection the map does not know yet shows nothing.
+          const allowedVmids = vdcVmids ? vdcVmids.get(conn.id) ?? new Set<string>() : undefined
           const running = tasks.filter(t => {
             if (t.endtime) return false
             if (t.status && t.status !== '') return false

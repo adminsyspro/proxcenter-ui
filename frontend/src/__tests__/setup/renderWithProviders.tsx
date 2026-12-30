@@ -33,8 +33,13 @@ function Providers({
   locale?: string
   messages?: Record<string, unknown>
 }) {
+  // The runtime's zone, the one next-intl falls back to: dates render as
+  // before, without the ENVIRONMENT_FALLBACK error each unzoned format logged.
+  // Read at render, so a test that sets process.env.TZ in beforeAll gets it.
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+
   return (
-    <NextIntlClientProvider locale={locale} messages={messages}>
+    <NextIntlClientProvider locale={locale} messages={messages} timeZone={timeZone}>
       <ThemeProvider theme={testTheme}>
         {/* Isolated SWR cache per render so fetches do not leak across tests. */}
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, revalidateOnMount: false }}>

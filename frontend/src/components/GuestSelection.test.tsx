@@ -34,6 +34,8 @@ vi.mock('@/components/BulkPowerDialog', async importOriginal => {
   }
   return { POWER_ACTION_LOOK: actual.POWER_ACTION_LOOK, default: BulkPowerDialogMock }
 })
+const tagsDialog = vi.hoisted(() => ({ props: null as any }))
+vi.mock('@/components/BulkTagsDialog', () => ({ default: (p: any) => { tagsDialog.props = p; return null } }))
 vi.mock('@/components/tasks/JobDetailDialog', () => ({ default: (p: any) => { jobDialog.props = p; return null } }))
 vi.mock('@/lib/tasks/jobActions', () => ({ runJobAction }))
 vi.mock('@/contexts/LicenseContext', () => ({ useLicense: () => ({ isEnterprise: false }) }))
@@ -324,5 +326,52 @@ describe('GuestPowerMenu', () => {
     fireEvent.click(screen.getByTestId('vm-selection-power-reboot'))
     expect(onClose).toHaveBeenCalled()
     expect(powerDialog.props).toMatchObject({ action: 'reboot', skipped: 0 })
+  })
+})
+
+describe('tags of a selection (#1630)', () => {
+  const CONFIG_ONLY = (p: string) => p === 'vm.config'
+
+  beforeEach(() => {
+    tenant.isFullClusterView = true
+    tagsDialog.props = null
+  })
+
+  it('lets a user who can only edit guests select over several clusters', () => {
+    rbac.hasPermission = CONFIG_ONLY
+    const { result } = setup()
+    expect(result.current.tableProps.isRowSelectable!(VMS[4])).toBe(true)
+    act(() => result.current.tableProps.onSelectionChange!(new Set([VMS[0].id, VMS[3].id])))
+    expect(result.current.selectedVms.map(v => v.vmid)).toEqual([101, 201])
+    expect(result.current.canTag).toBe(true)
+    // The right click opens the power menu: nothing in it for this user.
+    expect(result.current.tableProps.onSelectionContextMenu).toBeUndefined()
+  })
+
+  it('offers no tags without vm.config', () => {
+    rbac.hasPermission = p => p !== 'vm.config'
+    const { result } = setup()
+    act(() => result.current.tableProps.onSelectionChange!(new Set([VMS[0].id])))
+    renderWithProviders(<GuestSelectionBar selection={result.current} />)
+    expect(screen.queryByTestId('vm-selection-tags')).toBeNull()
+  })
+
+  it.each([false, true])('opens the tags of the selected guests, frozen when picked (compact: %s)', compact => {
+    rbac.hasPermission = (_p: string) => true
+    const onTagsWritten = vi.fn()
+    const vms = [{ ...VMS[0], tags: ['web'] }, VMS[3]]
+    const { result } = renderHook(() => usePickedGuestSelection({ vms, nodes: NODES, menuAt: null, closeMenu: vi.fn(), clear: vi.fn() }))
+    const view = renderWithProviders(<GuestSelectionBar selection={result.current} compact={compact} onTagsWritten={onTagsWritten} />)
+
+    fireEvent.click(screen.getByTestId('vm-selection-tags'))
+    expect(tagsDialog.props.guests).toEqual([
+      { connId: 'a', node: 'pve1', type: 'qemu', vmid: 101, name: 'vm101', status: 'running', tags: ['web'] },
+      { connId: 'b', node: 'x1', type: 'qemu', vmid: 201, name: 'vm201', status: 'running', tags: undefined },
+    ])
+    expect(tagsDialog.props.onTagsWritten).toBe(onTagsWritten)
+
+    const { guests } = tagsDialog.props
+    view.rerender(<GuestSelectionBar selection={{ ...result.current, selectedVms: [] }} compact={compact} onTagsWritten={onTagsWritten} />)
+    expect(tagsDialog.props.guests).toBe(guests)
   })
 })

@@ -38,6 +38,12 @@ vi.mock('@/lib/audit', async () => {
 import { POST } from './route'
 import { PveLicenseExcludedError } from '@/lib/license/exclusions'
 
+// The grant of the console (roadmap#298) is built from the request's session: lib/console/rightsCheck.test.ts covers it.
+const grantMock = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/console/rightsCheck', () => ({ createConsoleGrant: (...a: unknown[]) => grantMock(...a) }))
+const GRANT = { id: 'grant-1', userId: 'u1', sid: 's1', tenantId: 'default', target: { kind: 'guest' }, openedAt: 1 }
+beforeEach(() => { grantMock.mockReset(); grantMock.mockResolvedValue(GRANT) })
+
 const PARAMS = { id: 'c1', type: 'qemu', node: 'pve1', vmid: '100' }
 const call = (params: Record<string, string> = PARAMS) => callRoute(POST as any, { method: 'POST', params })
 const UPID = 'UPID:pve1:00001234:00ABCDEF:65000000:vncproxy:100:proxcenter@pve!api:'
@@ -133,6 +139,20 @@ describe('POST .../console audit', () => {
       expect(m.pveFetch.mock.calls.map(c => c[1])).toEqual(['/cluster/resources?type=vm', '/nodes/pve1/qemu/100/vncproxy'])
     })
 
+    it('answers what the console page uses, without the address of the host', async () => {
+      m.getTenantInfrastructureScope.mockResolvedValue(iaas())
+      cluster('pool-1')
+      const { data } = await (await call()).json()
+      expect(data).toMatchObject({ wsUrl: `/ws/console/${data.sessionId}`, password: 'PVEVNC:SECRET' })
+      expect(data).not.toHaveProperty('novncUrl')
+      expect(JSON.stringify(data)).not.toContain('8006')
+    })
+
+    it.each([{ kind: 'provider' }, { kind: 'msp', connectionIds: new Set(['c1']) }])('keeps the Proxmox link for $kind', async infra => {
+      m.getTenantInfrastructureScope.mockResolvedValue(infra)
+      expect((await (await call()).json()).data.novncUrl).toMatch(/^https:\/\/pve1:8006\//)
+    })
+
     it('refuses a guest outside the tenant pools, journals the refusal and asks Proxmox for no ticket', async () => {
       m.getTenantInfrastructureScope.mockResolvedValue(iaas())
       cluster('provider')
@@ -165,5 +185,23 @@ describe('POST .../console audit', () => {
       action: 'console.open', category: 'vms', resourceType: 'qemu', resourceId: '100', status: 'failure', errorMessage: 'denied',
       details: expect.objectContaining({ method: 'POST', httpStatus: 403, params: PARAMS }),
     })
+  })
+})
+
+describe('the grant of the noVNC console (roadmap#298)', () => {
+  it('keeps who opened the console, on what, with the upstream session', async () => {
+    const { consumeConsoleSession } = await import('./route')
+    const body = await (await call()).json()
+    expect(grantMock).toHaveBeenCalledWith(expect.any(Request), { kind: 'guest', connectionId: 'c1', node: 'pve1', type: 'qemu', vmid: '100' })
+    expect(consumeConsoleSession(body.data.sessionId)?.grant).toEqual(GRANT)
+    expect(body.data).not.toHaveProperty('grant')
+  })
+
+  it('opens no console for a caller without a server-side session, and journals the refusal', async () => {
+    grantMock.mockResolvedValueOnce(null)
+    const res = await call()
+    expect(res.status).toBe(401)
+    expect(m.pveFetch).not.toHaveBeenCalled()
+    expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'console.open', status: 'failure', errorMessage: 'Session not valid' }))
   })
 })

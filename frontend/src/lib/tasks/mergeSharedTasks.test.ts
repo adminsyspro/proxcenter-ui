@@ -5,9 +5,11 @@ import type { PCTask } from "@/contexts/ProxCenterTasksContext"
 
 const st = (over: Partial<SharedTask> = {}): SharedTask => ({
   id: "job-1", kind: "migration", label: "web01 (vCenter -> Proxmox)", sourceVmName: "web01",
+  sourceConnectionId: "conn-src", sourceVmId: "vm-1", batchId: null,
   targetNode: "pve1", targetVmid: 1, status: "transferring", currentStep: "x", progress: 20,
   totalDisks: 1, currentDisk: 1, bytesTransferred: null, totalBytes: null, transferSpeed: null,
-  error: null, isMine: false, createdByName: "Alice", createdAt: "2026-06-16T10:00:00.000Z",
+  error: null, projectedDowntimeSec: null, cutoverMode: null, migrationType: null, convertGuest: null,
+  isMine: false, createdByName: "Alice", createdAt: "2026-06-16T10:00:00.000Z",
   startedAt: null, completedAt: null, ...over,
 })
 

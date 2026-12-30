@@ -49,8 +49,8 @@ export const rightDetails = ({ id, vdiUserId, realmId, groupRef }: Right & { id:
 export async function unlessEntitled<T>(create: Promise<T>): Promise<T | null> {
   try {
     return await create
-  } catch (e: any) {
-    if (e?.code === "P2002") return null
+  } catch (e: unknown) {
+    if ((e as { code?: string } | null)?.code === "P2002") return null
     throw e
   }
 }

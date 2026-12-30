@@ -144,7 +144,7 @@ export default function SyncIntervalDialog({ open, jobId, batchId, jobs, default
             <FormControlLabel
               sx={{ ml: 0 }}
               control={<Checkbox size="small" checked={all} indeterminate={shown.length > 0 && !all} onChange={() => setSelected(all ? new Set() : new Set(jobs.map(j => j.jobId)))} data-testid="sync-interval-all" />}
-              label={<Typography variant="body2" fontWeight={600}>{t('common.all')}</Typography>}
+              label={<Typography variant="body2" sx={{ fontWeight: 600 }}>{t('common.all')}</Typography>}
             />
             <Box sx={{ maxHeight: 260, overflowY: 'auto', mb: 1.5 }}>
               <PagedRows items={jobs} testId="sync-interval-pager">
@@ -153,7 +153,7 @@ export default function SyncIntervalDialog({ open, jobId, batchId, jobs, default
                     <Checkbox size="small" checked={selected.has(job.jobId)} onChange={() => toggle(job.jobId)} slotProps={{ input: { 'aria-label': job.name } }} />
                     <i className="ri-computer-line" style={{ fontSize: 14, opacity: 0.7 }} />
                     <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>{job.name}</Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>
+                    <Typography variant="body2" sx={{ color: 'text.secondary', flexShrink: 0 }}>
                       {job.suggestedSyncIntervalSec != null && job.suggestedSyncIntervalSec !== (job.syncIntervalSec ?? SYNC_INTERVAL_DEFAULT_SEC)
                         ? k('syncIntervalRowSuggested', { current: formatSyncInterval(job.syncIntervalSec ?? SYNC_INTERVAL_DEFAULT_SEC), suggested: formatSyncInterval(job.suggestedSyncIntervalSec) })
                         : formatSyncInterval(job.syncIntervalSec ?? SYNC_INTERVAL_DEFAULT_SEC)}
@@ -166,12 +166,12 @@ export default function SyncIntervalDialog({ open, jobId, batchId, jobs, default
         )}
         <Box sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
           <Typography variant="body2">{k('syncInterval')}</Typography>
-          <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }} data-testid="sync-interval-value">{formatSyncInterval(valueSec)}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700, ml: 'auto' }} data-testid="sync-interval-value">{formatSyncInterval(valueSec)}</Typography>
         </Box>
         <SyncIntervalSlider valueSec={valueSec} onChange={setValueSec} label={k('syncInterval')} disabled={busy} />
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 1, minHeight: 30 }} data-testid="sync-interval-suggestion">
           <i className="ri-lightbulb-line" style={{ fontSize: 16, opacity: 0.7 }} />
-          <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', flex: 1, minWidth: 0 }}>
             {suggestion != null ? k('syncIntervalSuggested', { interval: formatSyncInterval(suggestion) }) : k('syncIntervalNoSuggestion')}
           </Typography>
           <Tooltip title={k('syncIntervalSuggestedTooltip')} arrow placement="top">
@@ -187,7 +187,7 @@ export default function SyncIntervalDialog({ open, jobId, batchId, jobs, default
           {estimate?.over
             ? <i className="ri-alert-line" style={{ fontSize: 16, color: 'var(--mui-palette-warning-main)' }} data-testid="sync-interval-estimate-over" />
             : <i className="ri-time-line" style={{ fontSize: 16, opacity: 0.7 }} />}
-          <Typography variant="body2" color={estimate?.over ? 'warning.main' : 'text.secondary'} sx={{ flex: 1, minWidth: 0 }}>
+          <Typography variant="body2" sx={{ color: estimate?.over ? 'warning.main' : 'text.secondary', flex: 1, minWidth: 0 }}>
             {estimateText}
           </Typography>
           <Tooltip title={k('syncIntervalEstimateTooltip')} arrow placement="top">

@@ -9,6 +9,7 @@ import {
 } from '@mui/material'
 
 import AppDialogTitle from '@/components/ui/AppDialogTitle'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 
 interface Props {
   vnet: any
@@ -23,6 +24,8 @@ export default function VnetEditDialog({ vnet, vdcId, onClose, onSaved }: Props)
 
   const [description, setDescription] = useState(vnet.description ?? '')
   const [firewall, setFirewall] = useState(!!vnet.firewall)
+  // The VNet firewall is the provider's (#1539): a vDC tenant does not see it.
+  const firewallLocked = useIsVdcTenant()
   const [dnsServers, setDnsServers] = useState<string>(
     Array.isArray(subnet?.dnsServers) ? subnet.dnsServers.join(', ') : '',
   )
@@ -48,7 +51,7 @@ export default function VnetEditDialog({ vnet, vdcId, onClose, onSaved }: Props)
         {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ description, firewall, subnet: subnetPatch }),
+          body: JSON.stringify({ description, ...(firewallLocked ? {} : { firewall }), subnet: subnetPatch }),
         }
       )
       const json = await res.json()
@@ -65,9 +68,11 @@ export default function VnetEditDialog({ vnet, vdcId, onClose, onSaved }: Props)
     <Dialog open onClose={saving ? undefined : onClose} maxWidth="sm" fullWidth>
       <AppDialogTitle onClose={onClose}>{vnet.displayName ?? vnet.pveName}</AppDialogTitle>
       <DialogContent>
-        <Stack spacing={2} mt={1}>
+        <Stack spacing={2} sx={{ mt: 1 }}>
           <TextField label={t('myVdc.vnetDescription')} value={description} onChange={(e) => setDescription(e.target.value)} fullWidth multiline rows={2} />
-          <FormControlLabel control={<Switch checked={firewall} onChange={(e) => setFirewall(e.target.checked)} />} label={t('myVdc.vnetFirewallToggle')} />
+          {!firewallLocked && (
+            <FormControlLabel control={<Switch checked={firewall} onChange={(e) => setFirewall(e.target.checked)} />} label={t('myVdc.vnetFirewallToggle')} />
+          )}
 
           {subnet && (
             <>
@@ -81,7 +86,7 @@ export default function VnetEditDialog({ vnet, vdcId, onClose, onSaved }: Props)
                   value={subnet.cidr}
                   fullWidth
                   size="small"
-                  InputProps={{ readOnly: true }}
+                  slotProps={{ input: { readOnly: true } }}
                   helperText={t('myVdc.subnetReadOnly')}
                 />
                 <TextField
@@ -89,7 +94,7 @@ export default function VnetEditDialog({ vnet, vdcId, onClose, onSaved }: Props)
                   value={subnet.gateway}
                   fullWidth
                   size="small"
-                  InputProps={{ readOnly: true }}
+                  slotProps={{ input: { readOnly: true } }}
                 />
               </Box>
               <TextField

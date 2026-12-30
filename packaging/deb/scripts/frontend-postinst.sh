@@ -47,14 +47,16 @@ case "$1" in
         "# The database is named three times: POSTGRES_* (used at install to" \
         "# create the role and the database), DATABASE_URL (web interface) and" \
         "# PROXCENTER_DATABASE_DSN (orchestrator). Change the three together." \
+        "# The local database is reached through its Unix socket, a directory" \
+        "# only PostgreSQL can write to: another account cannot stand in for it." \
         "APP_SECRET=$(openssl rand -hex 32)" \
         "POSTGRES_HOST=127.0.0.1" \
         "POSTGRES_PORT=5432" \
         "POSTGRES_DB=proxcenter" \
         "POSTGRES_USER=proxcenter" \
         "POSTGRES_PASSWORD=$db_pass" \
-        "DATABASE_URL=postgresql://proxcenter:$db_pass@127.0.0.1:5432/proxcenter?schema=public" \
-        "PROXCENTER_DATABASE_DSN=postgres://proxcenter:$db_pass@127.0.0.1:5432/proxcenter?sslmode=disable"
+        "DATABASE_URL=postgresql://proxcenter:$db_pass@localhost/proxcenter?host=/var/run/postgresql&schema=public" \
+        "PROXCENTER_DATABASE_DSN=postgres://proxcenter:$db_pass@localhost/proxcenter?host=/var/run/postgresql&sslmode=disable"
     fi
 
     address=""
@@ -123,6 +125,19 @@ TLS_ENABLED=true"
             fi
           fi
         fi
+        ;;
+    esac
+
+    # Installations made before the Unix socket keep their TCP strings: the
+    # file is never rewritten. Say how to move them to the socket.
+    case "$(env_value "$ETC/proxcenter.env" DATABASE_URL)" in
+      *@127.0.0.1[:/]* | *@localhost[:/]*)
+        case "$(env_value "$ETC/proxcenter.env" DATABASE_URL)" in
+          *host=/*) ;;
+          *)
+            echo "proxcenter: $ETC/proxcenter.env reaches the local database over TCP. Through its Unix socket, no other account of this host can stand in for PostgreSQL while it restarts: add host=/var/run/postgresql to the query of DATABASE_URL and PROXCENTER_DATABASE_DSN (after ? or &), then restart the services."
+            ;;
+        esac
         ;;
     esac
 

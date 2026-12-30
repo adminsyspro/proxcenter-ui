@@ -13,6 +13,7 @@ import { parseLimit, parseOffset } from '@/lib/backups/restoreDrills/request'
 import { scheduleAuditDetails } from '@/lib/backups/restoreDrills/schedules'
 import { prepareScheduleInput } from '@/lib/backups/restoreDrills/server'
 import { getOrchestratorClient } from '@/lib/orchestrator/client'
+import { listVisibleDrills } from '@/lib/backups/restoreDrills/visibility'
 import { PERMISSIONS, checkPermission } from '@/lib/rbac'
 import { withAudit } from '@/lib/audit/withAudit'
 
@@ -28,11 +29,13 @@ export async function GET(request: Request) {
     if (denied) return denied
 
     const params = new URL(request.url).searchParams
-    const res = await getOrchestratorClient().listRestoreDrillSchedules(parseLimit(params.get('limit')), parseOffset(params.get('offset')))
-    const data = Array.isArray(res.data?.data) ? res.data.data : []
-    const total = Number.isInteger(res.data?.total) ? res.data.total : data.length
+    const client = getOrchestratorClient()
 
-    return NextResponse.json({ data, total })
+    return NextResponse.json(await listVisibleDrills(
+      (limit, offset) => client.listRestoreDrillSchedules(limit, offset),
+      parseLimit(params.get('limit')),
+      parseOffset(params.get('offset')),
+    ))
   } catch (e) {
     return drillErrorResponse(e, 'Failed to list the restore drill schedules')
   }

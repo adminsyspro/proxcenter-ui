@@ -11,6 +11,8 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth/requireEnterprise', () => ({ requireEnterprise: h.requireEnterprise }))
 vi.mock('@/lib/tenant/iaasGuard', () => ({ denyIaasTenant: h.denyIaasTenant }))
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock('@/lib/connections/ownerPrisma', async () => ({ getConnectionOwnerPrisma: (await import('@/lib/tenant')).getSessionPrisma }))
 vi.mock('@/lib/tenant', () => ({
   verifyConnectionOwnership: h.verifyConnectionOwnership,
   getSessionPrisma: async () => ({ connection: { findUnique: h.findUnique } }),

@@ -29,7 +29,7 @@ export default function HealthTrendCard({ history }: { history: HealthScoreHisto
       title={t('resources.cockpit.healthTrend')}
       subtitle={t('resources.cockpit.healthTrendSub', { days: points.length })}
       action={delta !== null && points.length > 1 && (
-        <Typography variant="body2" fontWeight={700} sx={{ color: delta >= 0 ? COLORS.success : COLORS.error }}>
+        <Typography variant="body2" sx={{ fontWeight: 700, color: delta >= 0 ? COLORS.success : COLORS.error }}>
           {delta >= 0 ? `+${delta}` : delta}
         </Typography>
       )}
@@ -59,9 +59,9 @@ export default function HealthTrendCard({ history }: { history: HealthScoreHisto
         </Box>
       )}
       {points.length >= 2 && (
-        <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-          <Typography variant="caption" color="text.secondary">{t('resources.cockpit.healthTrendLow', { score: Math.min(...points.map(p => p.score)) })}</Typography>
-          <Typography variant="caption" color="text.secondary">{t('resources.cockpit.healthTrendHigh', { score: Math.max(...points.map(p => p.score)) })}</Typography>
+        <Stack direction="row" sx={{ justifyContent: 'space-between', mt: 1 }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('resources.cockpit.healthTrendLow', { score: Math.min(...points.map(p => p.score)) })}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('resources.cockpit.healthTrendHigh', { score: Math.max(...points.map(p => p.score)) })}</Typography>
         </Stack>
       )}
     </SectionCard>

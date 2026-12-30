@@ -64,7 +64,7 @@ export default function RealmDialog({ open, realm, onClose, onSubmit }: Props) {
       <DialogTitle>{realm ? t('realms.editTitle', { name: realm.name }) : t('realms.createTitle')}</DialogTitle>
       <DialogContent sx={{ pt: '20px !important' }}>
         <Stack spacing={2.5}>
-          {error && <Alert severity='error'>{error === 'name_taken' ? t('realms.nameTaken') : vdiErrorText(t as any, error)}</Alert>}
+          {error && <Alert severity='error'>{error === 'name_taken' ? t('realms.nameTaken') : vdiErrorText(t, error)}</Alert>}
           <TextField size='small' label={t('realms.name')} value={name} onChange={e => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 64 } }} fullWidth />
           <TextField
             select size='small' fullWidth sx={SMALL_SELECT_SX} label={t('realms.kind')} value={kind} disabled={!!realm}

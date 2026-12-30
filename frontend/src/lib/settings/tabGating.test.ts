@@ -11,6 +11,7 @@ const ctx = (over: Record<string, unknown> = {}) => ({
   isSuperAdmin: false,
   isProviderTenant: false,
   licenseLoading: false,
+  isEnterprise: true,
   hasFeature: () => true,
   hasPermission: (p: string) => p === 'admin.identity',
   ...over,
@@ -64,5 +65,22 @@ describe('a provider tab a customer tenant may also reach (API, #1404)', () => {
   it('stays hidden to a customer tenant without it, and to a provider user who is not super admin', () => {
     expect(isSettingsTabVisible(apiTab, ctx({ hasPermission: () => false }))).toBe(false)
     expect(isSettingsTabVisible(apiTab, ctx({ isProviderTenant: true, hasPermission: () => true }))).toBe(false)
+  })
+})
+
+describe('an option tab (HA, API access): an add-on to the Enterprise edition', () => {
+  const haTab = { providerOnly: true, enterpriseOnly: true }
+  const provider = { isSuperAdmin: true, isProviderTenant: true }
+
+  it('is hidden in Community, like every Enterprise tab', () => {
+    expect(isSettingsTabVisible(haTab, ctx({ ...provider, isEnterprise: false }))).toBe(false)
+  })
+
+  it('shows in Enterprise, its upsell inside while the option is missing', () => {
+    expect(isSettingsTabVisible(haTab, ctx({ ...provider, hasFeature: () => false }))).toBe(true)
+  })
+
+  it('stays visible while the licence loads', () => {
+    expect(isSettingsTabVisible(haTab, ctx({ ...provider, isEnterprise: false, licenseLoading: true }))).toBe(true)
   })
 })

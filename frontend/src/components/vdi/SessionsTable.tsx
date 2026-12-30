@@ -58,7 +58,7 @@ export default function SessionsTable({ sessions, total, page, pageSize, onPage,
               const started = new Date(s.startedAt)
               const seconds = ((s.endedAt ? new Date(s.endedAt) : new Date()).getTime() - started.getTime()) / 1000
               const user = sessionUser(s)
-              const reason = s.endedAt && s.closeReason && s.closeReason !== 'closed' ? closeReasonText(t as any, s.closeReason, machineOf({ type: s.poolType })) : null
+              const reason = s.endedAt && s.closeReason && s.closeReason !== 'closed' ? closeReasonText(t, s.closeReason, machineOf({ type: s.poolType })) : null
 
               return (
                 <TableRow key={s.id} hover data-testid={`vdi-session-${s.id}`} {...openRowProps(onOpen ? () => onOpen(s.id) : undefined)}>
@@ -80,13 +80,13 @@ export default function SessionsTable({ sessions, total, page, pageSize, onPage,
                     </Tooltip>
                   </TableCell>
                   <TableCell><Typography variant='body2' noWrap title={s.portalId ?? undefined}>{s.portalName ?? '-'}</Typography></TableCell>
-                  <TableCell><Typography variant='body2' noWrap>{protocolText(t as any, s.protocol)}</Typography></TableCell>
+                  <TableCell><Typography variant='body2' noWrap>{protocolText(t, s.protocol)}</Typography></TableCell>
                   <TableCell><Typography variant='body2' noWrap title={s.clientIp ?? undefined}>{s.clientIp ?? '-'}</Typography></TableCell>
                   <TableCell><Typography variant='body2' noWrap>{started.toLocaleString(locale)}</Typography></TableCell>
                   <TableCell>
                     {s.endedAt ? (
                       <OneLine>
-                        <Typography variant='body2' sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{sessionDuration(t as any, seconds)}</Typography>
+                        <Typography variant='body2' sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{sessionDuration(t, seconds)}</Typography>
                         {/* The detail of the session writes it out. */}
                         {reason && <Tooltip title={reason}><Box component='i' role='img' className='ri-error-warning-line' sx={[{ flexShrink: 0 }, signalSx('warning')]} /></Tooltip>}
                       </OneLine>

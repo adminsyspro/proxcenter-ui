@@ -2,6 +2,8 @@ import type { Drill, DrillEvent, DrillRequest, DrillSettings, Preflight, Schedul
 import type { CleanupStarted, RecoveryExecutionEvent, ReplicationJob, ReplicationCheckRequest, ReplicationHealthStatus, SnapshotIdentity, SSHConnectivityResult } from './site-recovery.types'
 import { actorHeaders } from './actor'
 import { assertOrchestratorPath, OrchestratorPathError, orchestratorPath, orchestratorSegment } from './path'
+import { assertUnambiguousBody, OrchestratorBodyError } from './requestBody'
+import { tenantHeader } from './tenantHeader'
 import { ORCHESTRATOR_URL } from '@/lib/orchestrator/url'
 
 // src/lib/orchestrator/client.ts
@@ -22,10 +24,12 @@ const ORCHESTRATOR_API_KEY = process.env.ORCHESTRATOR_API_KEY || ''
 // segmentation (/microseg/*, whose engine and run state live on the leader)
 // and the firewall log forwarding that feeds it (/logfwd/*, whose receiver
 // and installation runs live on the leader) read or act on state that only
-// the leader holds. Everything else stays on the local orchestrator
-// (ORCHESTRATOR_URL).
+// the leader holds. Kubernetes provisioning (/k8s/*) goes there too: the
+// kubeconfig of a finished run is kept in the memory of the orchestrator that
+// ran it, so the start of a run and the reads that follow must reach the same
+// one. Everything else stays on the local orchestrator (ORCHESTRATOR_URL).
 function orchestratorBaseUrlForPath(path: string): string {
-  return /^\/(metrics|drs|availability|gpu|microseg|logfwd)(\/|$|\?)/.test(path) ? ORCHESTRATOR_LEADER_URL : ORCHESTRATOR_URL
+  return /^\/(metrics|drs|availability|gpu|microseg|logfwd|k8s)(\/|$|\?)/.test(path) ? ORCHESTRATOR_LEADER_URL : ORCHESTRATOR_URL
 }
 
 export interface OrchestratorRequestOptions {
@@ -54,25 +58,7 @@ async function orchestratorRequestHeaders(): Promise<Record<string, string>> {
     headers['X-API-Key'] = ORCHESTRATOR_API_KEY
   }
 
-  // Forward the current tenant so backend endpoints that scope by tenant
-  // (reports, schedules) can filter results. Skipped for the provider
-  // tenant ('default') so super-admin / provider sessions keep the
-  // unrestricted view of legacy data without a tenant_id.
-  // Lazy import to keep this module free of an upfront dependency on the
-  // tenant/auth chain (callers running outside a request context — e.g.
-  // background jobs — silently get the no-tenant fallback).
-  try {
-    const { getCurrentTenantId, DEFAULT_TENANT_ID } = await import('@/lib/tenant')
-    const tid = await getCurrentTenantId()
-    if (tid && tid !== DEFAULT_TENANT_ID) {
-      headers['X-Tenant-ID'] = tid
-    }
-  } catch (e) {
-    // A session refused its tenant must not reach the orchestrator in
-    // provider mode (roadmap#79).
-    if ((e as Error)?.name === 'TenantAccessError') throw e
-    // No session / not in a request: send without tenant header (provider mode)
-  }
+  Object.assign(headers, await tenantHeader())
 
   // Who is behind the call, for the orchestrator's own audit rows (#1105).
   // Left out outside a request, where the orchestrator names itself.
@@ -91,6 +77,7 @@ export async function orchestratorFetch<T>(
   const { method = 'GET', body, timeout = 30000, signal } = options
 
   assertOrchestratorPath(path, { encodedSlash: options.encodedSlash })
+  assertUnambiguousBody(body)
   const url = `${orchestratorBaseUrlForPath(path)}/api/v1${path}`
 
   const headers = await orchestratorRequestHeaders()
@@ -207,8 +194,8 @@ export async function orchestratorRelay(
  * failures, etc.) — callers should fall back to a 500 in that case.
  */
 export function parseOrchestratorError(error: unknown): { status: number; message: string; details?: Record<string, unknown> } | null {
-  // A path refused before any call: answered 400 like an upstream validation error.
-  if (error instanceof OrchestratorPathError) return { status: error.status, message: error.message }
+  // A path or a body refused before any call: answered 400 like an upstream validation error.
+  if (error instanceof OrchestratorPathError || error instanceof OrchestratorBodyError) return { status: error.status, message: error.message }
 
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
   const match = /^Orchestrator (\d+): ([\s\S]*)$/.exec(raw)
@@ -514,7 +501,6 @@ export interface ClusterSummary {
 export interface DRSSettings {
   enabled: boolean
   mode: 'manual' | 'partial' | 'automatic'
-  evaluation_interval: number
   cpu_threshold: number
   memory_threshold: number
   imbalance_threshold: number
@@ -643,8 +629,9 @@ return this.get<DRSRecommendation[]>(`/drs/recommendations${query}`)
   }
 
   // Affinity Rules
-  getRules() {
-    return this.get<AffinityRule[]>('/rules')
+  /** stored: the rules kept by ProxCenter only, without the tag and Proxmox HA rules read from every connection. */
+  getRules(opts: { stored?: boolean } = {}) {
+    return this.get<AffinityRule[]>(opts.stored ? '/rules?source=stored' : '/rules')
   }
 
   createRule(rule: Omit<AffinityRule, 'id'>) {
@@ -730,11 +717,6 @@ return this.get<ClusterMetrics[]>(`${orchestratorPath`/metrics/${connectionId}/h
 
   getClusterVMs(connectionId: string) {
     return this.get<any[]>(orchestratorPath`/clusters/${connectionId}/vms`)
-  }
-
-  // Health check
-  health() {
-    return this.get<PulseHealth>('/health')
   }
 
   // SSH Connection Test
@@ -1038,36 +1020,6 @@ return this.get<ClusterMetrics[]>(`${orchestratorPath`/metrics/${connectionId}/h
 }
 
 // ============================================
-// Types Pulse (Orchestrator Health)
-// ============================================
-
-export interface PulseHealth {
-  status: 'healthy' | 'degraded' | 'error'
-  time: string
-  version: string
-  components: {
-    drs: {
-      enabled: boolean
-      mode: string
-      active_migrations: number
-    }
-    connections: {
-      total: number
-      connected: number
-      details: Array<{ id: string; status: string }>
-    }
-    alerts?: {
-      active: number
-      critical: number
-      warning: number
-    }
-    database?: {
-      status: string
-    }
-  }
-}
-
-// ============================================
 // Singleton instance
 // ============================================
 
@@ -1104,6 +1056,7 @@ export interface Alert {
     | 'snapshot_stale'
     | 'osd_latency'
     | 'ceph_noout'
+    | 'ceph_stretch'
     | 'disk_latency'
     | 'disk_latency_peak'
     | 'replication_rpo'
@@ -1165,6 +1118,8 @@ export interface AlertThresholds {
   ceph_noout_max_hours: number
   /** Minutes a per-host Ceph noout flag may exist while no node of the cluster is in maintenance (ui#1164). 0 disables the check. */
   ceph_noout_orphan_minutes: number
+  /** 1 reports a Ceph stretch cluster that is degraded, recovering or without its tie-breaker (ui#1679). 0 disables the check. */
+  ceph_stretch_alerts: number
   /** Guest disk latency in ms that raises a warning (#881). 0 disables the check. */
   disk_latency_warning: number
   /** Guest disk latency in ms that raises a critical alert (#881). */

@@ -268,9 +268,9 @@ export default function DiagnosticModal({
       onClose={onClose}
       maxWidth='sm'
       fullWidth
-      PaperProps={{
+      slotProps={{ paper: {
         sx: { bgcolor: 'background.paper' },
-      }}
+      } }}
     >
       <ConnectionDialogTitle icon='ri-heart-pulse-line' title={t('title')} connectionName={connectionName} onClose={onClose} />
 

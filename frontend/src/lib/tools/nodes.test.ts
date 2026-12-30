@@ -23,6 +23,7 @@ vi.mock('@/lib/storage/storageVisibility', () => ({
   storageVisibilityFilter: async () => (row: { storage: string }) => !perms.hiddenStorages.has(row.storage),
 }))
 
+import { clearPveReads } from './pveReads'
 import type { ToolContext } from './types'
 
 const pveFetch = vi.fn()
@@ -45,6 +46,7 @@ const ctx: ToolContext = {
 }
 
 beforeEach(() => {
+  clearPveReads()
   perms.denied.clear()
   perms.hiddenStorages.clear()
   pveFetch.mockReset().mockImplementation(async (_conn: unknown, path: string) => {
@@ -96,5 +98,19 @@ describe('get_node_hardware permissions (#459)', () => {
     expect(res.network).toMatchObject({ available: false, reason: expect.stringMatching(/permission/) })
     expect(res.disks).toMatchObject({ available: false, reason: expect.stringMatching(/permission/) })
     expect(pveFetch.mock.calls.map(c => c[1])).toEqual(['/nodes/pve1/status'])
+  })
+
+  it('keeps the text of a Proxmox error out of an answer that leaves ProxCenter', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    pveFetch.mockReset().mockRejectedValue(new Error('PVE 500 https://10.0.0.5:8006/nodes/pve1/status: secret detail'))
+    const { getNodeHardwareTool } = await import('./nodes')
+    const inside = JSON.stringify(await getNodeHardwareTool.execute({ node: 'pve1' }, ctx))
+    const outside = JSON.stringify(await getNodeHardwareTool.execute({ node: 'pve1' }, { ...ctx, external: true }))
+
+    expect(inside).toContain('10.0.0.5')
+    expect(outside).not.toContain('10.0.0.5')
+    expect(outside).toContain('The ProxCenter log has the details.')
+    log.mockRestore()
   })
 })

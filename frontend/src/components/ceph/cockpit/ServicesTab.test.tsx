@@ -8,7 +8,7 @@ import type { CephInventory, CockpitItem } from '@/lib/ceph/types'
 
 import type { CockpitTabProps } from './CephCockpit'
 import ServicesTab from './ServicesTab'
-import { FILL_COLUMN, lgStyle } from './fillTestUtils'
+import { FILL_COLUMN, FLEX_FILL, lgStyle } from './fillTestUtils'
 
 const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }
 let permissions: string[] = ['storage.admin']
@@ -105,8 +105,8 @@ describe('ServicesTab', () => {
 
     expect(lgStyle(screen.getByTestId('services-tab'))).toMatchObject(FILL_COLUMN)
     expect(lgStyle(screen.getByTestId('services-card'))).toMatchObject(FILL_COLUMN)
-    expect(lgStyle(screen.getByTestId('services-table'))).toMatchObject({ flex: '1 1 auto', 'min-height': '0px' })
-    expect(lgStyle(screen.getByTestId('services-versions'))).not.toHaveProperty('flex')
+    expect(lgStyle(screen.getByTestId('services-table'))).toMatchObject({ ...FLEX_FILL, 'min-height': '0px' })
+    expect(lgStyle(screen.getByTestId('services-versions'))).not.toHaveProperty('flex-grow')
   })
 
   it('groups monitors, managers and metadata servers with host, state, role, address and version', () => {

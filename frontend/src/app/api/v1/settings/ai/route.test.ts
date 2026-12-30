@@ -114,6 +114,8 @@ describe("GET /api/v1/settings/ai", () => {
     const { GET } = await import("./route")
     const data = (await readJson<any>(await callRoute(GET as any, { method: "GET" }))).data
     expect(data).toMatchObject({ provider: "ollama", openaiKey: "", openaiKeySet: false, anthropicKeySet: false })
+    // #1606: gpt-4.1-nano was shut down on 23 Oct 2026; the defaults follow the shared constants.
+    expect(data).toMatchObject({ openaiModel: "gpt-6-luna", anthropicModel: "claude-haiku-5-5" })
   })
 
   it("returns the RBAC refusal untouched", async () => {
@@ -180,5 +182,28 @@ describe("PUT /api/v1/settings/ai", () => {
     const { PUT } = await import("./route")
     expect((await callRoute(PUT as any, { method: "PUT", body: PROVIDER_ROW })).status).toBe(403)
     expect(setSettingMock).not.toHaveBeenCalled()
+  })
+})
+
+describe("PUT /api/v1/settings/ai: the saved OpenAI key and its server", () => {
+  const save = async (change: Record<string, unknown>) => {
+    const { PUT } = await import("./route")
+    return callRoute(PUT as any, { method: "PUT", body: { ...PROVIDER_ROW, openaiKey: AI_SECRET_MASK, ...change } })
+  }
+
+  it("asks for the key again for another server, and accepts a typed or a cleared one", async () => {
+    rowsFor("default", PROVIDER_ROW)
+    const res = await save({ openaiBaseUrl: "https://other.example/v1" })
+    expect(res.status).toBe(400)
+    expect((await readJson<any>(res)).code).toBe("secret_retype_required")
+    expect(setSettingMock).not.toHaveBeenCalled()
+
+    expect((await save({ openaiBaseUrl: "https://other.example/v1", openaiKey: "sk-new" })).status).toBe(200)
+    expect((await save({ openaiBaseUrl: "https://other.example/v1", openaiKey: "" })).status).toBe(200)
+  })
+
+  it("has nothing to ask without a saved key", async () => {
+    rowsFor("default", { ...PROVIDER_ROW, openaiKey: "" })
+    expect((await save({ openaiBaseUrl: "https://other.example/v1" })).status).toBe(200)
   })
 })

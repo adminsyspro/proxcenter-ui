@@ -240,7 +240,7 @@ export default function MigrationReviewStep({
   const storageLine = (s: StorageChoice | undefined, fallback: string) => (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
       <i className="ri-hard-drive-2-line" style={{ fontSize: 14, opacity: 0.7 }} />
-      <Typography variant="body2" fontWeight={500}>{s?.storage || fallback}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 500 }}>{s?.storage || fallback}</Typography>
       {s?.type && <Typography variant="caption" sx={{ opacity: 0.5 }}>({s.type})</Typography>}
     </Box>
   )
@@ -273,15 +273,15 @@ export default function MigrationReviewStep({
     const sc = opts.slider
     return (
       <Box key={field} data-testid={`${opts.testId}-row`}>
-        <Stack direction="row" alignItems="baseline" spacing={1} sx={{ mb: 0.5 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 0.5 }}>
           <Box component="i" className={opts.icon} sx={{ fontSize: 15, opacity: 0.7, alignSelf: 'center', display: 'inline-flex' }} />
           <Typography variant="caption" sx={{ opacity: 0.7, fontWeight: 600 }}>{opts.label}</Typography>
           <Typography variant="body2" sx={{ fontWeight: 700 }} data-testid={`${opts.testId}-value`}>{opts.format(effective)}</Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ pl: 1 }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', pl: 1 }}>
             {t('inventoryPage.esxiMigration.reviewSourceValue', { value: base[field] ? opts.format(base[field]) : '?' })}
           </Typography>
         </Stack>
-        <Stack direction="row" alignItems="center" spacing={4}>
+        <Stack direction="row" sx={{ alignItems: 'center' }} spacing={4}>
           <Box sx={{ flex: 1, px: 3 }}>
             <Slider
               size="small"
@@ -305,7 +305,7 @@ export default function MigrationReviewStep({
             onChange={e => setHw(field, e.target.value)}
             error={errors[field]}
             helperText={errors[field] ? t('inventoryPage.esxiMigration.reviewRange', { min, max }) : undefined}
-            inputProps={{ min, max, inputMode: 'numeric', 'data-testid': opts.testId }}
+            slotProps={{ htmlInput: { min, max, inputMode: 'numeric', 'data-testid': opts.testId } }}
             sx={{ width: 120 }}
           />
         </Stack>
@@ -344,13 +344,13 @@ export default function MigrationReviewStep({
             onChange={e => onCpuTypeChange(String(e.target.value))}
             label={t('inventoryPage.esxiMigration.cpuType')}
             sx={SELECT_SX}
-            MenuProps={{ PaperProps: { sx: { maxHeight: 320 } } }}
+            MenuProps={{ slotProps: { paper: { sx: { maxHeight: 320 } } } }}
           >
             {cpuModels.map(model => (
               <MenuItem key={model} value={model}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className="ri-cpu-line" style={{ fontSize: 14, opacity: 0.7 }} />
-                  <Typography variant="body2" fontWeight={500}>{model}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 500 }}>{model}</Typography>
                   {model === MIGRATION_CPU_TYPE_DEFAULT && (
                     <Typography variant="caption" sx={{ opacity: 0.5 }}>({t('inventoryPage.esxiMigration.cpuTypeDefault')})</Typography>
                   )}
@@ -377,9 +377,9 @@ export default function MigrationReviewStep({
               <Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                   <Box component="i" className="ri-shield-keyhole-line" sx={{ fontSize: 15, opacity: 0.7 }} />
-                  <Typography variant="body2" fontWeight={500}>{t('inventoryPage.esxiMigration.reviewEfiKeys')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 500 }}>{t('inventoryPage.esxiMigration.reviewEfiKeys')}</Typography>
                 </Box>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                   {efiKeys.value ? t('inventoryPage.esxiMigration.reviewEfiKeysOn') : t('inventoryPage.esxiMigration.reviewEfiKeysOff')}
                 </Typography>
               </Box>
@@ -391,7 +391,7 @@ export default function MigrationReviewStep({
       <Box sx={sectionSx} data-testid="review-disks">
         <Typography variant="subtitle2" sx={titleSx}>{t('inventoryPage.esxiMigration.reviewDisks')}</Typography>
         {disks.length === 0 ? (
-          <Typography variant="caption" color="text.secondary">{t('inventoryPage.esxiMigration.reviewNoDisk')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('inventoryPage.esxiMigration.reviewNoDisk')}</Typography>
         ) : (
           <Table size="small" sx={tableSx}>
             <TableHead>
@@ -415,8 +415,8 @@ export default function MigrationReviewStep({
                       <Box sx={rowLeadSx}>
                         <Box component="i" className="ri-hard-drive-3-line" sx={rowIconSx} />
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="body2" fontWeight={500} noWrap>{src?.label || `disk${index}`}</Typography>
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                          <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>{src?.label || `disk${index}`}</Typography>
+                          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                             {[formatGB(src?.capacityBytes), src?.fileName].filter(Boolean).join(' · ')}
                           </Typography>
                         </Box>
@@ -500,7 +500,7 @@ export default function MigrationReviewStep({
           </Table>
         )}
         {disks.length > 0 && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }} data-testid="review-disk-options-caption">
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }} data-testid="review-disk-options-caption">
             {t('inventoryPage.esxiMigration.reviewDiskOptionsCaption')}
           </Typography>
         )}
@@ -515,7 +515,7 @@ export default function MigrationReviewStep({
       <Box sx={sectionSx}>
         <Typography variant="subtitle2" sx={titleSx}>{t('inventoryPage.esxiMigration.reviewNics')}</Typography>
         {nics.length === 0 ? (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             {t('inventoryPage.esxiMigration.reviewNoNic', { bridge: defaultBridge || 'vmbr0' })}
           </Typography>
         ) : (
@@ -541,8 +541,8 @@ export default function MigrationReviewStep({
                       <Box sx={rowLeadSx}>
                         <Box component="i" className="ri-network-line" sx={rowIconSx} />
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="body2" fontWeight={500} noWrap>{src?.label || `net${index}`}</Typography>
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                          <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>{src?.label || `net${index}`}</Typography>
+                          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                             {[src?.type, src?.macAddress].filter(Boolean).join(' · ')}
                           </Typography>
                         </Box>
@@ -574,7 +574,7 @@ export default function MigrationReviewStep({
                         onChange={e => setNic(index, { vlanTag: e.target.value.replaceAll(/[^0-9]/g, '') })}
                         error={tagBad}
                         sx={{ width: 72 }}
-                        inputProps={{ inputMode: 'numeric', maxLength: 4, 'data-testid': `review-nic-${index}-vlan` }}
+                        slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4, 'data-testid': `review-nic-${index}-vlan` } }}
                       />
                     </TableCell>
                     <TableCell>
@@ -596,14 +596,13 @@ export default function MigrationReviewStep({
                             onChange={e => setNic(index, { mac: e.target.value.replaceAll(/[^0-9A-Fa-f:-]/g, '').slice(0, 17) })}
                             error={macError !== null}
                             sx={{ width: 176 }}
-                            inputProps={{ 'data-testid': `review-nic-${index}-mac`, 'aria-label': t('inventoryPage.esxiMigration.reviewNicMac') }}
-                            InputProps={{
+                            slotProps={{ htmlInput: { 'data-testid': `review-nic-${index}-mac`, 'aria-label': t('inventoryPage.esxiMigration.reviewNicMac') }, input: {
                               endAdornment: (
                                 <IconButton size="small" edge="end" onClick={() => setNic(index, { macMode: 'keep', mac: '' })} aria-label={t('inventoryPage.esxiMigration.reviewNicMac_keep')} data-testid={`review-nic-${index}-mac-reset`}>
                                   <i className="ri-close-line" style={{ fontSize: 14 }} />
                                 </IconButton>
                               ),
-                            }}
+                            } }}
                           />
                         </Tooltip>
                       ) : (

@@ -7,26 +7,47 @@ import { useTheme } from '@mui/material/styles'
 import { useTranslations } from 'next-intl'
 
 import { GuestGlyph } from '@/components/ui/glyphs'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { CONSOLE_SOURCE, HOST_SOURCE, type HostToConsole } from '@/lib/console/embed'
 import { demoScreenLines, isDemoConsoles } from '@/lib/console/demoConsoles'
 import { snapTarget, type Rect, type SnapHit } from '@/lib/console/snapLayouts'
 import { consoleUrl, type ConsoleWin, type ConsoleWindowsAction } from '@/lib/console/windows'
 
 import { SnapLayouts, SnapPreview } from './SnapGuide'
+import KubectlTerminal from './KubectlTerminal'
 
 const TITLE_HEIGHT = 36
 
 /** The window's title: the guest's name once its console read it. */
-export const consoleTitle = (w: Pick<ConsoleWin, 'name' | 'type' | 'vmid'>) => w.name ?? `${w.type === 'lxc' ? 'CT' : 'VM'} ${w.vmid}`
+export const consoleTitle = (w: Pick<ConsoleWin, 'name' | 'type' | 'vmid'>) =>
+  w.type === 'kubectl' ? `kubectl · ${w.name ?? w.vmid}` : w.name ?? `${w.type === 'lxc' ? 'CT' : 'VM'} ${w.vmid}`
 
-/** The console page's own label, whole: "name • QEMU 101 • pve1" ("SPICE 101" for SPICE). */
-export const consoleFullTitle = (w: Pick<ConsoleWin, 'name' | 'type' | 'vmid' | 'node' | 'protocol'>) => {
-  const suffix = `${w.protocol === 'spice' ? 'SPICE' : w.type.toUpperCase()} ${w.vmid} • ${w.node}`
+/**
+ * The console page's own label, whole: "name • QEMU 101 • pve1" ("SPICE 101"
+ * for SPICE). `hideHost` drops the node, for a vDC tenant: it neither
+ * chooses nor reads its hosts.
+ */
+export const consoleFullTitle = (w: Pick<ConsoleWin, 'name' | 'type' | 'vmid' | 'node' | 'protocol'>, hideHost = false) => {
+  if (w.type === 'kubectl') return consoleTitle(w)
+  const kind = `${w.protocol === 'spice' ? 'SPICE' : w.type.toUpperCase()} ${w.vmid}`
+  const suffix = hideHost ? kind : `${kind} • ${w.node}`
 
   return w.name ? `${w.name} • ${suffix}` : suffix
 }
 
-export const protocolLabel = (w: Pick<ConsoleWin, 'protocol' | 'node'>) => `${w.protocol === 'spice' ? 'SPICE' : 'noVNC'} · ${w.node}`
+export const protocolLabel = (w: Pick<ConsoleWin, 'protocol' | 'node'> & { type?: ConsoleWin['type']; namespace?: string }, hideHost = false) => {
+  if (w.type === 'kubectl') return `kubectl · ${w.namespace || 'default'}`
+  const protocol = w.protocol === 'spice' ? 'SPICE' : 'noVNC'
+
+  return hideHost ? protocol : `${protocol} · ${w.node}`
+}
+
+/** The glyph of a window: the guest's, or a terminal for a kubectl console. */
+export function ConsoleGlyph({ win, dotBorder }: { win: Pick<ConsoleWin, 'type' | 'status'>; dotBorder: string }) {
+  if (win.type === 'kubectl') return <i className='ri-terminal-box-line' aria-hidden style={{ fontSize: '0.9286rem', opacity: 0.8, width: 16, textAlign: 'center' }} />
+
+  return <GuestGlyph type={win.type} status={win.status} dotBorder={dotBorder} />
+}
 
 /** Where a window sits in the overview: moved and scaled, never resized (the guest keeps its resolution). */
 export interface ConsoleThumb {
@@ -138,12 +159,16 @@ function useDrag(
  */
 export default function ConsoleWindow({ win, rank, front, leftInset, bottomInset, dispatch, onDetach, thumb, onThumbClick }: Props) {
   const t = useTranslations('consoleWindows')
+  const hideHost = useIsVdcTenant()
   const theme = useTheme()
   const frame = useRef<HTMLIFrameElement>(null)
   const key = win.key
   const title = consoleTitle(win)
   const mounted = win.link === 'connecting' || win.link === 'live'
   const demo = isDemoConsoles()
+  const kubectl = win.type === 'kubectl'
+  // A kubectl terminal has nothing to connect: mounted, it is ready.
+  const ready = useCallback(() => dispatch({ type: 'linkUp', key }), [dispatch, key])
 
   const minimized = useRef(win.minimized)
   const active = useRef(front && !win.minimized)
@@ -315,22 +340,24 @@ export default function ConsoleWindow({ win, rank, front, leftInset, bottomInset
           cursor: win.maximized || thumb ? 'inherit' : 'move', userSelect: 'none', touchAction: 'none',
         }}
       >
-        <GuestGlyph type={win.type} status={win.status} dotBorder={theme.palette.background.paper} />
-        <Typography variant='body2' noWrap sx={{ fontWeight: 600, minWidth: 0 }}>{consoleFullTitle(win)}</Typography>
+        <ConsoleGlyph win={win} dotBorder={theme.palette.background.paper} />
+        <Typography variant='body2' noWrap sx={{ fontWeight: 600, minWidth: 0 }}>{consoleFullTitle(win, hideHost)}</Typography>
         {!thumb && (
           <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center' }}>
             {button(t('minimize'), 'ri-subtract-line', minimize)}
             {button(win.maximized ? t('restore') : t('maximize'), win.maximized ? 'ri-collapse-diagonal-line' : 'ri-expand-diagonal-line', () => dispatch({ type: 'toggleMaximize', key }))}
-            {!demo && button(t('openInTab'), 'ri-external-link-line', () => onDetach(win))}
+            {!demo && !kubectl && button(t('openInTab'), 'ri-external-link-line', () => onDetach(win))}
             {button(t('close'), 'ri-close-line', () => dispatch({ type: 'close', key }))}
           </Box>
         )}
       </Box>
       <Box sx={{ position: 'relative', flex: 1, bgcolor: '#000' }}>
-        {demo && (mounted || thumb) ? (
+        {kubectl && mounted ? (
+          <KubectlTerminal clusterId={win.connId} clusterName={win.name ?? win.vmid} namespace={win.namespace} active={front && !win.minimized && !thumb} onReady={ready} />
+        ) : demo && (mounted || thumb) ? (
           <DemoScreen win={win} note={t('demoScreen')} />
         ) : mounted ? (
-          <ConsoleFrame key={win.session} frameRef={frame} title={title} src={consoleUrl(win, true)} inert={!!thumb} />
+          <ConsoleFrame key={win.session} frameRef={frame} title={title} src={consoleUrl(win, true, hideHost)} inert={!!thumb} />
         ) : thumb ? (
           <IdleThumb win={win} hint={t('reconnect')} />
         ) : (

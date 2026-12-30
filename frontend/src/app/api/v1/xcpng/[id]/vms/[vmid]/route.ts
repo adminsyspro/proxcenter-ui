@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 
 import { getSessionPrisma } from "@/lib/tenant"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
+import { isValidSourceVmId } from "@/lib/migration/source-vm-id"
 import { openXcpngSource } from "@/lib/xcpng/source"
 import { xenGuestOs } from "@/lib/xcpng/guest-os"
 
@@ -25,10 +26,10 @@ export async function GET(
 ) {
   try {
     const prisma = await getSessionPrisma()
-    const denied = await checkPermission(PERMISSIONS.CONNECTION_VIEW)
-    if (denied) return denied
-
     const { id, vmid } = await params
+    const denied = await checkPermission(PERMISSIONS.CONNECTION_VIEW, "connection", id)
+    if (denied) return denied
+    if (!isValidSourceVmId(vmid)) return NextResponse.json({ error: "Invalid VM reference" }, { status: 400 })
     const conn = await prisma.connection.findUnique({
       where: { id },
       select: { id: true, name: true, type: true },

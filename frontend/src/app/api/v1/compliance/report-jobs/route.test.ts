@@ -10,6 +10,9 @@ const h = vi.hoisted(() => ({
   resolveReportBranding: vi.fn(),
   requireEnterprise: vi.fn(),
   checkPermission: vi.fn(),
+  requireAuditedCluster: vi.fn(),
+  auditCluster: vi.fn(),
+  buildK8sFrameworkReportPdf: vi.fn(),
   backgroundTenants: [] as string[],
 }))
 
@@ -27,6 +30,9 @@ vi.mock('@/lib/tenant/background', () => ({
 vi.mock('@/lib/auth/requireEnterprise', () => ({ requireEnterprise: h.requireEnterprise }))
 vi.mock('@/lib/rbac', () => ({ checkPermission: h.checkPermission, PERMISSIONS: { ADMIN_COMPLIANCE: 'admin.compliance' } }))
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => 't1' }))
+vi.mock('@/lib/k8s/audit/routeAccess', () => ({ requireAuditedCluster: h.requireAuditedCluster }))
+vi.mock('@/lib/k8s/audit/service', () => ({ auditCluster: h.auditCluster, listClusterAcceptances: async () => [] }))
+vi.mock('@/lib/k8s/audit/report', () => ({ buildK8sFrameworkReportPdf: h.buildK8sFrameworkReportPdf }))
 vi.mock('@/lib/audit/withAudit', () => ({ withAudit: (_spec: unknown, handler: unknown) => handler }))
 
 import { POST } from './route'
@@ -196,5 +202,43 @@ describe('GET /api/v1/compliance/report-jobs/[jobId] and its download', () => {
 
     expect((await getJob('x')).status).toBe(500)
     expect((await download('x')).status).toBe(500)
+  })
+})
+
+describe('a Kubernetes cluster report', () => {
+  const ENTRY = { checks: [], truncated: [], collectedAt: 1 }
+  const clusterPost = (frameworkId = 'cis-kubernetes') => post({ frameworkId, clusterId: 'k1' })
+  const jobOf = async (res: Response) => (await readJson(res)) as { data: { id: string; status: string } }
+
+  beforeEach(() => {
+    h.requireAuditedCluster.mockResolvedValue({ ok: true, tenantId: 't1', cluster: { id: 'k1', name: 'lab-k3s' }, input: { clusterId: 'k1' } })
+    h.auditCluster.mockResolvedValue(ENTRY)
+    h.buildK8sFrameworkReportPdf.mockResolvedValue({ ok: true, pdf: PDF, filename: 'cis-kubernetes-lab-k3s.pdf' })
+  })
+
+  it('builds the cluster report in the background, readable by its owner on the right itself', async () => {
+    const res = await clusterPost()
+    expect(res.status).toBe(202)
+    const job = (await jobOf(res)).data
+    expect(job).toMatchObject({ frameworkId: 'cis-kubernetes', targetKind: 'cluster', connectionId: 'k1', connectionName: 'lab-k3s' })
+    expect(h.resolveReportRequest).not.toHaveBeenCalled()
+    await vi.waitFor(async () => expect((await jobOf(await getJob(job.id))).data.status).toBe('done'))
+    expect(h.buildK8sFrameworkReportPdf).toHaveBeenCalledWith(expect.objectContaining({ frameworkId: 'cis-kubernetes', clusterName: 'lab-k3s', entry: ENTRY, acceptances: [] }))
+    expect(h.checkPermission).toHaveBeenLastCalledWith('admin.compliance')
+    expect((await download(job.id)).status).toBe(200)
+  })
+
+  it('refuses what the cluster audit refuses, an unknown framework, a caller without identity', async () => {
+    h.requireAuditedCluster.mockResolvedValueOnce({ ok: false, response: new Response('{}', { status: 404 }) })
+    expect((await clusterPost()).status).toBe(404)
+    expect((await clusterPost('nope')).status).toBe(400)
+    h.getPrincipal.mockResolvedValueOnce({ ok: true })
+    expect((await clusterPost()).status).toBe(401)
+  })
+
+  it('ends in error when the cluster cannot be read any more', async () => {
+    h.auditCluster.mockResolvedValue({ errorCode: 'unreachable' })
+    const job = (await jobOf(await clusterPost())).data
+    await vi.waitFor(async () => expect((await jobOf(await getJob(job.id))).data).toMatchObject({ status: 'error', error: 'cluster unreadable: unreachable' }))
   })
 })

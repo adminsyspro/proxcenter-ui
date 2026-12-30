@@ -64,7 +64,7 @@ function EndHead({ end, name, onSelectZone }: { end: MatrixEnd; name: string; on
         {zone ? (
           <ZoneShield color={zone.color || 'currentColor'} state={zone.state} />
         ) : <i className={icon} style={{ fontSize: 16, flexShrink: 0, opacity: 0.7 }} />}
-        <Typography component='span' noWrap fontWeight={600} sx={{ flex: '1 1 0', minWidth: 0, fontSize: '0.85rem' }}>{name}</Typography>
+        <Typography component='span' noWrap sx={{ fontWeight: 600, flex: '1 1 0', minWidth: 0, fontSize: '0.85rem' }}>{name}</Typography>
       </Box>
     </Tooltip>
   )
@@ -235,7 +235,7 @@ export default function ZoneMatrix({ model, filters, unapplied, selectedCell, se
               <Tooltip title={t('matrix.sortName')}><ToggleButton value='name' aria-label={t('matrix.sortName')}><i className='ri-sort-alphabet-asc' aria-hidden /></ToggleButton></Tooltip>
               <Tooltip title={t('matrix.sortLayer')}><ToggleButton value='layer' aria-label={t('matrix.sortLayer')}><i className='ri-flow-chart' aria-hidden /></ToggleButton></Tooltip>
             </ToggleButtonGroup>
-            <Typography noWrap variant='caption' color='text.secondary'>{t('matrix.corner')}</Typography>
+            <Typography noWrap variant='caption' sx={{ color: 'text.secondary' }}>{t('matrix.corner')}</Typography>
           </Box>
           {cols.map(col => (
             <Box key={col.id} role='columnheader' data-col={col.id} sx={{ ...sticky, top: 0, zIndex: 2, px: 1, display: 'flex', alignItems: 'flex-end', pb: 1, minWidth: 0 }}>

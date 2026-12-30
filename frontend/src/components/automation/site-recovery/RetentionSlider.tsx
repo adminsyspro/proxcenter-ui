@@ -31,7 +31,7 @@ export default function RetentionSlider({ label, value, onChange, helperText }: 
           min={2}
           max={500}
           sx={{ width: 120 }}
-          inputProps={{ min: 2, max: 500, 'aria-label': label }}
+          slotProps={{ htmlInput: { min: 2, max: 500, 'aria-label': label } }}
         />
       </Box>
       <Slider

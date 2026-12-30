@@ -178,7 +178,7 @@ function EntityTagManager({ tags, entityType, entityId, connectionId, nodeName, 
         transformOrigin={{ vertical: 'top', horizontal: 'left' }}
       >
         <Box sx={{ p: 2, minWidth: 280 }}>
-          <Typography variant="subtitle2" fontWeight={900} sx={{ mb: 1.5 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 900, mb: 1.5 }}>
             {t('inventory.addTag')}
           </Typography>
 

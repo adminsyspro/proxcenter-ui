@@ -12,88 +12,95 @@ import type { NextRequest } from "next/server"
 
 import { getToken } from "next-auth/jwt"
 
+import { defaultLocale, locales, matchAcceptLanguage } from "@/i18n/config"
 import { allowHeaderForPath, matchPublicApiPath } from "@/lib/api-tokens/allowlist"
 import { sessionCookieName } from "@/lib/auth/cookies"
 import { isPastAbsoluteCap } from "@/lib/auth/durations"
 import { constantTimeStringEqual } from "@/lib/crypto/constantTime"
+import { keyringUnavailable } from "@/lib/crypto/keyring/state"
+import { vipRedirectApplies, vipRedirectOrigin } from "@/lib/ha/vipRedirect"
+import { vipServing } from "@/lib/ha/vipServing"
+import { formWriteRefused, trustedOriginsFromEnv, writeOriginRefusal } from "@/lib/http/crossOrigin"
 import { declaresBodyOver } from "@/lib/http/requestBodyLimit"
 import { brokerInternalToken } from "@/lib/vdi/broker/internalToken"
 
 const AUTH_SECRET = process.env.NEXTAUTH_SECRET || ""
 
-// HA VIP redirect configuration
-const HA_ENABLED = process.env.HA_ENABLED === 'true'
-const VIP = process.env.VIP || ''
-const HA_REDIRECT_DISABLED = process.env.HA_REDIRECT_DISABLED === 'true'
+// Origins that are ProxCenter's own whatever a request's Host says: its public
+// URL (NEXTAUTH_URL, APP_URL). Parsed ONCE at boot, like the flags above.
+const TRUSTED_ORIGINS = trustedOriginsFromEnv(process.env)
 
-// Hosts that must never be VIP-redirected: loopback, the preserved external
-// URL's host (FQDN / reverse-proxy / OIDC installs keep their URL after
-// conversion), plus any explicit override. Parsed ONCE at boot, like the
-// flags above: the values only change with the container env.
-const REDIRECT_EXEMPT_HOSTS = buildRedirectExemptHosts()
+// NextAuth's own routes are left to it: each of its POSTs carries its CSRF
+// token, and an identity provider posts its answer there from its own site.
+const NEXTAUTH_PREFIX = "/api/auth"
 
-// Where the VIP redirect actually sends the browser. The HOST stays the VIP —
-// that is the entire point of this redirect, which exists for IP-only installs
-// — but the scheme and the port have to follow what is being served, and
-// hard-coding http://VIP:3000 stopped being harmless the day this appliance
-// grew its own HTTPS listener:
-//
-//   - the session silently falls out of TLS;
-//   - with the HTTP-to-HTTPS redirect on, it bounces straight back, two extra
-//     round trips on every hit that lands on a node's own address;
-//   - with HSTS on, the browser rewrites http://VIP:3000 to https://VIP:3000,
-//     where nothing listens — HTTPS is on TLS_PORT, not 3000 — and the UI is
-//     unreachable for every browser that has ever seen the header.
-//
-// APP_URL is the source, the same one src/lib/tls/policy.ts reads for the
-// public HTTPS port, so the two stay consistent by construction. Anything else
-// — no APP_URL, an unparseable one, a plain-http one — keeps today's exact
-// target, so a non-TLS HA install behaves as it always has. Parsed ONCE at
-// boot, like the flags above.
-const HA_REDIRECT_ORIGIN = buildHaRedirectOrigin()
-
-function buildHaRedirectOrigin(): string {
-  const legacy = `http://${VIP}:3000`
-
-  try {
-    const appUrl = new URL(process.env.APP_URL || '')
-
-    if (appUrl.protocol !== 'https:') return legacy
-
-    // Omit the port when it is the default for the scheme, so the target reads
-    // as https://VIP rather than https://VIP:443.
-    const port = appUrl.port && appUrl.port !== '443' ? `:${appUrl.port}` : ''
-
-    return `https://${VIP}${port}`
-  } catch {
-    return legacy
-  }
+// A header value in a log line: one line, bounded, whatever the client sent.
+function logValue(value: string | null): string {
+  return value === null ? "-" : JSON.stringify(value.slice(0, 200))
 }
 
-function buildRedirectExemptHosts(): Set<string> {
-  const hosts = new Set(['localhost', '127.0.0.1'])
-
-  const nextAuthUrl = process.env.NEXTAUTH_URL || ''
-  if (nextAuthUrl) {
-    try {
-      hosts.add(new URL(nextAuthUrl).hostname.toLowerCase())
-    } catch {
-      // Unparseable NEXTAUTH_URL: nothing extra to exempt; the VIP
-      // redirect still behaves like a fresh IP-only install.
-    }
-  }
-
-  for (const entry of (process.env.HA_REDIRECT_EXEMPT_HOSTS || '').split(',')) {
-    const host = entry.trim().toLowerCase()
-    if (host) hosts.add(host)
-  }
-
-  return hosts
+/** An API token on a route of the public API: gesture 3 below never lets it fall back on the cookie. */
+function isPublicApiTokenCall(request: NextRequest, pathname: string): boolean {
+  return (request.headers.get("authorization") || "").startsWith("Bearer pxc_") && !!allowHeaderForPath(pathname)
 }
 
-// i18n configuration
-const locales = ['fr', 'en', 'de', 'zh-CN', 'ko', 'es']
-const defaultLocale = 'en'
+function isNextAuthPath(pathname: string): boolean {
+  return pathname === NEXTAUTH_PREFIX || pathname.startsWith(`${NEXTAUTH_PREFIX}/`)
+}
+
+// === WRITES WITH A FORM'S CONTENT TYPE ===
+// ProxCenter's pages send JSON, and say so. The same two callers as below are
+// not checked.
+function formWriteRefusal(request: NextRequest, pathname: string): NextResponse | null {
+  if (!pathname.startsWith("/api/") || isNextAuthPath(pathname)) return null
+  const contentType = request.headers.get("content-type")
+
+  if (!formWriteRefused(request.method, pathname, contentType) || isPublicApiTokenCall(request, pathname)) return null
+
+  console.warn(`[proxy] write refused for its Content-Type: ${request.method} ${logValue(pathname)} content-type=${logValue(contentType)}`)
+
+  return NextResponse.json(
+    { error: "Unsupported Content-Type: send the body as application/json", code: "UNSUPPORTED_CONTENT_TYPE" },
+    { status: 415 },
+  )
+}
+
+// === WRITES FROM ANOTHER ORIGIN ===
+// The session cookie is SameSite=Lax: the browser sends it with a POST made
+// by a page of another origin of the same site (a sibling sub-domain, another
+// port of the host), which needs no answer to have written. Every write to
+// /api therefore says where it comes from (lib/http/crossOrigin.ts), in every
+// mode and before anything else reads the request. Two callers are not
+// checked: NextAuth's routes, and an API token on a route of the public API,
+// which gesture 3 below never lets fall back on the cookie (it stamps the
+// request or answers 405) and which a page cannot attach from another origin.
+function crossOriginWriteRefusal(request: NextRequest, pathname: string): NextResponse | null {
+  if (!pathname.startsWith("/api/")) return null
+  if (isNextAuthPath(pathname)) return null
+
+  const origin = request.headers.get("origin")
+  const secFetchSite = request.headers.get("sec-fetch-site")
+  const reason = writeOriginRefusal({
+    method: request.method,
+    secFetchSite,
+    origin,
+    host: request.headers.get("host"),
+    forwardedHost: request.headers.get("x-forwarded-host"),
+    trustedOrigins: TRUSTED_ORIGINS,
+  })
+
+  if (!reason) return null
+  if (isPublicApiTokenCall(request, pathname)) return null
+
+  // What an administrator needs when it is ProxCenter's own page that is refused, behind a reverse proxy.
+  const hint = reason === "foreign_origin" ? " (the Origin is neither the request's Host, its X-Forwarded-Host, NEXTAUTH_URL nor APP_URL)" : ""
+
+  console.warn(
+    `[proxy] write from another origin refused (${reason}): ${request.method} ${logValue(pathname)} origin=${logValue(origin)} sec-fetch-site=${logValue(secFetchSite)}${hint}`,
+  )
+
+  return NextResponse.json({ error: "Cross-origin request refused", code: "CROSS_ORIGIN_REQUEST" }, { status: 403 })
+}
 
 // Routes publiques (pas besoin d'être connecté)
 const publicRoutes = [
@@ -105,6 +112,7 @@ const publicRoutes = [
   "/forgot-password",
   "/reset-password",
   "/.well-known/acme-challenge", // a certificate authority fetches this unauthenticated, from the public internet, to validate HTTP-01
+  "/key-unavailable", // shown before any login while the data keys cannot be loaded (roadmap#311)
 ]
 
 // Routes that bypass the 2FA enrollment redirect entirely, even when the
@@ -161,29 +169,7 @@ const STATIC_FILE_EXT =
 
 // Detect locale from Accept-Language header
 function getLocaleFromHeader(request: NextRequest): string {
-  const acceptLanguage = request.headers.get('accept-language')
-
-  if (!acceptLanguage) return defaultLocale
-
-  // Parse Accept-Language header
-  const browserLocales = acceptLanguage
-    .split(',')
-    .map(l => l.split(';')[0].trim())
-
-  for (const bl of browserLocales) {
-    // Try exact match first (e.g. zh-CN)
-    const exact = locales.find(loc => loc.toLowerCase() === bl.toLowerCase())
-
-    if (exact) return exact
-
-    // Fallback to 2-letter prefix match (e.g. fr-FR -> fr)
-    const prefix = bl.substring(0, 2).toLowerCase()
-    const prefixMatch = locales.find(loc => loc.toLowerCase() === prefix)
-
-    if (prefixMatch) return prefixMatch
-  }
-
-  return defaultLocale
+  return matchAcceptLanguage(request.headers.get('accept-language')) ?? defaultLocale
 }
 
 // Get locale from cookie or header
@@ -191,12 +177,32 @@ function getLocale(request: NextRequest): string {
   // Check cookie first
   const localeCookie = request.cookies.get('NEXT_LOCALE')?.value
 
-  if (localeCookie && locales.includes(localeCookie)) {
+  if (localeCookie && (locales as readonly string[]).includes(localeCookie)) {
     return localeCookie
   }
 
   // Fallback to Accept-Language header
   return getLocaleFromHeader(request)
+}
+
+const KEY_UNAVAILABLE_PAGE = '/key-unavailable'
+/** Still reachable while the keys cannot be loaded: signing in, and the route the key-unavailable page uses to recover the keys. */
+const KEY_RECOVER_ROUTE = '/api/v1/settings/encryption/recover'
+const KEY_RECOVERY_PATHS = ['/login', '/api/auth/', KEY_RECOVER_ROUTE]
+
+/**
+ * While the data keys cannot be loaded (key-encrypting key missing or
+ * unreachable, roadmap#311), every page shows one state page and every API
+ * answers 503, instead of failing on each secret it touches. The cause stays
+ * in the server log. Health checks and assets go through.
+ */
+function keyUnavailableResponse(request: NextRequest, pathname: string): NextResponse | null {
+  if (!keyringUnavailable()) return pathname === KEY_UNAVAILABLE_PAGE ? NextResponse.redirect(new URL('/home', request.url)) : null
+  if (pathname === '/api/health' || pathname.startsWith('/api/health/') || pathname === KEY_UNAVAILABLE_PAGE) return null
+  if (KEY_RECOVERY_PATHS.some(p => pathname === p || pathname.startsWith(p.endsWith('/') ? p : `${p}/`))) return null
+  if (pathname.startsWith('/_next/') || STATIC_FILE_EXT.test(pathname)) return null
+  if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'key_unavailable' }, { status: 503 })
+  return NextResponse.redirect(new URL(KEY_UNAVAILABLE_PAGE, request.url))
 }
 
 export async function proxy(request: NextRequest) {
@@ -207,6 +213,12 @@ export async function proxy(request: NextRequest) {
   }
 
   const { pathname } = request.nextUrl
+
+  const refused = crossOriginWriteRefusal(request, pathname) ?? formWriteRefusal(request, pathname)
+  if (refused) return refused
+
+  const keyGate = keyUnavailableResponse(request, pathname)
+  if (keyGate) return keyGate
 
   // The VDI broker API (roadmap#285) is reachable only through the broker
   // listener, which verified the portal's signature and vouches with the
@@ -292,30 +304,29 @@ export async function proxy(request: NextRequest) {
   }
 
   // === HA VIP REDIRECT ===
-  // Loop guard: the VIP host itself and every exempt host pass through, so
-  // a redirected request can never be redirected again (Ch2 regression I1).
-  if (HA_ENABLED && !HA_REDIRECT_DISABLED && VIP) {
-    const rawHost = request.headers.get('host') || ''
-    const host = rawHost.replace(/:\d+$/, '').toLowerCase()
-
-    if (host !== VIP && !REDIRECT_EXEMPT_HOSTS.has(host)) {
-      // The ACME HTTP-01 challenge is exempt for a reason the health routes
-      // do not share: the CA fetches it from the public internet, on the name
-      // being certified, which is generally NOT the NEXTAUTH_URL host the
-      // exempt list above covers. Redirected, it lands on the VIP -- private
-      // on most installs, so unreachable from outside, and over HTTPS it would
-      // first have to get past the self-signed certificate this very challenge
-      // exists to replace. Both spellings: the path a CA fetches and the route
-      // next.config.mjs rewrites it onto.
-      const isExemptPath = pathname === '/api/health'
-        || pathname.startsWith('/api/health/')
-        || pathname.startsWith('/api/v1/ha/')
-        || pathname.startsWith('/.well-known/acme-challenge/')
-        || pathname.startsWith('/api/acme/challenge/')
-      if (!isExemptPath) {
-        const search = request.nextUrl.search || ''
-        return NextResponse.redirect(`${HA_REDIRECT_ORIGIN}${pathname}${search}`, 302)
-      }
+  // vipRedirectApplies is the loop guard: the VIP host itself and every exempt
+  // host pass through. Not while the keys are unavailable: every orchestrator
+  // then stops, the VIP goes with them, and a node address serves the
+  // recovery itself. Nor while nothing answers on the VIP (orchestrators
+  // restarting after a recovery, a failover under way): the node serves the
+  // request rather than send the browser to an address nothing answers.
+  if (!keyringUnavailable() && vipRedirectApplies(request.headers.get('host') || '')) {
+    // The ACME HTTP-01 challenge is exempt for a reason the health routes
+    // do not share: the CA fetches it from the public internet, on the name
+    // being certified, which is generally NOT the NEXTAUTH_URL host the
+    // exempt hosts cover. Redirected, it lands on the VIP -- private
+    // on most installs, so unreachable from outside, and over HTTPS it would
+    // first have to get past the self-signed certificate this very challenge
+    // exists to replace. Both spellings: the path a CA fetches and the route
+    // next.config.ts rewrites it onto.
+    const isExemptPath = pathname === '/api/health'
+      || pathname.startsWith('/api/health/')
+      || pathname.startsWith('/api/v1/ha/')
+      || pathname.startsWith('/.well-known/acme-challenge/')
+      || pathname.startsWith('/api/acme/challenge/')
+    if (!isExemptPath && await vipServing()) {
+      const search = request.nextUrl.search || ''
+      return NextResponse.redirect(`${vipRedirectOrigin()}${pathname}${search}`, 302)
     }
   }
 
@@ -342,7 +353,11 @@ export async function proxy(request: NextRequest) {
 
   // Vérifier si c'est une route publique
   const isPublicRoute = publicRoutes.some(route => pathname.startsWith(route))
+  // While the keys are unavailable, signing in may itself need sealed secrets
+  // (TOTP seed, LDAP or OIDC secret): the recovery route checks the recovery
+  // key itself, so it is reached without a session (roadmap#311).
   const isPublicApiRoute = publicApiRoutes.some(route => pathname.startsWith(route))
+    || (pathname === KEY_RECOVER_ROUTE && keyringUnavailable())
 
   // Assets et fichiers statiques.
   //

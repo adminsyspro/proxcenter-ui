@@ -2,7 +2,7 @@
  * CD/DVD media for the console toolbars (#1309).
  *
  * The noVNC and SPICE pages are static HTML: they reach this through the
- * ConsoleUI bundle (bundle-console.js). Every request goes to the routes the
+ * ConsoleUI bundle (bundle-console.mts). Every request goes to the routes the
  * Hardware tab already uses, so RBAC (vm.config.media), the tenant drive guard
  * and the digest check stay where they are. Nothing here polls: the menu reads
  * when it opens and writes once per change.

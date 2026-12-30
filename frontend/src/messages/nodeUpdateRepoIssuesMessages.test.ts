@@ -6,12 +6,13 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 const PLAIN_KEYS = ['repoEnterprisePve', 'repoParseErrorsDescription', 'repoUnreadableDescription']
 
-describe('node update repository pre-flight i18n parity across the 6 served locales', () => {
+describe('node update repository pre-flight i18n parity across the 7 served locales', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     for (const key of PLAIN_KEYS) {
       it(`${locale} declares updates.${key}`, () => {

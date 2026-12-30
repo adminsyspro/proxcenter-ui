@@ -158,12 +158,12 @@ class FakePrimary {
       if (reply) this.udp.send(reply, rinfo.port, rinfo.address)
     })
     this.tcp.on('connection', connection => {
-      let pending = Buffer.alloc(0)
+      let pending: Buffer = Buffer.alloc(0)
 
       this.connections.add(connection)
       connection.on('close', () => this.connections.delete(connection))
       connection.on('data', chunk => {
-        pending = Buffer.concat([pending, chunk])
+        pending = Buffer.concat([pending, typeof chunk === 'string' ? Buffer.from(chunk) : chunk])
 
         while (pending.length >= 2 && pending.length >= 2 + pending.readUInt16BE(0)) {
           const length = pending.readUInt16BE(0)

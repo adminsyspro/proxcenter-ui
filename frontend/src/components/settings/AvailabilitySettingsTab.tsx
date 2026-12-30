@@ -2,7 +2,7 @@
 
 // Settings > Availability and SLA: how long the availability history is kept
 // (relayed to the orchestrator) and the default target of new SLA policies.
-// Own tab, gated by Features.SLA_MONITORING in settings/page.jsx and by
+// Own tab, gated by Features.SLA_MONITORING in settings/page.tsx and by
 // requireAvailabilitySettingsAccess() on its route.
 
 import { useCallback, useEffect, useState } from 'react'
@@ -108,10 +108,10 @@ export default function AvailabilitySettingsTab() {
   return (
     <Stack spacing={3}>
       <Box>
-        <Typography variant='h5' fontWeight={600}>
+        <Typography variant='h5' sx={{ fontWeight: 600 }}>
           {t('title')}
         </Typography>
-        <Typography variant='body2' color='text.secondary'>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>
           {t('description')}
         </Typography>
       </Box>

@@ -156,7 +156,7 @@ function ClusterTile({ line, status, statusFailed, drifts, ignored, missing, sel
       </Box>
       <Box data-testid='cluster-tile-state' sx={{ ...row, gap: 0.75 }}>
         {line.readable && !loading && <Box component='i' aria-hidden className={mark.icon} sx={{ color: mark.color, fontSize: 14, flexShrink: 0 }} />}
-        <Typography ref={attach} variant='caption' color='text.secondary' sx={{ ...ONE_LINE, flex: '1 1 auto' }} data-testid='cluster-tile-detail'>
+        <Typography ref={attach} variant='caption' sx={{ color: 'text.secondary', ...ONE_LINE, flex: '1 1 auto' }} data-testid='cluster-tile-detail'>
           {shown}
         </Typography>
       </Box>
@@ -204,7 +204,7 @@ export default function ClusterStrip({ connectionId, connectionName, links, conn
               <Box component='i' aria-hidden className='ri-stack-line' sx={{ fontSize: 16, color: 'text.secondary', flexShrink: 0 }} />
               <Typography variant='body2' sx={{ fontWeight: 600, ...ONE_LINE }}>{t('clustersAll')}</Typography>
             </Box>
-            <Typography variant='caption' color='text.secondary' sx={ONE_LINE}>{t('clustersCount', { count: lines.length })}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', ...ONE_LINE }}>{t('clustersCount', { count: lines.length })}</Typography>
           </ButtonBase>
         </Box>
         {lines.map(line => (
@@ -224,7 +224,7 @@ export default function ClusterStrip({ connectionId, connectionName, links, conn
         ))}
       </Box>
       {hidden > 0 && (
-        <Typography variant='caption' color='text.secondary' data-testid='cluster-strip-hidden' sx={ONE_LINE}>
+        <Typography variant='caption' data-testid='cluster-strip-hidden' sx={{ color: 'text.secondary', ...ONE_LINE }}>
           {t('clustersHiddenTraffic', { count: hidden })}
         </Typography>
       )}

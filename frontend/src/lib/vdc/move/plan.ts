@@ -36,7 +36,7 @@ export interface SourceStorageGroup {
   storage: string
   /** Config keys of the volumes held on this storage, in config order. */
   disks: string[]
-  /** Sum of the size= options, 0 for a volume that declares none (unusedN). */
+  /** Sum of the size= options; a volume that declares none (unusedN) counts at the size its storage reports, when known. */
   sizeMb: number
 }
 
@@ -82,7 +82,13 @@ function cpuModelOf(value: unknown): string | null {
   return first.startsWith('cputype=') ? first.slice('cputype='.length) : first
 }
 
-function inspectVolume(key: string, raw: string, groups: Map<string, SourceStorageGroup>, blockers: MoveIssue[]): void {
+function inspectVolume(
+  key: string,
+  raw: string,
+  groups: Map<string, SourceStorageGroup>,
+  blockers: MoveIssue[],
+  volumeBytes?: Map<string, number>,
+): void {
   if (raw.trim().startsWith('/')) {
     blockers.push({ code: 'PASSTHROUGH_DEVICE', context: { key } })
     return
@@ -103,28 +109,48 @@ function inspectVolume(key: string, raw: string, groups: Map<string, SourceStora
     return
   }
   const size = drive.opts.find(([k]) => k === 'size')?.[1]
-  const sizeMb = size ? parsePveSizeToMb(size) : 0
+  const sizeMb = size ? parsePveSizeToMb(size) : Math.round((volumeBytes?.get(drive.head) ?? 0) / 1048576)
   const group = groups.get(drive.storage) ?? { storage: drive.storage, disks: [], sizeMb: 0 }
-  group.disks.push(key)
+  if (!group.disks.includes(key)) group.disks.push(key)
   group.sizeMb += sizeMb
   groups.set(drive.storage, group)
 }
 
-/** Read a QEMU guest config: what has to move, and what forbids moving it. */
-export function inspectGuestConfig(config: Record<string, unknown>): InspectedGuest {
+/**
+ * The lines of `running` that `config` no longer carries: a disk or a device
+ * waiting to be removed, or replaced by another one. A change of options alone
+ * keeps the line of `config`.
+ */
+function supersededLines(config: Record<string, unknown>, running: Record<string, unknown>): Array<[string, unknown]> {
+  const head = (value: unknown) => String(value ?? '').split(',')[0].trim()
+
+  return Object.entries(running).filter(([key, value]) =>
+    NET_KEY_RE.test(key) ? config[key] !== value : config[key] === undefined || head(config[key]) !== head(value))
+}
+
+/**
+ * Read a QEMU guest config: what has to move, and what forbids moving it.
+ * `running` is the configuration the guest runs with when it has changes
+ * waiting for its next start: PVE copies what both of them carry, so both
+ * count. `volumeBytes` sizes the volumes whose line gives no size.
+ */
+export function inspectGuestConfig(
+  config: Record<string, unknown>,
+  { running = {}, volumeBytes }: { running?: Record<string, unknown>; volumeBytes?: Map<string, number> } = {},
+): InspectedGuest {
   const storages = new Map<string, SourceStorageGroup>()
   const bridges = new Map<string, SourceBridgeGroup>()
   const blockers: MoveIssue[] = []
 
-  for (const [key, value] of Object.entries(config ?? {})) {
+  for (const [key, value] of [...Object.entries(config ?? {}), ...supersededLines(config ?? {}, running)]) {
     const raw = String(value ?? '')
     if (DATA_DISK_KEY_RE.test(key) || AUX_DISK_KEY_RE.test(key)) {
-      inspectVolume(key, raw, storages, blockers)
+      inspectVolume(key, raw, storages, blockers, volumeBytes)
     } else if (NET_KEY_RE.test(key)) {
       const bridge = optionValue(raw, 'bridge')
       if (!bridge) continue
       const group = bridges.get(bridge) ?? { bridge, nics: [], tags: [] }
-      group.nics.push(key)
+      if (!group.nics.includes(key)) group.nics.push(key)
       const tag = Number(optionValue(raw, 'tag'))
       if (Number.isInteger(tag) && tag > 0 && !group.tags.includes(tag)) group.tags.push(tag)
       // A trunk cannot be judged against VLAN pools: it is carried as tag 0,
@@ -137,17 +163,21 @@ export function inspectGuestConfig(config: Record<string, unknown>): InspectedGu
   }
 
   const storageList = [...storages.values()]
-  const sockets = toPositiveInt(config?.sockets, 1)
-  const cores = toPositiveInt(config?.cores, 1)
+  const vcpusOf = (c: Record<string, unknown>) => {
+    const all = toPositiveInt(c?.sockets, 1) * toPositiveInt(c?.cores, 1)
+    return c?.vcpus !== undefined ? toPositiveInt(c.vcpus, all) : all
+  }
+  const sizings = Object.keys(running).length > 0 ? [config, running] : [config]
 
   return {
     storages: storageList,
     bridges: [...bridges.values()],
     totalDiskMb: storageList.reduce((sum, g) => sum + g.sizeMb, 0),
-    vcpus: config?.vcpus !== undefined ? toPositiveInt(config.vcpus, sockets * cores) : sockets * cores,
-    memoryMb: toPositiveInt(config?.memory, 512),
+    vcpus: Math.max(...sizings.map(vcpusOf)),
+    memoryMb: Math.max(...sizings.map((c) => toPositiveInt(c?.memory, 512))),
     cpuModel: cpuModelOf(config?.cpu),
-    blockers,
+    // A line replaced by another of the same key is one thing to fix.
+    blockers: blockers.filter((b, i) => blockers.findIndex((o) => o.code === b.code && o.context.key === b.context.key) === i),
   }
 }
 
@@ -188,7 +218,8 @@ export function validateMoveMapping(guest: InspectedGuest, mapping: MoveMapping,
     else if (!target.allowedBridges.has(dest)) issues.push({ code: 'NETWORK_NOT_IN_TARGET_VDC', context: { bridge: dest } })
     else if (group.tags.length > 0 && target.vnetBridges?.has(dest)) bridgeIssues.push({ code: 'VLAN_TAG_ON_VNET', context: { bridge: dest } })
     else {
-      const refused = group.tags.find((tag) => !tagAllowed(target.vlanRanges?.get(dest), tag))
+      // Tag 1 is the native VLAN of a shared bridge, which sharing it gives.
+      const refused = group.tags.find((tag) => tag !== 1 && !tagAllowed(target.vlanRanges?.get(dest), tag))
       if (refused !== undefined) bridgeIssues.push({ code: 'VLAN_TAG_NOT_ALLOWED', context: { bridge: dest, tag: refused } })
     }
   }

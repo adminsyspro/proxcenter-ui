@@ -1,11 +1,12 @@
 import { prisma } from '@/lib/db/prisma'
 import { decryptSecret } from '@/lib/crypto/secret'
+import { TLS_TRUST_SELECT, tlsTrustFromRow, type TlsTrust } from '@/lib/proxmox/tlsTrust'
 
 /** Default PBS API port, the one PVE assumes when a `pbs:` storage omits it. */
 export const PBS_DEFAULT_PORT = 8007
 
 export interface PbsMeta {
-  conn: { baseUrl: string; apiToken: string; insecureDev: boolean }
+  conn: { baseUrl: string; apiToken: string; insecureDev: boolean; tls?: TlsTrust | null }
   /** Bare host, no scheme and no port — what PVE stores in `server`. */
   host: string
   /** Port read from the connection URL, so a PBS off 8007 still resolves. */
@@ -52,7 +53,7 @@ export function pbsHostPort(baseUrl: string): { host: string; port: number } {
 export async function resolvePbsMeta(pbsConnectionId: string): Promise<PbsMeta> {
   const row = await prisma.connection.findUnique({
     where: { id: pbsConnectionId },
-    select: { baseUrl: true, fingerprint: true, apiTokenEnc: true, insecureTLS: true, type: true },
+    select: { baseUrl: true, fingerprint: true, apiTokenEnc: true, insecureTLS: true, ...TLS_TRUST_SELECT, type: true },
   })
 
   if (!row || row.type !== 'pbs') throw new Error(`PBS connection not found: ${pbsConnectionId}`)
@@ -62,7 +63,7 @@ export async function resolvePbsMeta(pbsConnectionId: string): Promise<PbsMeta> 
   const { host, port } = pbsHostPort(row.baseUrl)
 
   return {
-    conn: { baseUrl: row.baseUrl, apiToken, insecureDev: !!row.insecureTLS },
+    conn: { baseUrl: row.baseUrl, apiToken, insecureDev: !!row.insecureTLS, tls: tlsTrustFromRow(row) },
     host,
     port,
     fingerprint: row.fingerprint,

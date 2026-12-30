@@ -390,7 +390,7 @@ export function StatTile({ label, value, unit, sub, series, tone = 'neutral', em
             {value}
             {unit && <Box component='span' sx={{ fontSize: 13, fontWeight: 500, color: 'text.secondary', ml: 0.5 }}>{unit}</Box>}
           </Typography>
-          {sub && <Typography component='div' variant='caption' color='text.secondary' sx={{ ...TABULAR, display: 'block' }}>{sub}</Typography>}
+          {sub && <Typography component='div' variant='caption' sx={{ color: 'text.secondary', ...TABULAR, display: 'block' }}>{sub}</Typography>}
           {children && <Box sx={{ mt: 1.25 }}>{children}</Box>}
           {series && series.length >= 2 && (
             <Box sx={{ mt: 1.25 }}>

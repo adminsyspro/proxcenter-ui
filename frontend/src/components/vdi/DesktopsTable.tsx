@@ -56,7 +56,7 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
   }
 
   const action = (key: string, icon: string, onClick: (e: React.MouseEvent<HTMLElement>) => void, menuButton?: boolean) =>
-    <RowButton label={t(`desktops.${key}` as any)} icon={icon} onClick={onClick} menu={menuButton} />
+    <RowButton label={t(`desktops.${key}`)} icon={icon} onClick={onClick} menu={menuButton} />
 
   return (
     <>

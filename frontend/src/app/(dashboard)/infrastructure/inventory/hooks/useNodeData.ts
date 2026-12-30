@@ -49,7 +49,7 @@ export function useNodeData(
   nodeDisksSubTab: number,
   setNodeDisksSubTab: (v: number) => void,
   setNodeSystemSubTab: (v: number) => void,
-  clusterName: string | undefined,
+  clusterName: string | null | undefined,
 ): UseNodeDataResult {
   // Notes
   const [nodeNotesData, setNodeNotesData] = useState<string>('')

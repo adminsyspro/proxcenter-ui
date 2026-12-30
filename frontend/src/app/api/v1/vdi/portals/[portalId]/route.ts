@@ -46,10 +46,10 @@ async function handlePatch(req: Request, ctx: Ctx) {
       await tx.vdiPortalRealm.createMany({ data: realmIds.map(realmId => ({ portalId: portal.id, realmId })), skipDuplicates: true })
       return [old, await tx.vdiPortal.findUniqueOrThrow({ where: { id: portal.id }, include: withRealms })]
     })
-  } catch (e: any) {
-    if (e?.code === "P2002") return vdiCode("name_taken", 409)
+  } catch (e: unknown) {
+    if ((e as { code?: string } | null)?.code === "P2002") return vdiCode("name_taken", 409)
     // A realm deleted since the check above.
-    if (e?.code === "P2003") return vdiCode("realm_not_found", 400)
+    if ((e as { code?: string } | null)?.code === "P2003") return vdiCode("realm_not_found", 400)
     throw e
   }
   const missing = (from: typeof updated, other: typeof updated) => from.realms.map(l => l.realm).filter(r => !other.realms.some(l => l.realm.id === r.id))

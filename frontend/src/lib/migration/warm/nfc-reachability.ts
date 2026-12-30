@@ -100,7 +100,7 @@ export async function checkNfcReachability(connectionId: string, nodeIp: SshTarg
   if (vcenterHost !== undefined && !isValidCopyAddress(bareHost(vcenterHost))) return { address, ports: {}, ok: false, error: "invalid vCenter address" }
   const cmd = [buildPortProbeCmd(address, ports), ...(vcenterHost ? [buildVcenterProbeCmd(vcenterHost)] : [])].join("; ")
   const probes = ports.length + (vcenterHost ? 2 : 0)
-  const res = await executeSSH(connectionId, nodeIp, cmd, (PROBE_TIMEOUT_SEC * probes + 10) * 1000)
+  const res = await executeSSH(connectionId, nodeIp, cmd, (PROBE_TIMEOUT_SEC * probes + 10) * 1000, { op: 'migration.warm' })
   if (!res.success && !(res.output ?? "").includes("port-")) {
     return { address, ports: {}, ok: false, error: res.error || res.output || "probe failed" }
   }

@@ -6,8 +6,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 // #926: failure reasons, task log links, truthful bulk outcome, pending-changes preflight.
 const keys: Array<[string, string[]]> = [
@@ -23,7 +24,7 @@ const keys: Array<[string, string[]]> = [
 
 const lookup = (messages: any, path: string) => path.split('.').reduce((node, part) => node?.[part], messages)
 
-describe('migration outcome i18n parity across the 6 served locales (#926)', () => {
+describe('migration outcome i18n parity across the 7 served locales (#926)', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     for (const [key, placeholders] of keys) {
       it(`${locale} declares ${key}`, () => {

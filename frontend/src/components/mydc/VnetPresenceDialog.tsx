@@ -76,12 +76,12 @@ export default function VnetPresenceDialog({ vdcId, networkId, networkName, onCl
     <Dialog open onClose={saving ? undefined : onClose} maxWidth="xs" fullWidth>
       <AppDialogTitle onClose={onClose}>{t('myVdc.vnetSharedManageTitle', { name: networkName })}</AppDialogTitle>
       <DialogContent>
-        <Stack spacing={0.5} mt={1}>
+        <Stack spacing={0.5} sx={{ mt: 1 }}>
           {loading ? (
-            <Stack alignItems="center" sx={{ py: 3 }}><CircularProgress size={20} /></Stack>
+            <Stack sx={{ alignItems: 'center', py: 3 }}><CircularProgress size={20} /></Stack>
           ) : (
             <>
-              <Stack direction="row" alignItems="center">
+              <Stack direction="row" sx={{ alignItems: 'center' }}>
                 <Typography variant="subtitle2" sx={{ flex: 1 }}>{t('myVdc.vnetSharedPresence')}</Typography>
                 {vdcs.length > 1 && (
                   <FormControlLabel
@@ -105,14 +105,14 @@ export default function VnetPresenceDialog({ vdcId, networkId, networkName, onCl
                   key={v.id}
                   control={<Checkbox size="small" checked={selected.includes(v.id)} disabled={saving} onChange={() => toggle(v.id)} />}
                   label={
-                    <Stack direction="row" spacing={0.75} alignItems="center">
+                    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                       <i className="ri-cloud-line" style={{ opacity: 0.7 }} />
                       <Typography variant="body2">{v.name}</Typography>
                     </Stack>
                   }
                 />
               ))}
-              <Typography variant="caption" color="text.secondary">{t('myVdc.vnetSharedManageHelp')}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('myVdc.vnetSharedManageHelp')}</Typography>
             </>
           )}
           {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}

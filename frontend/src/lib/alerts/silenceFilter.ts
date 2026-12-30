@@ -1,3 +1,5 @@
+import type { Prisma } from '@prisma/client'
+
 import { generateFingerprint } from '@/lib/alerts/fingerprint'
 import { buildOrchestratorFingerprint } from '@/lib/alerts/orchestratorFingerprint'
 
@@ -9,7 +11,7 @@ import { buildOrchestratorFingerprint } from '@/lib/alerts/orchestratorFingerpri
 interface SilenceQueryClient {
   alertSilence: {
     findMany: (args: {
-      where: unknown
+      where: Prisma.AlertSilenceWhereInput
       select: { fingerprint: true }
     }) => Promise<Array<{ fingerprint: string }>>
   }

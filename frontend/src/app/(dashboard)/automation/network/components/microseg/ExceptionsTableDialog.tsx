@@ -188,7 +188,7 @@ export default function ExceptionsTableDialog({ zoneName, zoneColor, values, gue
               {rows.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={clusters ? COLUMNS + 1 : COLUMNS}>
-                    <Typography variant='body2' color='text.secondary' sx={ONE_LINE_SX}>{values.length === 0 ? t('none') : t('noMatch')}</Typography>
+                    <Typography variant='body2' sx={{ color: 'text.secondary', ...ONE_LINE_SX }}>{values.length === 0 ? t('none') : t('noMatch')}</Typography>
                   </TableCell>
                 </TableRow>
               )}

@@ -68,7 +68,7 @@ export default function CopyRateLimitFields({ value, onChange, shared, disabled,
           onValidityChange={track('cap')}
         />
         {shared && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', px: 0.5 }}>{t('copyRate.sharedHelp')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', px: 0.5 }}>{t('copyRate.sharedHelp')}</Typography>
         )}
       </Box>
       {/* The window switch reads like the other switches of the dialog. */}

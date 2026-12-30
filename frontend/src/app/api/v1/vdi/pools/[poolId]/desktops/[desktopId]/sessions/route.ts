@@ -12,7 +12,7 @@ import { prisma } from "@/lib/db/prisma"
 import { isApps } from "@/lib/vdi/appsPool"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { logVdiFailure } from "@/lib/vdi/log"
-import { accountOf, forgetServerSession, signOutOfServer } from "@/lib/vdi/serverActions"
+import { accountOf, dropServerSession, signOutOfServer } from "@/lib/vdi/serverActions"
 import { SID } from "@/lib/vdi/windowsGuest"
 
 export const runtime = "nodejs"
@@ -46,7 +46,7 @@ async function handleDelete(req: Request, ctx: Ctx) {
     action: "vdi.server.session_close", category: "vdi", resourceType: "vdi_desktop", resourceId: server.id, resourceName: server.name,
     details: { poolId: pool!.id, vmid: server.vmid, sessionId: session.id, sid: session.sid, account: accountOf(server, session) },
   }).catch(e => logVdiFailure(`audit vdi.server.session_close of server ${server.id} not written`, e))
-  await forgetServerSession(server.id, session).catch(e => logVdiFailure(`closed session of server ${server.id} still shown`, e))
+  await dropServerSession(server.id, session).catch(e => logVdiFailure(`closed session of server ${server.id} still shown`, e))
   return NextResponse.json({ data: { closed: true } })
 }
 

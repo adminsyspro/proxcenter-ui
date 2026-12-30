@@ -45,10 +45,10 @@ async function handlePost(req: Request) {
       data: { id: randomUUID(), name: input.name, publicKey, allowedCidrs: input.allowedCidrs, enabled: input.enabled, realms: { create: input.realmIds.map(realmId => ({ realmId })) } },
       include: withRealms,
     })
-  } catch (e: any) {
-    if (e?.code === "P2002") return vdiCode("name_taken", 409)
+  } catch (e: unknown) {
+    if ((e as { code?: string } | null)?.code === "P2002") return vdiCode("name_taken", 409)
     // A realm deleted since the check above.
-    if (e?.code === "P2003") return vdiCode("realm_not_found", 400)
+    if ((e as { code?: string } | null)?.code === "P2003") return vdiCode("realm_not_found", 400)
     throw e
   }
 

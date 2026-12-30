@@ -64,7 +64,8 @@ describe('GET migrate/snapshot-check', () => {
   })
 
   it('rejects a missing or malformed target before reading PVE', async () => {
-    for (const searchParams of [{}, { target: 'pve2;rm' }]) {
+    const refused: Record<string, string>[] = [{}, { target: 'pve2;rm' }]
+    for (const searchParams of refused) {
       const res = await callRoute(await loadGet(), { params, searchParams })
       expect(res.status).toBe(400)
     }

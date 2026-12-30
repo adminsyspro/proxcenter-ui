@@ -119,8 +119,8 @@ function RunLine({ connectionId, run: tracked, onFinished, onRemove, floatHost }
           <Typography variant='body2' noWrap sx={{ flexShrink: 0, maxWidth: '100%' }}>{text}</Typography>
           {notes ? (
             <>
-              <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>{NOTE_SEPARATOR.trim()}</Typography>
-              <Typography variant='caption' color='text.secondary' noWrap sx={{ display: 'block', minWidth: 0 }}>{notes}</Typography>
+              <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>{NOTE_SEPARATOR.trim()}</Typography>
+              <Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block', minWidth: 0 }}>{notes}</Typography>
             </>
           ) : null}
           {running ? <RunBar run={run} label={text} separator={NOTE_SEPARATOR.trim()} /> : null}

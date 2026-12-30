@@ -41,6 +41,16 @@ describe('BACKUP_TABLES', () => {
     }
   })
 
+  // roadmap#311: data keys are wrapped by each install's own key-encrypting
+  // key; a backup carries its secrets opened, and the import reseals them
+  // under the local key.
+  it('never carries the encryption keys of the install', () => {
+    const names = BACKUP_TABLES.map(t => t.name)
+    for (const excluded of ['encryption_keys', 'encryption_key_holders', 'encryption_key_usage', 'encryption_kek_settings']) {
+      expect(names).not.toContain(excluded)
+    }
+  })
+
   it('keeps the HTTPS certificates but not the ACME runtime state', () => {
     const names = BACKUP_TABLES.map(t => t.name)
 

@@ -123,7 +123,7 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
           height={80}
           header={
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flex: 1 }}>
-              <Typography variant="caption" fontWeight={700}>{storageName}</Typography>
+              <Typography variant="caption" sx={{ fontWeight: 700 }}>{storageName}</Typography>
               <Typography variant="caption" sx={{ opacity: 0.5, fontSize: 10 }}>
                 {points.length > 0 ? `${points[points.length - 1].usedPct}%` : ''}
               </Typography>
@@ -202,7 +202,7 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
         {/* Header */}
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
           <Chip size="small" label="STORAGE" icon={<i className="ri-database-2-fill" style={{ fontSize: 14, marginLeft: 8 }} />} />
-          <Typography variant="h6" fontWeight={900}>{cs.connName}</Typography>
+          <Typography variant="h6" sx={{ fontWeight: 900 }}>{cs.connName}</Typography>
         </Box>
 
         {/* KPIs */}
@@ -219,7 +219,7 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
                   <i className={kpi.icon} style={{ fontSize: 18, color: theme.palette.primary.main }} />
                 </Box>
                 <Box>
-                  <Typography variant="h6" fontWeight={900} sx={{ lineHeight: 1.2 }}>{kpi.value}</Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 900, lineHeight: 1.2 }}>{kpi.value}</Typography>
                   <Typography variant="caption" sx={{ opacity: 0.6 }}>{kpi.label}</Typography>
                 </Box>
               </CardContent>
@@ -232,7 +232,7 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
           <Card variant="outlined" sx={{ borderRadius: 2, mb: 2 }}>
             <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
-                <Typography fontWeight={800} sx={{ fontSize: 14, display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography sx={{ fontWeight: 800, fontSize: 14, display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className="ri-line-chart-line" style={{ fontSize: 16, opacity: 0.7 }} />
                   {t('inventory.storageUsage')}
                 </Typography>
@@ -268,7 +268,7 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
           <Card variant="outlined" sx={{ borderRadius: 2, mb: 2 }}>
             <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
               <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-                <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className="ri-share-line" style={{ fontSize: 18, opacity: 0.7 }} />{' '}
                   Shared Storages
                 </Typography>
@@ -283,7 +283,7 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
                     ? <img src="/images/ceph-logo.svg" alt="" width={16} height={16} />
                     : <i className={storageIcon(s.type)} style={{ fontSize: 16, color: storageColor(s.type) }} />
                   }
-                  <Typography variant="body2" fontWeight={600} sx={{ flex: 1 }}>{s.storage}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>{s.storage}</Typography>
                   <Chip size="small" variant="outlined" label={s.type} sx={{ fontSize: 10, height: 20, fontFamily: 'JetBrains Mono, monospace' }} />
                   {s.total > 0 && (
                     <>
@@ -304,7 +304,7 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
           <Card variant="outlined" sx={{ borderRadius: 2 }}>
             <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
               <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-                <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className="ri-server-line" style={{ fontSize: 18, opacity: 0.7 }} />
                   {t('common.nodes')}
                 </Typography>
@@ -332,7 +332,7 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
                               <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} style={{ opacity: 0.8 }} />
                               <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 7, height: 7, borderRadius: '50%', bgcolor: n.status === 'online' ? 'success.main' : 'error.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                             </Box>
-                            <Typography variant="body2" fontWeight={600}>{n.node}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }}>{n.node}</Typography>
                           </Box>
                         </TableCell>
                         <TableCell align="center">
@@ -384,7 +384,7 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
               <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={16} height={16} style={{ opacity: 0.8 }} />
               <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 8, height: 8, borderRadius: '50%', bgcolor: nodeData?.status === 'online' ? 'success.main' : 'error.main', border: '1.5px solid', borderColor: 'background.paper' }} />
             </Box>
-            <Typography variant="h6" fontWeight={900}>{nodeName}</Typography>
+            <Typography variant="h6" sx={{ fontWeight: 900 }}>{nodeName}</Typography>
           </Box>
           {nodeData && (
             <Chip
@@ -410,7 +410,7 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
                   <i className={kpi.icon} style={{ fontSize: 18, color: theme.palette.primary.main }} />
                 </Box>
                 <Box>
-                  <Typography variant="h6" fontWeight={900} sx={{ lineHeight: 1.2 }}>{kpi.value}</Typography>
+                  <Typography variant="h6" sx={{ fontWeight: 900, lineHeight: 1.2 }}>{kpi.value}</Typography>
                   <Typography variant="caption" sx={{ opacity: 0.6 }}>{kpi.label}</Typography>
                 </Box>
               </CardContent>
@@ -423,7 +423,7 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
           <Card variant="outlined" sx={{ borderRadius: 2, mb: 2 }}>
             <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
-                <Typography fontWeight={800} sx={{ fontSize: 14, display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography sx={{ fontWeight: 800, fontSize: 14, display: 'flex', alignItems: 'center', gap: 1 }}>
                   <i className="ri-line-chart-line" style={{ fontSize: 16, opacity: 0.7 }} />
                   {t('inventory.storageUsage')}
                 </Typography>
@@ -440,7 +440,7 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
         <Card variant="outlined" sx={{ borderRadius: 2 }}>
           <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
             <Box sx={{ px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-              <Typography fontWeight={900} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography sx={{ fontWeight: 900, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <i className="ri-database-2-line" style={{ fontSize: 18, opacity: 0.7 }} />{' '}
                 Storages
               </Typography>
@@ -456,7 +456,7 @@ export default function StorageIntermediatePanel({ selection, clusterStorages, o
                   : <i className={storageIcon(s.type)} style={{ fontSize: 18, color: storageColor(s.type) }} />
                 }
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography variant="body2" fontWeight={700}>{s.storage}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{s.storage}</Typography>
                   <Typography variant="caption" sx={{ opacity: 0.5 }}>{s.content.join(', ')}</Typography>
                 </Box>
                 <Chip size="small" variant="outlined" label={s.type} sx={{ fontSize: 10, height: 20, fontFamily: 'JetBrains Mono, monospace' }} />

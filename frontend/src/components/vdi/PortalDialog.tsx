@@ -76,7 +76,7 @@ export default function PortalDialog({ open, broker, realms, realmsMissing, onCl
   }, [open])
 
   const sources = splitSources(cidrs)
-  const problem = sourcesProblem(t as any, sources)
+  const problem = sourcesProblem(t, sources)
   const valid = name.trim() !== '' && publicKey.trim() !== '' && sources.length > 0 && !problem
 
   const submit = async () => {
@@ -144,7 +144,7 @@ export default function PortalDialog({ open, broker, realms, realmsMissing, onCl
       <DialogTitle>{t('portals.pairTitle')}</DialogTitle>
       <DialogContent sx={{ pt: '20px !important' }}>
         <Stack spacing={2.5}>
-          {error && <Alert severity='error'>{error === 'name_taken' ? t('portals.nameTaken') : vdiErrorText(t as any, error)}</Alert>}
+          {error && <Alert severity='error'>{error === 'name_taken' ? t('portals.nameTaken') : vdiErrorText(t, error)}</Alert>}
           <TextField size='small' label={t('portals.name')} value={name} onChange={e => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 64 } }} fullWidth />
           <TextField
             size='small' label={t('portals.publicKey')} helperText={t('portals.publicKeyHelp')} value={publicKey}

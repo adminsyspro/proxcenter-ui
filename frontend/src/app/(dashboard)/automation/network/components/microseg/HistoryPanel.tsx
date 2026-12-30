@@ -108,10 +108,10 @@ function RevisionLine({ row, latestId, onRestore, onDetails, clusterOf }: RowPro
       <TableCell sx={{ whiteSpace: 'nowrap' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
           <i className='ri-history-line' aria-hidden />
-          <Typography variant='body2' fontWeight={600}>{t('table.revision', { version: revision.version })}</Typography>
+          <Typography variant='body2' sx={{ fontWeight: 600 }}>{t('table.revision', { version: revision.version })}</Typography>
         </Box>
       </TableCell>
-      <TableCell><Typography variant='body2' color={author ? 'text.primary' : 'text.disabled'}>{author || '-'}</Typography></TableCell>
+      <TableCell><Typography variant='body2' sx={{ color: author ? 'text.primary' : 'text.disabled' }}>{author || '-'}</Typography></TableCell>
       <TableCell sx={{ maxWidth: 320 }}>
         <TruncatedText text={summary} title={t('revisions.detail.zones', { names: (revision.snapshot?.zones ?? []).map(z => z.name).join(', ') || t('revisions.detail.none') })} variant='body2' data-testid='history-summary' />
       </TableCell>
@@ -173,13 +173,13 @@ function RunLine({ row, onDetails, clusterOf }: Pick<RowProps, 'onDetails' | 'cl
       </TableCell>
       <TableCell>
         <Tooltip title={actorTip}>
-          <Typography variant='body2' color='text.secondary' sx={{ display: 'inline' }}>{actor}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary', display: 'inline' }}>{actor}</Typography>
         </Tooltip>
       </TableCell>
       <TableCell sx={{ maxWidth: 420 }}>
         <TruncatedText text={summary} variant='body2' component='div' data-testid='history-summary' />
         {run.error && (
-          <TruncatedText text={run.error} variant='caption' color='error' component='div' />
+          <TruncatedText text={run.error} variant='caption' color='error.main' component='div' />
         )}
       </TableCell>
       <TableCell><Chip size='small' variant='outlined' color={STATUS_COLOR[run.status] ?? 'default'} label={tb(run.status)} /></TableCell>
@@ -270,7 +270,7 @@ export default function HistoryPanel({ connectionId, policy, reloadPolicy, start
   return (
     <Box sx={{ px: 3, pb: 3, flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 40, mb: 1, flexWrap: 'wrap' }}>
-        <Typography variant='subtitle1' fontWeight={600} sx={{ flex: 1 }}>{t('table.title')}</Typography>
+        <Typography variant='subtitle1' sx={{ fontWeight: 600, flex: 1 }}>{t('table.title')}</Typography>
         <ToggleButtonGroup
           size='small'
           exclusive
@@ -288,10 +288,10 @@ export default function HistoryPanel({ connectionId, policy, reloadPolicy, start
       {loading && !failed && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 1 }}>
           <CircularProgress size={18} />
-          <Typography color='text.secondary'>{t('table.loading')}</Typography>
+          <Typography sx={{ color: 'text.secondary' }}>{t('table.loading')}</Typography>
         </Box>
       )}
-      {empty && <Typography color='text.secondary' sx={{ py: 2 }}>{emptyText[kind]}</Typography>}
+      {empty && <Typography sx={{ color: 'text.secondary', py: 2 }}>{emptyText[kind]}</Typography>}
       {rows.length > 0 && (
         <>
           <Box ref={scrollRef} data-testid='history-scroll' sx={{ flex: '1 1 0', minHeight: 240, overflow: 'auto' }}>
@@ -316,7 +316,7 @@ export default function HistoryPanel({ connectionId, policy, reloadPolicy, start
           </Box>
           {/* Pinned under the table: the caps, the rows per page and the pager. */}
           <Box data-testid='history-footer' sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, pt: 1, borderTop: 1, borderColor: 'divider', minHeight: 48 }}>
-            <Typography variant='caption' color='text.secondary' sx={{ flex: 1, minWidth: 0 }} noWrap>
+            <Typography variant='caption' sx={{ color: 'text.secondary', flex: 1, minWidth: 0 }} noWrap>
               {((revisions.data?.length ?? 0) >= REVISIONS_LIMIT || runs.capped) ? t('table.capped', { count: RUNS_READ }) : ''}
             </Typography>
             <RowsPerPageSelect choice={rowsChoice} onChoice={setRowsChoice} />
@@ -329,7 +329,7 @@ export default function HistoryPanel({ connectionId, policy, reloadPolicy, start
         {details && (
           <Box role='region' aria-label={t('table.detailsOf', { kind: KNOWN_RUN_KINDS.has(details.kind) ? t(`runs.kind.${details.kind}`) : details.kind })}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-              <Typography variant='subtitle1' fontWeight={600} sx={{ flex: 1 }}>
+              <Typography variant='subtitle1' sx={{ fontWeight: 600, flex: 1 }}>
                 {t('table.detailsOf', { kind: KNOWN_RUN_KINDS.has(details.kind) ? t(`runs.kind.${details.kind}`) : details.kind })}
               </Typography>
               <IconButton size='small' aria-label={t('table.closeDetails')} onClick={() => setDetails(null)}><i className='ri-close-line' /></IconButton>

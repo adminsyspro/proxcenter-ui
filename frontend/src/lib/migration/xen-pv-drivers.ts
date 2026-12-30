@@ -191,18 +191,18 @@ export async function neutralizeXenPvDrivers(a: {
   format: "raw" | "qcow2"
 }): Promise<XenPvNeutralizeResult> {
   try {
-    const scanOut = await executeSSH(a.connectionId, a.nodeIp, xenPvScanCommand(a.disk, a.format), XEN_PV_TIMEOUT_MS)
+    const scanOut = await executeSSH(a.connectionId, a.nodeIp, xenPvScanCommand(a.disk, a.format), XEN_PV_TIMEOUT_MS, { op: 'migration.xcpng' })
     const scan = scanOut.success ? parseXenPvScan(scanOut.output || "") : null
     if (!scan) return { changed: false, services: [], filters: 0, error: `the Windows registry could not be read (${(scanOut.error || "virt-win-reg failed").trim()})` }
     const reg = buildXenPvNeutralizeReg(scan)
     if (!reg) return { changed: false, services: [], filters: 0 }
-    let merge = await executeSSH(a.connectionId, a.nodeIp, xenPvMergeCommand(a.disk, a.format, reg), XEN_PV_TIMEOUT_MS)
+    let merge = await executeSSH(a.connectionId, a.nodeIp, xenPvMergeCommand(a.disk, a.format, reg), XEN_PV_TIMEOUT_MS, { op: 'migration.xcpng' })
     let unlocked: XenPvNeutralizeResult["unlocked"]
     if (!(merge.output || "").includes("XENPV-MERGED") && /read-only file system/i.test(`${merge.output || ""} ${merge.error || ""}`)) {
-      const u = await executeSSH(a.connectionId, a.nodeIp, xenPvUnlockCommand(a.disk, a.format), XEN_PV_TIMEOUT_MS)
+      const u = await executeSSH(a.connectionId, a.nodeIp, xenPvUnlockCommand(a.disk, a.format), XEN_PV_TIMEOUT_MS, { op: 'migration.xcpng' })
       const out = u.output || ""
       unlocked = (/XENPV-UNLOCK=(.*)/.exec(out)?.[1] || "").split(/\s+/).filter((s): s is "hiberfile" | "ntfsfix" => s === "hiberfile" || s === "ntfsfix")
-      if (/XENPV-PROBE=0\b/.test(out)) merge = await executeSSH(a.connectionId, a.nodeIp, xenPvMergeCommand(a.disk, a.format, reg), XEN_PV_TIMEOUT_MS)
+      if (/XENPV-PROBE=0\b/.test(out)) merge = await executeSSH(a.connectionId, a.nodeIp, xenPvMergeCommand(a.disk, a.format, reg), XEN_PV_TIMEOUT_MS, { op: 'migration.xcpng' })
     }
     if (!merge.success || !(merge.output || "").includes("XENPV-MERGED")) {
       const why = (merge.error || merge.output || "virt-win-reg --merge failed").trim().split("\n").slice(-2).join(" ")

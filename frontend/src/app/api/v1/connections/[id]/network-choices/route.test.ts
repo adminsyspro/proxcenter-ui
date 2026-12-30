@@ -74,7 +74,7 @@ beforeEach(() => {
   getConnectionByIdMock.mockReset().mockResolvedValue({ id: "c", baseUrl: "https://x:8006", apiToken: "t" })
   pveFetchMock.mockReset().mockImplementation((_conn: any, path: string) => {
     if (path.endsWith("/network")) {
-      return Promise.resolve([{ iface: "vmbr0", type: "bridge" }])
+      return Promise.resolve([{ iface: "vmbr0", type: "bridge", bridge_ports: "nic0" }])
     }
     if (path === "/cluster/sdn/vnets") return Promise.resolve([])
     return Promise.resolve([])
@@ -106,12 +106,39 @@ describe("GET /api/v1/connections/[id]/network-choices", () => {
   // #1194: the wizard checks the NIC MTU against the bridge's declared MTU.
   it("passes on the MTU a bridge declares", async () => {
     pveFetchMock.mockImplementation((_conn: any, path: string) =>
-      Promise.resolve(path.endsWith("/network") ? [{ iface: "vmbr0", type: "bridge", mtu: "9000" }] : []))
+      Promise.resolve(path.endsWith("/network") ? [{ iface: "vmbr0", type: "bridge", bridge_ports: "nic0", mtu: "9000" }] : []))
 
     const GET = (await import("./route")).GET as Parameters<typeof callRoute>[0]
     const json = await (await callRoute(GET, { params: PARAMS, searchParams: QUERY })).json()
 
     expect(json.data).toEqual([{ kind: "bridge", name: "vmbr0", type: "bridge", mtu: 9000, vlanAware: false, trunkVlans: [] }])
+  })
+
+  // A Kubernetes node on a bridge with neither port nor address never answers SSH.
+  it("describes each bridge: its address, its comment, and whether it leaves the host", async () => {
+    pveFetchMock.mockImplementation((_conn: any, path: string) =>
+      Promise.resolve(path.endsWith("/network") ? [
+        { iface: "vmbr0", type: "bridge", bridge_ports: "nic0", cidr: "10.42.0.102/24", comments: "LAN\n" },
+        { iface: "vmbr1", type: "OVSBridge", comments: "internal OVS bridge\n" },
+        { iface: "vmbr2", type: "OVSBridge", ovs_ports: "int0" },
+        { iface: "vmbr3", type: "bridge", cidr6: "fd00::1/64" },
+        { iface: "vmbr4", type: "bridge" },
+        { iface: "vmbr4.100", type: "vlan", "vlan-raw-device": "vmbr4", cidr: "192.168.100.1/24" },
+      ] : []))
+
+    const GET = (await import("./route")).GET as Parameters<typeof callRoute>[0]
+    const json = await (await callRoute(GET, { params: PARAMS, searchParams: QUERY })).json()
+    const bridges = Object.fromEntries(json.data.filter((c: any) => c.kind === "bridge").map((c: any) => [c.name, c]))
+
+    expect(bridges.vmbr0).toMatchObject({ cidr: "10.42.0.102/24", comments: "LAN" })
+    expect(bridges.vmbr0.isolated).toBeUndefined()
+    expect(bridges.vmbr1).toMatchObject({ comments: "internal OVS bridge", isolated: true })
+    expect(bridges.vmbr1.cidr).toBeUndefined()
+    expect(bridges.vmbr2.isolated).toBeUndefined()
+    expect(bridges.vmbr3).toMatchObject({ cidr: "fd00::1/64" })
+    expect(bridges.vmbr3.isolated).toBeUndefined()
+    // The host reaches it through a VLAN interface of its own.
+    expect(bridges.vmbr4.isolated).toBeUndefined()
   })
 
   it("returns the RBAC denial without calling PVE when no guest opens the perimeter", async () => {

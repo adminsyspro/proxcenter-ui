@@ -1,4 +1,5 @@
-import { FRAMEWORK_IDS, type Crosswalk, type FrameworkId } from './types'
+import { CHECK_REFERENCES } from '@/lib/k8s/audit/references'
+import { FRAMEWORK_IDS, K8S_FRAMEWORK_ID, type Crosswalk, type FrameworkId, type FrameworkRef } from './types'
 
 // First-pass ISO 27001:2022 and CIS Controls v8.1 crosswalk mappings — conservative, pending GRC review.
 // Deliberate gaps: access_login_banner has no ISO Annex A nor CIS v8.1 equivalent
@@ -92,6 +93,31 @@ const toCmmc = (id: string) => {
 // Ordered to match FRAMEWORK_IDS. A typed map instead of an if/else chain: an
 // id added to FrameworkId without a corresponding entry here is a compile
 // error, not a runtime throw discovered only when someone requests it.
+// The Kubernetes audit's checks (lib/k8s/audit), same columns. Kept apart from
+// the Proxmox checks: a cluster's assessment never mixes the two.
+// prettier-ignore
+const K8S_CHECK_CROSSWALK: Record<string, Entry> = {
+  k8s_privileged_containers:   { c80053: ['AC-6', 'CM-7'],          c800171r2: ['3.1.5', '3.4.6'],           c800171r3: ['03.01.05', '03.04.06'],             c27001: ['A.8.2', 'A.8.9'],   cCIS: ['4.1', '5.4'],   rationale: 'Privileged containers hold every host privilege (least privilege, least functionality).' },
+  k8s_host_namespaces:         { c80053: ['AC-6', 'CM-7'],          c800171r2: ['3.1.5', '3.4.6'],           c800171r3: ['03.01.05', '03.04.06'],             c27001: ['A.8.9', 'A.8.22'],  cCIS: ['4.1'],          rationale: 'Sharing the host network, process or IPC namespace breaks the isolation of the workload.' },
+  k8s_host_path_volumes:       { c80053: ['AC-3', 'AC-6'],          c800171r2: ['3.1.5'],                    c800171r3: ['03.01.05'],                         c27001: ['A.8.2', 'A.8.9'],   cCIS: ['4.1', '3.3'],   rationale: 'A hostPath volume gives the container access to the node filesystem.' },
+  k8s_dangerous_capabilities:  { c80053: ['AC-6', 'CM-7'],          c800171r2: ['3.1.5', '3.4.6'],           c800171r3: ['03.01.05', '03.04.06'],             c27001: ['A.8.2', 'A.8.9'],   cCIS: ['4.1', '5.4'],   rationale: 'Added Linux capabilities widen what a container may do on the node.' },
+  k8s_privilege_escalation:    { c80053: ['AC-6'],                  c800171r2: ['3.1.5'],                    c800171r3: ['03.01.05'],                         c27001: ['A.8.2'],            cCIS: ['5.4'],          rationale: 'A process allowed to gain privileges defeats least privilege.' },
+  k8s_run_as_root:             { c80053: ['AC-6'],                  c800171r2: ['3.1.5', '3.1.6'],           c800171r3: ['03.01.05', '03.01.06'],             c27001: ['A.8.2'],            cCIS: ['5.4'],          rationale: 'Containers running as root use a privileged account for non-privileged work.' },
+  k8s_writable_root_filesystem:{ c80053: ['CM-7', 'SI-7'],          c800171r2: ['3.4.6'],                    c800171r3: ['03.04.06'],                         c27001: ['A.8.9'],            cCIS: ['4.1'],          rationale: 'An immutable root filesystem keeps the container as built.' },
+  k8s_resource_limits:         { c80053: ['CM-6'],                  c800171r2: ['3.4.2'],                    c800171r3: ['03.04.02'],                         c27001: ['A.8.6'],            cCIS: ['4.1'],          rationale: 'CPU and memory limits keep one workload from starving the others.' },
+  k8s_image_tags:              { c80053: ['CM-2'],                  c800171r2: ['3.4.1'],                    c800171r3: ['03.04.01'],                         c27001: ['A.8.9'],            cCIS: ['4.1'],          rationale: 'A pinned image is a known baseline; latest changes under the workload.' },
+  k8s_seccomp_profile:         { c80053: ['CM-7', 'SC-39'],         c800171r2: ['3.4.6'],                    c800171r3: ['03.04.06'],                         c27001: ['A.8.9'],            cCIS: ['4.1'],          rationale: 'A seccomp profile restricts the system calls a container may make.' },
+  k8s_service_account_token:   { c80053: ['AC-6', 'IA-5'],          c800171r2: ['3.1.5'],                    c800171r3: ['03.01.05'],                         c27001: ['A.5.15'],           cCIS: ['6.8'],          rationale: 'A token mounted without need is a credential to the API for whoever takes the pod.' },
+  k8s_default_namespace:       { c80053: ['AC-4'],                  c800171r2: ['3.1.3'],                    c800171r3: ['03.01.03'],                         c27001: ['A.8.22'],           cCIS: ['3.12'],         rationale: 'Namespaces separate workloads; the default namespace mixes them.' },
+  k8s_health_probes:           { c80053: [],                        c800171r2: [],                           c800171r3: [],                                   c27001: ['A.8.16'],           cCIS: [],               rationale: 'Probes let Kubernetes see and replace a failed container.' },
+  k8s_secrets_in_env:          { c80053: ['SC-28', 'IA-5'],         c800171r2: ['3.13.16'],                  c800171r3: ['03.13.08'],                         c27001: ['A.8.12'],           cCIS: ['3.11'],         rationale: 'Secrets in environment variables leak through logs, dumps and child processes.' },
+  k8s_cluster_admin_bindings:  { c80053: ['AC-6', 'AC-3'],          c800171r2: ['3.1.5', '3.1.6'],           c800171r3: ['03.01.05', '03.01.06'],             c27001: ['A.8.2', 'A.5.15'],  cCIS: ['5.4', '6.8'],   rationale: 'cluster-admin grants every right on the cluster.' },
+  k8s_rbac_wildcards:          { c80053: ['AC-6', 'AC-3'],          c800171r2: ['3.1.5'],                    c800171r3: ['03.01.05'],                         c27001: ['A.5.15', 'A.8.2'],  cCIS: ['6.8'],          rationale: 'Wildcard verbs or resources grant more than the role needs, including what is added later.' },
+  k8s_network_policies:        { c80053: ['SC-7', 'AC-4'],          c800171r2: ['3.13.1', '3.13.6', '3.1.3'], c800171r3: ['03.13.01', '03.13.06', '03.01.03'], c27001: ['A.8.20', 'A.8.22'], cCIS: ['12.2', '13.4'], rationale: 'Without a NetworkPolicy every pod may reach every other.' },
+  k8s_node_restriction:        { c80053: ['AC-6', 'AC-3'],          c800171r2: ['3.1.5', '3.1.6'],           c800171r3: ['03.01.05', '03.01.06'],             c27001: ['A.8.2', 'A.5.15'],  cCIS: ['5.4', '6.8'],   rationale: 'Without NodeRestriction a kubelet credential may modify other nodes and read any secret.' },
+  k8s_pod_security_admission:  { c80053: ['CM-6', 'CM-7'],          c800171r2: ['3.4.2', '3.4.6'],           c800171r3: ['03.04.02', '03.04.06'],             c27001: ['A.8.9'],            cCIS: ['4.1'],          rationale: 'Pod Security Admission enforces a security baseline on every new pod.' },
+}
+
 const COLUMN: Record<FrameworkId, (e: Entry) => string[]> = {
   'nist-800-53-r5':    e => e.c80053,
   'nist-800-171-r3':   e => e.c800171r3,
@@ -106,6 +132,31 @@ export function getCrosswalk(id: FrameworkId): Crosswalk {
 
   const out: Crosswalk = {}
   for (const [checkId, e] of Object.entries(CHECK_CROSSWALK)) {
+    out[checkId] = { controlIds: column(e), rationale: e.rationale }
+  }
+  return out
+}
+
+/** '5.2.3-5.2.5' -> ['5.2.3', '5.2.4', '5.2.5']: a check's CIS Kubernetes reference as recommendation ids. */
+export function expandCisSection(section: string | undefined): string[] {
+  if (!section) return []
+  const [from, to] = section.split('-')
+  if (!to) return [from]
+  const prefix = from.slice(0, from.lastIndexOf('.') + 1)
+  const first = Number(from.slice(prefix.length))
+  const last = Number(to.slice(prefix.length))
+  return Array.from({ length: last - first + 1 }, (_, i) => `${prefix}${first + i}`)
+}
+
+/** The crosswalk of the Kubernetes audit's checks for one framework, the CIS Kubernetes Benchmark included. */
+export function getK8sCrosswalk(id: FrameworkRef): Crosswalk {
+  if (id === K8S_FRAMEWORK_ID) {
+    return Object.fromEntries(Object.entries(K8S_CHECK_CROSSWALK).map(([checkId, e]) => [checkId, { controlIds: expandCisSection(CHECK_REFERENCES[checkId]?.cis), rationale: e.rationale }]))
+  }
+  const column = COLUMN[id]
+  if (!column) throw new Error(`getK8sCrosswalk: unknown framework: ${id}`)
+  const out: Crosswalk = {}
+  for (const [checkId, e] of Object.entries(K8S_CHECK_CROSSWALK)) {
     out[checkId] = { controlIds: column(e), rationale: e.rationale }
   }
   return out

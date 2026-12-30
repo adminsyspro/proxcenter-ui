@@ -6,6 +6,7 @@ import { waitForPveTask } from "../pve-tasks"
 import { parseDdProgress } from "./dd-progress"
 import { updateJob, updateJobLive, appendLog } from "./job-control"
 import { scaleWarmProgress, APPLY_TIMEOUT_MS, APPLY_INACTIVITY_MS, PROGRESS_LOG_INTERVAL_MS } from "./apply"
+import { rememberNodeBoot } from "./node-boot"
 import { ZERO_RATE_MIB, zeroSliceBytes, describeZeroRateLimit } from "./zero-rate"
 import { type SshTarget } from "@/lib/ssh/node-endpoint-core"
 
@@ -213,6 +214,7 @@ export async function provisionBlockTargets(a: {
   const sliceMiB = zeroSliceBytes(rateLimitMBps * ZERO_RATE_MIB) / ZERO_RATE_MIB
   const targetDev = new Map<number, string>()
   await updateJob(jobId, "preparing_disks")
+  await rememberNodeBoot(jobId, connectionId, nodeIp)
   const zeroTotalBytes = disks.filter(needsThickZero).reduce((s, d) => s + d.capacityBytes, 0)
   let zeroedBytes = 0
   let lastZeroPct = 0
@@ -241,7 +243,7 @@ export async function provisionBlockTargets(a: {
     // it doesn't succeed rather than copy onto stale data. Decided per disk:
     // the disks of one run may sit on storages of different types.
     if (!needsThickZero(disk)) {
-      await executeSSH(connectionId, nodeIp, `blkdiscard ${shellEscape(dev)} 2>/dev/null || true`)
+      await executeSSH(connectionId, nodeIp, `blkdiscard ${shellEscape(dev)} 2>/dev/null || true`, undefined, { op: 'migration.warm' })
     } else {
       // #606: this step used to be hours of total silence (no start line, no
       // output, status stuck on enabling_cbt) and operators cancelled healthy
@@ -290,7 +292,7 @@ export async function provisionBlockTargets(a: {
           await appendLog(jobId, `Disk ${i + 1}: zeroed ${(diskBytes / 1073741824).toFixed(1)} of ${capGB} GB (${(p.bytesPerSec / ZERO_RATE_MIB).toFixed(0)} MB/s average)`)
         })().catch(() => {})
       }
-      const z = await executeSSH(connectionId, nodeIp, buildThickZeroScript(dev, { rateLimitMBps }), APPLY_TIMEOUT_MS, { inactivityMs: APPLY_INACTIVITY_MS, onData })
+      const z = await executeSSH(connectionId, nodeIp, buildThickZeroScript(dev, { rateLimitMBps }), APPLY_TIMEOUT_MS, { op: 'migration.warm', inactivityMs: APPLY_INACTIVITY_MS, onData })
       // Surface z.output first: the script replays the range dd errors to
       // stdout, so the real cause (e.g. "No space left on device", an array
       // I/O error) lands in output while error is just "Exit code N" on the

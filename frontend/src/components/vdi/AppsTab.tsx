@@ -105,8 +105,8 @@ export default function AppsTab({ poolId, options }: Props) {
       </Box>
       {refused && (
         <Alert severity='error' sx={{ mb: 1, overflowWrap: 'anywhere' }} onClose={() => setRefused(null)}>
-          {t('apps.access.failed', { names: refused.name, error: vdiErrorText(t as any, refused.code, 'app') })}
-          <Box>{vdiRemedyText(t as any, refused.code, 'app')}</Box>
+          {t('apps.access.failed', { names: refused.name, error: vdiErrorText(t, refused.code, 'app') })}
+          <Box>{vdiRemedyText(t, refused.code, 'app')}</Box>
         </Alert>
       )}
 

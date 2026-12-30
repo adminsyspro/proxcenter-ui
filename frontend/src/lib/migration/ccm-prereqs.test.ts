@@ -448,8 +448,27 @@ describe('applyRestorePlan', () => {
 })
 
 describe('rollbackPrereqsOnSource', () => {
+  const GUEST = { vmid: '100', type: 'qemu' }
+
+  it('writes for the migrated guest only, whatever guest the capture names', async () => {
+    const result = await rollbackPrereqsOnSource(CONN, {
+      ha: { sid: 'vm:7201', state: 'stopped' },
+      replication: [{ id: '7201-0', guest: 100, target: 'peer' }, { id: '1001-0', guest: 100, target: 'peer' }, { id: '100-0&x', guest: 100, target: 'peer' }, { id: '100-7', guest: 100, target: 'peer' }],
+      snapshotsDeleted: [],
+    }, GUEST)
+    expect(result.restored).toEqual(['ha:vm:100', 'replication:100-7'])
+    expect(result.errors).toHaveLength(3)
+    const written = pveFetchMock.mock.calls.filter(([, , init]) => init?.method === 'POST').map(([, , init]) => new URLSearchParams(init.body))
+    expect(written.map(b => b.get('sid') ?? b.get('id'))).toEqual(['vm:100', '100-7'])
+  })
+
+  it('names a container ct:', async () => {
+    const result = await rollbackPrereqsOnSource(CONN, { ha: { sid: 'vm:100' }, replication: [], snapshotsDeleted: [] }, { vmid: 100, type: 'lxc' })
+    expect(result).toEqual({ restored: ['ha:ct:100'], errors: [] })
+  })
+
   it('replays captured HA sid and replication job ids verbatim without allocating new ids', async () => {
-    const result = await rollbackPrereqsOnSource(CONN, CAPTURE)
+    const result = await rollbackPrereqsOnSource(CONN, CAPTURE, GUEST)
     expect(result).toEqual({ restored: ['ha:vm:100', 'replication:100-7'], errors: [] })
     expect(formBody(1)).toMatchObject({ sid: 'vm:100' })
     expect(formBody(2)).toEqual({
@@ -467,7 +486,7 @@ describe('rollbackPrereqsOnSource', () => {
     })
     const result = await rollbackPrereqsOnSource(CONN, {
       ...CAPTURE, replication: [...CAPTURE.replication, { id: '100-9', guest: 100, target: 'another-peer' }],
-    })
+    }, GUEST)
     expect(result).toEqual({
       restored: ['replication:100-9'], errors: ['HA resource vm:100: HA unavailable', 'Replication job 100-7: job conflict'],
     })
@@ -475,7 +494,7 @@ describe('rollbackPrereqsOnSource', () => {
   })
 
   it('does nothing for an empty reversible capture', async () => {
-    expect(await rollbackPrereqsOnSource(CONN, { ha: null, replication: [], snapshotsDeleted: ['gone'] })).toEqual({ restored: [], errors: [] })
+    expect(await rollbackPrereqsOnSource(CONN, { ha: null, replication: [], snapshotsDeleted: ['gone'] }, GUEST)).toEqual({ restored: [], errors: [] })
     expect(pveFetchMock).not.toHaveBeenCalled()
   })
 })

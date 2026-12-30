@@ -6,7 +6,7 @@ vi.mock("./pve-tasks", () => ({ waitForPveTask: vi.fn() }))
 import { pveFetch } from "@/lib/proxmox/client"
 import { waitForPveTask } from "./pve-tasks"
 import {
-  convertDisksToQcow2, storageDefaultsToQcow2, migratedDataDisks, MOVE_DISK_TIMEOUT_MS,
+  convertDisksToQcow2, isStorageLockTimeout, storageDefaultsToQcow2, migratedDataDisks, MOVE_DISK_TIMEOUT_MS,
 } from "./qcow2-convert"
 import type { AllocatedVolume } from "./pvesm-alloc"
 
@@ -284,6 +284,59 @@ describe("convertDisksToQcow2 — can never fail the migration (#595 design poin
     expect(warnAbout(logs)).toMatch(/still raw/i)
     // the move failed: the raw volume is still the attached one, keep its id
     expect(volumes[0].volumeId).toBe(`${STORAGE}:vm-250-disk-1`)
+  })
+
+  // Lab 23/12, a storage lock held for 25 s by another operation: PVE gives up after 10 s.
+  const LOCKED = "PVE task failed: storage migration failed: cfs-lock 'storage-FC-HDC-01' error: got lock request timeout"
+
+  /** A node whose first `refusals` moves lose the wait for the storage lock, the volume untouched. */
+  function lockedNode(refusals: number, refuse: (conf: Record<string, string>, slot: string) => void = () => {}) {
+    const conf = baseVmConf()
+    let calls = 0
+    mockPveRoutes({
+      conf,
+      onMove: body => {
+        const slot = body.get("disk")!
+        if (++calls <= refusals) { refuse(conf, slot); return "UPID:locked" }
+        conf[slot] = `${STORAGE}:vm-${VMID}-disk-${10 + calls}.qcow2,size=32G`
+        return "UPID:ok"
+      },
+    })
+    mockWait.mockImplementation(async (_c: any, _n: any, upid: any) => { if (upid === "UPID:locked") throw new Error(LOCKED) })
+  }
+  const movedSlots = () => moveCalls().map(c => (c[2] as any).body.get("disk"))
+
+  it("tries again while another operation holds the storage lock, then converts every disk", async () => {
+    lockedNode(2)
+    const { args, logs } = makeHarness(makeVolumes(), { lockRetryDelaysMs: [1, 1, 1] })
+    await convertDisksToQcow2(args)
+    expect(movedSlots()).toEqual(["scsi0", "scsi0", "scsi0", "scsi1"])
+    expect(logs.filter(l => l.msg.includes("is locked by another operation"))).toHaveLength(2)
+    expect(logs.at(-1)).toMatchObject({ level: "success" })
+  })
+
+  it("gives up with the same warning as before once the tries are spent", async () => {
+    lockedNode(99)
+    const { args, logs } = makeHarness(makeVolumes(), { lockRetryDelaysMs: [1, 1] })
+    await convertDisksToQcow2(args)
+    expect(movedSlots()).toEqual(["scsi0", "scsi0", "scsi0"])
+    expect(logs.at(-1)!.level).toBe("warn")
+    expect(logs.at(-1)!.msg).toContain("got lock request timeout")
+  })
+
+  it("does not move a disk again when the lock was refused after its copy was attached", async () => {
+    lockedNode(1, (conf, slot) => { conf[slot] = `${STORAGE}:vm-250-disk-3.qcow2,size=32G` })
+    const volumes = makeVolumes()
+    await convertDisksToQcow2(makeHarness(volumes, { lockRetryDelaysMs: [1] }).args)
+    expect(movedSlots()).toEqual(["scsi0", "scsi1"])
+    expect(volumes[0].volumeId).toBe(`${STORAGE}:vm-250-disk-3.qcow2`)
+  })
+
+  it("reads both wordings of PVE's lock timeout, and no other failure", () => {
+    expect(isStorageLockTimeout(LOCKED)).toBe(true)
+    expect(isStorageLockTimeout("can't lock file '/var/lock/pve-manager/pve-storage-LVM' - got timeout")).toBe(true)
+    expect(isStorageLockTimeout("PVE task timed out after 86400s")).toBe(false)
+    expect(isStorageLockTimeout("VM is locked (backup)")).toBe(false)
   })
 
   it("a task timeout resolves and warns", async () => {

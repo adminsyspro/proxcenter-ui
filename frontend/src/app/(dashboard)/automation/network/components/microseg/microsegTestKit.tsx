@@ -61,6 +61,14 @@ export const revisionWithSnapshot = (zones: MicrosegZone[], flows: MicrosegFlow[
   ...REVISION_HEAD, snapshot: { tag_prefix: 'zone-', zones, flows },
 })
 
+/**
+ * The time of a test event of ring sequence `seq`: a later sequence is a later event, one millisecond apart, a minute
+ * or so ago, as in the engine's ring (newest first). The clock is read once: an event list built with Date.now() per
+ * event goes the other way when its building crosses a millisecond, and the merged list then drops the older ones.
+ */
+const EVENTS_NOW = Date.now()
+export const eventTs = (seq: number) => new Date(EVENTS_NOW - 60_000 - (10_000 - seq)).toISOString()
+
 export type Routes = Record<string, (init?: RequestInit) => unknown>
 export const reply = (httpStatus: number, body: unknown) => ({ ok: httpStatus < 400, status: httpStatus, text: async () => JSON.stringify(body) })
 

@@ -31,14 +31,14 @@ export default function PairingPanel({ connection, t, busy, onCancel }: PairingP
             <LogoIcon size={30} />
           </Box>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant='h6' fontWeight={700}>{t('settings.licenseTab.pairing.title')}</Typography>
-            <Typography variant='body2' color='text.secondary'>{t('settings.licenseTab.pairing.step')}</Typography>
+            <Typography variant='h6' sx={{ fontWeight: 700 }}>{t('settings.licenseTab.pairing.title')}</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('settings.licenseTab.pairing.step')}</Typography>
           </Box>
           <Chip size='small' color='info' variant='outlined' icon={<i className='ri-time-line' />} label={t('settings.licenseTab.pairing.pill')} />
         </Box>
-        <Typography variant='body2' color='text.secondary' sx={{ mt: 2 }}>{t('settings.licenseTab.pairing.hint')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary', mt: 2 }}>{t('settings.licenseTab.pairing.hint')}</Typography>
         <Typography variant='h4' sx={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: 4, fontWeight: 700, mt: 1.5 }}>{connection.user_code}</Typography>
-        <Typography variant='caption' color='text.secondary'>{t('settings.licenseConnectionPairingExpires', { minutes: minutesLeft })}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('settings.licenseConnectionPairingExpires', { minutes: minutesLeft })}</Typography>
         <Box sx={{ display: 'flex', gap: 1.5, mt: 2, flexWrap: 'wrap' }}>
           {openUrl && (
             <Button variant='contained' size='small' href={openUrl} target='_blank' rel='noopener noreferrer' startIcon={<i className='ri-external-link-line' />}>

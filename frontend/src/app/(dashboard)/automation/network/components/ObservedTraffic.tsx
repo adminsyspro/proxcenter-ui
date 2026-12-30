@@ -41,7 +41,7 @@ function Tile({ testId, label, value, caption, hint, color, onClick }: { testId:
       <Typography sx={{ fontSize: 24, fontWeight: 700, lineHeight: 1.15, color }} data-testid={`${testId}-value`}>{value}</Typography>
       {/* The caption in full when it is cut, or what it means when it needs saying. */}
       <Tooltip title={hint ?? caption}>
-        <Typography variant='caption' color='text.secondary' noWrap>{caption}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary' }} noWrap>{caption}</Typography>
       </Tooltip>
     </>
   )
@@ -102,7 +102,7 @@ export function TrafficDistribution({ phase, distribution, allowedVolume = null,
       </Box>
     )
   } else if (phase === 'unavailable') {
-    body = <Typography variant='body2' color='text.secondary'>{t('postureTrafficUnavailable')}</Typography>
+    body = <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('postureTrafficUnavailable')}</Typography>
   } else {
     const d = distribution
     const blockedParts = [
@@ -184,9 +184,9 @@ export function TopServices({ phase, rows, total, volumeOf, onOpenService, onOpe
       </Box>
     )
   } else if (phase === 'unavailable') {
-    body = <Typography variant='body2' color='text.secondary'>{t('postureTrafficUnavailable')}</Typography>
+    body = <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('postureTrafficUnavailable')}</Typography>
   } else if (rows.length === 0) {
-    body = <Typography variant='body2' color='text.secondary' data-testid='services-empty'>{t('postureNoServices')}</Typography>
+    body = <Typography variant='body2' sx={{ color: 'text.secondary' }} data-testid='services-empty'>{t('postureNoServices')}</Typography>
   } else {
     body = (
       <Box sx={{ overflowX: 'auto' }}>
@@ -223,7 +223,7 @@ export function TopServices({ phase, rows, total, volumeOf, onOpenService, onOpe
                   <TableCell align='right'>{format.number(row.flows)}</TableCell>
                   <TableCell align='right' sx={{ whiteSpace: 'nowrap' }}>
                     {row.hits === null
-                      ? <Tooltip title={t('postureNoCounterHint')}><Typography variant='body2' color='text.secondary' component='span'>{t('postureNoCounter')}</Typography></Tooltip>
+                      ? <Tooltip title={t('postureNoCounterHint')}><Typography variant='body2' sx={{ color: 'text.secondary' }} component='span'>{t('postureNoCounter')}</Typography></Tooltip>
                       : format.number(row.hits)}
                   </TableCell>
                   {volumeOf && <TableCell align='right' sx={{ whiteSpace: 'nowrap' }} data-testid={`service-volume-${row.key}`}>{volumeText(volumeOf(row.tokens), 1)}</TableCell>}
@@ -239,7 +239,7 @@ export function TopServices({ phase, rows, total, volumeOf, onOpenService, onOpe
         </Table>
         {(onOpenAll || (total ?? 0) > rows.length) && (
           <Box data-testid='services-footer' sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1, pt: 1.25 }}>
-            {(total ?? 0) > rows.length && <Typography variant='caption' color='text.secondary'>{t('postureServicesShown', { shown: rows.length, total: total ?? 0 })}</Typography>}
+            {(total ?? 0) > rows.length && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('postureServicesShown', { shown: rows.length, total: total ?? 0 })}</Typography>}
             {onOpenAll && (
               <Link component='button' type='button' variant='caption' underline='hover' onClick={onOpenAll} data-testid='services-all' sx={{ ml: 'auto', display: 'inline-flex', alignItems: 'center', gap: 0.5, fontWeight: 600 }}>
                 {t('postureServicesAll')}

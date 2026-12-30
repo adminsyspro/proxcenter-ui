@@ -33,7 +33,7 @@ export async function runOkToStop(
   try {
     const endpoint = await resolveNodeSshEndpoint(conn, viaNode)
     console.log(`[${label}] ok-to-stop via SSH on ${safeLog(formatSshEndpoint(endpoint))}: ${safeLog(resolveSudo(command, false))}`)
-    const result = await executeSSH(connId, endpoint, command, 30_000, { readOnly: true })
+    const result = await executeSSH(connId, endpoint, command, 30_000, { op: "ceph.ok-to-stop", readOnly: true })
     if (!result.success) return { verdict: null, error: result.error || "ceph osd ok-to-stop failed" }
     const verdict = parseOkToStop(result.output)
     if (!verdict) return { verdict: null, error: "ceph osd ok-to-stop returned no verdict" }

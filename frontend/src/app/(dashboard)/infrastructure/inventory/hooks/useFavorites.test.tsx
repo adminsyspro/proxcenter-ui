@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
 import { renderHook, waitFor, act, cleanup } from '@testing-library/react'
 
 import { useFavorites } from './useFavorites'
@@ -6,7 +6,7 @@ import { useFavorites } from './useFavorites'
 const VM = { id: 'x', connId: 'conn-1', node: 'pve1', type: 'qemu', vmid: 100, name: 'web-01' }
 const VM_KEY = 'conn-1:pve1:qemu:100'
 
-let fetchSpy: ReturnType<typeof vi.spyOn>
+let fetchSpy: MockInstance<typeof fetch>
 
 beforeEach(() => {
   fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: any, init?: any) => {

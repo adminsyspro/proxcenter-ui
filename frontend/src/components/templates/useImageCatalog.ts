@@ -23,6 +23,9 @@ export type CatalogImage = CloudImage & {
   grants?: { tenantIds?: string[]; vdcIds?: string[] } | null
 }
 
+/** A row of the custom images: the form of the image knows the rest. */
+type StoredImage = Record<string, unknown> & { id: string; slug: string }
+
 export interface ImageGroup {
   key: string
   /** Distribution name for a group, image name for a custom one. */
@@ -143,10 +146,10 @@ export function useImageCatalog() {
   }, [filtered, vendors, isProviderTenant, t])
 
   /** The stored image behind an entry of the catalogue, null when it is gone. */
-  const customImage = async (image: CatalogImage): Promise<any> => {
-    const res = await fetch('/api/v1/templates/custom-images').then(r => r.json())
+  const customImage = async (image: CatalogImage) => {
+    const res: { data?: StoredImage[] } = await fetch('/api/v1/templates/custom-images').then(r => r.json())
 
-    return (res.data || []).find((ci: any) => ci.slug === image.slug) ?? null
+    return (res.data || []).find(ci => ci.slug === image.slug) ?? null
   }
 
   const remove = async (image: CatalogImage) => {
@@ -184,11 +187,33 @@ export function useImageCatalog() {
       } else {
         showToast(t('templates.catalog.refreshUpToDate'), 'info')
       }
-    } catch (e: any) {
-      showToast(t('templates.catalog.refreshFailed', { error: e?.message || String(e) }), 'error')
+    } catch (e: unknown) {
+      showToast(t('templates.catalog.refreshFailed', { error: e instanceof Error ? e.message : String(e) }), 'error')
     } finally {
       setRefreshing(false)
       fetchCatalog()
+    }
+  }
+
+  // Provider setting: nodes that sit behind a proxy re-signing TLS cannot
+  // verify the image servers. The switch is optimistic and rolls back when
+  // the save fails.
+  const setNodeTlsVerify = async (verify: boolean) => {
+    const previous = meta
+    setMeta(m => (m ? { ...m, nodeTlsVerify: verify } : m))
+    try {
+      const res = await fetch('/api/v1/templates/catalog/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nodeTlsVerify: verify }),
+      })
+      if (!res.ok) {
+        const json = await res.json().catch(() => null)
+        throw new Error(json?.error || `HTTP ${res.status}`)
+      }
+    } catch (e: unknown) {
+      setMeta(previous)
+      showToast(t('templates.catalog.nodeTlsVerifyFailed', { error: e instanceof Error ? e.message : String(e) }), 'error')
     }
   }
 
@@ -206,7 +231,7 @@ export function useImageCatalog() {
     : ''
 
   return {
-    loading, groups, vendors, meta, statusText, canRefresh, refreshing, refresh, remove, customImage, reload: fetchCatalog,
+    loading, groups, vendors, meta, statusText, canRefresh, refreshing, refresh, setNodeTlsVerify, remove, customImage, reload: fetchCatalog,
     search, setSearch, formatFilter, setFormatFilter,
   }
 }

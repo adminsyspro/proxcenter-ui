@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server'
 import { withAudit } from '@/lib/audit/withAudit'
 import { parsePoolCreate } from '@/lib/ceph/poolForm'
 import { denyIaasTenantCeph } from '@/lib/ceph/tenantGuard'
-import { cephConnection, checkCephWrite, NO_ONLINE_NODE, onlineCephNode, provisionError } from '@/lib/ceph/provisionRoute'
+import { cephConnection, checkCephWrite, NO_ONLINE_NODE, onlineCephNodes, provisionError } from '@/lib/ceph/provisionRoute'
+import { onCephNode } from '@/lib/ceph/cephNode'
 import { pveFetch } from '@/lib/proxmox/client'
 
 export const runtime = 'nodejs'
@@ -35,13 +36,14 @@ async function handlePost(req: Request, ctx: Ctx) {
     const parsed = parsePoolCreate(await req.json().catch(() => ({})))
     if (parsed.ok === false) return NextResponse.json({ error: parsed.error }, { status: 400 })
 
-    const node = await onlineCephNode(gate.conn)
-    if (!node) return NO_ONLINE_NODE()
+    const nodes = await onlineCephNodes(gate.conn)
+    if (nodes.length === 0) return NO_ONLINE_NODE()
 
-    const upid = await pveFetch<string>(gate.conn, `/nodes/${encodeURIComponent(node)}/ceph/pool`, {
+    // A node PVE refuses for want of ceph-mon has done nothing: the next one is asked.
+    const { node, value: upid } = await onCephNode(nodes, n => pveFetch<string>(gate.conn, `/nodes/${encodeURIComponent(n)}/ceph/pool`, {
       method: 'POST',
       body: new URLSearchParams(parsed.params),
-    })
+    }))
     return NextResponse.json({ data: { upid, node } })
   } catch (e: any) {
     return provisionError('pools', e, 'Failed to create the Ceph pool')

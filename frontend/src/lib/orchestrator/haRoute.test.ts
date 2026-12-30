@@ -116,3 +116,11 @@ describe('haOperationWithBody', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })
+
+describe('a body with two spellings of a field', () => {
+  it('is refused before the orchestrator is called', async () => {
+    const res = await callRoute(haOperationWithBody('/ha/sync-mode', 'PUT') as any, { method: 'PUT', body: { mode: 'availability', Mode: 'other' } })
+    expect(res.status).toBe(400)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})

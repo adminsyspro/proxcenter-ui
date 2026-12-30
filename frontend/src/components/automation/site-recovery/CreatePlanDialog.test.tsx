@@ -198,3 +198,24 @@ describe('CreatePlanDialog surfacing guests already in another plan', () => {
     expect(screen.queryByText(/Also in plan/)).not.toBeInTheDocument()
   })
 })
+
+describe('CreatePlanDialog with containers', () => {
+  it('names a nameless guest by its kind, from the source or the DR inventory', () => {
+    const ctJobs = [{ id: 'job-ct', name: 'Containers', storage_engine: 'rbd', source_cluster: 'src', target_cluster: 'dst', vmid_prefix: 8, vm_ids: [9920, 9921], vm_names: ['', ''] }] as unknown as ReplicationJob[]
+    renderWithProviders(
+      <CreatePlanDialog open onClose={vi.fn()} onSubmit={vi.fn()} connections={connections} jobs={ctJobs} vmTypesByConn={{ src: { 9920: 'lxc' }, dst: { 89921: 'lxc' } }} />,
+    )
+
+    expect(screen.getByRole('checkbox', { name: 'CT 9920 (9920) · Containers' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'CT 9921 (9921) · Containers' })).toBeInTheDocument()
+  })
+
+  it('names a nameless guest of an edited plan by its kind when its job is gone', () => {
+    const edited = { id: 'plan-ct', name: 'CT plan', description: '', status: 'ready', source_cluster: 'src', target_cluster: 'dst', vms: [{ vm_id: 9922, replication_job_id: 'job-gone' }] } as unknown as RecoveryPlan
+    renderWithProviders(
+      <CreatePlanDialog open onClose={vi.fn()} onSubmit={vi.fn()} connections={connections} jobs={jobs} plan={edited} vmTypesByConn={{ src: { 9922: 'lxc' } }} />,
+    )
+
+    expect(screen.getByText('CT 9922 · job-gone')).toBeInTheDocument()
+  })
+})

@@ -33,6 +33,24 @@ describe('where the orchestrator answers', () => {
     expect(ORCHESTRATOR_URL).not.toContain('8080')
   })
 
+  // ui#1559: port 1 is on fetch's list of bad ports. fetch refused it before
+  // any connection, with no error code, so executeSSH read the failure as a
+  // lost response and never fell back to its own SSH connection.
+  it('refuses the connection like a closed port, which fetch does not block', async () => {
+    const { ORCHESTRATOR_URL } = await load({ ORCHESTRATOR_URL: undefined, NODE_ENV: 'production' })
+    const { isOrchestratorNotReachedError } = await import('@/lib/ssh/exec')
+    const error = await fetch(`${ORCHESTRATOR_URL}/api/v1/ssh/exec`, { method: 'POST' }).then(() => null, (e: unknown) => e)
+
+    expect((error as { cause?: { code?: string } })?.cause?.code).toBe('ECONNREFUSED')
+    expect(isOrchestratorNotReachedError(error)).toBe(true)
+  })
+
+  it('says whether an orchestrator is configured', async () => {
+    expect((await load({ ORCHESTRATOR_URL: undefined, NODE_ENV: 'production' })).hasOrchestrator()).toBe(false)
+    expect((await load({ ORCHESTRATOR_URL: 'http://orchestrator:8080', NODE_ENV: 'production' })).hasOrchestrator()).toBe(true)
+    expect((await load({ ORCHESTRATOR_URL: undefined, NODE_ENV: 'development' })).hasOrchestrator()).toBe(true)
+  })
+
   it('stays the local orchestrator of a development server', async () => {
     const { ORCHESTRATOR_URL } = await load({ ORCHESTRATOR_URL: undefined, NODE_ENV: 'development' })
 

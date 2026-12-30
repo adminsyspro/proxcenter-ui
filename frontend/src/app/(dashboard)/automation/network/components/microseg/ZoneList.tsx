@@ -197,7 +197,7 @@ export default function ZoneList({ connectionId, clusterIds, zones, flows, tagPr
   return (
     <Box component='section' aria-label={t('zonesTitle')}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-        <Typography variant='subtitle1' fontWeight={600}>{t('zonesTitle')}</Typography>
+        <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>{t('zonesTitle')}</Typography>
         {/* "+" right of the title: no card spends a grid cell on it. */}
         <WriteTip title={t('addZone')}>
           <IconButton size='small' color='primary' aria-label={t('addZone')} data-testid='new-zone-button' onClick={onAdd} disabled={!canWrite}>
@@ -225,8 +225,8 @@ export default function ZoneList({ connectionId, clusterIds, zones, flows, tagPr
           </SlotActions>
         )}
       </Box>
-      {items.length === 0 && <Typography color='text.secondary' sx={{ pb: 1.5 }}>{t('zonesEmpty')}</Typography>}
-      {items.length > 0 && shown.length === 0 && <Typography color='text.secondary' sx={{ pb: 1.5 }}>{t('zonesNoMatch')}</Typography>}
+      {items.length === 0 && <Typography sx={{ color: 'text.secondary', pb: 1.5 }}>{t('zonesEmpty')}</Typography>}
+      {items.length > 0 && shown.length === 0 && <Typography sx={{ color: 'text.secondary', pb: 1.5 }}>{t('zonesNoMatch')}</Typography>}
       {layout === 'rows' && shown.length > 0 ? (
         // As rows: the header of the columns, then each zone with its details opened below it; scrolls sideways when narrow.
         <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, overflowX: 'auto', bgcolor: 'background.paper' }}>

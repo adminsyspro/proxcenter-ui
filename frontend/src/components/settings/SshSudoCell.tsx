@@ -23,7 +23,8 @@ export function sudoMode(conn: SshSudoConnection | null | undefined): SudoMode {
 }
 
 const LOOK: Record<Exclude<SudoMode, 'none'>, { color: 'default' | 'success' | 'warning'; icon: string }> = {
-  root: { color: 'default', icon: 'ri-user-star-line' },
+  // Works, but gives ProxCenter full control of the nodes: a restricted account is recommended.
+  root: { color: 'warning', icon: 'ri-user-star-line' },
   sudo: { color: 'success', icon: 'ri-shield-check-line' },
   plain: { color: 'warning', icon: 'ri-error-warning-line' },
 }

@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup, fireEvent } from '@testing-library/react'
 import { renderWithProviders } from '@/__tests__/setup/renderWithProviders'
+import { withWindowWidth } from '@/__tests__/setup/viewport'
 import VmsTable from '@/components/VmsTable'
 import { vmRowsFixture } from '@/__tests__/fixtures/vmRows'
 
@@ -37,6 +38,9 @@ const rows = [
 function rowIndex(container: HTMLElement, name: string): number {
   return [...container.querySelectorAll('.MuiDataGrid-row')].findIndex(r => r.textContent?.includes(name))
 }
+
+// Desktop: from `lg` up, short of the `xl` the trend columns wait for.
+withWindowWidth(1280)
 
 describe('VmsTable - Tags column sorting (#937)', () => {
   it('orders the tagged rows alphabetically on the joined tags, both directions', () => {

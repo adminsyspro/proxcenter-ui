@@ -4,15 +4,19 @@ const checkPermissionMock = vi.fn<(...a: any[]) => Promise<any>>()
 const getCurrentTenantIdMock = vi.fn<() => Promise<string>>()
 const findManyMock = vi.fn<(...a: any[]) => Promise<any[]>>()
 const getEffectiveCatalogMock = vi.fn<() => Promise<any>>()
+const rbacScopeMock = vi.fn<() => Promise<any>>()
 const isBuiltInCatalogHiddenMock = vi.fn<(tenantId: string) => Promise<boolean>>()
 
 vi.mock('@/lib/api-tokens/routeGuard', () => ({ withPublicApiGuard: (_id: string, handler: any) => handler }))
 vi.mock('@/lib/rbac', () => ({
   checkPermission: (...a: any[]) => checkPermissionMock(...a),
-  PERMISSIONS: { VM_VIEW: 'vm.view' },
+  getCurrentRbacInfraScope: () => rbacScopeMock(),
+  mayHaveVisibleGuests: (scope: any, id: string) => scope.fullConnections.has(id),
+  PERMISSIONS: { VM_VIEW: 'vm.view', VM_CREATE: 'vm.create' },
 }))
 vi.mock('@/lib/tenant', () => ({
   getCurrentTenantId: () => getCurrentTenantIdMock(),
+  getTenantConnectionIds: async () => new Set(['prod', 'dr']),
   DEFAULT_TENANT_ID: 'default',
 }))
 vi.mock('@/lib/db/prisma', () => ({
@@ -47,6 +51,7 @@ const img = (slug: string, vendor: string) => ({
 beforeEach(() => {
   checkPermissionMock.mockReset().mockResolvedValue(null)
   getCurrentTenantIdMock.mockReset().mockResolvedValue('default')
+  rbacScopeMock.mockReset().mockResolvedValue(null)
   findManyMock.mockReset().mockResolvedValue([])
   isBuiltInCatalogHiddenMock.mockReset().mockResolvedValue(false)
   getEffectiveCatalogMock.mockReset().mockResolvedValue({
@@ -57,6 +62,26 @@ beforeEach(() => {
 })
 
 describe('GET /api/v1/templates/catalog', () => {
+  it('names the clusters holding a volume image among those of the caller only', async () => {
+    findManyMock.mockResolvedValue([{
+      ...img('golden', 'custom'), id: 'i1', tenantId: 'default', tags: null, sourceType: 'volume', volumeId: 'local:import/golden.qcow2',
+      sourceConnectionId: 'prod', extraLocations: [{ connectionId: 'dr' }, { connectionId: 'elsewhere' }],
+    }, { ...img('by-url', 'custom'), id: 'i2', tenantId: 'default', tags: null, sourceType: 'url' }])
+    const cards = async () => (await (await GET(new Request('http://localhost/api/v1/templates/catalog?vendor=custom'))).json()).data.images
+
+    expect((await cards()).map((i: any) => i.connectionIds)).toEqual([['prod', 'dr'], undefined])
+    rbacScopeMock.mockResolvedValue({ fullConnections: new Set(['dr']) })
+    expect((await cards())[0].connectionIds).toEqual(['dr'])
+  })
+
+  it('names the volume of an image to those who deploy only', async () => {
+    findManyMock.mockResolvedValue([{ id: 'c1', slug: 'golden', name: 'Golden', vendor: 'custom', tenantId: 'default', sourceType: 'volume', volumeId: 'ceph:vm-9000-disk-0', sourceConnectionId: 'prod', extraLocations: [], tags: null }])
+    const volume = async () => (await (await GET(new Request('http://x/api/v1/templates/catalog?vendor=custom'))).json()).data.images[0].volumeId
+    expect(await volume()).toBe('ceph:vm-9000-disk-0')
+    checkPermissionMock.mockImplementation(async permission => (permission === 'vm.create' ? new Response(null, { status: 403 }) : null))
+    expect(await volume()).toBeNull()
+  })
+
   it('serves the effective catalog with its meta block and built-in flags', async () => {
     const res = await GET(new Request('http://localhost/api/v1/templates/catalog'))
     expect(res.status).toBe(200)

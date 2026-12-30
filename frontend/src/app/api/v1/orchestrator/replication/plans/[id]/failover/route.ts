@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 
 import { replicationErrorResponse } from '@/lib/orchestrator/replicationError'
+import { PLAN_FAILOVER } from "@/lib/orchestrator/bodyShapes"
 import { getOrchestratorClient } from "@/lib/orchestrator/client"
+import { readKnownFields } from "@/lib/orchestrator/requestBody"
 import { checkPlanTenantScope } from "@/lib/orchestrator/planTenantScope"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -19,7 +21,11 @@ async function handlePost(request: NextRequest, { params }: { params: Promise<{ 
 
     if (scopeDenied) return scopeDenied
 
-    const body = await request.json().catch(() => undefined)
+    // The body is optional.
+    const raw = await request.json().catch(() => undefined)
+    const read = raw ? readKnownFields(raw, PLAN_FAILOVER) : { body: undefined }
+    if ('response' in read) return read.response
+    const { body } = read
     const response = await getOrchestratorClient().executeFailover(id, body)
 
     return NextResponse.json(response.data)

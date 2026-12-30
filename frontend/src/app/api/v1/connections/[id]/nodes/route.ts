@@ -70,17 +70,15 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const conn = await getConnectionById(id)
 
   // ManagedHost rows follow the connection owner's tenant (see lib/connections/
-  // assignment.ts). When the provider visits an MSP-owned connection, write
-  // through the global client with the owner's tenantId so the visit never
-  // creates default-owned rows that would collide with the MSP tenant's own
-  // upserts on the [connectionId, node] unique key.
-  const crossTenantView =
-    tenantId === DEFAULT_TENANT_ID &&
-    (conn.tenantId ?? DEFAULT_TENANT_ID) !== DEFAULT_TENANT_ID
+  // assignment.ts). A caller of another tenant (the provider on an MSP-owned
+  // connection, a vDC tenant on the provider's) writes through the global
+  // client with the owner's tenantId, so the visit never creates rows of its
+  // own that would collide with the owner's upserts on the
+  // [connectionId, node] unique key.
+  const ownerTenantId = conn.tenantId ?? DEFAULT_TENANT_ID
+  const crossTenantView = tenantId !== ownerTenantId
   const hostDb = crossTenantView ? globalPrisma : prisma
-  const hostTenant: { tenantId?: string } = crossTenantView
-    ? { tenantId: conn.tenantId }
-    : {}
+  const hostTenant: { tenantId?: string } = crossTenantView ? { tenantId: ownerTenantId } : {}
 
   // Fetch nodes and cluster resources in parallel (for maintenance hastate)
   const [nodes, clusterResources] = await Promise.all([

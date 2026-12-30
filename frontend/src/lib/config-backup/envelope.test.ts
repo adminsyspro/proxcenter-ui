@@ -41,4 +41,11 @@ describe('backup envelope', () => {
 
     await expect(openBackup(JSON.stringify(raw), 'correct horse battery')).rejects.toMatchObject({ code: 'wrong-passphrase' })
   })
+
+  it('rejects a file whose auth tag was truncated, whatever the Node version', async () => {
+    const raw = JSON.parse(await sealBackup(payload, 'correct horse battery', '1.4.12'))
+    raw.tag = Buffer.from(raw.tag, 'base64').subarray(0, 4).toString('base64')
+
+    await expect(openBackup(JSON.stringify(raw), 'correct horse battery')).rejects.toMatchObject({ code: 'wrong-passphrase' })
+  })
 })

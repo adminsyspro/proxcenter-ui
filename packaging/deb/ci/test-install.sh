@@ -87,6 +87,31 @@ if [ "$EDITION" = enterprise ]; then
   '
   grep -qx 'ORCHESTRATOR_URL=http://127.0.0.1:980' /etc/proxcenter/enterprise.env
   echo "frontend: wired to the orchestrator"
+  # Kubernetes cluster deployment, with the settings of the unit: talosctl
+  # runs, and tofu init takes every provider of the mirror, which the
+  # configuration of the package forbids to fetch from the registry.
+  unit_env() { systemctl show -p Environment --value proxcenter-orchestrator | tr ' ' '\n' | sed -n "s/^$1=//p"; }
+  tofurc="$(unit_env TF_CLI_CONFIG_FILE)"
+  tofu="$(unit_env PROXCENTER_PROVISIONING_TOFU_BIN)"
+  talosctl="$(unit_env PROXCENTER_PROVISIONING_TALOSCTL_BIN)"
+  test -d "$(unit_env PROXCENTER_PROVISIONING_DATA_DIR)"
+  "$talosctl" version --client >/dev/null
+  mirror=/usr/lib/proxcenter/orchestrator/provisioning/mirror/registry.opentofu.org
+  module="$(mktemp -d)"
+  {
+    echo 'terraform {'
+    echo '  required_providers {'
+    for p in "$mirror"/*/*; do
+      echo "    $(basename "$p") = { source = \"$(basename "$(dirname "$p")")/$(basename "$p")\" }"
+    done
+    echo '  }'
+    echo '}'
+  } > "$module/main.tf"
+  chown -R proxcenter "$module"
+  runuser -u proxcenter -- env TF_CLI_CONFIG_FILE="$tofurc" "$tofu" -chdir="$module" init -backend=false -input=false -no-color \
+    | grep -c 'Installed ' | grep -qx "$(find "$mirror" -mindepth 2 -maxdepth 2 -type d | wc -l)"
+  rm -rf "$module"
+  echo "provisioning: talosctl runs, tofu installs the $(find "$mirror" -mindepth 2 -maxdepth 2 -type d | wc -l) mirrored providers"
 else
   # Community has no orchestrator: nothing may be asked of the host ports a
   # container install would use.
@@ -152,6 +177,70 @@ apt-get install -y -q --no-install-recommends "${debs[@]}"
 healthy
 for u in $units; do systemctl is-enabled -q "$u"; done
 echo "services back, enabled"
+
+echo "== the local PostgreSQL can be replaced by the client alone"
+# A server that uses a dedicated PostgreSQL installs postgresql-client and
+# removes the local server: apt must not take ProxCenter with it.
+mapfile -t local_pg < <(dpkg-query -W -f '${Package}-\n' postgresql 'postgresql-[0-9]*')
+if apt-get -s install postgresql-client "${local_pg[@]}" | grep '^Remv proxcenter'; then
+  echo "removing the local PostgreSQL removes ProxCenter" >&2; exit 1
+fi
+echo "local PostgreSQL replaceable by postgresql-client"
+
+echo "== the local database is reached through its Unix socket"
+grep -q '^DATABASE_URL=.*[?&]host=/var/run/postgresql' /etc/proxcenter/proxcenter.env
+grep -q '^PROXCENTER_DATABASE_DSN=.*[?&]host=/var/run/postgresql' /etc/proxcenter/proxcenter.env
+echo "socket in both connection strings"
+
+echo "== an account squatting the database port gets nothing"
+# The local PostgreSQL is down and another account listens on its TCP port:
+# the services must not connect to it, and the guard refuses a TCP string
+# that names it.
+# shellcheck disable=SC2086
+systemctl stop $units
+systemctl stop postgresql 'postgresql@*'
+hits=/tmp/squat-hits
+: > "$hits"
+chmod 0666 "$hits"
+runuser -u nobody -- "$NODE" -e '
+  const fs = require("fs")
+  require("net").createServer(s => { fs.appendFileSync(process.argv[1], "x"); s.destroy() }).listen(5432, "127.0.0.1")
+' "$hits" &
+squatter=$!
+for _ in $(seq 1 30); do
+  [ -n "$(ss -Hltn 'sport = :5432')" ] && break
+  sleep 1
+done
+if systemctl start proxcenter-frontend; then
+  echo "proxcenter-frontend started without its database" >&2; exit 1
+fi
+if [ "$EDITION" = enterprise ]; then
+  # Type=simple: it starts, then fails to reach the database.
+  systemctl start proxcenter-orchestrator || true
+  sleep 10
+fi
+# shellcheck disable=SC2086
+systemctl stop $units
+# shellcheck disable=SC2086
+systemctl reset-failed $units
+if [ -s "$hits" ]; then
+  echo "a service connected to the account squatting 5432" >&2; exit 1
+fi
+if runuser -u proxcenter -- env DATABASE_URL='postgresql://proxcenter:x@127.0.0.1:5432/proxcenter' \
+    /usr/lib/proxcenter/frontend/bin/database-guard DATABASE_URL 2> /tmp/guard.err; then
+  echo "database-guard let a TCP string reach the account squatting 5432" >&2; exit 1
+fi
+grep -q 'not by PostgreSQL' /tmp/guard.err
+echo "squatter: no connection, guard: refused"
+kill "$squatter"
+wait "$squatter" || true
+systemctl start postgresql
+runuser -u proxcenter -- env DATABASE_URL='postgresql://proxcenter:x@127.0.0.1:5432/proxcenter' \
+  /usr/lib/proxcenter/frontend/bin/database-guard DATABASE_URL
+echo "guard: PostgreSQL accepted"
+# shellcheck disable=SC2086
+systemctl start $units
+healthy
 
 echo "== clean stop"
 # shellcheck disable=SC2086

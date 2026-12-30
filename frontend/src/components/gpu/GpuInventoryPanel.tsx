@@ -106,7 +106,7 @@ export function CapacityTiles({ capacity }: { capacity: GpuCapacity }) {
     <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 1.5 }}>
       {tiles.map(tile => (
         <Box key={tile.key} data-testid={`gpu-tile-${tile.key}`} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, px: 2, py: 1.25 }}>
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{tile.label}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{tile.label}</Typography>
           <Typography variant='h5' sx={{ fontWeight: 700, color: tile.color }}>{tile.value}</Typography>
         </Box>
       ))}
@@ -126,7 +126,7 @@ export type CapacityRow = { key: string; label: string; glyph: React.ReactNode; 
 
 export function CapacityTable({ rows, nameHeader }: { rows: CapacityRow[]; nameHeader: string }) {
   const t = useTranslations()
-  const head = { variant: 'caption' as const, color: 'text.secondary', sx: { fontWeight: 600 } }
+  const head = { variant: 'caption' as const, sx: { color: 'text.secondary', fontWeight: 600 } }
   return (
     <Box>
       <Box sx={{ display: 'grid', gridTemplateColumns: CAPACITY_COLUMNS, gap: 1.5, px: 2, py: 0.75, borderBottom: 1, borderColor: 'divider' }}>
@@ -142,7 +142,7 @@ export function CapacityTable({ rows, nameHeader }: { rows: CapacityRow[]; nameH
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
             {row.glyph}
             <Typography variant='body2' sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.label}</Typography>
-            {row.note && <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>{row.note}</Typography>}
+            {row.note && <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>{row.note}</Typography>}
           </Box>
           <Typography variant='body2'>{row.capacity?.total ?? '-'}</Typography>
           <Typography variant='body2'>{row.capacity?.allocated ?? '-'}</Typography>
@@ -186,7 +186,7 @@ export function Pager({ count, pager }: { count: number; pager: ReturnType<typeo
 function DetailLine({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: '220px minmax(0, 1fr)', gap: 1.5, py: 0.25 }}>
-      <Typography variant='caption' color='text.secondary'>{label}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary' }}>{label}</Typography>
       <Typography variant='body2' component='div' sx={{ whiteSpace: 'normal' }}>{children}</Typography>
     </Box>
   )
@@ -233,7 +233,7 @@ function DeviceRow({ device, showNode, showCluster }: { device: GpuReportDevice;
             <Typography variant='body2' sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{device.node}</Typography>
           </Box>
         )}
-        <Typography variant='body2' color='text.secondary'>{device.id}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{device.id}</Typography>
         <Typography variant='body2' sx={{ color: STATUS_COLORS[status], fontWeight: 600 }}>{t(`gpu.status.${status}`)}</Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
           {first ? (
@@ -242,11 +242,11 @@ function DeviceRow({ device, showNode, showCluster }: { device: GpuReportDevice;
               <Typography variant='body2' sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {first.hidden ? t('gpu.hiddenVm') : first.vmName}
               </Typography>
-              {!first.hidden && <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>#{first.vmid}</Typography>}
-              {device.vms.length > 1 && <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>+{device.vms.length - 1}</Typography>}
+              {!first.hidden && <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>#{first.vmid}</Typography>}
+              {device.vms.length > 1 && <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>+{device.vms.length - 1}</Typography>}
             </>
           ) : (
-            <Typography variant='body2' color='text.secondary'>-</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>-</Typography>
           )}
         </Box>
       </Box>
@@ -268,8 +268,8 @@ function DeviceRow({ device, showNode, showCluster }: { device: GpuReportDevice;
                   <Box key={i} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
                     <GuestGlyph status={v.vmStatus} dotBorder={dotBorder} />
                     <span>{v.hidden ? t('gpu.hiddenVm') : `${v.vmName} #${v.vmid}${v.template ? ` (${t('gpu.template')})` : ''}`}</span>
-                    {v.hostpci && <Typography variant='caption' color='text.secondary'>{v.hostpci}</Typography>}
-                    {v.mdev && <Typography variant='caption' color='text.secondary'>{t('gpu.mdevType', { type: v.mdev })}</Typography>}
+                    {v.hostpci && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{v.hostpci}</Typography>}
+                    {v.mdev && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('gpu.mdevType', { type: v.mdev })}</Typography>}
                   </Box>
                 ))}
           </DetailLine>
@@ -287,7 +287,7 @@ function deviceColumns(showNode: boolean, showCluster: boolean) {
 export function DeviceList({ devices, showNode, showCluster }: { devices: GpuReportDevice[]; showNode: boolean; showCluster: boolean }) {
   const t = useTranslations()
   const { rows, pagination } = usePaged(devices)
-  const head = { variant: 'caption' as const, color: 'text.secondary', sx: { fontWeight: 600 } }
+  const head = { variant: 'caption' as const, sx: { color: 'text.secondary', fontWeight: 600 } }
   return (
     <Box>
       <Box sx={{ display: 'grid', gridTemplateColumns: deviceColumns(showNode, showCluster), gap: 1.5, px: 1, py: 0.75, borderBottom: 1, borderColor: 'divider' }}>
@@ -317,7 +317,7 @@ export function AllocationList({ allocations, showNode, showCluster }: { allocat
   const dotBorder = theme.palette.background.paper
   const { rows, pagination } = usePaged(allocations)
   const columns = allocationColumns(showNode, showCluster)
-  const head = { variant: 'caption' as const, color: 'text.secondary', sx: { fontWeight: 600 } }
+  const head = { variant: 'caption' as const, sx: { color: 'text.secondary', fontWeight: 600 } }
   return (
     <Box>
       <Box sx={{ display: 'grid', gridTemplateColumns: columns, gap: 1.5, px: 2, py: 0.75, borderBottom: 1, borderColor: 'divider' }}>
@@ -335,7 +335,7 @@ export function AllocationList({ allocations, showNode, showCluster }: { allocat
             <Typography variant='body2' sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {a.hidden ? t('gpu.hiddenVm') : a.vmName}
             </Typography>
-            {!a.hidden && <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>#{a.vmid}</Typography>}
+            {!a.hidden && <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>#{a.vmid}</Typography>}
           </Box>
           {showCluster && (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
@@ -354,9 +354,9 @@ export function AllocationList({ allocations, showNode, showCluster }: { allocat
             <Typography variant='body2' title={`${deviceLabel(a)}${a.pciId ? ` (${a.pciId})` : ''}`} sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {a.deviceName || deviceLabel(a)}{a.pciId ? ` (${a.pciId})` : ''}
             </Typography>
-            {a.mdev && <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>{t('gpu.mdevType', { type: a.mdev })}</Typography>}
+            {a.mdev && <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>{t('gpu.mdevType', { type: a.mdev })}</Typography>}
           </Box>
-          <Typography variant='body2' color='text.secondary'>{a.hostpci ?? '-'}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>{a.hostpci ?? '-'}</Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
             <i className={a.via === 'mapping' ? 'ri-links-line' : 'ri-route-line'} style={{ fontSize: '0.9286rem', flexShrink: 0, opacity: 0.8 }} />
             <Typography variant='body2' sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -442,7 +442,7 @@ export default function GpuInventoryPanel({ connId, node }: { connId?: string | 
           {allocations.length ? (
             <AllocationList allocations={allocations} showNode={showNode} showCluster={showCluster} />
           ) : (
-            <Typography variant='body2' color='text.secondary' sx={{ px: 2, py: 3, textAlign: 'center' }}>{t('gpu.emptyTenant')}</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary', px: 2, py: 3, textAlign: 'center' }}>{t('gpu.emptyTenant')}</Typography>
           )}
         </Section>
       </Box>
@@ -474,7 +474,7 @@ export default function GpuInventoryPanel({ connId, node }: { connId?: string | 
         {devices.length ? (
           <DeviceList devices={devices} showNode={showNode} showCluster={showCluster} />
         ) : (
-          <Typography variant='body2' color='text.secondary' sx={{ px: 2, py: 3, textAlign: 'center' }}>
+          <Typography variant='body2' sx={{ color: 'text.secondary', px: 2, py: 3, textAlign: 'center' }}>
             {t('gpu.emptyInfra')}{hiddenConsoles ? ` ${t('gpu.emptyConsolesHidden', { count: hiddenConsoles })}` : ''}
           </Typography>
         )}
@@ -484,7 +484,7 @@ export default function GpuInventoryPanel({ connId, node }: { connId?: string | 
         {allocations.length ? (
           <AllocationList allocations={allocations} showNode={showNode} showCluster={showCluster} />
         ) : (
-          <Typography variant='body2' color='text.secondary' sx={{ px: 2, py: 3, textAlign: 'center' }}>{t('gpu.emptyAllocations')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary', px: 2, py: 3, textAlign: 'center' }}>{t('gpu.emptyAllocations')}</Typography>
         )}
       </Section>
     </Box>

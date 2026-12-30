@@ -6,7 +6,7 @@ import { getConnectionById, isConnectionNotFoundError } from "@/lib/connections/
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { denyIaasTenantCeph } from "@/lib/ceph/tenantGuard"
 import { assertNodeName } from "@/lib/ssh/validate"
-import { pickOnlineNode } from "@/lib/ceph/nodeNoout"
+import { pickCephNode } from "@/lib/ceph/cephNode"
 import { clientOkToStopPayload } from "@/lib/ceph/okToStopClient"
 import { runOkToStopApi } from "@/lib/ceph/okToStopApi"
 
@@ -52,7 +52,7 @@ export async function POST(_req: Request, ctx: Ctx) {
     if (!clusterStatus.some(r => r?.type === "node" && r.name === safeNode)) {
       return NextResponse.json({ error: "Node not found in this connection" }, { status: 404 })
     }
-    const viaNode = pickOnlineNode(clusterStatus, safeNode) ?? safeNode
+    const viaNode = (await pickCephNode(conn, clusterStatus, safeNode)) ?? safeNode
     const check = await runOkToStopApi(conn, viaNode, osd, "ceph/osd")
 
     return NextResponse.json({ data: clientOkToStopPayload(check, [osd], "ceph/osd") })

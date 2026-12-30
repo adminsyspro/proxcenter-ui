@@ -88,7 +88,7 @@ function truncate(value: string, max: number): string {
  * unless a harmless suffix says otherwise; the AI field names are listed as
  * well so the rule reads as intended even if the suffix rule changes.
  */
-const SENSITIVE_KEY = /pass(word|wd|phrase)?|secret|token|api[_-]?key|private[_-]?key|key[_-]?pem|hmac|credential|authorization|cookie|otp|^(openai|anthropic)Key$|key(_?enc|_?encrypted)?$/i
+const SENSITIVE_KEY = /pass(word|wd|phrase)?|secret|token|api[_-]?key|private[_-]?key|key[_-]?pem|hmac|credential|authorization|cookie|otp|^(openai|anthropic)Key$|key(_?enc|_?encrypted)?$|^(kube|talos)config$/i
 // A Ceph client keyring, sent to a cluster storage (roadmap#202).
 const KEYRING_KEY = /keyring/i
 const HARMLESS_SUFFIX = /(id|name|prefix|method|type|enabled|count|ttl|expires?(at)?|scopes?|path|file|algo(rithm)?|fingerprint|size|bits|length|check)$/i
@@ -97,7 +97,17 @@ const HARMLESS_KEY_NAME = /^(key|keys|setting_?key|cache_?key|primary_?key|forei
 
 export const REDACTED = '[redacted]'
 
+/**
+ * Whole documents a request may carry (a YAML to apply, Helm values): a Secret
+ * or a password pasted in one would otherwise land in the audit log as typed.
+ */
+const DOCUMENT_KEY = /^(yaml|manifest|values|values_?yaml|values_?content)$/i
+
+/** A secret whose name ends in "id": a Vault AppRole secret_id logs in with the role_id. */
+const SECRET_ID_KEY = /secret[_-]?id$/i
+
 export function isSensitiveKey(key: string): boolean {
+  if (DOCUMENT_KEY.test(key) || SECRET_ID_KEY.test(key)) return true
   if (HARMLESS_KEY_NAME.test(key)) return false
   return (SENSITIVE_KEY.test(key) || KEYRING_KEY.test(key)) && !HARMLESS_SUFFIX.test(key)
 }

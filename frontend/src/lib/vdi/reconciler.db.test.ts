@@ -780,7 +780,7 @@ describe('a desktop prepared for RDP before its first user', () => {
       const clone = async () => {
         const f = servers({ cloneDesktop: vi.fn(async () => { throw new Error('clone failed') }) })
         await runVdiPass(f.deps)
-        return failures(f.deps).map(e => [e.errorMessage, 'server' in e.details ? e.details.server : undefined])
+        return failures(f.deps).map(e => [e.errorMessage, e.details && 'server' in e.details ? e.details.server : undefined])
       }
       await appsPool()
       expect(await clone()).toEqual([['clone_failed', true]])

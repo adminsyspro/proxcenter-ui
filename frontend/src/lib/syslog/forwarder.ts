@@ -65,8 +65,42 @@ export const _impl = {
   now: () => Date.now(),
 }
 
+/** Docker and Podman name a container after the first 12 hex digits of its id. */
+const CONTAINER_ID_RE = /^[0-9a-f]{12}$/
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', '::'])
+
+function publicHostOf(url: string | undefined): string {
+  if (!url) return ''
+  try {
+    const host = new URL(url).hostname.replace(/^\[(.*)\]$/, '$1').toLowerCase()
+    return LOOPBACK_HOSTS.has(host) ? '' : host
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * The name sent when a destination leaves its hostname empty. Inside the
+ * Enterprise stack the container hostname is its id, which says nothing to a
+ * SIEM and changes on every upgrade: the address users reach ProxCenter at
+ * (APP_URL, then NEXTAUTH_URL) is used instead. Any other machine name is
+ * kept, which is what the HA stack needs (host network, one name per node).
+ */
+export function defaultSyslogHostname(
+  machineName: string = os.hostname(),
+  env: Record<string, string | undefined> = process.env,
+): string {
+  if (!CONTAINER_ID_RE.test(machineName)) return machineName
+  return publicHostOf(env.APP_URL) || publicHostOf(env.NEXTAUTH_URL) || machineName
+}
+
 export function formatContext(): FormatContext {
-  return { hostname: os.hostname(), pid: process.pid }
+  return { hostname: defaultSyslogHostname(), pid: process.pid }
+}
+
+/** The context of one destination: its own hostname wins over the automatic one. */
+export function destinationContext(dest: SyslogDestination, base: FormatContext): FormatContext {
+  return dest.hostname ? { ...base, hostname: dest.hostname } : base
 }
 
 // ---- configuration ---------------------------------------------------------
@@ -184,7 +218,7 @@ export async function forwardAuditEvent(evt: SyslogAuditEvent): Promise<void> {
 
     const ctx = formatContext()
     for (const dest of targets) {
-      senderFor(dest).send(formatSyslogMessage(evt, dest, ctx))
+      senderFor(dest).send(formatSyslogMessage(evt, dest, destinationContext(dest, ctx)))
     }
   } catch (err) {
     const reg = registry()
@@ -222,7 +256,7 @@ export async function testSyslogDestination(
   dest: SyslogDestination,
   actor: { userId?: string | null; userEmail?: string | null },
 ): Promise<SendOnceResult & { message: string }> {
-  const message = formatSyslogMessage(testEvent(dest, actor), dest, formatContext())
+  const message = formatSyslogMessage(testEvent(dest, actor), dest, destinationContext(dest, formatContext()))
   const result = await sendOnce(dest, message)
   return { ...result, message }
 }

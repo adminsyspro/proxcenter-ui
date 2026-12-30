@@ -57,12 +57,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   const body = await readBody(req, AppConnectRequest)
   if (!body) return brokerError('invalid_input', 400)
   const { appId, takeover, replaces, passwordFor } = body
-  const app = appId === undefined ? null : theirs.find(a => a.id === appId)
-  if (app === undefined) return brokerError('not_found', 404)
+  const wanted = appId === undefined ? null : theirs.find(a => a.id === appId)
+  if (wanted === undefined) return brokerError('not_found', 404)
+  const app: OpenableApp | null = wanted
   const { pool } = theirs[0]
   if (pool.desktopNetworks.length === 0) return brokerError('pool_networks_missing', 409)
 
   // Nothing is reserved for somebody who cannot sign in, or has not typed a password.
+  if (pool.domainId === null) throw new Error(`the pool of applications ${pool.id} has no domain`)
   const signIn = await ownAccount(pool.domainId, actor, passwordFor, signal)
   if (signIn.ok === false) return signIn.answer
   const { own } = signIn

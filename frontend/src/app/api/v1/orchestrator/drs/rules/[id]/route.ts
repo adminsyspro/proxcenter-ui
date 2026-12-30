@@ -1,7 +1,9 @@
 // src/app/api/v1/orchestrator/drs/rules/[id]/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 
+import { DRS_RULE_UPDATE } from '@/lib/orchestrator/bodyShapes'
 import { getOrchestratorClient } from '@/lib/orchestrator/client'
+import { readKnownFields } from '@/lib/orchestrator/requestBody'
 import { isTenantRuleConnection, mayActOnDrsRule } from '@/lib/orchestrator/drsRuleScope'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { withAudit } from '@/lib/audit/withAudit'
@@ -22,18 +24,19 @@ async function handlePut(request: NextRequest, { params }: RouteParams) {
     const client = getOrchestratorClient()
     if (!client) return NextResponse.json({ error: 'Orchestrator not configured' }, { status: 503 })
 
-    if (!(await mayActOnDrsRule(client, id))) {
+    if (!(await mayActOnDrsRule(client, id, PERMISSIONS.AUTOMATION_MANAGE))) {
       return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
     }
 
-    const body = await request.json()
-    const rule: any = { ...body }
+    const read = readKnownFields(await request.json(), DRS_RULE_UPDATE)
+    if ('response' in read) return read.response
+    const rule = read.body
     if (rule.connectionId !== undefined) {
       rule.connection_id = rule.connectionId
       delete rule.connectionId
     }
     // Moving a rule is creating it on the new cluster: same tenant check.
-    if (rule.connection_id !== undefined && !(await isTenantRuleConnection(rule.connection_id))) {
+    if (rule.connection_id !== undefined && !(await isTenantRuleConnection(rule.connection_id, PERMISSIONS.AUTOMATION_MANAGE))) {
       return NextResponse.json({ error: 'Connection not found' }, { status: 404 })
     }
     if (rule.fromTag !== undefined) {
@@ -69,7 +72,7 @@ async function handleDelete(request: NextRequest, { params }: RouteParams) {
     const client = getOrchestratorClient()
     if (!client) return NextResponse.json({ error: 'Orchestrator not configured' }, { status: 503 })
 
-    if (!(await mayActOnDrsRule(client, id))) {
+    if (!(await mayActOnDrsRule(client, id, PERMISSIONS.AUTOMATION_MANAGE))) {
       return NextResponse.json({ error: 'Rule not found' }, { status: 404 })
     }
 

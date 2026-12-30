@@ -3,6 +3,8 @@
 // conversation, unaltered and unexpired, from anything the browser forged.
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto'
 
+import { pepper } from '@/lib/crypto/keyring/state'
+
 import type { ActionBinding, ActionCard } from './types'
 
 export const ACTION_CARD_TTL_MS = 15 * 60 * 1000
@@ -19,10 +21,11 @@ export const ACTION_PLAN_CARD_TTL_MS = 2 * 60 * 60 * 1000
 let cachedFor: string | null = null
 let cachedKey: Buffer | null = null
 
-// Derived once per APP_SECRET value. Fail closed: without a secret nothing is
-// signed and nothing verifies. NEXTAUTH_SECRET is deliberately not used.
+// Derived once per pepper value: the stored pepper, which never rotates
+// (roadmap#311), else APP_SECRET. Fail closed: without one nothing is signed
+// and nothing verifies. NEXTAUTH_SECRET is deliberately not used.
 function getKey(): Buffer {
-  const secret = process.env.APP_SECRET
+  const secret = pepper()
   if (!secret) throw new Error('APP_SECRET is not set: action cards cannot be signed or verified')
   if (cachedKey && cachedFor === secret) return cachedKey
   cachedKey = Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), 'proxcenter-ai-actions/card', 32))

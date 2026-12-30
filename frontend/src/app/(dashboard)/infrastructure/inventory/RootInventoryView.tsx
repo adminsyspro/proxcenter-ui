@@ -415,7 +415,7 @@ function RootInventoryView({
         <CardContent sx={{ py: 2, '&:last-child': { pb: 2 } }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr auto' }, gap: 3 }}>
             {/* Left: Score + Counters */}
-            <Stack direction="row" alignItems="center" spacing={2.5}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={2.5}>
               {/* Score Ring */}
               {resourceLoading && !kpis ? (
                 <Skeleton variant="circular" width={64} height={64} sx={{ flexShrink: 0 }} />
@@ -452,8 +452,8 @@ function RootInventoryView({
               )}
 
               <Box sx={{ minWidth: 0 }}>
-                <Stack direction="row" alignItems="center" gap={1.5} flexWrap="wrap">
-                  <Typography variant="h6" fontWeight={600} noWrap>Infrastructure Health</Typography>
+                <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+                  <Typography variant="h6" sx={{ fontWeight: 600 }} noWrap>Infrastructure Health</Typography>
                   {/* Alert status badge (real + predictive) */}
                   {(() => {
                     const realCriticals = activeAlerts.filter((a: any) => a.severity === 'critical' || a.severity === 'high').length
@@ -467,10 +467,10 @@ function RootInventoryView({
                         <MuiTooltip title={t('inventory.alertsDialog.title')} arrow>
                           <Stack
                             direction="row"
-                            alignItems="center"
                             spacing={0.5}
                             onClick={() => setAlertsDialogOpen(true)}
                             sx={{
+                              alignItems: 'center',
                               bgcolor: alpha(criticals > 0 ? theme.palette.error.main : theme.palette.warning.main, 0.1),
                               px: 1,
                               py: 0.25,
@@ -481,7 +481,7 @@ function RootInventoryView({
                             }}
                           >
                             <i className="ri-alarm-warning-line" style={{ fontSize: 13, color: criticals > 0 ? theme.palette.error.main : theme.palette.warning.main }} />
-                            <Typography variant="caption" fontWeight={600} sx={{ color: criticals > 0 ? 'error.main' : 'warning.main', fontSize: 11 }}>
+                            <Typography variant="caption" sx={{ fontWeight: 600, color: criticals > 0 ? 'error.main' : 'warning.main', fontSize: 11 }}>
                               {criticals > 0 && `${criticals} critical`}
                               {criticals > 0 && warnings > 0 && ', '}
                               {warnings > 0 && `${warnings} warning${warnings > 1 ? 's' : ''}`}
@@ -491,9 +491,9 @@ function RootInventoryView({
                       )
                     }
                     return (
-                      <Stack direction="row" alignItems="center" spacing={0.5} sx={{ bgcolor: alpha(theme.palette.success.main, 0.1), px: 1, py: 0.25, borderRadius: 1 }}>
+                      <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', bgcolor: alpha(theme.palette.success.main, 0.1), px: 1, py: 0.25, borderRadius: 1 }}>
                         <i className="ri-shield-check-line" style={{ fontSize: 13, color: theme.palette.success.main }} />
-                        <Typography variant="caption" fontWeight={600} sx={{ color: 'success.main', fontSize: 11 }}>
+                        <Typography variant="caption" sx={{ fontWeight: 600, color: 'success.main', fontSize: 11 }}>
                           {t('resources.noAlerts')}
                         </Typography>
                       </Stack>
@@ -501,7 +501,7 @@ function RootInventoryView({
                   })()}
                 </Stack>
                 <Typography variant="body2" sx={{ color: scoreColor, fontWeight: 600, mb: 0.5 }}>{scoreLabel}</Typography>
-                <Stack direction="row" flexWrap="wrap" gap={1.5} sx={{ mt: 0.5 }}>
+                <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1.5, mt: 0.5 }}>
                   <Typography variant="caption" sx={{ opacity: 0.7 }}>
                     <i className="ri-cloud-line" style={{ fontSize: 13, marginRight: 3, verticalAlign: 'middle' }} />
                     {clusters.length} {clusters.length > 1 ? 'clusters' : 'cluster'}
@@ -533,7 +533,7 @@ function RootInventoryView({
             </Stack>
 
             {/* Right: Resource Bars (compact) */}
-            <Stack spacing={1} justifyContent="center" sx={{ width: 160 }}>
+            <Stack spacing={1} sx={{ justifyContent: 'center', width: 160 }}>
               {resourceLoading && !kpis ? (
                 <>
                   <Skeleton variant="rounded" height={14} />
@@ -556,8 +556,8 @@ function RootInventoryView({
                     ]
                   })().map(({ label, pct, tooltip }) => (
                     <MuiTooltip key={label} title={tooltip} placement="left" arrow>
-                      <Stack direction="row" alignItems="center" spacing={0.75} sx={{ cursor: 'default' }}>
-                        <Typography variant="caption" fontWeight={600} sx={{ minWidth: 28, fontSize: 10 }}>{label}</Typography>
+                      <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', cursor: 'default' }}>
+                        <Typography variant="caption" sx={{ fontWeight: 600, minWidth: 28, fontSize: 10 }}>{label}</Typography>
                         <LinearProgress
                           variant="determinate"
                           value={Math.min(100, pct)}
@@ -572,7 +572,7 @@ function RootInventoryView({
                             },
                           }}
                         />
-                        <Typography variant="caption" fontWeight={700} sx={{ minWidth: 28, textAlign: 'right', fontSize: 10 }}>
+                        <Typography variant="caption" sx={{ fontWeight: 700, minWidth: 28, textAlign: 'right', fontSize: 10 }}>
                           {pct.toFixed(0)}%
                         </Typography>
                       </Stack>
@@ -583,8 +583,8 @@ function RootInventoryView({
                     const drsColor = drsHealthScore >= 80 ? theme.palette.success.main : drsHealthScore >= 50 ? theme.palette.warning.main : theme.palette.error.main
                     return (
                       <MuiTooltip title={`DRS: ${drsHealthScore}/100 — Mode: ${(drsStatus?.mode || 'manual')}`} placement="left" arrow>
-                        <Stack direction="row" alignItems="center" spacing={0.75} sx={{ cursor: 'default' }}>
-                          <Typography variant="caption" fontWeight={600} sx={{ minWidth: 28, fontSize: 10 }}>DRS</Typography>
+                        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', cursor: 'default' }}>
+                          <Typography variant="caption" sx={{ fontWeight: 600, minWidth: 28, fontSize: 10 }}>DRS</Typography>
                           <LinearProgress
                             variant="determinate"
                             value={Math.min(100, drsHealthScore)}
@@ -599,7 +599,7 @@ function RootInventoryView({
                               },
                             }}
                           />
-                          <Typography variant="caption" fontWeight={700} sx={{ minWidth: 28, textAlign: 'right', fontSize: 10 }}>
+                          <Typography variant="caption" sx={{ fontWeight: 700, minWidth: 28, textAlign: 'right', fontSize: 10 }}>
                             {drsHealthScore}
                           </Typography>
                         </Stack>
@@ -618,14 +618,14 @@ function RootInventoryView({
       {(infraRrdSeries.length > 0 || infraRrdWindow) && (
         <Box sx={{ mb: 2 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
-            <Typography fontWeight={600} fontSize={13}>{t('inventory.performances')}</Typography>
+            <Typography sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.performances')}</Typography>
             <MetricsRangeSelector timeframe={infraRrdTf} window={infraRrdWindow} onChange={onInfraRrdRangeChange} />
           </Box>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {/* CPU per node */}
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 0.75, pr: 0.5 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
-                <Typography variant="caption" fontWeight={600} sx={{ pl: 0.5 }}>CPU</Typography>
+                <Typography variant="caption" sx={{ fontWeight: 600, pl: 0.5 }}>CPU</Typography>
                 <IconButton size="small" onClick={() => setExpandedGraph('cpu')} sx={{ opacity: 0.4, p: 0.25, '&:hover': { opacity: 1 } }}>
                   <i className="ri-expand-diagonal-line" style={{ fontSize: 14 }} />
                 </IconButton>
@@ -680,7 +680,7 @@ function RootInventoryView({
             {/* Server Load per node */}
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 0.75, pr: 0.5 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
-                <Typography variant="caption" fontWeight={600} sx={{ pl: 0.5 }}>Server Load</Typography>
+                <Typography variant="caption" sx={{ fontWeight: 600, pl: 0.5 }}>Server Load</Typography>
                 <IconButton size="small" onClick={() => setExpandedGraph('load')} sx={{ opacity: 0.4, p: 0.25, '&:hover': { opacity: 1 } }}>
                   <i className="ri-expand-diagonal-line" style={{ fontSize: 14 }} />
                 </IconButton>
@@ -732,7 +732,7 @@ function RootInventoryView({
             {/* RAM per node */}
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 0.75, pr: 0.5 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
-                <Typography variant="caption" fontWeight={600} sx={{ pl: 0.5 }}>RAM</Typography>
+                <Typography variant="caption" sx={{ fontWeight: 600, pl: 0.5 }}>RAM</Typography>
                 <IconButton size="small" onClick={() => setExpandedGraph('ram')} sx={{ opacity: 0.4, p: 0.25, '&:hover': { opacity: 1 } }}>
                   <i className="ri-expand-diagonal-line" style={{ fontSize: 14 }} />
                 </IconButton>
@@ -787,7 +787,7 @@ function RootInventoryView({
             {/* Network per node (In + Out stacked) */}
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 0.75, pr: 0.5 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
-                <Typography variant="caption" fontWeight={600} sx={{ pl: 0.5 }}>Network</Typography>
+                <Typography variant="caption" sx={{ fontWeight: 600, pl: 0.5 }}>Network</Typography>
                 <IconButton size="small" onClick={() => setExpandedGraph('net')} sx={{ opacity: 0.4, p: 0.25, '&:hover': { opacity: 1 } }}>
                   <i className="ri-expand-diagonal-line" style={{ fontSize: 14 }} />
                 </IconButton>
@@ -873,7 +873,7 @@ function RootInventoryView({
             }}
           >
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-              <Typography fontWeight={600}>
+              <Typography sx={{ fontWeight: 600 }}>
                 {expandedGraph === 'cpu' ? 'CPU' : expandedGraph === 'load' ? 'Server Load' : expandedGraph === 'ram' ? 'RAM' : 'Network'}
               </Typography>
               <IconButton size="small" onClick={() => setExpandedGraph(null)}>

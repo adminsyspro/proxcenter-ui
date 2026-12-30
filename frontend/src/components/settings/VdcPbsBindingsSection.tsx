@@ -111,15 +111,15 @@ export default function VdcPbsBindingsSection({ vdcId, tenantSlug, vdcSlug, pbsC
       )}
       {loading ? <Typography variant="caption">…</Typography> : (
         <Stack spacing={1}>
-          {bindings.length === 0 && <Typography variant="caption" color="text.secondary">{t('vdc.pbsNoBinding')}</Typography>}
+          {bindings.length === 0 && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('vdc.pbsNoBinding')}</Typography>}
           {bindings.map(b => (
-            <Stack key={b.id} direction="row" alignItems="center" spacing={1} sx={{ border: '1px solid', borderColor: 'divider', p: 1, borderRadius: 1 }}>
+            <Stack key={b.id} direction="row" spacing={1} sx={{ alignItems: 'center', border: '1px solid', borderColor: 'divider', p: 1, borderRadius: 1 }}>
               <Box sx={{ flex: 1 }}>
                 <Typography variant="body2">
                   <b>{b.datastore}</b> / {b.namespace}
                   {' '}<Box component="span" sx={{ fontSize: 10, fontWeight: 600, px: 0.5, borderRadius: 0.5, bgcolor: b.mode === 'manual' ? 'warning.light' : 'success.light', color: 'text.primary' }}>{b.mode}</Box>
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   PBS: {pbsConnections.find(c => c.id === b.pbsConnectionId)?.name ?? b.pbsConnectionId}
                   {b.pbsTokenId ? ` — token ${b.pbsTokenId}` : ''}
                 </Typography>
@@ -172,7 +172,7 @@ export default function VdcPbsBindingsSection({ vdcId, tenantSlug, vdcSlug, pbsC
                 <Alert severity="success">{t('vdc.pbsBindSuccess')}</Alert>
               )
             })()}
-            <Stack direction="row" spacing={1} justifyContent="flex-end">
+            <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end' }}>
               <Button onClick={() => { setAddOpen(false); setStepReport(null); setError(null) }}>{t('vdc.pbsCancel')}</Button>
               <Button variant="contained" disabled={!form.pbsConnectionId || !form.datastore || submitting} onClick={handleSubmit}>
                 {submitting ? '…' : t('vdc.pbsCreate')}

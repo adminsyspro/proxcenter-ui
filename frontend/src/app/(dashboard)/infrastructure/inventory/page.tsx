@@ -8,6 +8,8 @@ import { useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 
 import { usePageTitle } from '@/contexts/PageTitleContext'
+import { useLicense, Features } from '@/contexts/LicenseContext'
+import { lockedK8sSelection } from '@/lib/k8s/license/access'
 import { useRBACScopeProfile } from '@/hooks/useRBACScopeProfile'
 import { useRunningTasks } from '@/hooks/useRunningTasks'
 import { usePVEConnections } from '@/hooks/useConnections'
@@ -17,6 +19,7 @@ import { extractTaskVmid } from '@/lib/tasks/scope'
 import { findDeepLinkedVm, hasDeepLinkSelection } from './deepLink'
 import { GUEST_SORT_STORAGE_KEY, GuestSortContext, parseGuestSortMode, type GuestSortMode } from './guestSort'
 import InventoryTree, { InventorySelection, ViewMode, AllVmItem, HostItem, PoolItem, PoolActions, TagItem, TreePbsServer, TreeClusterStorage } from './InventoryTree'
+import { guestTagsKey, type WrittenGuestTags } from '@/hooks/useWrittenGuestTags'
 import InventoryDetails from './InventoryDetails'
 import { InventoryLoadedContext } from './inventoryLoadedContext'
 
@@ -60,6 +63,19 @@ export default function InventoryPage() {
 
   // RBAC scope profile — determines default view & allowed view modes
   const { defaultViewMode, allowedViewModes, loading: rbacLoading } = useRBACScopeProfile()
+
+  // Kubernetes is the ProxCenter Kubernetes add-on: without it, a stale link
+  // to a cluster (bookmark, shared URL) lands on the Kubernetes entry, its
+  // upsell; in Community, where the entry is hidden, on the inventory root.
+  const { hasFeature, isEnterprise, isLicensed, loading: licenseLoading } = useLicense()
+  const kubernetesLocked = !licenseLoading && !hasFeature(Features.KUBERNETES)
+  const kubernetesHidden = kubernetesLocked && !(isEnterprise && isLicensed)
+
+  useEffect(() => {
+    if (!selection) return
+    const allowed = lockedK8sSelection(selection, kubernetesLocked, kubernetesHidden)
+    if (allowed !== selection) setSelection(allowed)
+  }, [kubernetesLocked, kubernetesHidden, selection])
 
   // Mode de vue actuel et listes de données
   const [viewMode, setViewMode] = useState<ViewMode>('tree')
@@ -189,6 +205,14 @@ export default function InventoryPage() {
     if (selectType === 'cluster' && selectId) {
       deepLinkHandled.current = true
       setSelection({ type: 'cluster', id: selectId })
+      setViewMode('tree')
+
+      return
+    }
+
+    if (selectType === 'kubernetes-cluster' && selectId) {
+      deepLinkHandled.current = true
+      setSelection({ type: 'kubernetes-cluster', id: selectId })
       setViewMode('tree')
 
       return
@@ -375,12 +399,16 @@ return () => setPageInfo('', '', '')
     treeOptimisticVmStatus?.(connId, vmid, status)
   }, [treeOptimisticVmStatus])
 
+  // The same tags for the details panels, which read their guests once (#1630).
+  const [writtenVmTags, setWrittenVmTags] = useState<WrittenGuestTags>(() => new Map())
+
   // Optimistic update: immediately reflect expected VM tags in rawVms + tree clusters
   const onVmTagsChange = useCallback((connId: string, vmid: string, tags: string[]) => {
     setRawVms(prev => prev.map(vm =>
       vm.connId === connId && String(vm.vmid) === String(vmid) ? { ...vm, tags } : vm
     ))
     treeOptimisticVmTagsRef.current?.(connId, vmid, tags)
+    setWrittenVmTags(prev => new Map(prev).set(guestTagsKey(connId, vmid), tags))
   }, [])
 
   // Derive favorites from SWR data
@@ -642,6 +670,7 @@ return () => setPageInfo('', '', '')
                 onRefreshRef={handleRefreshRef}
                 onPoolActions={setPoolActions}
                 onOptimisticVmStatusRef={handleOptimisticRef}
+                onVmTagsChange={onVmTagsChange}
                 onOptimisticVmTagsRef={(fn) => { treeOptimisticVmTagsRef.current = fn }}
                 viewMode={viewMode}
                 onViewModeChange={setViewMode}
@@ -747,6 +776,7 @@ return () => setPageInfo('', '', '')
             onVmActionEnd={onVmActionEnd}
             onOptimisticVmStatus={onOptimisticVmStatus}
             onVmTagsChange={onVmTagsChange}
+            writtenVmTags={writtenVmTags}
             clusterStorages={clusterStorages}
             externalHypervisors={externalHypervisors}
             externalDialogRequest={createDialogRequest}

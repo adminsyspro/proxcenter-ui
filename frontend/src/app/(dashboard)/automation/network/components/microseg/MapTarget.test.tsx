@@ -318,7 +318,7 @@ describe('fix round 1', () => {
     fitView.mockClear()
     fireEvent.click(screen.getByRole('button', { name: 'Fit the map to the view' }))
     expect(fitView).toHaveBeenCalledTimes(1)
-    expect(fitView.mock.calls[0]).toEqual([{ padding: 0.1, duration: 300, maxZoom: 1 }])
+    expect(fitView.mock.calls[0]).toEqual([{ padding: '4.55%', duration: 300, maxZoom: 1 }])
   })
 
   it('says to type to narrow when the search matches more guests than the list shows', async () => {

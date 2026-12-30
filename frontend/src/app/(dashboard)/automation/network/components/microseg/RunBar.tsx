@@ -63,10 +63,10 @@ export default function RunBar({ run, label, separator, progress: given }: Props
   return (
     <>
       {caption && separator ? (
-        <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>{separator}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>{separator}</Typography>
       ) : null}
       {caption ? (
-        <Typography variant='caption' color='text.secondary' noWrap sx={{ display: 'block', flexShrink: 0 }}>{caption}</Typography>
+        <Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block', flexShrink: 0 }}>{caption}</Typography>
       ) : null}
       <LinearProgress
         aria-label={label}

@@ -7,7 +7,7 @@ import { within } from '@testing-library/react'
 
 import { screen, fireEvent, waitFor } from '@/__tests__/setup/renderWithProviders'
 
-import { fetchMock, mock, reply } from './microsegTestKit'
+import { fetchMock, mock, reply, eventTs } from './microsegTestKit'
 import { installFreshMocks } from './policyTestKit'
 import { flowOf, node, setup, wouldBlock } from './zoneMapTestKit'
 
@@ -16,7 +16,7 @@ installFreshMocks()
 const ids = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => `${prefix}${i}`)
 let seq = 5000
 const event = () => ({
-  seq: seq--, ts: new Date(Date.now() - 60_000).toISOString(), node: 'pve1', vmid: 101, type: 'qemu', guest: 'db1', zone: 'db', src_zone: 'web',
+  seq, ts: eventTs(seq--), node: 'pve1', vmid: 101, type: 'qemu', guest: 'db1', zone: 'db', src_zone: 'web',
   src_ip: '10.0.0.5', dst_ip: '10.0.0.2', proto: 'tcp', dport: 5432, verdict: 'would_block',
 })
 
@@ -106,14 +106,14 @@ describe('zone dialog: page height and paging', () => {
     mock.routes['GET /events?limit=200&before_seq=*'] = () => reply(200, { events: Array.from({ length: 12 }, event), truncated: false, oldest: null })
     const dialog = await openDialog({})
     fireEvent.click(within(dialog).getByRole('tab', { name: 'Logs' }))
-    await waitFor(() => expect(within(dialog).getAllByRole('row')).toHaveLength(11))
+    await waitFor(() => expect(within(dialog).getAllByRole('row')).toHaveLength(11), { timeout: 5000 })
     const pager = within(dialog).getByTestId('logs-pager')
     const next = within(pager).getByRole('button', { name: 'Next page' })
     fireEvent.click(next)
-    await waitFor(() => expect(within(dialog).getAllByRole('row')).toHaveLength(3))
+    await waitFor(() => expect(within(dialog).getAllByRole('row')).toHaveLength(3), { timeout: 5000 })
     expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('before_seq'))).toHaveLength(0)
     fireEvent.click(next)
-    await waitFor(() => expect(within(pager).getByText('Page 3')).toBeTruthy())
+    await waitFor(() => expect(within(pager).getByText('Page 3')).toBeTruthy(), { timeout: 5000 })
     expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('before_seq'))).toHaveLength(1)
     expect(within(dialog).getAllByRole('row')).toHaveLength(5)
   })

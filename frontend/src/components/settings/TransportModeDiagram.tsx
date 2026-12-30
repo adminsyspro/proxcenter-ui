@@ -235,7 +235,7 @@ export default function TransportModeDiagram({ mode, nodes, externalPeers, iface
         <Typography variant="caption" sx={{ display: 'block' }}>
           {t(copy.writes)}
         </Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
           {t(copy.example)}
         </Typography>
       </Stack>

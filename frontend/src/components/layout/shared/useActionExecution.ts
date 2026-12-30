@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 
 import type { ActionCardsPayload } from '@/lib/ai/actions/cards'
 import type { ActionCard } from '@/lib/ai/actions/types'
+import { randomId } from '@/lib/randomId'
 
 /**
  * Running the action cards of the assistant (roadmap#188), one at a time per
@@ -111,19 +112,9 @@ export function withActionResult<M extends WithActions>(messages: M[], actionId:
 export const historyContent = (m: WithActions): string =>
   m.actionResults?.length ? `${m.content}\n\n${m.actionResults.join('\n')}` : m.content
 
-/**
- * The id that binds the cards to this thread. `randomUUID` only exists in a
- * secure context, and ProxCenter is often reached over plain HTTP on a LAN,
- * where `getRandomValues` still works.
- */
+/** The id that binds the cards to this thread, also over plain HTTP (see randomId). */
 export function newConversationId(): string {
-  const c = globalThis.crypto
-
-  if (typeof c.randomUUID === 'function') return c.randomUUID()
-
-  const bytes = c.getRandomValues(new Uint8Array(16))
-
-  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+  return randomId()
 }
 
 // ---------------------------------------------------------------------------

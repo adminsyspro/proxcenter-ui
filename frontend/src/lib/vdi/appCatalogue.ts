@@ -58,8 +58,8 @@ async function changeCatalogue<T>(poolId: string, write: (tx: Prisma.Transaction
       await lockRow(tx, "vdi_pools", poolId, "UPDATE")
       return write(tx)
     })
-  } catch (e: any) {
-    if (e?.code === "P2002") return "name_taken"
+  } catch (e: unknown) {
+    if ((e as { code?: string } | null)?.code === "P2002") return "name_taken"
     throw e
   }
 }

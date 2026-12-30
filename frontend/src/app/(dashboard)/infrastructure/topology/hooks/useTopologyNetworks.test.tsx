@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, renderHook, waitFor } from '@testing-library/react'
 
+import type { JsonBodyType } from 'msw'
 import { server, http, HttpResponse } from '@/__tests__/setup/msw-server'
 
 import type { InventoryCluster } from '../types'
@@ -44,7 +45,7 @@ const vnetSegment = {
 }
 
 /** Serve one payload and capture the bodies the hook posted. */
-function serve(payload: unknown): { bodies: any[] } {
+function serve(payload: JsonBodyType): { bodies: any[] } {
   const bodies: any[] = []
 
   server.use(

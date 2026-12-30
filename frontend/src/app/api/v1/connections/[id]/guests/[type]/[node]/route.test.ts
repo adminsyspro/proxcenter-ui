@@ -22,6 +22,8 @@ vi.mock('@/lib/rbac', () => ({
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: getConnectionByIdMock }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: pveFetchMock }))
 vi.mock('@/lib/tenant', () => ({ getCurrentTenantId: async () => 'tenant-1' }))
+const { placementRefusalMock } = vi.hoisted(() => ({ placementRefusalMock: vi.fn() }))
+vi.mock('@/lib/vdc/placement', () => ({ vdcPlacementRefusal: (...a: any[]) => placementRefusalMock(...a) }))
 vi.mock('@/lib/vdc/quota', () => ({ resolveVdcForTenant: vi.fn(async () => null), checkVdcQuota: vi.fn(), checkAndReserveVdcQuota: vi.fn() }))
 const getTenantInfrastructureScopeMock = vi.fn<(...args: any[]) => Promise<any>>()
 vi.mock('@/lib/tenant/infraScope', () => ({
@@ -40,8 +42,19 @@ vi.mock('@/lib/vdc/vnets', async (io) => {
   }
 })
 vi.mock('@/lib/vdc/sdn', () => ({ generatePveMacAddress: () => 'BC:24:11:00:00:01' }))
-vi.mock('@/lib/vdc/ipam', () => ({ allocateIp: vi.fn(), allocateIpTracked: vi.fn(), releaseIp: vi.fn(), IpamExhaustedError: class extends Error {} }))
-vi.mock('@/lib/vdc/network', () => ({ parseCidr: () => null }))
+vi.mock('@/lib/vdc/ipam', () => ({
+  allocateIp: vi.fn(),
+  allocateIpTracked: vi.fn(),
+  releaseIp: vi.fn(),
+  IpamExhaustedError: class extends Error {},
+  IpamHintUnavailableError: class extends Error { constructor(public hint: string) { super(`IP ${hint} is not available`) } },
+}))
+const { scanUsedIpsMock } = vi.hoisted(() => ({ scanUsedIpsMock: vi.fn() }))
+vi.mock('@/lib/vdc/ipamScan', async (io) => {
+  const actual = await io<typeof import('@/lib/vdc/ipamScan')>()
+  return { parseIpconfigLine: actual.parseIpconfigLine, scannedToIntSet: actual.scannedToIntSet, scanUsedIpsForSubnet: (...a: any[]) => scanUsedIpsMock(...a) }
+})
+vi.mock('@/lib/vdc/network', async (io) => ({ ...(await io<typeof import('@/lib/vdc/network')>()), parseCidr: () => null }))
 const enforceGuestTagAccessMock = vi.fn<(...args: any[]) => Promise<Response | null>>()
 vi.mock('@/lib/proxmox/tagAccessServer', () => ({ enforceGuestTagAccess: enforceGuestTagAccessMock }))
 const { checkVmidAgainstTenantRangeMock } = vi.hoisted(() => ({ checkVmidAgainstTenantRangeMock: vi.fn() }))
@@ -55,6 +68,7 @@ async function loadPost() {
 const baseParams = { id: 'conn-1', type: 'qemu', node: 'pve1' }
 
 beforeEach(() => {
+  placementRefusalMock.mockReset().mockResolvedValue(null)
   checkPermissionMock.mockReset().mockResolvedValue(null)
   getRequestGuestScopePerimeterMock.mockReset().mockResolvedValue(null)
   getConnectionByIdMock.mockReset().mockResolvedValue({ id: 'conn-1' })
@@ -63,6 +77,7 @@ beforeEach(() => {
   getAllowedNetworksForTenantMock.mockReset().mockResolvedValue(null)
   getTenantInfrastructureScopeMock.mockReset().mockResolvedValue({ kind: 'provider' })
   enforceGuestTagAccessMock.mockReset().mockResolvedValue(null)
+  scanUsedIpsMock.mockReset().mockResolvedValue([])
 })
 
 describe('POST guests create — MSP VMID range enforcement', () => {
@@ -70,6 +85,8 @@ describe('POST guests create — MSP VMID range enforcement', () => {
     const POST = await loadPost()
     const res = await callRoute(POST, { params: baseParams, body: { vmid: 190 } })
     expect(res.status).toBe(200)
+    // A caller outside a vDC names its node: no placement check.
+    expect(placementRefusalMock).not.toHaveBeenCalled()
     expect(checkVmidAgainstTenantRangeMock).toHaveBeenCalledWith('tenant-1', 190)
     const createCall = pveFetchMock.mock.calls.find(
       (c) => c[1] === '/nodes/pve1/qemu' && c[2]?.method === 'POST',
@@ -279,6 +296,79 @@ describe('POST guests create: IPAM rollback on a failed PVE create', () => {
   })
 })
 
+describe('POST guests create: a static ipconfigN is the address the IPAM reserves', () => {
+  const subnet = { vdcId: 'vdc-1', vnetId: 'vnet-1', subnetId: 'subnet-1', cidr: '10.42.0.0/24', gateway: '10.42.0.254', dnsServers: [], pveName: 'vlan1', pvePoolName: 'vdc-pool' }
+
+  async function create(body: Record<string, unknown>) {
+    const { resolveSubnetForBridge } = await import('@/lib/vdc/vnets')
+    vi.mocked(resolveSubnetForBridge).mockImplementation(async (_c: string, bridge: string) => (bridge === 'tenantA' ? subnet : null) as any)
+    const res = await callRoute(await loadPost(), { params: baseParams, body: { vmid: 190, net0: 'virtio,bridge=tenantA', ...body } })
+    vi.mocked(resolveSubnetForBridge).mockImplementation(async () => null)
+    return res
+  }
+
+  function pveBody(): Record<string, unknown> {
+    return JSON.parse(String(pveFetchMock.mock.calls[0]?.[2]?.body ?? '{}'))
+  }
+
+  beforeEach(async () => {
+    const { allocateIpTracked } = await import('@/lib/vdc/ipam')
+    vi.mocked(allocateIpTracked).mockReset().mockImplementation(async (input: any) => ({ allocation: { ip: input.hint ?? '10.42.0.3' } as any, created: true }))
+  })
+
+  it('reserves the static IP of the caller and sends its ipconfig0 unchanged', async () => {
+    const { allocateIpTracked } = await import('@/lib/vdc/ipam')
+
+    const res = await create({ ipconfig0: 'ip=10.42.0.51/24,gw=10.42.0.254' })
+
+    expect(res.status).toBe(200)
+    expect(vi.mocked(allocateIpTracked).mock.calls[0]?.[0]).toMatchObject({ subnetId: 'subnet-1', hint: '10.42.0.51' })
+    expect(pveBody().ipconfig0).toBe('ip=10.42.0.51/24,gw=10.42.0.254')
+    expect(await readJson(res)).toMatchObject({ allocatedIps: ['10.42.0.51'] })
+  })
+
+  it('reserves nothing for a DHCP ipconfig0', async () => {
+    const { allocateIpTracked } = await import('@/lib/vdc/ipam')
+
+    const res = await create({ ipconfig0: 'ip=dhcp' })
+
+    expect(res.status).toBe(200)
+    expect(allocateIpTracked).not.toHaveBeenCalled()
+    expect(pveBody().ipconfig0).toBe('ip=dhcp')
+  })
+
+  it('409 when the static IP cannot be reserved, nothing created in Proxmox', async () => {
+    const { allocateIpTracked, IpamHintUnavailableError } = await import('@/lib/vdc/ipam')
+    vi.mocked(allocateIpTracked).mockRejectedValue(new (IpamHintUnavailableError as any)('10.42.0.2'))
+
+    const res = await create({ ipconfig0: 'ip=10.42.0.2/24,gw=10.42.0.254' })
+
+    expect(res.status).toBe(409)
+    expect(((await readJson(res)) as { error: string }).error).toContain('10.42.0.2')
+    expect(pveFetchMock).not.toHaveBeenCalled()
+  })
+
+  it('never hands out an address a guest of the vDC pool already uses without an IPAM row', async () => {
+    const { allocateIpTracked } = await import('@/lib/vdc/ipam')
+    scanUsedIpsMock.mockResolvedValue([{ ip: '10.42.0.1', vmid: 106, mac: null }])
+
+    await create({})
+
+    expect(scanUsedIpsMock).toHaveBeenCalledWith(expect.objectContaining({ vdcPoolName: 'vdc-pool', vnetPveName: 'vlan1', subnetId: 'subnet-1', connectionId: 'conn-1' }))
+    expect([...vi.mocked(allocateIpTracked).mock.calls[0]?.[0].externalIps ?? []]).toEqual([0x0a2a0001])
+  })
+
+  it('still picks the first free address and writes ipconfig0 when the caller sends none', async () => {
+    const { allocateIpTracked } = await import('@/lib/vdc/ipam')
+
+    const res = await create({})
+
+    expect(res.status).toBe(200)
+    expect(vi.mocked(allocateIpTracked).mock.calls[0]?.[0]).not.toHaveProperty('hint')
+    expect(pveBody().ipconfig0).toBe('ip=10.42.0.3,gw=10.42.0.254')
+  })
+})
+
 describe('POST guests create — cluster outside the license (roadmap#58)', () => {
   it('answers 403 with its code when the create write is refused', async () => {
     const { PveLicenseExcludedError } = await import('@/lib/license/exclusions')
@@ -323,6 +413,39 @@ describe('POST guests create: tenant LXC is forced unprivileged', () => {
     vi.mocked(quota.checkVdcQuota).mockResolvedValue({ ok: true } as any)
   }
 
+  it('503 when the vDC node cannot take the guest, before the quota is reserved', async () => {
+    await withVdc()
+    const quota = await import('@/lib/vdc/quota')
+    const { NextResponse } = await import('next/server')
+    placementRefusalMock.mockResolvedValue(NextResponse.json({ code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 }))
+
+    const res = await callRoute(await loadPost(), {
+      params: { ...baseParams, type: 'lxc' },
+      body: { vmid: 192, ostemplate: 'local:vztmpl/x.tar.zst', rootfs: 'ceph:2' },
+    })
+
+    expect(res.status).toBe(503)
+    expect(placementRefusalMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve1')
+    expect(vi.mocked(quota.checkAndReserveVdcQuota)).not.toHaveBeenCalled()
+    expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
+  })
+
+  it('503 with its code when the vDC quota cannot be verified, nothing created', async () => {
+    await withVdc()
+    const quota = await import('@/lib/vdc/quota')
+    const { QuotaUnverifiableError } = await import('@/lib/vdc/quotaErrors')
+    vi.mocked(quota.checkAndReserveVdcQuota).mockRejectedValue(new QuotaUnverifiableError())
+
+    const res = await callRoute(await loadPost(), {
+      params: { ...baseParams, type: 'lxc' },
+      body: { vmid: 191, ostemplate: 'local:vztmpl/x.tar.zst', rootfs: 'ceph:2' },
+    })
+
+    expect(res.status).toBe(503)
+    expect((await readJson<{ code: string }>(res))?.code).toBe('VDC_QUOTA_UNVERIFIABLE')
+    expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
+  })
+
   it('refuses an explicitly privileged container', async () => {
     await withVdc()
     const res = await callRoute(await loadPost(), {
@@ -335,6 +458,45 @@ describe('POST guests create: tenant LXC is forced unprivileged', () => {
     expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
   })
 
+})
+
+describe('POST guests create: every NIC of a vDC guest starts filtered (#1539)', () => {
+  const created = () => {
+    const call = pveFetchMock.mock.calls.find(c => /^\/nodes\/pve1\/(qemu|lxc)$/.test(String(c[1])) && c[2]?.method === 'POST')
+    const body = call ? JSON.parse(String(call[2].body)) : null
+    return body ? { get: (key: string) => body[key] } : null
+  }
+  async function setVdc(vdc: unknown) {
+    const quota = await import('@/lib/vdc/quota')
+    vi.mocked(quota.resolveVdcForTenant).mockResolvedValue(vdc as any)
+    vi.mocked(quota.checkAndReserveVdcQuota).mockResolvedValue({ allowed: true, release: vi.fn() } as any)
+    // A created guest returns no task here, so the quota release scheduled
+    // with after() (outside a request scope in a test) never fires.
+    pveFetchMock.mockResolvedValue(null)
+  }
+
+  it('turns firewall=1 on whatever the vDC tenant sent, for a VM and a container', async () => {
+    await setVdc({ allowBlankVms: true, poolName: 'vdc-pool', quota: null, computePolicy: null, storagePolicies: new Map() })
+    const vm = await callRoute(await loadPost(), { params: baseParams, body: { vmid: 193, net0: 'virtio,bridge=vmbr0,firewall=0', net1: 'virtio,bridge=vmbr0' } })
+    expect(vm.status).toBe(200)
+    expect(created()?.get('net0')).toBe('virtio,bridge=vmbr0,firewall=1')
+    expect(created()?.get('net1')).toBe('virtio,bridge=vmbr0,firewall=1')
+
+    pveFetchMock.mockClear()
+    const ct = await callRoute(await loadPost(), {
+      params: { ...baseParams, type: 'lxc' },
+      body: { vmid: 194, ostemplate: 'local:vztmpl/x.tar.zst', rootfs: 'ceph:2', net0: 'name=eth0,bridge=vmbr0,ip=dhcp' },
+    })
+    expect(ct.status).toBe(200)
+    expect(created()?.get('net0')).toBe('name=eth0,bridge=vmbr0,ip=dhcp,firewall=1')
+  })
+
+  it('leaves the choice to a caller outside a vDC', async () => {
+    await setVdc(null)
+    const res = await callRoute(await loadPost(), { params: baseParams, body: { vmid: 195, net0: 'virtio,bridge=vmbr0' } })
+    expect(res.status).toBe(200)
+    expect(created()?.get('net0')).toBe('virtio,bridge=vmbr0')
+  })
 })
 
 describe('POST guests create: tenant restore via create is refused', () => {
@@ -429,5 +591,41 @@ describe('POST guests create: restores and volumes of another guest, for every c
 
     expect(res.status).toBe(403)
     expect(created()).toBeUndefined()
+  })
+})
+
+describe('POST guests create: a NIC without a tag on a shared bridge', () => {
+  const node = (bridge: Record<string, unknown> | null) => pveFetchMock.mockImplementation(async (_c, path: string, opts?: any) => {
+    if (path === '/nodes/pve1/network') return bridge ? [{ iface: 'vmbr0', type: 'bridge', ...bridge }] : []
+    if (path === '/cluster/sdn/vnets') return []
+    return opts?.method === 'POST' ? null : {}
+  })
+  const net0 = () => {
+    const call = pveFetchMock.mock.calls.find(c => /^\/nodes\/pve1\/(qemu|lxc)$/.test(String(c[1])) && c[2]?.method === 'POST')
+    return call ? JSON.parse(String(call[2].body)).net0 : undefined
+  }
+  beforeEach(() => getAllowedNetworksForTenantMock.mockResolvedValue(new Map([['vmbr0', { kind: 'shared' as const, vlanRanges: [{ start: 100, end: 199 }] }]])))
+
+  it('is limited to the native VLAN when the bridge is VLAN-aware, VM and container', async () => {
+    node({ bridge_vlan_aware: 1 })
+    expect((await callRoute(await loadPost(), { params: baseParams, body: { vmid: 196, net0: 'virtio,bridge=vmbr0' } })).status).toBe(200)
+    expect(net0()).toBe('virtio,bridge=vmbr0,tag=1')
+
+    pveFetchMock.mockClear()
+    await callRoute(await loadPost(), { params: { ...baseParams, type: 'lxc' }, body: { vmid: 197, ostemplate: 'local:vztmpl/x.tar.zst', net0: 'name=eth0,bridge=vmbr0' } })
+    expect(net0()).toBe('name=eth0,bridge=vmbr0,tag=1')
+  })
+
+  it('is left alone on a bridge that is not VLAN-aware', async () => {
+    node({})
+    await callRoute(await loadPost(), { params: baseParams, body: { vmid: 196, net0: 'virtio,bridge=vmbr0' } })
+    expect(net0()).toBe('virtio,bridge=vmbr0')
+  })
+
+  it('is refused when the node does not report the bridge', async () => {
+    node(null)
+    const res = await callRoute(await loadPost(), { params: baseParams, body: { vmid: 196, net0: 'virtio,bridge=vmbr0' } })
+    expect(res.status).toBe(403)
+    expect(net0()).toBeUndefined()
   })
 })

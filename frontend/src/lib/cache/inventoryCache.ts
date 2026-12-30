@@ -410,14 +410,15 @@ const WRITTEN_TTL_MS = 30_000
 type Written = { connId: string; id: string; fields: Record<string, unknown>; lapsesAt: number }
 
 function getWritten(): Map<string, Written> {
-  if (!(globalThis as any)[WRITTEN_KEY]) {
-    ;(globalThis as any)[WRITTEN_KEY] = new Map<string, Written>()
-  }
-  return (globalThis as any)[WRITTEN_KEY]
+  const g = globalThis as unknown as Record<string, Map<string, Written> | undefined>
+  return (g[WRITTEN_KEY] ??= new Map())
 }
 
+type GuestRow = Record<string, unknown> & { type: string; vmid: string | number }
+type ClusterRow = { id?: string; nodes?: { guests?: GuestRow[] }[] }
+
 /** `cluster` with what was just written to its guests, whatever Proxmox lists. */
-function withWritten(cluster: any): any {
+function withWritten<C extends ClusterRow>(cluster: C): C {
   const now = Date.now()
   let next = cluster
   for (const [key, w] of getWritten()) {
@@ -428,13 +429,13 @@ function withWritten(cluster: any): any {
 }
 
 /** `cluster` with `fields` on guest `id`, or itself when there is nothing to change. */
-function withGuestFields(cluster: any, id: string, fields: Record<string, unknown>): any {
-  const differs = (g: any) => guestId(g.type, g.vmid) === id && Object.entries(fields).some(([k, v]) => g[k] !== v)
+function withGuestFields<C extends ClusterRow>(cluster: C, id: string, fields: Record<string, unknown>): C {
+  const differs = (g: GuestRow) => guestId(g.type, g.vmid) === id && Object.entries(fields).some(([k, v]) => g[k] !== v)
   let changed = false
-  const nodes = (cluster.nodes ?? []).map((n: any) => {
-    if (!(n.guests ?? []).some(differs)) return n
+  const nodes = (cluster.nodes ?? []).map(n => {
+    if (!n.guests?.some(differs)) return n
     changed = true
-    return { ...n, guests: n.guests.map((g: any) => (differs(g) ? { ...g, ...fields } : g)) }
+    return { ...n, guests: n.guests.map(g => (differs(g) ? { ...g, ...fields } : g)) }
   })
   return changed ? { ...cluster, nodes } : cluster
 }

@@ -148,7 +148,7 @@ export default function TwoFactorCard() {
       <Card variant='outlined'>
         <CardContent sx={{ p: 3, display: 'flex', alignItems: 'center', gap: 2 }}>
           <CircularProgress size={20} />
-          <Typography variant='body2' color='text.secondary'>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>
             {t('twoFactor.cardTitle')}
           </Typography>
         </CardContent>
@@ -246,7 +246,7 @@ export default function TwoFactorCard() {
           {!status?.enabled ? (
             // ---- Not enrolled ----
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <Typography variant='body2' color='text.secondary'>
+              <Typography variant='body2' sx={{ color: 'text.secondary' }}>
                 {t('twoFactor.cardDisabledHelper')}
               </Typography>
               <Box>
@@ -269,7 +269,7 @@ export default function TwoFactorCard() {
                 sx={{ flexWrap: 'wrap', rowGap: 1.5 }}
               >
                 <Box>
-                  <Typography variant='caption' color='text.secondary' display='block'>
+                  <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
                     {t('twoFactor.enabledSince')}
                   </Typography>
                   <Typography variant='body2' sx={{ fontWeight: 500 }}>
@@ -280,7 +280,7 @@ export default function TwoFactorCard() {
                   </Typography>
                 </Box>
                 <Box>
-                  <Typography variant='caption' color='text.secondary' display='block'>
+                  <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
                     {t('twoFactor.recoveryCodesRemaining')}
                   </Typography>
                   <Typography

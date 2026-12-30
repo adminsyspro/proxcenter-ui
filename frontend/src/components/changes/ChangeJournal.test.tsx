@@ -21,6 +21,9 @@ import type { JournalChange } from '@/lib/changes/journal'
 
 type Row = Record<string, any>
 
+const { vdcTenant } = vi.hoisted(() => ({ vdcTenant: { value: false } }))
+vi.mock('@/hooks/useIsVdcTenant', () => ({ useIsVdcTenant: () => vdcTenant.value }))
+
 vi.mock('@/components/ChartContainer', () => ({
   default: ({ children }: { children: ReactNode }) => <div data-testid='chart-container'>{children}</div>
 }))
@@ -300,5 +303,27 @@ describe('ChangeJournal', () => {
     expect(screen.getByText('Source address')).toBeInTheDocument()
     expect(screen.getByText('203.0.113.7')).toBeInTheDocument()
     expect(screen.getByText('12')).toBeInTheDocument()
+  })
+})
+
+describe('ChangeJournal for a vDC tenant: it neither chooses nor reads its hosts', () => {
+  afterEach(() => {
+    cleanup()
+    vdcTenant.value = false
+  })
+
+  it('places a change on its cluster alone, where the provider also reads the host', () => {
+    vdcTenant.value = true
+    renderWithProviders(<ChangeJournal changes={CHANGES} guestStatus={{ 'c1:100': 'running' }} timeline />)
+
+    expect(screen.getAllByText('PVE-PROD').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/· pve1/)).toBeNull()
+    expect(screen.queryByText(/· pve2/)).toBeNull()
+    cleanup()
+
+    vdcTenant.value = false
+    renderWithProviders(<ChangeJournal changes={CHANGES} guestStatus={{ 'c1:100': 'running' }} timeline />)
+
+    expect(screen.getAllByText(/PVE-PROD · pve1/).length).toBeGreaterThan(0)
   })
 })

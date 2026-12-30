@@ -38,11 +38,14 @@ describe('fetchGuestSeries', () => {
       return new Map(paths.map(p => [p, [{ time: 1 }]]))
     })
 
-    const series = await fetchGuestSeries([guest('c1', 100, 'a'), guest('c2', 200, 'b')])
+    const a = guest('c1', 100, 'a')
+    const b = guest('c2', 200, 'b')
+    const series = await fetchGuestSeries([a, b])
 
+    // Each series carries its guest, for the sizes the per-VM tables show.
     expect(series).toEqual([
-      { key: 'c1:qemu:100', name: 'a', raw: [{ time: 1 }] },
-      { key: 'c2:qemu:200', name: 'b', raw: [] },
+      { key: 'c1:qemu:100', name: 'a', raw: [{ time: 1 }], guest: a },
+      { key: 'c2:qemu:200', name: 'b', raw: [], guest: b },
     ])
   })
 

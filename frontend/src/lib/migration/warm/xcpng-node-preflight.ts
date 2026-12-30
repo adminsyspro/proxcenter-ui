@@ -40,7 +40,7 @@ export function parseNbdPreflightOutput(output: string): NbdPreflightResult {
  * the actionable message to the operator before starting a migration.
  */
 export async function checkNbdNodePreflight(connectionId: string, nodeIp: SshTarget): Promise<NbdPreflightResult> {
-  const res = await executeSSH(connectionId, nodeIp, buildNbdPreflightCmd())
+  const res = await executeSSH(connectionId, nodeIp, buildNbdPreflightCmd(), undefined, { op: 'migration.warm' })
   if (!res.success) return { ok: false, missing: [], error: `NBD preflight probe could not run on ${formatSshEndpoint(nodeIp)}: ${res.error || res.output}` }
   return parseNbdPreflightOutput(res.output || "")
 }

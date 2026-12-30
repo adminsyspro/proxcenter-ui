@@ -40,8 +40,8 @@ export default function ConnectionStatusCard() {
   return (
     <Card variant='outlined'>
       <CardContent>
-        <Stack direction='row' alignItems='center' justifyContent='space-between' sx={{ mb: 1 }}>
-          <Typography variant='subtitle1' fontWeight={600}>
+        <Stack direction='row' sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 600 }}>
             {t('settings.sshCommands.status.heading')}
           </Typography>
           {!isLoading && !error && (
@@ -56,7 +56,7 @@ export default function ConnectionStatusCard() {
         )}
 
         {!isLoading && !error && total === 0 && (
-          <Typography variant='body2' color='text.secondary'>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>
             {t('settings.sshCommands.status.noConnections')}
           </Typography>
         )}

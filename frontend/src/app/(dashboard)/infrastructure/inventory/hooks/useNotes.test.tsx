@@ -25,6 +25,23 @@ describe('useNotes', () => {
     expect(fetchSpy).toHaveBeenCalledWith(`/api/v1/guests/${encodeURIComponent('conn-1:qemu:pve1:100')}/notes`, { cache: 'no-store', signal: expect.any(AbortSignal) })
   })
 
+  // #1596: the secure notes block and the caller's right to it come with the notes.
+  it('exposes the secure notes block and the right to it, as the API gives them', async () => {
+    const block = '<!-- pxc-secure:v1:0123456789abcdef:AAAAAAAAAAAAAAAAAAAAAA:210000:BBBBBBBBBBBBBBBB:Q2lwaGVydGV4dA -->'
+    fetchSpy.mockResolvedValue({ json: async () => ({ data: { content: 'Public', hasSecret: true, secret: block, secureAllowed: true } }) } as any)
+
+    const { result } = renderHook(() => useNotes({ selection: SELECTION, detailTab: 6, t: k => k }))
+
+    await waitFor(() => expect(result.current.secureNotes).toEqual({ hasSecret: true, secret: block, secureAllowed: true }))
+  })
+
+  it('assumes no secure notes and no right when the API says nothing of them', async () => {
+    const { result } = renderHook(() => useNotes({ selection: SELECTION, detailTab: 6, t: k => k }))
+
+    await waitFor(() => expect(result.current.vmNotes).toBe('# Web server\nOwner: ops'))
+    expect(result.current.secureNotes).toEqual({ hasSecret: false, secret: null, secureAllowed: false })
+  })
+
   it('surfaces the API error', async () => {
     fetchSpy.mockResolvedValue({ json: async () => ({ error: 'VM not found' }) } as any)
 

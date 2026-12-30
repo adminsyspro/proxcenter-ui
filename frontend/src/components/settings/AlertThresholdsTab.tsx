@@ -41,6 +41,8 @@ const DEFAULTS = {
   // minutes a flag may exist while no node is in maintenance. 0 = disabled.
   ceph_noout_max_hours: 8,
   ceph_noout_orphan_minutes: 30,
+  // Ceph stretch cluster (ui#1679): 0/1 switch.
+  ceph_stretch_alerts: 1,
   disk_latency_warning: 0,
   disk_latency_critical: 100,
   disk_latency_window_minutes: 5,
@@ -85,8 +87,12 @@ const SECTIONS = [
 export default function AlertThresholdsTab() {
   const t = useTranslations()
   // Fail-closed: the Ceph history exists in Enterprise only, so Community never sees its setting.
-  const { isEnterprise, loading: licenseLoading } = useLicense()
+  const { isEnterprise, isLicensed, loading: licenseLoading } = useLicense()
   const showCephRetention = !licenseLoading && isEnterprise === true
+  // In Community only the dashboard reads these settings, for its own alerts
+  // (CPU, memory, storage); every other family is applied by the orchestrator.
+  // An expired Enterprise licence grants nothing: shown the same way.
+  const communityOnly = !licenseLoading && !(isEnterprise && isLicensed)
   const [thresholds, setThresholds] = useState<Thresholds>(DEFAULTS)
   const [section, setSection] = useState(SECTIONS[0].id)
   const [loading, setLoading] = useState(true)
@@ -124,16 +130,19 @@ export default function AlertThresholdsTab() {
       }
       const saved = await r.json()
       setThresholds({ ...DEFAULTS, ...saved })
-      // The backup coverage toggle lives here too: run a coverage pass now
-      // rather than at the next hourly task. Best effort, only logged.
-      fetch('/api/v1/orchestrator/alerts/backup-coverage/check', { method: 'POST' })
-        .then(res => { if (!res.ok) console.warn('[backup coverage] immediate check not started:', res.status) })
-        .catch(err => console.warn('[backup coverage] immediate check not started:', err))
-      // Same for the sFlow telemetry pass (roadmap#52): a timeout or grace
-      // change takes effect now, not at the next 30 s tick.
-      fetch('/api/v1/orchestrator/sflow/health/check', { method: 'POST' })
-        .then(res => { if (!res.ok) console.warn('[sflow telemetry] immediate check not run:', res.status) })
-        .catch(err => console.warn('[sflow telemetry] immediate check not run:', err))
+      // Community has no orchestrator to run these passes.
+      if (!communityOnly) {
+        // The backup coverage toggle lives here too: run a coverage pass now
+        // rather than at the next hourly task. Best effort, only logged.
+        fetch('/api/v1/orchestrator/alerts/backup-coverage/check', { method: 'POST' })
+          .then(res => { if (!res.ok) console.warn('[backup coverage] immediate check not started:', res.status) })
+          .catch(err => console.warn('[backup coverage] immediate check not started:', err))
+        // Same for the sFlow telemetry pass (roadmap#52): a timeout or grace
+        // change takes effect now, not at the next 30 s tick.
+        fetch('/api/v1/orchestrator/sflow/health/check', { method: 'POST' })
+          .then(res => { if (!res.ok) console.warn('[sflow telemetry] immediate check not run:', res.status) })
+          .catch(err => console.warn('[sflow telemetry] immediate check not run:', err))
+      }
       setSnackbar({ open: true, severity: 'success', message: t('settings.alertThresholds.saved') })
     } catch (e) {
       setSnackbar({ open: true, severity: 'error', message: errorText(e) || t('settings.alertThresholds.saveError') })
@@ -154,8 +163,8 @@ export default function AlertThresholdsTab() {
     <Box sx={{ p: 3 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
         <Box>
-          <Typography variant='h6' fontWeight={700}>{t('settings.alertThresholds.title')}</Typography>
-          <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5 }}>
+          <Typography variant='h6' sx={{ fontWeight: 700 }}>{t('settings.alertThresholds.title')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary', mt: 0.5 }}>
             {t('settings.alertThresholds.description')}
           </Typography>
         </Box>
@@ -169,6 +178,7 @@ export default function AlertThresholdsTab() {
         </Button>
       </Box>
 
+      {!communityOnly && (
       <Tabs
         value={section}
         onChange={(_, v) => setSection(v)}
@@ -187,8 +197,9 @@ export default function AlertThresholdsTab() {
           />
         ))}
       </Tabs>
+      )}
 
-      {section === 'resources' && (
+      {(communityOnly || section === 'resources') && (
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
         <ThresholdCard
           icon='ri-cpu-line'
@@ -220,7 +231,7 @@ export default function AlertThresholdsTab() {
       </Box>
       )}
 
-      {section === 'performance' && (
+      {!communityOnly && section === 'performance' && (
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr', xl: 'repeat(4, 1fr)' }, gap: 2 }}>
         <ThresholdCard
           icon='ri-speed-line'
@@ -254,9 +265,9 @@ export default function AlertThresholdsTab() {
                   slotProps={{ htmlInput: { min: 1, max: 365, 'aria-label': t('alerts.cephMetricsRetention') } }}
                   sx={{ width: 80 }}
                 />
-                <Typography variant='body2' color='text.secondary'>{t('alerts.cephMetricsRetention')}</Typography>
+                <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('alerts.cephMetricsRetention')}</Typography>
               </Box>
-              <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: 0.5 }}>
+              <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
                 {t('alerts.cephMetricsRetentionDesc')}
               </Typography>
             </Box>
@@ -299,6 +310,16 @@ export default function AlertThresholdsTab() {
           tDisabled={t('alerts.snapshotDisabled')}
         />
 
+        <ToggleCard
+          icon='ri-building-line'
+          label={t('alerts.cephStretch')}
+          description={t('alerts.cephStretchDesc')}
+          detail={t('alerts.cephStretchDetail')}
+          enabled={thresholds.ceph_stretch_alerts > 0}
+          onToggle={(checked) => setThresholds(th => ({ ...th, ceph_stretch_alerts: checked ? 1 : 0 }))}
+          tDisabled={t('alerts.snapshotDisabled')}
+        />
+
         <ThresholdCard
           icon='ri-timer-flash-line'
           label={t('alerts.diskLatency')}
@@ -333,10 +354,10 @@ export default function AlertThresholdsTab() {
                   slotProps={{ htmlInput: { min: 1, max: 60 } }}
                   sx={{ width: 80 }}
                 />
-                <Typography variant='body2' color='text.secondary'>{t('alerts.diskLatencyWindow')}</Typography>
+                <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('alerts.diskLatencyWindow')}</Typography>
               </Box>
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                <Typography variant='caption' color='text.secondary'>{t('alerts.diskLatencyCollection')}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('alerts.diskLatencyCollection')}</Typography>
                 <Switch
                   size='small'
                   checked={thresholds.disk_latency_collection > 0}
@@ -357,7 +378,7 @@ export default function AlertThresholdsTab() {
                   sx={{ width: 80 }}
                   disabled={!(thresholds.disk_latency_collection > 0)}
                 />
-                <Typography variant='body2' color={thresholds.disk_latency_collection > 0 ? 'text.secondary' : 'text.disabled'}>{t('alerts.diskLatencyRetention')}</Typography>
+                <Typography variant='body2' sx={{ color: thresholds.disk_latency_collection > 0 ? 'text.secondary' : 'text.disabled' }}>{t('alerts.diskLatencyRetention')}</Typography>
               </Box>
             </Box>
           )}
@@ -388,7 +409,7 @@ export default function AlertThresholdsTab() {
           {/* QEMU only exposes cumulative counters: the finest figure is the
               average of one collection interval, so a stall shorter than the
               interval shows diluted. Said here, where the threshold is set. */}
-          <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: 1 }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
             {t('alerts.diskLatencyPeakInterval', { interval: formatSeconds(thresholds.metrics_interval_seconds) })}
           </Typography>
         </ThresholdCard>
@@ -419,7 +440,7 @@ export default function AlertThresholdsTab() {
       </Box>
       )}
 
-      {section === 'snapshots' && (
+      {!communityOnly && section === 'snapshots' && (
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
         <SingleThresholdCard
           icon='ri-camera-line'
@@ -475,7 +496,7 @@ export default function AlertThresholdsTab() {
       </Box>
       )}
 
-      {section === 'network' && (
+      {!communityOnly && section === 'network' && (
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
         <SFlowTelemetryCard
           thresholds={thresholds}
@@ -485,7 +506,7 @@ export default function AlertThresholdsTab() {
       </Box>
       )}
 
-      {section === 'collection' && (
+      {!communityOnly && section === 'collection' && (
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
         <MetricsIntervalCard
           seconds={thresholds.metrics_interval_seconds}
@@ -500,9 +521,9 @@ export default function AlertThresholdsTab() {
           <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
               <i className='ri-heart-pulse-line' style={{ fontSize: 18, opacity: 0.6 }} />
-              <Typography variant='subtitle2' fontWeight={700}>{t('alerts.recoveryTitle')}</Typography>
+              <Typography variant='subtitle2' sx={{ fontWeight: 700 }}>{t('alerts.recoveryTitle')}</Typography>
             </Box>
-            <Typography variant='caption' color='text.secondary'>{t('alerts.recoveryDesc')}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('alerts.recoveryDesc')}</Typography>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 2 }}>
               <NumericTextField
                 type='number'
@@ -514,7 +535,7 @@ export default function AlertThresholdsTab() {
                 slotProps={{ htmlInput: { min: 0, max: 50 } }}
                 sx={{ width: 80 }}
               />
-              <Typography variant='body2' color='text.secondary'>{t('alerts.recoveryMargin')}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('alerts.recoveryMargin')}</Typography>
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 1.5 }}>
               <NumericTextField
@@ -527,7 +548,7 @@ export default function AlertThresholdsTab() {
                 slotProps={{ htmlInput: { min: 1, max: 10 } }}
                 sx={{ width: 80 }}
               />
-              <Typography variant='body2' color='text.secondary'>{t('alerts.recoveryConfirmations')}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('alerts.recoveryConfirmations')}</Typography>
             </Box>
           </CardContent>
         </Card>
@@ -610,7 +631,7 @@ function MetricsIntervalCard({ seconds, confirmations, retentionDays, onChange, 
       ariaLabel={t('alerts.metricsInterval')}
       enabled
     >
-      <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: 1 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
         {t('alerts.metricsIntervalHelp', { count: confirmations, duration: formatCalm(seconds, confirmations) })}
       </Typography>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 1.5 }}>
@@ -624,9 +645,9 @@ function MetricsIntervalCard({ seconds, confirmations, retentionDays, onChange, 
           slotProps={{ htmlInput: { min: 1, max: 365, 'aria-label': t('alerts.metricsRetention') } }}
           sx={{ width: 80 }}
         />
-        <Typography variant='body2' color='text.secondary'>{t('alerts.metricsRetention')}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('alerts.metricsRetention')}</Typography>
       </Box>
-      <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: 0.5 }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
         {t('alerts.metricsRetentionDesc')}
       </Typography>
     </SingleThresholdCard>
@@ -648,7 +669,7 @@ function CardShell({ icon, label, enabled, onToggle, children }: CardShellProps)
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className={icon} style={{ fontSize: 18, opacity: 0.6 }} />
-            <Typography variant='subtitle2' fontWeight={700}>{label}</Typography>
+            <Typography variant='subtitle2' sx={{ fontWeight: 700 }}>{label}</Typography>
           </Box>
           {onToggle ? <Switch size='small' checked={enabled} onChange={(_, checked) => onToggle(checked)} /> : null}
         </Box>
@@ -708,7 +729,7 @@ function ThresholdCard({
       <CardDescription text={description} enabled={enabled} />
       {enabled ? (
         <>
-          <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: description ? 0.5 : 0 }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: description ? 0.5 : 0 }}>
             {tWarning}: {format(warning)} · {tCritical}: {format(critical)}
           </Typography>
           <Slider
@@ -743,14 +764,14 @@ function CardDescription({ text, enabled }: { text?: string; enabled: boolean })
   if (!text) return null
 
   return (
-    <Typography variant='caption' color={enabled ? 'text.secondary' : 'text.disabled'} display='block'>
+    <Typography variant='caption' sx={{ color: enabled ? 'text.secondary' : 'text.disabled', display: 'block' }}>
       {text}
     </Typography>
   )
 }
 
 function DisabledCaption({ text }: { text?: string }) {
-  return <Typography variant='body2' color='text.disabled' sx={{ mt: 1.5 }}>{text}</Typography>
+  return <Typography variant='body2' sx={{ color: 'text.disabled', mt: 1.5 }}>{text}</Typography>
 }
 
 /**
@@ -797,7 +818,7 @@ function SingleThresholdCard({
       <CardDescription text={description} enabled={enabled} />
       {enabled ? (
         <>
-          <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: 0.5 }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
             {format(value)}
           </Typography>
           <Slider
@@ -854,9 +875,9 @@ function SFlowTelemetryCard({ thresholds, onChange, t }: { thresholds: Threshold
               slotProps={{ htmlInput: { min: 0, max: 86400, step: 30, 'aria-label': t('alerts.sflowTelemetryTimeout') } }}
               sx={{ width: 90 }}
             />
-            <Typography variant='body2' color='text.secondary'>{t('alerts.sflowTelemetryTimeout')}</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('alerts.sflowTelemetryTimeout')}</Typography>
           </Box>
-          <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: 0.5 }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
             {timeout > 0
               ? t('alerts.sflowTelemetryTimeoutFixed', { duration: formatSeconds(Math.max(30, timeout)) })
               : t('alerts.sflowTelemetryTimeoutAuto')}
@@ -872,12 +893,12 @@ function SFlowTelemetryCard({ thresholds, onChange, t }: { thresholds: Threshold
               slotProps={{ htmlInput: { min: 30, max: 86400, step: 30, 'aria-label': t('alerts.sflowTelemetryGrace') } }}
               sx={{ width: 90 }}
             />
-            <Typography variant='body2' color='text.secondary'>{t('alerts.sflowTelemetryGrace')}</Typography>
+            <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('alerts.sflowTelemetryGrace')}</Typography>
           </Box>
-          <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: 0.5 }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
             {t('alerts.sflowTelemetryGraceHelp', { duration: formatSeconds(grace) })}
           </Typography>
-          <Typography variant='caption' color='text.secondary' display='block' sx={{ mt: 1.5 }}>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 1.5 }}>
             {t('alerts.sflowTelemetryNote')}
           </Typography>
         </>
@@ -903,7 +924,7 @@ function ToggleCard({ icon, label, description, detail, enabled, onToggle, tDisa
   return (
     <CardShell icon={icon} label={label} enabled={enabled} onToggle={onToggle}>
       <CardDescription text={description} enabled={enabled} />
-      <Typography variant='body2' color={enabled ? 'text.secondary' : 'text.disabled'} sx={{ mt: 1.5 }}>
+      <Typography variant='body2' sx={{ color: enabled ? 'text.secondary' : 'text.disabled', mt: 1.5 }}>
         {enabled ? detail : tDisabled}
       </Typography>
     </CardShell>

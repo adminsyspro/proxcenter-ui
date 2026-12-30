@@ -12,7 +12,7 @@ const COLORS = { new: 'info', changed: 'warning', deleted: 'error' } as const
 export default function SdnStateChip({ state }: { state: SdnObjectState | null }) {
   const t = useTranslations()
   if (!state) {
-    return <Typography variant="body2" color="text.secondary" sx={{ lineHeight: '52px' }}>—</Typography>
+    return <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: '52px' }}>—</Typography>
   }
   return <Chip size="small" variant="outlined" color={COLORS[state]} label={t(`sdn.state.${state}`)} />
 }

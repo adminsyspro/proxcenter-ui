@@ -19,7 +19,7 @@ import { useMembership } from './useMembership'
 import { missingGatewayFlows, zoneStateChanges, type ExceptionCreated } from './useZoneEdits'
 import type { ZoneGate } from './zoneGate'
 import {
-  DEFAULT_GATEWAY_SERVICES, GATEWAY_SERVICES, gatewayServicePorts, isGatewayService, typedServiceCandidates, typedServiceText, validateZoneForm, ZONE_COLORS,
+  DEFAULT_GATEWAY_SERVICES, GATEWAY_SERVICES, gatewayServicePorts, isGatewayService, servicesAfterEnter, typedServiceCandidates, typedServiceText, validateZoneForm, ZONE_COLORS,
   type GatewayService,
   type ZoneFormValues,
 } from './zoneForm'
@@ -155,6 +155,16 @@ function GatewayRows({ values, zoneId, flows, disabled, error, set }: {
     setTypedError(refused)
     set('gateway_services', choices)
   }
+  // The listed services whose name or ports hold the text, after what the text itself adds ("Add tcp/8443").
+  const proposals = (typed: string): string[] => {
+    const text = typed.trim().toLowerCase()
+    if (!text) return [...GATEWAY_SERVICES]
+    const adds = typedServiceCandidates(text).filter(c => !picked.includes(c))
+    const listed = GATEWAY_SERVICES.filter(o => `${name(o)} ${gatewayServicePorts(o, gateway)}`.toLowerCase().includes(text))
+    return [...adds, ...listed]
+  }
+  // A service the draft already allows is fixed: Enter goes past it, as the highlight does.
+  const afterEnter = () => servicesAfterEnter(picked, typing, proposals(typing).filter(s => !allowed.includes(s as GatewayService)))
   return (
     <>
       <FormRow label={td('gateway')} htmlFor={gatewayId}>
@@ -181,19 +191,12 @@ function GatewayRows({ values, zoneId, flows, disabled, error, set }: {
           size='small'
           fullWidth
           options={[...GATEWAY_SERVICES]}
-          // The listed services whose name or ports hold the text, after what the text itself adds ("Add tcp/8443").
-          filterOptions={(options, { inputValue }) => {
-            const text = inputValue.trim().toLowerCase()
-            if (!text) return options
-            const adds = typedServiceCandidates(text).filter(c => !picked.includes(c))
-            const listed = options.filter(o => `${name(o)} ${gatewayServicePorts(o, gateway)}`.toLowerCase().includes(text))
-            return [...adds, ...listed]
-          }}
+          filterOptions={(_, { inputValue }) => proposals(inputValue)}
           value={picked}
           disabled={disabled || !usable}
           getOptionDisabled={o => allowed.includes(o as GatewayService)}
           getOptionLabel={name}
-          onChange={(_, next) => change(next)}
+          onChange={(_, next, reason) => change(reason === 'createOption' ? afterEnter() : next)}
           inputValue={typing}
           onInputChange={(_, text, reason) => setTyping(reason === 'reset' ? '' : text)}
           // On one line: the picked services as text, the field takes what is typed after them.
@@ -221,7 +224,7 @@ function GatewayRows({ values, zoneId, flows, disabled, error, set }: {
               placeholder={usable ? td('gatewayTypeHint') : td('gatewayFirst')}
               error={typedError}
               helperText={typedError ? td('gatewayTypedInvalid') : td('gatewayServicesHint')}
-              slotProps={{ htmlInput: { ...params.inputProps, 'aria-label': td('gatewayAllow') }, formHelperText: { sx: HELPER_SX } }}
+              slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, 'aria-label': td('gatewayAllow') }, formHelperText: { sx: HELPER_SX } }}
               // A service typed and left without Enter is taken too, so a click on Save does not lose it.
               onBlur={() => {
                 if (typing.trim()) {
@@ -255,7 +258,7 @@ function StateRows({ values, disabled, set }: { values: ZoneFormValues; disabled
       </FormRow>
       <FormRow
         label={t('egressSection')}
-        below={inboundOff && <Typography variant='caption' color='text.secondary' sx={CAPTION_SX}>{t('egressNeedsState')}</Typography>}
+        below={inboundOff && <Typography variant='caption' sx={{ color: 'text.secondary', ...CAPTION_SX }}>{t('egressNeedsState')}</Typography>}
       >
         <StateToggle
           label={t('egressSection')}
@@ -276,7 +279,7 @@ function EgressModeRow({ values, disabled, set }: { values: ZoneFormValues; disa
   return (
     <FormRow
       label={t('egressFilterTo')}
-      below={values.egress_mode === 'all' && <Typography variant='caption' color='warning.main' sx={CAPTION_SX}>{t('egressAllWarning')}</Typography>}
+      below={values.egress_mode === 'all' && <Typography variant='caption' sx={{ color: 'warning.main', ...CAPTION_SX }}>{t('egressAllWarning')}</Typography>}
     >
       <FormControl disabled={disabled} sx={{ minWidth: 0 }}>
         <RadioGroup row sx={{ flexWrap: 'nowrap', gap: 4, minWidth: 0 }} aria-label={t('egressFilter')} value={values.egress_mode} onChange={e => set('egress_mode', e.target.value as EgressMode)}>

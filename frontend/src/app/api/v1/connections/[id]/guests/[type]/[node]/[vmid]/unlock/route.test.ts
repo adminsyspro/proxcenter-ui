@@ -87,7 +87,7 @@ describe('POST .../unlock — happy path', () => {
     expect(res.status).toBe(200)
     const body = await readJson<any>(res)
     expect(body.data.unlocked).toBe(true)
-    expect(executeSSHMock).toHaveBeenCalledWith(CONN_ID, expect.objectContaining({ host: NODE_IP }), asRoot('qm unlock 100'))
+    expect(executeSSHMock).toHaveBeenCalledWith(CONN_ID, expect.objectContaining({ host: NODE_IP }), asRoot('qm unlock 100'), undefined, { op: 'guest.unlock' })
   })
 
   it('uses `pct unlock` for LXC containers', async () => {
@@ -96,7 +96,7 @@ describe('POST .../unlock — happy path', () => {
       params: { ...baseParams, type: 'lxc' },
     })
     expect(res.status).toBe(200)
-    expect(executeSSHMock).toHaveBeenCalledWith(CONN_ID, expect.objectContaining({ host: NODE_IP }), asRoot('pct unlock 100'))
+    expect(executeSSHMock).toHaveBeenCalledWith(CONN_ID, expect.objectContaining({ host: NODE_IP }), asRoot('pct unlock 100'), undefined, { op: 'guest.unlock' })
   })
 
   it('rejects a vmid with leading zeros (grammar) with 400', async () => {

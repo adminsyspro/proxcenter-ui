@@ -32,7 +32,7 @@ interface TooltipRow {
 function ChartTooltip({ title, rows }: Readonly<{ title: string; rows: TooltipRow[] }>) {
   return (
     <Paper elevation={4} sx={{ px: 1.25, py: 0.75 }}>
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
         {title}
       </Typography>
       {rows.map(row => (
@@ -41,7 +41,7 @@ function ChartTooltip({ title, rows }: Readonly<{ title: string; rows: TooltipRo
           <Typography variant='caption' sx={{ flex: 1 }}>
             {row.label}
           </Typography>
-          <Typography variant='caption' fontWeight={600} sx={{ pl: 2 }}>
+          <Typography variant='caption' sx={{ fontWeight: 600, pl: 2 }}>
             {row.value}
           </Typography>
         </Box>
@@ -56,7 +56,7 @@ function Legend({ items }: Readonly<{ items: { label: string; color: string; das
       {items.map(item => (
         <Box key={item.label} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
           <Box sx={{ width: 14, height: 0, borderTop: '2px', borderTopStyle: item.dashed ? 'dashed' : 'solid', borderColor: item.color }} />
-          <Typography variant='caption' color='text.secondary'>
+          <Typography variant='caption' sx={{ color: 'text.secondary' }}>
             {item.label}
           </Typography>
         </Box>
@@ -123,13 +123,13 @@ export default function HostHistoryCharts({ range }: Readonly<{ range: HostHisto
 
   if (error && !data) {
     body = (
-      <Typography variant='body2' color='text.secondary'>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>
         {t('unavailable')}
       </Typography>
     )
   } else if (samples.length < 2) {
     body = (
-      <Typography variant='body2' color='text.secondary' sx={{ py: 2 }}>
+      <Typography variant='body2' sx={{ color: 'text.secondary', py: 2 }}>
         {t('collecting')}
       </Typography>
     )
@@ -138,7 +138,7 @@ export default function HostHistoryCharts({ range }: Readonly<{ range: HostHisto
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: '1fr 1fr' }, gap: '32px' }}>
         <Box sx={{ minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 0.5, flexWrap: 'wrap' }}>
-            <Typography variant='body2' fontWeight={600}>
+            <Typography variant='body2' sx={{ fontWeight: 600 }}>
               {t('load')}
             </Typography>
             <Legend
@@ -183,7 +183,7 @@ export default function HostHistoryCharts({ range }: Readonly<{ range: HostHisto
 
         <Box sx={{ minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 0.5, flexWrap: 'wrap' }}>
-            <Typography variant='body2' fontWeight={600}>
+            <Typography variant='body2' sx={{ fontWeight: 600 }}>
               {t('memory')}
             </Typography>
             <Legend

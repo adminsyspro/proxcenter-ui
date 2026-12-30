@@ -83,10 +83,10 @@ async function handlePost(req: Request) {
         },
       })
     })
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (e instanceof DomainRefusal) return vdiCode(e.code, e.status)
     if (e instanceof TemplateLeaving) return vdiCode("template_not_found", 404)
-    if (e?.code === "P2002") return vdiCode("name_taken", 409)
+    if ((e as { code?: string } | null)?.code === "P2002") return vdiCode("name_taken", 409)
     throw e
   }
 

@@ -44,7 +44,7 @@ type Translate = ReturnType<typeof useTranslations<'vdi'>>
 // The cause and its remedy, then what to do with the desktop itself: rebuilding a
 // clone of a bad template would only make the same desktop again.
 const hint = (t: Translate, code: string, kind: VdiMachine) => [
-  vdiRemedyText(t as any, code, kind),
+  vdiRemedyText(t, code, kind),
   PREP_ERRORS.includes(code) && !TEMPLATE_ERRORS.includes(code) && t(WORDS[kind].rebuild),
 ].filter(Boolean).join(' ')
 
@@ -118,10 +118,10 @@ export function StateCell({ desktop: d, kind, warnings = [] }: { desktop: VdiDes
     if (maintenance) return d.server?.updating ? 'servers.updating' : 'servers.inMaintenance'
     return d.state === 'ready' ? WORDS[kind].ready : `desktops.states.${d.state}`
   }
-  const text = failed ? vdiErrorText(t as any, d.error, kind) : t(stateKey() as any)
+  const text = failed ? vdiErrorText(t, d.error, kind) : t(stateKey())
   const code = failure(d)
-  const title = code && vdiRemedyText(t as any, code, kind) !== null ? `${vdiErrorText(t as any, code, kind)}. ${hint(t, code, kind)}` : text
-  const step = d.state === 'provisioning' && d.prepStep && t.has(`desktops.prepSteps.${d.prepStep}` as any) ? t(`desktops.prepSteps.${d.prepStep}` as any) : null
+  const title = code && vdiRemedyText(t, code, kind) !== null ? `${vdiErrorText(t, code, kind)}. ${hint(t, code, kind)}` : text
+  const step = d.state === 'provisioning' && d.prepStep && t.has(`desktops.prepSteps.${d.prepStep}`) ? t(`desktops.prepSteps.${d.prepStep}`) : null
 
   return (
     <TableCell data-testid={`vdi-desktop-${d.id}-state`}>
@@ -136,7 +136,7 @@ export function StateCell({ desktop: d, kind, warnings = [] }: { desktop: VdiDes
           </Typography>
         </Tooltip>
         <CellNotes notes={step ? [{ text: step }] : []} />
-        <CellNotes tone='warning' notes={[...(leaving(d) ? [{ text: vdiErrorText(t as any, leaving(d), kind) }] : []), ...warnings]} />
+        <CellNotes tone='warning' notes={[...(leaving(d) ? [{ text: vdiErrorText(t, leaving(d), kind) }] : []), ...warnings]} />
       </Box>
     </TableCell>
   )
@@ -145,11 +145,11 @@ export function StateCell({ desktop: d, kind, warnings = [] }: { desktop: VdiDes
 /** Said once per error under the table: a cell is too narrow for what to do. */
 export function Remedies({ desktops, kind }: { desktops: VdiDesktopRow[]; kind: VdiMachine }) {
   const t = useTranslations('vdi')
-  const codes = [...new Set(desktops.flatMap(d => failure(d) ?? []))].filter(code => vdiRemedyText(t as any, code, kind) !== null)
+  const codes = [...new Set(desktops.flatMap(d => failure(d) ?? []))].filter(code => vdiRemedyText(t, code, kind) !== null)
 
   return codes.map(code => (
     <Alert key={code} severity='warning' sx={{ mt: 1.5 }} data-testid={`vdi-remedy-${code}`}>
-      <Typography variant='body2' sx={{ fontWeight: 600 }}>{vdiErrorText(t as any, code, kind)}</Typography>
+      <Typography variant='body2' sx={{ fontWeight: 600 }}>{vdiErrorText(t, code, kind)}</Typography>
       <Typography variant='body2'>{hint(t, code, kind)}</Typography>
     </Alert>
   ))

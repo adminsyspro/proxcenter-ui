@@ -59,7 +59,7 @@ export async function scanBlockChecksums(
   // disk size. Give it a generous timeout.
   // The scan reads the whole disk, through the copy rate cap for the source:
   // its budget grows with the disk like an apply command's.
-  const res = await executeSSH(connectionId, nodeIp, buildBlockChecksumCmd(device, blockSize, numBlocks), applyTimeoutMs(numBlocks * blockSize), opts)
+  const res = await executeSSH(connectionId, nodeIp, buildBlockChecksumCmd(device, blockSize, numBlocks), applyTimeoutMs(numBlocks * blockSize), { ...opts, op: 'migration.warm' })
   if (!res.success) throw new Error(`block checksum scan failed on ${device}: ${res.error || res.output}`)
   return (res.output || "").split("\n").map(s => s.trim()).filter(Boolean)
 }
@@ -92,7 +92,7 @@ export async function detectChangedExtentsByChecksum(
   const countLines = (chunk: string) => chunk.split("\n").length - 1
   const report = () => opts.onProgress?.(srcLines + dstLines, 2 * numBlocks)
   const watch = opts.cancelled
-    ? watchCancel({ cancelled: opts.cancelled, stop: () => executeSSH(connectionId, nodeIp, buildStopCopyCmd([srcDevice, dstDevice])) })
+    ? watchCancel({ cancelled: opts.cancelled, stop: () => executeSSH(connectionId, nodeIp, buildStopCopyCmd([srcDevice, dstDevice]), undefined, { op: 'migration.warm' }) })
     : null
   const scans = Promise.all([
     scanBlockChecksums(connectionId, nodeIp, srcDevice, blockSize, numBlocks, {

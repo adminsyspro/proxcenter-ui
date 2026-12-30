@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import nextConfig from '../../../next.config.mjs'
+import nextConfig from '../../../next.config'
 
 import { MAX_REQUEST_BODY_BYTES, declaresBodyOver } from './requestBodyLimit'
 

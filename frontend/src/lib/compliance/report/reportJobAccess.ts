@@ -23,7 +23,10 @@ export async function resolveOwnReportJob(
   const job = getReportJob(jobId, await getCurrentTenantId(), ownerKey)
   if (!job) return { ok: false, response: NextResponse.json({ error: 'report not found or expired' }, { status: 404 }) }
 
-  const denied = await checkPermission(PERMISSIONS.ADMIN_COMPLIANCE, 'connection', job.connectionId)
+  // A cluster's report was granted on the right itself (no connection scope), as its audit is.
+  const denied = job.targetKind === 'cluster'
+    ? await checkPermission(PERMISSIONS.ADMIN_COMPLIANCE)
+    : await checkPermission(PERMISSIONS.ADMIN_COMPLIANCE, 'connection', job.connectionId)
   if (denied) return { ok: false, response: denied }
 
   return { ok: true, job }

@@ -43,14 +43,14 @@ function SettingRow({
       <i className={icon} aria-hidden='true' style={{ fontSize: 18, opacity: 0.7, flex: '0 0 auto' }} />
       <Typography
         component={controlId ? 'label' : 'span'} htmlFor={controlId}
-        variant='body2' fontWeight={500} color='text.primary'
-        sx={{ flex: '0 0 auto', whiteSpace: 'nowrap' }}
+        variant='body2'
+        sx={{ fontWeight: 500, color: 'text.primary', flex: '0 0 auto', whiteSpace: 'nowrap' }}
       >
         {label}
       </Typography>
       <Typography
-        variant='body2' color='text.secondary' title={help}
-        sx={{ flex: '1 1 260px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+        variant='body2' title={help}
+        sx={{ color: 'text.secondary', flex: '1 1 260px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
       >
         {help}
       </Typography>
@@ -76,7 +76,7 @@ export default function ListenerCard({
   return (
     <Card variant='outlined'>
       <CardContent>
-        <Typography variant='subtitle1' fontWeight={600} sx={{ mb: 2 }}>{t('settings.tls.listenerTitle')}</Typography>
+        <Typography variant='subtitle1' sx={{ fontWeight: 600, mb: 2 }}>{t('settings.tls.listenerTitle')}</Typography>
         <Stack spacing={2}>
           {/* A warning, never a block. Enabling the listener while the public
               URLs still say http:// is the RIGHT order of operations: switching

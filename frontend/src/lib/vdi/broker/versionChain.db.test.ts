@@ -24,7 +24,7 @@ const { proxy } = await import('@/proxy')
 const { requireBrokerCall, _resetGuard } = await import('./guard')
 
 const require = createRequire(import.meta.url)
-const { createBrokerListener } = require('../../../../broker-listener.js')
+const { createBrokerListener } = require('../../../../broker-listener.mts')
 
 const KP = generateKeyPairSync('ed25519')
 const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64url')

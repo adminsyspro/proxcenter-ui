@@ -157,7 +157,7 @@ export default function VdcQuotaBanner({ quota, usage, requested, tier, onStateC
           pointerEvents: 'none',
         }}
       />
-      <Stack direction="row" alignItems="center" spacing={1} mb={1.5} sx={{ position: 'relative' }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5, position: 'relative' }}>
         <Box
           component="i"
           className={blocked ? 'ri-close-circle-fill' : tight ? 'ri-error-warning-fill' : 'ri-checkbox-circle-fill'}
@@ -208,7 +208,7 @@ export default function VdcQuotaBanner({ quota, usage, requested, tier, onStateC
           {overItems.map(item => {
             const overAmount = item.max != null ? item.projected - item.max : 0
             return (
-              <Stack key={item.resource} direction="row" alignItems="center" spacing={1.5}>
+              <Stack key={item.resource} direction="row" sx={{ alignItems: 'center' }} spacing={1.5}>
                 <Box component="i" className={item.icon} sx={{ fontSize: 16, color: 'error.main', width: 16, textAlign: 'center', flexShrink: 0 }} />
                 <Typography variant="body2" sx={{ fontWeight: 500, minWidth: 70 }}>
                   {item.label}

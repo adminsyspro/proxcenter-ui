@@ -68,7 +68,7 @@ const fullRow = {
 
 const txModel = () => ({
   create: vi.fn(async () => ({})), createMany: vi.fn(async () => ({})),
-  update: vi.fn(async () => ({})), upsert: vi.fn(async () => ({})),
+  update: vi.fn(async (_args: { data: Record<string, unknown> }) => ({})), upsert: vi.fn(async () => ({})),
   delete: vi.fn(async () => ({})), deleteMany: vi.fn(async () => ({})),
   findMany: vi.fn(async () => []),
 })
@@ -114,7 +114,7 @@ describe('vDC blank VM switch (#1171)', () => {
 
     await updateVdc('v1', { name: 'ACME 2' })
 
-    const data = tx.models.vdc.update.mock.calls[0][0].data
+    const data = tx.models.vdc.update.mock.calls[0]?.[0].data
     expect(data).not.toHaveProperty('allowBlankVms')
   })
 

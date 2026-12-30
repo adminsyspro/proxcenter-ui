@@ -127,7 +127,7 @@ export async function applySFlowOnNode(
   cfg: SFlowDesiredConfig,
   agentAddress?: string,
 ): Promise<SFlowApplyResult> {
-  const result = await executeSSH(connectionId, ip, buildSFlowConfigureCommand(cfg, agentAddress))
+  const result = await executeSSH(connectionId, ip, buildSFlowConfigureCommand(cfg, agentAddress), undefined, { op: "sflow.configure" })
   const { configured, failedBridges, collectorResolved, routeSource } = parseConfigureOutput(result.output ?? "")
 
   if (!result.success && configured === 0) {

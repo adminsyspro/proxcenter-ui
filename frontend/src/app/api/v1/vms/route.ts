@@ -105,6 +105,8 @@ async function handler(req: Request, ctx: GuardedRouteContext) {
     const includeAgent = url.searchParams.get('include') === 'agent'
     const agentDeadline = includeAgent ? Date.now() + AGENT_PROBE_BUDGET_MS : undefined
     const vmidFilter = parseVmidFilter(url.searchParams.get('vmids'))
+    // `templates=1`: the templates alone (roadmap#182), so the Templates page never reads the config of every guest.
+    const templatesOnly = url.searchParams.get('templates') === '1'
     const refreshParam = url.searchParams.get('refresh')
     const refreshAsked = refreshParam === '1'
     // `refresh=list`: the guest list alone is read again (2 calls), never the configs: the tags a micro-segmentation
@@ -189,7 +191,8 @@ async function handler(req: Request, ctx: GuardedRouteContext) {
           : null
 
         // Transformer les resources en format attendu
-        const listed = vmidFilter ? resources.filter((r: any) => vmidFilter.has(String(r.vmid))) : resources
+        const listed = resources.filter((r: any) =>
+          (!vmidFilter || vmidFilter.has(String(r.vmid))) && (!templatesOnly || r.template === 1))
         const mapped = listed.map((r: any) => {
           const cpuPct = round1(Number(r.cpu || 0) * 100)
           const ramPct = r.maxmem ? round1((Number(r.mem || 0) / Number(r.maxmem)) * 100) : 0
@@ -241,9 +244,9 @@ async function handler(req: Request, ctx: GuardedRouteContext) {
           .map(vm => ({ ...vm, diskGb: round1(Math.max(Number(vm.diskTotal) || 0, vm.maxdisk) / 1073741824) }))
         // A rejected /cluster/resources gave an EMPTY `mapped`: reading the
         // index is fine, rebuilding it from that list is not.
-        // A vmids subset is not the connection's guest list either.
+        // A vmids or templates subset is not the connection's guest list either.
         const { vms: withIps, warming } = attachGuestIps(conn.id, connData, enriched, {
-          refresh: listing.resourcesOk && !vmidFilter,
+          refresh: listing.resourcesOk && !vmidFilter && !templatesOnly,
         })
         if (warming) ipIndexWarming = true
 

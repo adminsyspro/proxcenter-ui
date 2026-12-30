@@ -280,7 +280,7 @@ function ProjectionBlock({ plan, memCeiling, title }: Readonly<{ plan: HostDrain
   return (
     <Box data-testid="drain-projection">
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-        <Typography variant="subtitle2" fontWeight={600}>{title}</Typography>
+        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{title}</Typography>
         <Box sx={{ flex: 1 }} />
         <Tooltip title={help}>
           <Box component="i" className="ri-information-line" aria-label={help} data-testid="drain-projection-help" sx={{ fontSize: 15, color: 'text.secondary', cursor: 'help' }} />
@@ -289,20 +289,20 @@ function ProjectionBlock({ plan, memCeiling, title }: Readonly<{ plan: HostDrain
       <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, px: 1.5, py: 0.75 }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(90px, auto) 1fr 1fr', columnGap: 2, rowGap: 0.75, alignItems: 'center' }}>
           <Box />
-          <Typography variant="caption" color="text.secondary">{t('hostDrain.projectionMem')}</Typography>
-          <Typography variant="caption" color="text.secondary">{t('hostDrain.projectionCpu')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('hostDrain.projectionMem')}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('hostDrain.projectionCpu')}</Typography>
           {rows.map(r => (
             <React.Fragment key={r.node}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }} data-testid={`drain-projection-node-${r.node}`}>
                 <NodeGlyph status="online" dark={isDark} dotBorder={dotBorder} />
                 <Typography variant="caption" noWrap sx={{ fontWeight: 600 }}>{r.node}</Typography>
                 {r.source ? (
-                  <Typography variant="caption" color="text.secondary" noWrap>{`−${r.guests_out ?? 0}`}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>{`−${r.guests_out ?? 0}`}</Typography>
                 ) : (
                   // In a selection a node may both lose and receive guests.
                   <>
-                    {(r.guests_out ?? 0) > 0 && <Typography variant="caption" color="text.secondary" noWrap>{`−${r.guests_out}`}</Typography>}
-                    {(r.guests_in ?? 0) > 0 && <Typography variant="caption" color="text.secondary" noWrap>{`+${r.guests_in}`}</Typography>}
+                    {(r.guests_out ?? 0) > 0 && <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>{`−${r.guests_out}`}</Typography>}
+                    {(r.guests_in ?? 0) > 0 && <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>{`+${r.guests_in}`}</Typography>}
                   </>
                 )}
               </Box>
@@ -518,7 +518,7 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
       </DialogTitle>
       {/* MUI drops the top padding after a title: the intro needs air. */}
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, '&&': { pt: 1.5 } }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
           {intro}
         </Typography>
 
@@ -555,7 +555,7 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} sx={{ px: 0.5 }}>
               <Box sx={{ flex: 1 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', minHeight: 20 }}>
-                  <Typography variant="caption" color="text.secondary" id="drain-parallel-label">
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }} id="drain-parallel-label">
                     {t('hostDrain.maxParallel')}: <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{maxParallel}</Box>
                   </Typography>
                 </Box>
@@ -573,7 +573,7 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
               </Box>
               <Box sx={{ flex: 1 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minHeight: 20 }}>
-                  <Typography variant="caption" color="text.secondary" id="drain-ceiling-label">
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }} id="drain-ceiling-label">
                     {t('hostDrain.memCeiling')}: <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{memCeiling} %</Box>
                   </Typography>
                   <Tooltip title={t('hostDrain.memCeilingHelp')}>
@@ -600,7 +600,7 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, mt: 2, mb: 3 }}>
                 {plan && !planError && guests.some(selectable) && (
                   <>
-                    <Typography variant="caption" color="text.secondary">{t('hostDrain.applyToAll')}</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('hostDrain.applyToAll')}</Typography>
                     <TargetSelect
                       value={appliedToAll}
                       candidates={plan.candidates}
@@ -712,7 +712,7 @@ export default function HostDrainDialog(props: HostDrainDialogProps) {
               <ProjectionBlock plan={plan} memCeiling={memCeiling} title={selection ? t('hostDrain.projectionTitleSelection') : t('hostDrain.projectionTitle')} />
             )}
 
-            <Typography variant="caption" color="text.secondary">{t('hostDrain.runsInOrchestrator')}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('hostDrain.runsInOrchestrator')}</Typography>
           </>
         )}
 

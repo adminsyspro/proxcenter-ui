@@ -40,7 +40,7 @@ import { LISTING_TTL_MS, REFRESH_MIN_MS, TRIP_COOLDOWN_MS, resetVmsListing } fro
 
 import { GET } from "./route"
 
-type Guest = { vmid: number; node: string; type: "qemu" | "lxc"; status?: string }
+type Guest = { vmid: number; node: string; type: "qemu" | "lxc"; status?: string; template?: number }
 
 const T0 = 1_800_000_000_000
 
@@ -157,6 +157,36 @@ describe("GET /api/v1/vms PVE load (UA52)", () => {
     expect(configCalls()).toBe(0)
     expect(listCalls()).toBe(2)
     expect(data.vms.find((v: any) => v.vmid === "100").cores).toBe(1)
+  })
+
+  it("templates=1: the templates alone, their configs alone, and no address index built from that subset (roadmap#182)", async () => {
+    guests = [
+      { vmid: 100, node: "n1", type: "qemu" },
+      { vmid: 900, node: "n1", type: "qemu", template: 1, status: "stopped" },
+      { vmid: 901, node: "n2", type: "lxc", template: 1, status: "stopped" },
+    ]
+
+    const data = await vmsOf(await get({ templates: "1" }))
+
+    expect(data.vms.map((v: any) => v.vmid)).toEqual(["900", "901"])
+    expect(data.vms.every((v: any) => v.template)).toBe(true)
+    expect(data.stats).toMatchObject({ total: 2, templates: 2 })
+    expect(listCalls()).toBe(2)
+    expect(configCalls()).toBe(2)
+    expect(h.pveFetch.mock.calls.some(([, p]) => String(p).includes("/100/"))).toBe(false)
+    expect(getGuestIpInflight("c1")).toBeFalsy()
+  })
+
+  it("templates=1 combines with vmids", async () => {
+    guests = [
+      { vmid: 100, node: "n1", type: "qemu" },
+      { vmid: 900, node: "n1", type: "qemu", template: 1 },
+      { vmid: 901, node: "n2", type: "qemu", template: 1 },
+    ]
+
+    const data = await vmsOf(await get({ templates: "1", vmids: "100,901" }))
+
+    expect(data.vms.map((v: any) => v.vmid)).toEqual(["901"])
   })
 
   it("reads only the configs it lacks", async () => {

@@ -186,15 +186,17 @@ export function parseOkToStop(output: string | undefined | null): OkToStopVerdic
 /**
  * The node a cluster-wide Ceph command runs on: the target node while it is
  * online, else the first online node of `/cluster/status`, so a flag can
- * still be removed while the node it protected has not come back yet.
+ * still be removed while the node it protected has not come back yet. With
+ * `able`, the nodes that have ceph-mon, that first node is one of them when
+ * one is online: a Ceph client node refuses every Ceph read (ui#1617).
  */
-export function pickOnlineNode(clusterStatus: unknown, node: string): string | null {
+export function pickOnlineNode(clusterStatus: unknown, node: string, able?: ReadonlySet<string> | null): string | null {
   const rows = Array.isArray(clusterStatus) ? clusterStatus : []
   const online = rows
     .filter((r: any) => r?.type === "node" && (r.online === 1 || r.online === true) && typeof r.name === "string")
     .map((r: any) => r.name as string)
   if (online.length === 0) return null
-  return online.find(n => n === node) ?? online[0]
+  return online.find(n => n === node) ?? (able ? online.find(n => able.has(n)) : undefined) ?? online[0]
 }
 
 /** Status and check messages of a Ceph health block, for display. */

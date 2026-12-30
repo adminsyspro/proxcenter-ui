@@ -114,7 +114,7 @@ function OsdRow({ osd, node, state, ratios, selected, issues, trend, session, io
             <Typography component='span' sx={{ ...TABULAR, fontSize: 12.5, fontWeight: 700, textAlign: 'right' }}>{percent(osd.usedPct / 100)}</Typography>
           </Box>
         ) : (
-          <Typography component='span' variant='body2' color='text.disabled'>{t('overview.missing')}</Typography>
+          <Typography component='span' variant='body2' sx={{ color: 'text.disabled' }}>{t('overview.missing')}</Typography>
         )}
       </TableCell>
       <TableCell sx={{ ...TABULAR, fontSize: 12.5 }}>
@@ -315,7 +315,7 @@ export default function OsdTab({ conn, live, inventory, url, enterprise, ratios,
                         </IconButton>
                         <HostGlyph host={g.host} inventory={inv} />
                         <Typography component='span' sx={{ fontSize: 13, fontWeight: 700 }}>{g.host}</Typography>
-                        <Typography component='span' variant='caption' color='text.secondary' sx={TABULAR}>
+                        <Typography component='span' variant='caption' sx={{ color: 'text.secondary', ...TABULAR }}>
                           {sep}{t('osd.group.osdCount', { count: g.osds.length })}
                           {size > 0 && <>{sep}{`${format.number(size / unit.divisor, { maximumFractionDigits: 1 })} ${unit.unit}`}</>}
                         </Typography>
@@ -340,7 +340,7 @@ export default function OsdTab({ conn, live, inventory, url, enterprise, ratios,
 
         {view.rowCount > OSD_PAGE_SIZE && (
           <Box data-testid='osd-pager' sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1, px: 1.5, py: 0.75, borderTop: '1px solid', borderColor: 'divider' }}>
-            <Typography variant='caption' color='text.secondary' sx={TABULAR}>{t('osd.pager.range', { from, to, total })}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', ...TABULAR }}>{t('osd.pager.range', { from, to, total })}</Typography>
             <IconButton size='small' aria-label={t('osd.pager.prev')} disabled={view.page === 0} onClick={() => setPage(view.page - 1)}><i className='ri-arrow-left-s-line' /></IconButton>
             <IconButton size='small' aria-label={t('osd.pager.next')} disabled={view.page >= view.pageCount - 1} onClick={() => setPage(view.page + 1)}><i className='ri-arrow-right-s-line' /></IconButton>
           </Box>

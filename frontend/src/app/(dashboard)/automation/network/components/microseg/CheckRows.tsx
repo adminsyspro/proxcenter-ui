@@ -94,8 +94,8 @@ export function CheckLog({ steps, guests }: { steps: LoggedStep[]; guests: Polic
             <Tooltip key={step.index} title={full}>
               <Box role='listitem' sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 32, minWidth: 0, borderBottom: 1, borderColor: 'divider' }}>
                 <Chip size='small' variant='outlined' color={OUTCOME_COLOR[step.outcome]} label={t(`outcome.${step.outcome}`)} sx={{ flexShrink: 0 }} />
-                <Typography noWrap variant='body2' fontWeight={600} sx={{ flex: '0 0 auto', width: 150 }}>{step.kind}</Typography>
-                <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }}>{target}</Typography>
+                <Typography noWrap variant='body2' sx={{ fontWeight: 600, flex: '0 0 auto', width: 150 }}>{step.kind}</Typography>
+                <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flex: '1 1 0', minWidth: 0 }}>{target}</Typography>
                 {step.error && <Typography noWrap variant='body2' color='error' sx={{ flex: '1 1 0', minWidth: 0 }}>{step.error}</Typography>}
               </Box>
             </Tooltip>

@@ -48,7 +48,9 @@ import QuotaDonut from '@/components/mydc/QuotaDonut'
 import { usedVmidsOnConnection } from '@/components/hardware/utils'
 import { IsoUploadControls } from '@/components/hardware/IsoUploadControls'
 import BridgePicker from '@/components/hardware/BridgePicker'
+import NicFirewallControl from '@/components/hardware/NicFirewallControl'
 import { sortNetworkChoices, typedBridgeOption } from '@/components/hardware/bridgeChoices'
+import { isStorageOnNode } from '@/components/hardware/storageChoices'
 import { SMALL_SELECT_SX } from '@/components/settings/destinations/DestinationDialogParts'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
 import { blankVmVdcs } from '@/lib/vdc/blankVms'
@@ -56,6 +58,9 @@ import { formatBytes } from '@/utils/format'
 import { AllVmItem } from './InventoryTree'
 import CpuFlagsSelector, { cpuWithFlags, type CpuFlags } from './components/CpuFlagsSelector'
 import type { QemuMachineVersion } from '@/lib/inventory/qemuMachines'
+import { tenantStorageLabel, unnamedStorageIds } from '@/lib/vdc/tenantStorageLabel'
+import { isPlacementUnavailable } from '@/lib/vdc/placementCode'
+import { startEffectLoad } from '@/lib/effectLoad'
 
 type DiskConfig = {
   bus: string
@@ -170,37 +175,11 @@ export function guestOsSummaryLabel(type: string, version: string, presetId: str
   return preset && preset.type === type && preset.version === version ? `${preset.label} · ${versionLabel}` : versionLabel
 }
 
-// Least-loaded online node. Score = cpuPct + 1.5*memPct, RAM weighted higher
-// because it's the harder constraint at provisioning time. Falls back to the
-// first online node, then to the first node.
-const pickBestNode = (pool: any[]): any => {
-  if (pool.length === 0) return null
-  const online = pool.filter(n => n.status === 'online')
-  const candidates = online.length > 0 ? online : pool
-  const scored = candidates.map(n => ({
-    node: n,
-    score: (n.cpuPct ?? 0) + 1.5 * (n.memPct ?? 0),
-  }))
-  scored.sort((a, b) => a.score - b.score)
-  return scored[0].node
-}
-
-/** Nodes of `vdc` among the loaded nodes: its connection, and its node list
- *  when the vDC pins one. */
-export function vdcNodePool(vdc: any, nodes: any[]): any[] {
-  const connId = vdc.connectionId ?? vdc.connection_id
-  const pinned = new Set<string>(Array.isArray(vdc.nodes) ? vdc.nodes : [])
-  return nodes.filter(n => n.connId === connId && (pinned.size === 0 || pinned.has(n.node)))
-}
-
-/** Storage rows for a vDC tenant on one node: the node route scopes them to
- *  the vDC (the cluster route drops the shared primary storage), and its iso
- *  listing adds the ISO libraries, kept out of the disk pickers. */
-export async function loadTenantNodeStorages(connId: string, node: string): Promise<any[]> {
+export async function loadTenantNodeStorages(connId: string, node: string, signal?: AbortSignal): Promise<any[]> {
   const base = `/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/storages`
   const read = async (url: string): Promise<any[]> => {
     try {
-      const res = await fetch(url)
+      const res = await fetch(url, { signal })
       if (!res.ok) return []
       const json = await res.json()
       return Array.isArray(json?.data) ? json.data : []
@@ -364,11 +343,21 @@ function CreateVmDialog({
     setVmidError(null)
   }
 
-  // Load next VMID from the Proxmox cluster API
+  // Loads the dialog starts from a handler (node or vDC picked, VM ID
+  // regenerated) hang on the open dialog's signal: closing it aborts them.
+  const dialogSignal = React.useRef<AbortSignal | undefined>(undefined)
+  const nextVmidAsk = React.useRef(0)
+
+  // Load next VMID from the Proxmox cluster API. Only the answer to the
+  // latest ask counts: a cluster left behind must not set its VM ID.
   const loadNextVmid = async (connId: string) => {
+    const signal = dialogSignal.current
+    const ask = ++nextVmidAsk.current
+    const stale = () => signal?.aborted || ask !== nextVmidAsk.current
     try {
-      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/cluster/nextid`)
+      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/cluster/nextid`, { signal })
       const json = await res.json().catch(() => null)
+      if (stale()) return
       if (res.ok && json?.data) {
         setVmid(String(json.data))
         setVmidError(null)
@@ -382,19 +371,23 @@ function CreateVmDialog({
         return
       }
     } catch (e) {
+      if (stale()) return
       console.error('Error loading next VMID from API:', e)
     }
     fallbackNextVmid()
   }
 
   // Load bridges from node via network-choices endpoint
-  const loadBridges = async (connId: string, node: string) => {
+  const loadBridges = async (connId: string, node: string, signal?: AbortSignal) => {
     try {
       const res = await fetch(
-        `/api/v1/connections/${encodeURIComponent(connId)}/network-choices?node=${encodeURIComponent(node)}`
+        `/api/v1/connections/${encodeURIComponent(connId)}/network-choices?node=${encodeURIComponent(node)}`,
+        { signal },
       )
+      if (signal?.aborted) return
       if (res.ok) {
         const json = await res.json()
+        if (signal?.aborted) return
         // Natural order, bridges then VNets then shared bridges (#195).
         const choices = sortNetworkChoices(Array.isArray(json.data) ? json.data : [])
         const bridgeList = choices.map((c: any) => ({
@@ -419,6 +412,7 @@ function CreateVmDialog({
         ))
       }
     } catch (e) {
+      if (signal?.aborted) return
       console.error('Error loading bridges:', e)
       setBridges([])
     }
@@ -426,13 +420,16 @@ function CreateVmDialog({
 
   // Charge les modèles CPU custom du cluster (cpu-models.conf) pour le Select
   // CPU Type, sinon impossible de créer une VM avec un modèle custom (#665)
-  const loadCustomCpuModels = async (connId: string, node: string) => {
+  const loadCustomCpuModels = async (connId: string, node: string, signal?: AbortSignal) => {
     try {
       const res = await fetch(
-        `/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/cpu-models`
+        `/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/cpu-models`,
+        { signal },
       )
+      if (signal?.aborted) return
       if (res.ok) {
         const json = await res.json()
+        if (signal?.aborted) return
         setCustomCpuModels(extractCustomCpuModels(json?.data))
         const p = json?.policy
         setCpuPolicy(p && typeof p === 'object'
@@ -447,6 +444,7 @@ function CreateVmDialog({
       setCustomCpuModels([])
       setCpuPolicy(null)
     } catch {
+      if (signal?.aborted) return
       setCustomCpuModels([])
       setCpuPolicy(null)
     }
@@ -454,14 +452,17 @@ function CreateVmDialog({
   const cpuAdvancedHidden = cpuPolicy?.advanced === false
 
   // Versioned machine types of the node's QEMU build, to pin one (#1194)
-  const loadMachineVersions = async (connId: string, node: string) => {
+  const loadMachineVersions = async (connId: string, node: string, signal?: AbortSignal) => {
     try {
       const res = await fetch(
-        `/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/machines`
+        `/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/machines`,
+        { signal },
       )
       const json = res.ok ? await res.json() : null
+      if (signal?.aborted) return
       setMachineVersions(Array.isArray(json?.data) ? json.data : [])
     } catch {
+      if (signal?.aborted) return
       setMachineVersions([])
     }
   }
@@ -586,23 +587,26 @@ function CreateVmDialog({
     })
   }
 
-  // Reset form when dialog opens
+  // Reset form when dialog opens. Its signal is the dialog's: closing the
+  // dialog aborts every load still running for it.
   useEffect(() => {
-    if (open) {
-      setActiveTab(0)
-      setError(null)
-      setSelectedNodeValue('')
-      setResolvedNode('')
-      setSelectedConnection('')
-      setPendingClusterSelect(null)
-      setDisks([createDefaultDisk()])
-      setNics([createDefaultNic()])
-      setExpandedNics(new Set([0]))
-      setNoNetwork(false)
-      setBlankVdcs([])
-      setTenantVdcId('')
-      void loadAllData()
-    }
+    if (!open) return
+    setActiveTab(0)
+    setError(null)
+    setSelectedNodeValue('')
+    setResolvedNode('')
+    setSelectedConnection('')
+    setPendingClusterSelect(null)
+    setDisks([createDefaultDisk()])
+    setNics([createDefaultNic()])
+    setExpandedNics(new Set([0]))
+    setNoNetwork(false)
+    setBlankVdcs([])
+    setTenantVdcId('')
+    return startEffectLoad(signal => {
+      dialogSignal.current = signal
+      return loadAllData(signal)
+    })
   }, [open])
 
   // Clear a stale server-side error (e.g. previous 409 "Quota exceeded") as
@@ -613,27 +617,29 @@ function CreateVmDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cpuSockets, cpuCores, memorySize, disks, nics])
 
-  // Charger les storages quand un node est sélectionné
+  // Charger les storages quand un node est sélectionné. Each node load drops
+  // its answer once the node changes or the dialog closes (startEffectLoad).
   useEffect(() => {
-    if (selectedConnection && resolvedNode) {
-      void loadStorages(selectedConnection)
-    }
-  }, [selectedConnection, resolvedNode])
+    if (!open || !selectedConnection || !resolvedNode) return
+    return startEffectLoad(signal => loadStorages(selectedConnection, signal))
+  }, [open, selectedConnection, resolvedNode])
 
   // Charger les bridges quand un node est sélectionné
   useEffect(() => {
-    if (selectedConnection && resolvedNode) {
-      void loadBridges(selectedConnection, resolvedNode)
-    }
-  }, [selectedConnection, resolvedNode])
+    if (!open || !selectedConnection || !resolvedNode) return
+    return startEffectLoad(signal => loadBridges(selectedConnection, resolvedNode, signal))
+  }, [open, selectedConnection, resolvedNode])
 
   // Charger les modèles CPU custom quand un node est sélectionné
   useEffect(() => {
-    if (selectedConnection && resolvedNode) {
-      void loadCustomCpuModels(selectedConnection, resolvedNode)
-      void loadMachineVersions(selectedConnection, resolvedNode)
-    }
-  }, [selectedConnection, resolvedNode])
+    if (!open || !selectedConnection || !resolvedNode) return
+    return startEffectLoad(async signal => {
+      await Promise.all([
+        loadCustomCpuModels(selectedConnection, resolvedNode, signal),
+        loadMachineVersions(selectedConnection, resolvedNode, signal),
+      ])
+    })
+  }, [open, selectedConnection, resolvedNode])
 
   // Charger le quota+usage du vDC du tenant pour la connexion sélectionnée.
   // Super admin → /api/v1/vdcs renvoie [] (pas de vDC sur le provider tenant),
@@ -644,17 +650,17 @@ function CreateVmDialog({
       setVdcUsage(null)
       return
     }
-    let cancelled = false
-    void (async () => {
+    return startEffectLoad(async signal => {
       try {
-        const res = await fetch('/api/v1/vdcs')
-        if (!res.ok) { if (!cancelled) { setVdcQuota(null); setVdcUsage(null) } ; return }
+        const res = await fetch('/api/v1/vdcs', { signal })
+        if (signal.aborted) return
+        if (!res.ok) { setVdcQuota(null); setVdcUsage(null); return }
         const json = await res.json()
         const vdcs: any[] = Array.isArray(json?.data) ? json.data : []
         const match = tenantVdcId
           ? vdcs.find(v => v.id === tenantVdcId)
           : vdcs.find(v => v.connectionId === selectedConnection || v.connection_id === selectedConnection)
-        if (cancelled) return
+        if (signal.aborted) return
         if (match?.quota) {
           setVdcQuota({
             maxVcpus: match.quota.maxVcpus ?? null,
@@ -673,10 +679,9 @@ function CreateVmDialog({
           setVdcUsage(null)
         }
       } catch {
-        if (!cancelled) { setVdcQuota(null); setVdcUsage(null) }
+        if (!signal.aborted) { setVdcQuota(null); setVdcUsage(null) }
       }
-    })()
-    return () => { cancelled = true }
+    })
   }, [open, selectedConnection, tenantVdcId])
 
   // Charger les pools de ressources quand la connexion change
@@ -687,10 +692,11 @@ function CreateVmDialog({
       return
     }
 
-    const loadPools = async () => {
+    const loadPools = async (signal: AbortSignal) => {
       try {
-        const res = await fetch(`/api/v1/connections/${encodeURIComponent(selectedConnection)}/pools`)
+        const res = await fetch(`/api/v1/connections/${encodeURIComponent(selectedConnection)}/pools`, { signal })
         const json = await res.json()
+        if (signal.aborted) return
 
         if (json.data && Array.isArray(json.data)) {
           setPools(json.data.map((p: any) => ({ poolid: p.poolid, comment: p.comment })))
@@ -702,21 +708,21 @@ function CreateVmDialog({
           if (json.restricted && json.data.length === 1) setResourcePool(json.data[0].poolid)
         }
       } catch (e) {
+        if (signal.aborted) return
         console.error('Error loading pools:', e)
         setPools([])
         setPoolsRestricted(false)
       }
     }
 
-    void loadPools()
+    return startEffectLoad(loadPools)
   }, [open, selectedConnection])
 
   // Charger les ISOs quand un storage ISO est sélectionné
   useEffect(() => {
-    if (selectedConnection && isoStorage && resolvedNode) {
-      void loadIsoImages(selectedConnection, resolvedNode, isoStorage)
-    }
-  }, [selectedConnection, resolvedNode, isoStorage])
+    if (!open || !selectedConnection || !isoStorage || !resolvedNode) return
+    return startEffectLoad(signal => loadIsoImages(selectedConnection, resolvedNode, isoStorage, signal))
+  }, [open, selectedConnection, resolvedNode, isoStorage])
 
   // Valider le VMID quand il change
   const handleVmidChange = (value: string) => {
@@ -775,7 +781,9 @@ return
   }
 
   // Charger toutes les connexions et tous leurs nodes
-  const loadAllData = async () => {
+  // Effect loaders take the effect's `signal` (startEffectLoad): once the
+  // dialog closes or the selection changes, a late answer writes nothing.
+  const loadAllData = async (signal?: AbortSignal) => {
     setLoadingData(true)
 
     try {
@@ -783,19 +791,22 @@ return
       // includeGuestScoped: a tag/pool scoped user is absent from the plain
       // connection list, which would leave the Node picker empty and block the
       // wizard on its first tab (issue #262).
-      const connRes = await fetch('/api/v1/connections?type=pve&includeGuestScoped=1')
+      const connRes = await fetch('/api/v1/connections?type=pve&includeGuestScoped=1', { signal })
       const connJson = await connRes.json()
+      if (signal?.aborted) return
       const connectionsList = connJson.data || []
 
       setConnections(connectionsList)
 
-      // 2. Charger les nodes de toutes les connexions en parallèle
+      // 2. Charger les nodes de toutes les connexions en parallèle. A vDC
+      // tenant neither sees nor chooses the hosts: the server places its VM
+      // (GET vdc-placement), so it never loads the node list.
       const allNodes: any[] = []
 
       await Promise.all(
-        connectionsList.map(async (conn: any) => {
+        (hideNodePicker ? [] : connectionsList).map(async (conn: any) => {
           try {
-            const nodesRes = await fetch(`/api/v1/connections/${encodeURIComponent(conn.id)}/nodes`)
+            const nodesRes = await fetch(`/api/v1/connections/${encodeURIComponent(conn.id)}/nodes`, { signal })
             const nodesJson = await nodesRes.json()
             const nodesList = nodesJson.data || []
 
@@ -817,22 +828,24 @@ return
         })
       )
 
+      if (signal?.aborted) return
       setNodes(allNodes)
 
-      // 3. Sélectionner le node par défaut. For tenants we always go through
-      // pickBestNode (auto-placement, picker is hidden). The provider keeps
-      // the legacy precedence (defaultNode/defaultConnId/first).
-      if (allNodes.length > 0) {
+      // 3. Sélectionner le node par défaut. A tenant's node comes from the
+      // server (placeInVdc, picker hidden). The provider keeps the legacy
+      // precedence (defaultNode/defaultConnId/first).
+      if (hideNodePicker || allNodes.length > 0) {
         if (hideNodePicker) {
           // Tenant: the VM goes in one of its vDCs open to blank VMs (#1171),
           // the context vDC or the hinted cluster's first, on its least-loaded
           // node. No such vDC leaves the wizard without a target.
-          const vdcsRes = await fetch('/api/v1/vdcs')
+          const vdcsRes = await fetch('/api/v1/vdcs', { signal })
           const vdcsJson = vdcsRes.ok ? await vdcsRes.json() : null
+          if (signal?.aborted) return
           const eligible = blankVmVdcs(Array.isArray(vdcsJson?.data) ? vdcsJson.data : [], readVdcContextCookie())
           setBlankVdcs(eligible)
           const target = (defaultConnId && eligible.find(v => (v.connectionId ?? v.connection_id) === defaultConnId)) || eligible[0]
-          if (target) placeInVdc(target, allNodes)
+          if (target) await placeInVdc(target)
         } else if (defaultConnId && defaultNode) {
           const match = allNodes.find((n: any) => n.connId === defaultConnId && n.node === defaultNode)
           const target = match || allNodes[0]
@@ -861,26 +874,36 @@ return
       }
 
     } catch (e) {
-      console.error('Error loading data:', e)
+      if (!signal?.aborted) console.error('Error loading data:', e)
     } finally {
-      setLoadingData(false)
+      if (!signal?.aborted) setLoadingData(false)
     }
   }
 
-  // vDC tenant (#1171): the VM goes in the picked vDC, on its least-loaded node.
-  const placeInVdc = (vdc: any, pool: any[]) => {
+  const placementAsk = React.useRef(0)
+  // vDC tenant (#1171): the VM goes in the picked vDC, on the host the server
+  // picks for it (lib/vdc/placement). No host available leaves the wizard
+  // without a node, which the warning below explains.
+  const placeInVdc = async (vdc: any) => {
+    const connId = vdc.connectionId ?? vdc.connection_id ?? ''
+    // Only the answer to the latest ask counts: a vDC left behind must not
+    // put its host under the vDC shown.
+    const ask = ++placementAsk.current
+    const signal = dialogSignal.current
     setTenantVdcId(vdc.id)
-    const target = pickBestNode(vdcNodePool(vdc, pool))
-    if (!target) {
-      setSelectedNodeValue('')
-      setResolvedNode('')
-      setSelectedConnection(vdc.connectionId ?? vdc.connection_id ?? '')
-      return
+    setSelectedConnection(connId)
+    let node = ''
+    try {
+      const res = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/vdc-placement`, { signal })
+      const json = res.ok ? await res.json() : null
+      node = typeof json?.data?.node === 'string' ? json.data.node : ''
+    } catch {
+      node = ''
     }
-    setSelectedNodeValue(target.node)
-    setResolvedNode(target.node)
-    setSelectedConnection(target.connId)
-    void loadNextVmid(target.connId)
+    if (signal?.aborted || ask !== placementAsk.current) return
+    setSelectedNodeValue(node)
+    setResolvedNode(node)
+    if (node) void loadNextVmid(connId)
   }
 
   const handleTenantVdcChange = (vdcId: string) => {
@@ -891,7 +914,7 @@ return
     setNics([createDefaultNic()])
     setIsoStorage('')
     setIsoImage('')
-    placeInVdc(vdc, nodes)
+    void placeInVdc(vdc)
   }
 
   // Grouper les nodes par cluster avec stats agrégées
@@ -993,24 +1016,25 @@ return
     }
   }
 
-  const loadStorages = async (connId: string) => {
+  const loadStorages = async (connId: string, signal?: AbortSignal) => {
     try {
       let allStorages: any[]
       if (hideNodePicker) {
-        allStorages = await loadTenantNodeStorages(connId, resolvedNode)
+        allStorages = await loadTenantNodeStorages(connId, resolvedNode, signal)
       } else {
-        const storagesRes = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/storage`)
+        const storagesRes = await fetch(`/api/v1/connections/${encodeURIComponent(connId)}/storage`, { signal })
         const storagesJson = await storagesRes.json()
         allStorages = storagesJson.data || []
       }
+      if (signal?.aborted) return
       setStorages(allStorages)
 
-      // Auto-select defaults from filtered storages (only shared + local for resolvedNode)
+      // Auto-select defaults from filtered storages (those resolvedNode has)
       const filteredIso = allStorages.filter((s: any) =>
-        s.content?.includes('iso') && (s.shared || s.node === resolvedNode)
+        s.content?.includes('iso') && isStorageOnNode(s, resolvedNode)
       )
       const filteredDisk = allStorages.filter((s: any) =>
-        !s.isoOnly && (s.content?.includes('images') || s.content?.includes('rootdir')) && (s.shared || s.node === resolvedNode)
+        !s.isoOnly && (s.content?.includes('images') || s.content?.includes('rootdir')) && isStorageOnNode(s, resolvedNode)
       )
 
       if (filteredIso.length > 0 && !isoStorage) {
@@ -1034,22 +1058,25 @@ return
         })
       }
     } catch (e) {
-      console.error('Error loading storages:', e)
+      if (!signal?.aborted) console.error('Error loading storages:', e)
     }
   }
 
-  const loadIsoImages = async (connId: string, node: string, storage: string) => {
+  const loadIsoImages = async (connId: string, node: string, storage: string, signal?: AbortSignal) => {
     try {
       const res = await fetch(
-        `/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/storage/${encodeURIComponent(storage)}/content?content=iso`
+        `/api/v1/connections/${encodeURIComponent(connId)}/nodes/${encodeURIComponent(node)}/storage/${encodeURIComponent(storage)}/content?content=iso`,
+        { signal },
       )
 
       if (res.ok) {
         const json = await res.json()
+        if (signal?.aborted) return
 
         setIsoImages(json.data || [])
       }
     } catch (e) {
+      if (signal?.aborted) return
       // API might not exist, fallback to empty
       setIsoImages([])
     }
@@ -1184,6 +1211,11 @@ return
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
 
+        // The host can no longer take the VM: ask the server for another one;
+        // the form stays as typed for the next attempt.
+        const vdc = blankVdcs.find(v => v.id === tenantVdcId)
+        if (isPlacementUnavailable(err) && vdc) void placeInVdc(vdc)
+
         throw new Error(err?.error || `HTTP ${res.status}`)
       }
 
@@ -1210,13 +1242,21 @@ return
   
   // Filtrer les storages selon leur contenu ET le node sélectionné
   const isoStoragesList = useMemo(() =>
-    storages.filter(s => s.content?.includes('iso') && (s.shared || s.node === resolvedNode)),
+    storages.filter(s => s.content?.includes('iso') && isStorageOnNode(s, resolvedNode)),
     [storages, resolvedNode]
   )
   const diskStoragesList = useMemo(() =>
-    storages.filter(s => !s.isoOnly && (s.content?.includes('images') || s.content?.includes('rootdir')) && (s.shared || s.node === resolvedNode)),
+    storages.filter(s => !s.isoOnly && (s.content?.includes('images') || s.content?.includes('rootdir')) && isStorageOnNode(s, resolvedNode)),
     [storages, resolvedNode]
   )
+  // A disk storage as the caller reads it: a vDC tenant sees its policy name
+  // (lib/vdc/tenantStorageLabel), the provider the storage id and its node.
+  const diskStorageName = (s: any): string => {
+    if (hideNodePicker) return tenantStorageLabel(s, t, undefined, unnamedStorageIds(diskStoragesList))
+    const local = !s.shared && s.node
+
+    return local ? `${s.storage} — ${s.node}` : s.storage
+  }
 
   const renderTabContent = () => {
     switch (activeTab) {
@@ -1233,7 +1273,7 @@ return
                 value={selectedNodeValue}
                 onChange={(e) => handleNodeChange(e.target.value)}
                 label={t('inventory.createVm.node')}
-                MenuProps={{ PaperProps: { sx: { maxHeight: 400 } } }}
+                MenuProps={{ slotProps: { paper: { sx: { maxHeight: 400 } } } }}
               >
                 {groupedNodes.map(group => [
                   // Cluster header (si multi-nodes) — hidden for vDC tenant users
@@ -1254,7 +1294,7 @@ return
                           <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 8, height: 8, borderRadius: '50%', bgcolor: group.nodes.every((nn: any) => nn.status === 'online') ? 'success.main' : 'warning.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                         </Box>
                         <Box sx={{ flex: 1 }}>
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {group.connName}
                             <Typography component="span" sx={{ ml: 1, opacity: 0.6, fontSize: '0.8em' }}>
                               (auto)
@@ -1381,7 +1421,7 @@ return
                         <Box>
                           <Typography variant="body2">{p.poolid}</Typography>
                           {p.comment && (
-                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.65rem' }}>
+                            <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', fontSize: '0.65rem' }}>
                               {p.comment}
                             </Typography>
                           )}
@@ -1403,9 +1443,8 @@ return
                 size="small"
                 error={!!vmidError}
                 helperText={vmidError}
-                inputProps={{ inputMode: 'numeric', pattern: '[0-9]*' }}
                 slotProps={{
-                  input: {
+                  htmlInput: { inputMode: 'numeric', pattern: '[0-9]*' }, input: {
                     endAdornment: (
                       <InputAdornment position="end">
                         <Tooltip title={t('inventory.createVm.generateVmId')}>
@@ -1429,7 +1468,7 @@ return
               >
                 <i className={bootSectionExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 18, opacity: 0.5 }} />
                 <i className="ri-timer-line" style={{ fontSize: 16, opacity: 0.6 }} />
-                <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.bootShutdown')}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.bootShutdown')}</Typography>
                 <Box sx={{ flex: 1 }} />
                 {startOnBoot && <Chip label={t('inventory.createVm.startAtBoot')} size="small" variant="outlined" color="success" sx={{ fontSize: 10, height: 20 }} />}
               </Box>
@@ -1455,7 +1494,7 @@ return
             <Stack spacing={2}>
               {/* Quick presets */}
               <Box>
-                <Typography variant="caption" fontWeight={700} sx={{ display: 'block', opacity: 0.5, mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', opacity: 0.5, mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                   {t('inventory.createVm.osPresets')}
                 </Typography>
                 <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1 }}>
@@ -1477,7 +1516,7 @@ return
                           ? <img src={p.svgIcon} alt="" width={20} height={20} style={{ opacity: isActive ? 1 : 0.5 }} />
                           : <i className={p.icon} style={{ fontSize: 20, opacity: isActive ? 1 : 0.5 }} />
                         }
-                        <Typography variant="body2" fontSize={12} fontWeight={isActive ? 700 : 400}>{p.label}</Typography>
+                        <Typography variant="body2" sx={{ fontSize: 12, fontWeight: isActive ? 700 : 400 }}>{p.label}</Typography>
                       </Box>
                     )
                   })}
@@ -1488,7 +1527,7 @@ return
               <Box sx={{ border: '1px solid', borderColor: osMediaType === 'iso' ? 'primary.main' : 'divider', borderRadius: 2, overflow: 'hidden', transition: 'border-color 0.2s' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25 }}>
                   <i className="ri-disc-line" style={{ fontSize: 16, opacity: 0.6 }} />
-                  <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.installMedia')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.installMedia')}</Typography>
                   <Box sx={{ flex: 1 }} />
                   <FormControlLabel
                     control={<Switch checked={osMediaType === 'iso'} onChange={(e) => setOsMediaType(e.target.checked ? 'iso' : 'none')} size="small" />}
@@ -1545,7 +1584,7 @@ return
                 {osMediaType === 'none' && (
                   <Box sx={{ px: 2, pb: 2, display: 'flex', alignItems: 'center', gap: 1, opacity: 0.4 }}>
                     <i className="ri-close-circle-line" style={{ fontSize: 16 }} />
-                    <Typography variant="body2" fontSize={12}>{t('inventory.createVm.doNotUseMedia')}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.doNotUseMedia')}</Typography>
                   </Box>
                 )}
               </Box>
@@ -1557,7 +1596,7 @@ return
                     : guestOsType === 'Windows' ? <i className="ri-windows-fill" style={{ fontSize: 16, opacity: 0.6 }} />
                     : guestOsType === 'Solaris' ? <i className="ri-sun-line" style={{ fontSize: 16, opacity: 0.6 }} />
                     : <i className="ri-question-line" style={{ fontSize: 16, opacity: 0.6 }} />}
-                  <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.guestOs')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.guestOs')}</Typography>
                 </Box>
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
                   <FormControl fullWidth size="small">
@@ -1601,7 +1640,7 @@ return
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                 <i className="ri-cpu-line" style={{ fontSize: 16, opacity: 0.6 }} />
-                <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.hardware')}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.hardware')}</Typography>
               </Box>
               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
                 <FormControl fullWidth size="small">
@@ -1618,7 +1657,7 @@ return
                     onChange={(e) => setMachineVersion(e.target.value)}
                     label={t('inventory.createVm.machineVersion')}
                     renderValue={(v) => familyMachineVersions.find(m => m.id === v)?.version ?? t('inventory.createVm.machineVersionLatest')}
-                    MenuProps={{ PaperProps: { sx: { maxHeight: 360 } } }}
+                    MenuProps={{ slotProps: { paper: { sx: { maxHeight: 360 } } } }}
                   >
                     <MenuItem value="latest">{t('inventory.createVm.machineVersionLatest')}</MenuItem>
                     {familyMachineVersions.map(m => (
@@ -1656,7 +1695,7 @@ return
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>
                   <FormControlLabel
                     control={<Switch checked={qemuAgent} onChange={(e) => setQemuAgent(e.target.checked)} size="small" />}
-                    label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.qemuAgent')}</Typography>}
+                    label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.qemuAgent')}</Typography>}
                   />
                 </Box>
               </Box>
@@ -1666,7 +1705,7 @@ return
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
                 <i className="ri-flashlight-line" style={{ fontSize: 16, opacity: 0.6 }} />
-                <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.firmware')}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.firmware')}</Typography>
               </Box>
               {/* BIOS presets */}
               <Box sx={{ display: 'flex', gap: 0.75, mb: 1.5 }}>
@@ -1686,13 +1725,13 @@ return
                     }}
                   >
                     <i className={fw.icon} style={{ fontSize: 18, opacity: bios === fw.val ? 1 : 0.5 }} />
-                    <Typography variant="body2" fontSize={12} fontWeight={bios === fw.val ? 700 : 400}>{fw.label}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12, fontWeight: bios === fw.val ? 700 : 400 }}>{fw.label}</Typography>
                   </Box>
                 ))}
               </Box>
               <FormControlLabel
                 control={<Switch checked={addTpm} onChange={(e) => setAddTpm(e.target.checked)} size="small" />}
-                label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.addTpm')}</Typography>}
+                label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.addTpm')}</Typography>}
               />
               {bios === 'ovmf' && (
                 <Typography variant="caption" sx={{ display: 'block', mt: 0.5, opacity: 0.5 }}>
@@ -1722,15 +1761,15 @@ return
                     {disk.importMode ? (
                       <>
                         <Chip label="Import" size="small" color="info" variant="outlined" sx={{ height: 20, fontSize: 10 }} />
-                        <Typography variant="body2" fontSize={12} sx={{ opacity: 0.6 }} noWrap>{disk.importVolume ? disk.importVolume.split('/').pop() : '—'}</Typography>
+                        <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.6 }} noWrap>{disk.importVolume ? disk.importVolume.split('/').pop() : '—'}</Typography>
                       </>
                     ) : (
                       <>
-                        <Typography variant="body2" fontSize={12} sx={{ opacity: 0.6 }}>{disk.storage || '—'}{storageName ? ` (${storageName.type})` : ''}</Typography>
-                        <Typography variant="body2" fontSize={12} fontWeight={700}>{disk.size} GiB</Typography>
+                        <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.6 }}>{disk.storage || '—'}{storageName ? ` (${storageName.type})` : ''}</Typography>
+                        <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{disk.size} GiB</Typography>
                       </>
                     )}
-                    <Typography variant="body2" fontSize={11} sx={{ opacity: 0.4 }}>{disk.format}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 11, opacity: 0.4 }}>{disk.format}</Typography>
                     <Box sx={{ flex: 1 }} />
                     {disks.length > 1 && (
                       <Tooltip title="Remove disk">
@@ -1762,7 +1801,7 @@ return
                             }}
                           >
                             <i className={opt.icon} style={{ fontSize: 16, opacity: disk.importMode === opt.mode ? 1 : 0.5 }} />
-                            <Typography variant="body2" fontSize={12} fontWeight={disk.importMode === opt.mode ? 700 : 400}>{opt.label}</Typography>
+                            <Typography variant="body2" sx={{ fontSize: 12, fontWeight: disk.importMode === opt.mode ? 700 : 400 }}>{opt.label}</Typography>
                           </Box>
                         ))}
                       </Box>
@@ -1782,7 +1821,7 @@ return
                           </FormControl>
                           <FormControl size="small">
                             <InputLabel>{t('inventory.createVm.storage')} ({t('inventory.createVm.target')})</InputLabel>
-                            <Select value={disk.storage} onChange={(e) => updateDisk(diskIdx, { storage: e.target.value })} label={`${t('inventory.createVm.storage')} (${t('inventory.createVm.target')})`} renderValue={(val) => { const s = diskStoragesList.find(x => x.storage === val); return s ? `${s.storage}${!hideNodePicker && !s.shared && s.node ? ` — ${s.node}` : ''}` : String(val) }}>
+                            <Select value={disk.storage} onChange={(e) => updateDisk(diskIdx, { storage: e.target.value })} label={`${t('inventory.createVm.storage')} (${t('inventory.createVm.target')})`} renderValue={(val) => { const s = diskStoragesList.find(x => x.storage === val); return s ? diskStorageName(s) : String(val) }}>
                               {diskStoragesList.map(s => {
                                 const total = s.total || 0
                                 const used = s.used || 0
@@ -1793,8 +1832,8 @@ return
                                   <MenuItem key={s.id || s.storage} value={s.storage}>
                                     <Box sx={{ width: '100%' }}>
                                       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
-                                        <Typography variant="body2" fontSize={13}>{s.storage}{!hideNodePicker && !s.shared && s.node ? ` — ${s.node}` : ''}</Typography>
-                                        {total > 0 && <Typography variant="caption" color="text.secondary">{formatBytes(avail)} free / {formatBytes(total)}</Typography>}
+                                        <Typography variant="body2" sx={{ fontSize: 13 }}>{diskStorageName(s)}</Typography>
+                                        {total > 0 && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{formatBytes(avail)} free / {formatBytes(total)}</Typography>}
                                       </Box>
                                       {total > 0 && <LinearProgress variant="determinate" value={usagePct} color={usageColor as any} sx={{ height: 4, borderRadius: 1 }} />}
                                     </Box>
@@ -1864,7 +1903,7 @@ return
                           </FormControl>
                           <FormControl size="small" error={diskStoragesList.length === 0}>
                             <InputLabel>{t('inventory.createVm.storage')}</InputLabel>
-                            <Select value={disk.storage} onChange={(e) => updateDisk(diskIdx, { storage: e.target.value })} label={t('inventory.createVm.storage')} disabled={diskStoragesList.length === 0} renderValue={(val) => { const s = diskStoragesList.find(x => x.storage === val); return s ? `${s.storage}${!hideNodePicker && !s.shared && s.node ? ` — ${s.node}` : ''}` : String(val) }}>
+                            <Select value={disk.storage} onChange={(e) => updateDisk(diskIdx, { storage: e.target.value })} label={t('inventory.createVm.storage')} disabled={diskStoragesList.length === 0} renderValue={(val) => { const s = diskStoragesList.find(x => x.storage === val); return s ? diskStorageName(s) : String(val) }}>
                               {diskStoragesList.length === 0 ? (
                                 <MenuItem value="" disabled>
                                   {storages.length === 0
@@ -1882,8 +1921,8 @@ return
                                     <MenuItem key={s.id || s.storage} value={s.storage}>
                                       <Box sx={{ width: '100%' }}>
                                         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.25 }}>
-                                          <Typography variant="body2" fontSize={13}>{s.storage}{!hideNodePicker && !s.shared && s.node ? ` — ${s.node}` : ''}</Typography>
-                                          {total > 0 && <Typography variant="caption" color="text.secondary">{formatBytes(avail)} free / {formatBytes(total)}</Typography>}
+                                          <Typography variant="body2" sx={{ fontSize: 13 }}>{diskStorageName(s)}</Typography>
+                                          {total > 0 && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{formatBytes(avail)} free / {formatBytes(total)}</Typography>}
                                         </Box>
                                         {total > 0 && <LinearProgress variant="determinate" value={usagePct} color={usageColor as any} sx={{ height: 4, borderRadius: 1 }} />}
                                       </Box>
@@ -1918,7 +1957,7 @@ return
                       )}
 
                       {/* Advanced options */}
-                      <Typography variant="caption" fontWeight={700} sx={{ display: 'block', opacity: 0.5, mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                      <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', opacity: 0.5, mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                         {t('inventory.createVm.advancedOptions')}
                       </Typography>
                       <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
@@ -1935,10 +1974,10 @@ return
                         <Box />
                       </Box>
                       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
-                        <FormControlLabel control={<Switch checked={disk.discard} onChange={(e) => updateDisk(diskIdx, { discard: e.target.checked })} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.discard')}</Typography>} />
-                        <FormControlLabel control={<Switch checked={disk.ioThread} onChange={(e) => updateDisk(diskIdx, { ioThread: e.target.checked })} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.ioThread')}</Typography>} />
-                        <FormControlLabel control={<Switch checked={disk.ssd} onChange={(e) => updateDisk(diskIdx, { ssd: e.target.checked })} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.ssdEmulation')}</Typography>} />
-                        <FormControlLabel control={<Switch checked={disk.backup} onChange={(e) => updateDisk(diskIdx, { backup: e.target.checked })} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.backup')}</Typography>} />
+                        <FormControlLabel control={<Switch checked={disk.discard} onChange={(e) => updateDisk(diskIdx, { discard: e.target.checked })} size="small" />} label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.discard')}</Typography>} />
+                        <FormControlLabel control={<Switch checked={disk.ioThread} onChange={(e) => updateDisk(diskIdx, { ioThread: e.target.checked })} size="small" />} label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.ioThread')}</Typography>} />
+                        <FormControlLabel control={<Switch checked={disk.ssd} onChange={(e) => updateDisk(diskIdx, { ssd: e.target.checked })} size="small" />} label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.ssdEmulation')}</Typography>} />
+                        <FormControlLabel control={<Switch checked={disk.backup} onChange={(e) => updateDisk(diskIdx, { backup: e.target.checked })} size="small" />} label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.backup')}</Typography>} />
                       </Box>
                     </Box>
                   </Collapse>
@@ -2031,7 +2070,7 @@ return
                   fallback={1}
                   size="small"
                   type="number"
-                  inputProps={{ min: 1, max: 4 }}
+                  slotProps={{ htmlInput: { min: 1, max: 4 } }}
                 />
                 <NumericTextField
                   label={t('inventory.createVm.cores')}
@@ -2040,7 +2079,7 @@ return
                   fallback={1}
                   size="small"
                   type="number"
-                  inputProps={{ min: 1, max: 128 }}
+                  slotProps={{ htmlInput: { min: 1, max: 128 } }}
                 />
                 <FormControl fullWidth size="small" sx={{ gridColumn: '1 / -1' }}>
                   <InputLabel>{t('inventory.createVm.cpuType')}</InputLabel>
@@ -2066,7 +2105,7 @@ return
                   sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, cursor: 'pointer', '&:hover': { bgcolor: alpha(theme.palette.primary.main, 0.04) } }}
                 >
                   <i className={cpuAdvancedExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 18, opacity: 0.5 }} />
-                  <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.advancedOptions')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.advancedOptions')}</Typography>
                 </Box>
                 <Collapse in={cpuAdvancedExpanded}>
                   <Box sx={{ px: 2, pb: 2, pt: 0.5, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
@@ -2176,7 +2215,7 @@ return
                 fallback={512}
                 size="small"
                 type="number"
-                inputProps={{ min: 128, step: 128 }}
+                slotProps={{ htmlInput: { min: 128, step: 128 } }}
                 sx={{ maxWidth: 200 }}
               />
 
@@ -2187,7 +2226,7 @@ return
                   sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, cursor: 'pointer', '&:hover': { bgcolor: alpha(theme.palette.primary.main, 0.04) } }}
                 >
                   <i className={memAdvancedExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 18, opacity: 0.5 }} />
-                  <Typography variant="body2" fontWeight={600} fontSize={13}>{t('inventory.createVm.advancedOptions')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>{t('inventory.createVm.advancedOptions')}</Typography>
                   <Box sx={{ flex: 1 }} />
                   {ballooning && <Chip label={t('inventory.createVm.ballooningDevice')} size="small" variant="outlined" sx={{ fontSize: 10, height: 20 }} />}
                 </Box>
@@ -2205,7 +2244,7 @@ return
                       fallback={512}
                       size="small"
                       type="number"
-                      inputProps={{ min: 128, step: 128 }}
+                      slotProps={{ htmlInput: { min: 128, step: 128 } }}
                       disabled={!ballooning}
                     />
                     <Typography variant="body2" sx={{ opacity: 0.7, alignSelf: 'center' }}>{t('inventory.createVm.sharesDefault')}</Typography>
@@ -2240,8 +2279,8 @@ return
                   >
                     <i className={isExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 18, opacity: 0.5 }} />
                     <Chip label={`net${nicIdx}`} size="small" sx={{ fontFamily: 'JetBrains Mono, monospace', fontSize: 11, fontWeight: 700, height: 24 }} />
-                    <Typography variant="body2" fontSize={12} fontWeight={700}>{nic.bridge}</Typography>
-                    <Typography variant="body2" fontSize={12} sx={{ opacity: 0.6 }}>{nic.model === 'virtio' ? 'VirtIO' : nic.model}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 700 }}>{nic.bridge}</Typography>
+                    <Typography variant="body2" sx={{ fontSize: 12, opacity: 0.6 }}>{nic.model === 'virtio' ? 'VirtIO' : nic.model}</Typography>
                     {canEditVlan && nic.vlanTag && <Chip label={`VLAN ${nic.vlanTag}`} size="small" variant="outlined" sx={{ fontSize: 10, height: 20 }} />}
                     {nic.firewall && <Chip label="FW" size="small" color="success" variant="outlined" sx={{ fontSize: 10, height: 20 }} />}
                     <Box sx={{ flex: 1 }} />
@@ -2308,7 +2347,7 @@ return
                       </Box>
 
                       {/* Advanced options */}
-                      <Typography variant="caption" fontWeight={700} sx={{ display: 'block', opacity: 0.5, mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                      <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', opacity: 0.5, mb: 1, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                         {t('inventory.createVm.advancedOptions')}
                       </Typography>
                       <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 1.5 }}>
@@ -2327,10 +2366,9 @@ return
                           onChange={(e) => updateNic(nicIdx, { mtu: e.target.value })}
                           size="small"
                           type="number"
-                          inputProps={{ min: 1, max: 65520 }}
                           placeholder={t('inventory.createVm.mtuBridgePlaceholder')}
                           slotProps={{
-                            inputLabel: { shrink: true },
+                            htmlInput: { min: 1, max: 65520 }, inputLabel: { shrink: true },
                             formHelperText: mtuCheck?.level === 'warning' ? { sx: { color: 'warning.main' } } : undefined,
                           }}
                           disabled={nic.model !== 'virtio'}
@@ -2343,15 +2381,14 @@ return
                           onChange={(e) => updateNic(nicIdx, { queues: e.target.value })}
                           size="small"
                           type="number"
-                          inputProps={{ min: 0, max: 64 }}
-                          slotProps={{ inputLabel: { shrink: true } }}
+                          slotProps={{ htmlInput: { min: 0, max: 64 }, inputLabel: { shrink: true } }}
                           disabled={nic.model !== 'virtio'}
                           helperText={nic.model !== 'virtio' ? t('inventory.createVm.virtioOnly') : undefined}
                         />
                       </Box>
                       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1.5 }}>
-                        <FormControlLabel control={<Switch checked={nic.firewall} onChange={(e) => updateNic(nicIdx, { firewall: e.target.checked })} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.firewall')}</Typography>} />
-                        <FormControlLabel control={<Switch checked={nic.disconnect} onChange={(e) => updateNic(nicIdx, { disconnect: e.target.checked })} size="small" />} label={<Typography variant="body2" fontSize={12}>{t('inventory.createVm.disconnect')}</Typography>} />
+                        <NicFirewallControl variant="switch" newNic checked={nic.firewall} onChange={(on) => updateNic(nicIdx, { firewall: on })} label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.firewall')}</Typography>} />
+                        <FormControlLabel control={<Switch checked={nic.disconnect} onChange={(e) => updateNic(nicIdx, { disconnect: e.target.checked })} size="small" />} label={<Typography variant="body2" sx={{ fontSize: 12 }}>{t('inventory.createVm.disconnect')}</Typography>} />
                       </Box>
                     </Box>
                   </Collapse>
@@ -2385,7 +2422,7 @@ return
               <React.Fragment>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1, ...sep }}>
                   <i className={icon} style={{ fontSize: 15, opacity: 0.6 }} />
-                  <Typography variant="caption" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.5, opacity: 0.6, whiteSpace: 'nowrap' }}>{title}</Typography>
+                  <Typography variant="caption" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, opacity: 0.6, whiteSpace: 'nowrap' }}>{title}</Typography>
                 </Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 3, rowGap: 0.5, py: 1, minWidth: 0, ...sep }}>
                   {rows.filter((r): r is [React.ReactNode, React.ReactNode] => !!r).map(([label, value], i) => (
@@ -2453,7 +2490,7 @@ return
                 </Alert>
               ) : (
                 <Alert severity="warning" icon={<i className="ri-error-warning-line" />} sx={{ mb: 2 }}>
-                  <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                     {t('inventory.createVm.confirmStep.blockersTitle')}
                   </Typography>
                   <ul style={{ margin: 0, paddingLeft: 18 }}>
@@ -2669,7 +2706,7 @@ return
               }}
             />
             {/* Header: state icon + title */}
-            <Stack direction="row" alignItems="center" spacing={1} mb={1.5} sx={{ position: 'relative' }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5, position: 'relative' }}>
               <Box
                 component="i"
                 className={
@@ -2729,7 +2766,7 @@ return
                 {overItems.map(item => {
                   const overAmount = item.max != null ? item.projected - item.max : 0
                   return (
-                    <Stack key={item.resource} direction="row" alignItems="center" spacing={1.5}>
+                    <Stack key={item.resource} direction="row" sx={{ alignItems: 'center' }} spacing={1.5}>
                       <Box
                         component="i"
                         className={item.icon}

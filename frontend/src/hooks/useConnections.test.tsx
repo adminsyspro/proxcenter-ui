@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, waitFor, cleanup } from '@testing-library/react'
 
-import { useClusterConnections } from './useConnections'
+const rbac = vi.hoisted(() => ({ held: ['connection.view'] }))
+vi.mock('@/contexts/RBACContext', () => ({ useRBAC: () => ({ hasPermission: (p: string) => rbac.held.includes(p) }) }))
+
+import { useClusterConnections, useConnections } from './useConnections'
 
 const swrMock = vi.fn()
 
@@ -30,6 +33,15 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  rbac.held = ['connection.view']
+})
+
+describe('useConnections', () => {
+  it('asks nothing without connection.view: the route would refuse', () => {
+    rbac.held = ['k8s.view']
+    renderHook(() => useConnections('pve'))
+    expect(swrMock).toHaveBeenLastCalledWith(null, { revalidateOnFocus: true })
+  })
 })
 
 describe('useClusterConnections', () => {

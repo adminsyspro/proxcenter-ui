@@ -1,3 +1,5 @@
+import type { ResourceListItem } from '@/lib/k8s/types'
+
 export type Status = 'ok' | 'warn' | 'crit' | 'unknown'
 
 export type InventorySelection =
@@ -26,6 +28,11 @@ export type InventorySelection =
   | { type: 'tvnet'; id: string }
   | { type: 'backup-root'; id: 'backup-root' }
   | { type: 'migration-root'; id: 'migration-root' }
+  | { type: 'kubernetes-root'; id: 'kubernetes-root' }
+  /** id = KubernetesCluster.id. Optional `view` deep-links the cluster detail
+   *  pane to a resource kind (apiKind, e.g. 'node' | 'pod'); omit for overview.
+   *  Optional `item`: a resource of that kind whose side panel opens. */
+  | { type: 'kubernetes-cluster'; id: string; view?: string; item?: ResourceListItem }
 
 export type Kpi = { label: string; value: string; hint?: string }
 export type KV = { k: string; v: string }
@@ -174,7 +181,7 @@ export type DetailsPayload = {
   pendingKeys?: string[]
   hostInfo?: {
     uptime?: number
-    cpuModel?: string
+    cpuModel?: string | null
     cpuCores?: number
     cpuSockets?: number
     /** Logical CPUs (threads) the node reports — the reference for #969's vCPU ratio. */
@@ -182,8 +189,8 @@ export type DetailsPayload = {
     kernelVersion?: string
     pveVersion?: string
     bootMode?: string
-    loadAvg?: string
-    ioDelay?: number
+    loadAvg?: string | null
+    ioDelay?: number | null
     ksmSharing?: number
     updates?: Array<{ package?: string; version?: string }>
     maintenance?: string

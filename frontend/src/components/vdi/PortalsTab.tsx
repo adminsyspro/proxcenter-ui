@@ -127,7 +127,7 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
               </TableHead>
               <TableBody>
                 {rows.map(p => {
-                  const note = storedSourcesNote(t as any, p.allowedCidrs)
+                  const note = storedSourcesNote(t, p.allowedCidrs)
                   return (
                     <TableRow key={p.id} hover data-testid={`vdi-portal-${p.id}`}>
                       <TableCell>

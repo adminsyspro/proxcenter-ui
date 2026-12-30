@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
 
-import { pveFetch } from '@/lib/proxmox/client'
 import { getConnectionById } from '@/lib/connections/getConnection'
 import { getSessionPrisma } from "@/lib/tenant"
 import { prisma as globalPrisma } from "@/lib/db/prisma"
@@ -9,51 +8,14 @@ import { filterCandidateConnections, isFlatRecordVisible } from '@/lib/rbac/infr
 import { getTenantInfrastructureScope, inventoryConnectionPlan, maskingScope } from '@/lib/tenant/infraScope'
 import { getVdcVmidsByConnection } from "@/lib/alerts/vdcVmids"
 import { scopeConnectionTasks } from "@/lib/tasks/scopeTasks"
-import { formatTaskDuration } from "@/lib/tasks/archive"
+import { logFeedEvent, readClusterLogs, readConnectionTasks, readGuestNames, taskFeedEvent } from "@/lib/events/feed"
+import { limitKeepingInProgress } from "@/lib/tasks/jobListCap"
 import { findTaskInitiators } from "@/lib/audit/taskInitiators"
+import { hostNamesOfScope, redactHostNamesIn } from '@/lib/vdc/hostNames'
+import { loadGuestEnds } from '@/lib/tasks/guestEnds'
 import { getPrincipal } from "@/lib/auth/principal"
 
 export const runtime = 'nodejs'
-
-type ProxmoxTask = {
-  upid: string
-  node: string
-  pid: number
-  pstart: number
-  starttime: number
-  endtime?: number
-  type: string
-  id?: string
-  user: string
-  status?: string
-}
-
-type ProxmoxClusterLog = {
-  uid: number
-  time: number
-  msg: string
-  node: string
-  pri: number
-  tag: string
-  pid?: number
-  user?: string
-}
-
-function getTaskLevel(status?: string): 'info' | 'warning' | 'error' {
-  if (!status) return 'info' // En cours
-  if (status === 'OK') return 'info'
-  if (status.includes('WARNINGS')) return 'warning'
-  
-return 'error'
-}
-
-function getLogLevel(pri: number): 'info' | 'warning' | 'error' {
-  // Syslog priority: 0=emerg, 1=alert, 2=crit, 3=err, 4=warning, 5=notice, 6=info, 7=debug
-  if (pri <= 3) return 'error'
-  if (pri <= 4) return 'warning'
-  
-return 'info'
-}
 
 export async function GET(req: Request) {
   try {
@@ -112,97 +74,32 @@ export async function GET(req: Request) {
 
           // Récupérer les tâches
           if (source === 'all' || source === 'tasks') {
-            let tasks: ProxmoxTask[] = []
-            
-            // Essayer d'abord /cluster/tasks (pour les clusters)
-            try {
-              const clusterTasks = await pveFetch<ProxmoxTask[]>(
-                connection,
-                `/cluster/tasks`
-              )
-
-              if (Array.isArray(clusterTasks)) {
-                tasks = clusterTasks
-              }
-            } catch (clusterErr) {
-              // Si /cluster/tasks échoue, essayer par node (pour standalone)
-              try {
-                const nodes = await pveFetch<{ node: string }[]>(connection, '/nodes')
-
-                if (Array.isArray(nodes)) {
-                  for (const nodeInfo of nodes) {
-                    try {
-                      const nodeTasks = await pveFetch<ProxmoxTask[]>(
-                        connection,
-                        `/nodes/${encodeURIComponent(nodeInfo.node)}/tasks`
-                      )
-
-                      if (Array.isArray(nodeTasks)) {
-                        tasks.push(...nodeTasks)
-                      }
-                    } catch {}
-                  }
-                }
-              } catch (nodeErr) {
-                console.error(`nodes/tasks error for ${conn.name}:`, nodeErr)
-              }
-            }
-
-            // Build VMID → name lookup from cluster resources
-            const vmNameMap: Record<string, string> = {}
-            try {
-              const resources = await pveFetch<any[]>(connection, '/cluster/resources?type=vm')
-              if (Array.isArray(resources)) {
-                for (const r of resources) {
-                  if (r.vmid != null && r.name) {
-                    vmNameMap[String(r.vmid)] = r.name
-                  }
-                }
-              }
-            } catch {}
+            let tasks = await readConnectionTasks(connection, conn.name)
+            const vmNameMap = await readGuestNames(connection)
 
             // Tenant vDC nodes and pools, then the caller's RBAC infra scope.
             tasks = scopeConnectionTasks(tasks, {
               connId: conn.id,
               allowedNodes: vdcScope?.nodesByConnection.get(conn.id),
-              allowedVmids: vdcVmids?.get(conn.id),
+              guestEnds: vdcScope ? await loadGuestEnds(connection, conn.id) : null,
+              allowedVmids: vdcVmids ? vdcVmids.get(conn.id) ?? new Set<string>() : undefined,
               rbacScope,
             })
 
             // Traiter les tâches - trier par date décroissante d'abord
             tasks.sort((a, b) => (b.starttime || 0) - (a.starttime || 0))
-            const limitedTasks = tasks.slice(0, limit)
+            // A task still running is kept however many tasks are newer
+            // (roadmap#287): a node maintenance writes one task per guest,
+            // which pushed a long migration out of the task bar.
+            const limitedTasks = limitKeepingInProgress(tasks, limit, t => !t.endtime)
 
             for (const task of limitedTasks) {
-              const duration = task.endtime
-                ? task.endtime - task.starttime
-                : Math.floor(Date.now() / 1000) - task.starttime
-
-              const vmName = task.id ? vmNameMap[task.id] || null : null
-
               allEvents.push({
                 // Dedup key: the UPID embeds node, pid, pstart and start
                 // time, so it uniquely identifies the physical task even
                 // when several connections point at the same cluster.
                 dedupKey: `task:${task.upid}`,
-                id: task.upid,
-                ts: new Date(task.starttime * 1000).toISOString(),
-                endTs: task.endtime ? new Date(task.endtime * 1000).toISOString() : null,
-                level: getTaskLevel(task.status),
-                category: 'task',
-                type: task.type,
-                typeLabel: task.type,
-                entity: task.id || task.node,
-                entityName: vmName,
-                node: task.node,
-                user: task.user,
-                status: task.status || 'running',
-                duration: formatTaskDuration(duration),
-                durationSec: duration,
-                message: `${task.type}${task.id ? ` (${vmName || task.id})` : ''} - ${task.status || 'running'}`,
-                connectionId: conn.id,
-                connectionName: conn.name,
-                source: 'proxmox-task'
+                ...taskFeedEvent(task, conn, vmNameMap),
               })
             }
           }
@@ -211,28 +108,9 @@ export async function GET(req: Request) {
           // entries with no vmid scope, leaking them into vDC tenants
           // would surface neighbour activity).
           if ((source === 'all' || source === 'logs') && !vdcScope) {
-            let logs: ProxmoxClusterLog[] = []
-            
-            // Essayer d'abord /cluster/log (pour les clusters)
-            try {
-              const clusterLogs = await pveFetch<ProxmoxClusterLog[]>(
-                connection,
-                `/cluster/log?max=${Math.min(limit, 200)}`
-              )
+            let logs = await readClusterLogs(connection, limit)
 
-              if (Array.isArray(clusterLogs)) {
-                logs = clusterLogs
-              }
-            } catch {
-              // Pour les standalone, pas de logs cluster disponibles
-              // On pourrait ajouter /nodes/{node}/syslog mais c'est très verbeux
-            }
-
-            // Same tenant scope filter for cluster logs.
-            const allowedNodesLogs = vdcScope?.nodesByConnection.get(conn.id)
-            if (allowedNodesLogs) {
-              logs = logs.filter(l => !l.node || allowedNodesLogs.has(l.node))
-            }
+            // No vDC node filter here: this branch only runs without a vDC scope.
             if (rbacScope) {
               logs = logs.filter(l => isFlatRecordVisible(rbacScope, { connId: conn.id, node: l.node }))
             }
@@ -245,20 +123,7 @@ export async function GET(req: Request) {
                 // combined to avoid merging log lines from distinct
                 // clusters that happen to share a uid.
                 dedupKey: `log:${log.node}:${log.uid}:${log.time}`,
-                id: `${conn.id}-log-${log.uid}`,
-                ts: new Date(log.time * 1000).toISOString(),
-                level: getLogLevel(log.pri),
-                category: 'log',
-                type: log.tag,
-                typeLabel: log.tag,
-                entity: log.node,
-                node: log.node,
-                user: log.user || 'system',
-                status: null,
-                message: log.msg,
-                connectionId: conn.id,
-                connectionName: conn.name,
-                source: 'proxmox-log'
+                ...logFeedEvent(log, conn),
               })
             }
           }
@@ -293,7 +158,9 @@ export async function GET(req: Request) {
     })
 
     // Limiter le nombre de résultats (dedupKey is internal, strip it)
-    const limitedEvents = dedupedEvents.slice(0, limit).map(({ dedupKey, ...event }) => event)
+    // Same rule across connections: the running tasks are never cut.
+    const limitedEvents = limitKeepingInProgress(dedupedEvents, limit, e => e.source === 'proxmox-task' && !e.endTs)
+      .map(({ dedupKey, ...event }) => event)
 
     // Attach the ProxCenter user behind each task (roadmap#41). `user` stays
     // the technical PVE identity; `initiatedBy` is added next to it. A tenant
@@ -321,8 +188,11 @@ export async function GET(req: Request) {
       }
     }
 
+    // A vDC tenant reads no host name in what Proxmox wrote about a task.
+    const hostNames = hostNamesOfScope(infra)
+
     return NextResponse.json({
-      data: limitedEvents,
+      data: limitedEvents.map(event => redactHostNamesIn(event, ['status', 'message'], hostNames)),
       meta: {
         total: dedupedEvents.length,
         returned: limitedEvents.length,

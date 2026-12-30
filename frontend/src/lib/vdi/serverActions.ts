@@ -148,7 +148,7 @@ export const accountOf = (server: Pick<VdiDesktop, "serverInfo">, session: Sessi
  * Takes a session that was closed out of the last look: the next one would say it
  * a minute later. Written over what was read only: a newer look is worth more.
  */
-export async function forgetServerSession(serverId: string, session: SessionKey): Promise<void> {
+export async function dropServerSession(serverId: string, session: SessionKey): Promise<void> {
   const row = await prisma.vdiDesktop.findUnique({ where: { id: serverId }, select: { serverInfo: true, serverSeenAt: true } })
   const info = row && storedInfo(row)
   if (!info?.sessions.some(isSession(session))) return

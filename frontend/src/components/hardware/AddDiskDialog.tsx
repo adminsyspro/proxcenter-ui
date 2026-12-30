@@ -33,6 +33,8 @@ import AppDialogTitle from '@/components/ui/AppDialogTitle'
 import NumericTextField from '@/components/ui/NumericTextField'
 import type { Storage } from './utils'
 import { IsoUploadControls, type IsoStorageRow } from './IsoUploadControls'
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
+import { tenantStorageLabel, unnamedStorageIds } from '@/lib/vdc/tenantStorageLabel'
 
 // Renders a QoS cap for a disabled, policy-driven field: empty for "no limit
 // on that axis" rather than "0", so a null cap doesn't read as a zero limit.
@@ -51,12 +53,17 @@ type AddDiskDialogProps = {
 
 export function AddDiskDialog({ open, onClose, onSave, connId, node, vmid, existingDisks }: AddDiskDialogProps) {
   const t = useTranslations()
+  // A vDC tenant reads the storage policy, never the provider storage id nor
+  // its capacity (lib/vdc/tenantStorageLabel); the id stays the value sent.
+  const isVdcTenant = useIsVdcTenant()
   const [tab, setTab] = useState(0)  // 0 = Disk, 1 = Bandwidth
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // Storages disponibles
   const [storages, setStorages] = useState<Storage[]>([])
+  const storageName = (s: { storage: string; policy?: { name?: string | null } | null }) =>
+    isVdcTenant ? tenantStorageLabel(s, t, undefined, unnamedStorageIds(storages)) : s.storage
   const [storagesLoading, setStoragesLoading] = useState(false)
 
   // Disk config
@@ -365,8 +372,8 @@ return match ? Number.parseInt(match[1]) : -1
                     {storages.map((s) => (
                       <MenuItem key={s.storage} value={s.storage}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 2 }}>
-                          <span>{s.storage}</span>
-                          <Typography variant="caption" sx={{ opacity: 0.7 }}>{s.type} • {formatBytes(s.avail)} free</Typography>
+                          <span>{storageName(s)}</span>
+                          <Typography variant="caption" sx={{ opacity: 0.7 }}>{s.type}{isVdcTenant ? '' : ` • ${formatBytes(s.avail)} free`}</Typography>
                         </Box>
                       </MenuItem>
                     ))}
@@ -391,8 +398,8 @@ return match ? Number.parseInt(match[1]) : -1
                     {storages.map((s) => (
                       <MenuItem key={s.storage} value={s.storage}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 2 }}>
-                          <span>{s.storage}</span>
-                          <Typography variant="caption" sx={{ opacity: 0.7 }}>{s.type} • {formatBytes(s.avail)} free</Typography>
+                          <span>{storageName(s)}</span>
+                          <Typography variant="caption" sx={{ opacity: 0.7 }}>{s.type}{isVdcTenant ? '' : ` • ${formatBytes(s.avail)} free`}</Typography>
                         </Box>
                       </MenuItem>
                     ))}
@@ -432,7 +439,7 @@ return match ? Number.parseInt(match[1]) : -1
                 min={0}
                 max={30}
                 sx={{ width: 80 }}
-                inputProps={{ min: 0, max: 30 }}
+                slotProps={{ htmlInput: { min: 0, max: 30 } }}
               />
             </Box>
             )}
@@ -441,7 +448,7 @@ return match ? Number.parseInt(match[1]) : -1
             {deviceType === 'cdrom' && (
               <RadioGroup value={cdromMode} onChange={(e) => setCdromMode(e.target.value as any)}>
                 <FormControlLabel value="iso" control={<Radio />} label={
-                  <Typography variant="body2" fontWeight={500}>{t('hardware.cdrom.useIso')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 500 }}>{t('hardware.cdrom.useIso')}</Typography>
                 } />
                 {cdromMode === 'iso' && (
                   <Box sx={{ pl: 4, pb: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -478,10 +485,10 @@ return match ? Number.parseInt(match[1]) : -1
                   </Box>
                 )}
                 <FormControlLabel value="physical" control={<Radio />} label={
-                  <Typography variant="body2" fontWeight={500}>{t('hardware.cdrom.usePhysical')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 500 }}>{t('hardware.cdrom.usePhysical')}</Typography>
                 } />
                 <FormControlLabel value="none" control={<Radio />} label={
-                  <Typography variant="body2" fontWeight={500}>{t('hardware.cdrom.noMedia')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 500 }}>{t('hardware.cdrom.noMedia')}</Typography>
                 } />
               </RadioGroup>
             )}
@@ -514,11 +521,11 @@ return match ? Number.parseInt(match[1]) : -1
                   <MenuItem key={s.storage} value={s.storage}>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 2 }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <span>{s.storage}</span>
-                        {s.policy && <Chip size="small" label={s.policy.name} />}
+                        <span>{storageName(s)}</span>
+                        {!isVdcTenant && s.policy && <Chip size="small" label={s.policy.name} />}
                       </Box>
                       <Typography variant="caption" sx={{ opacity: 0.7 }}>
-                        {s.type} • {formatBytes(s.avail)} free / {formatBytes(s.total)}
+                        {s.type}{isVdcTenant ? '' : ` • ${formatBytes(s.avail)} free / ${formatBytes(s.total)}`}
                       </Typography>
                     </Box>
                   </MenuItem>
@@ -537,7 +544,7 @@ return match ? Number.parseInt(match[1]) : -1
                 onChange={setDiskSize}
                 fallback={1}
                 min={1}
-                inputProps={{ min: 1 }}
+                slotProps={{ htmlInput: { min: 1 } }}
               />
               <FormControl fullWidth size="small" disabled={supportedFormats.length < 2}>
                 <InputLabel>Format</InputLabel>
@@ -630,7 +637,7 @@ return match ? Number.parseInt(match[1]) : -1
                 value={selectedPolicy ? capValue(selectedPolicy.mbpsRd) : mbpsRd}
                 onChange={(e) => setMbpsRd(e.target.value)}
                 disabled={!!selectedPolicy}
-                inputProps={{ min: 0 }}
+                slotProps={{ htmlInput: { min: 0 } }}
               />
               <TextField
                 size="small"
@@ -639,7 +646,7 @@ return match ? Number.parseInt(match[1]) : -1
                 value={selectedPolicy ? capValue(selectedPolicy.mbpsWr) : mbpsWr}
                 onChange={(e) => setMbpsWr(e.target.value)}
                 disabled={!!selectedPolicy}
-                inputProps={{ min: 0 }}
+                slotProps={{ htmlInput: { min: 0 } }}
               />
             </Box>
 
@@ -651,7 +658,7 @@ return match ? Number.parseInt(match[1]) : -1
                 value={selectedPolicy ? capValue(selectedPolicy.iopsRd) : iopsRd}
                 onChange={(e) => setIopsRd(e.target.value)}
                 disabled={!!selectedPolicy}
-                inputProps={{ min: 0 }}
+                slotProps={{ htmlInput: { min: 0 } }}
               />
               <TextField
                 size="small"
@@ -660,7 +667,7 @@ return match ? Number.parseInt(match[1]) : -1
                 value={selectedPolicy ? capValue(selectedPolicy.iopsWr) : iopsWr}
                 onChange={(e) => setIopsWr(e.target.value)}
                 disabled={!!selectedPolicy}
-                inputProps={{ min: 0 }}
+                slotProps={{ htmlInput: { min: 0 } }}
               />
             </Box>
           </Stack>

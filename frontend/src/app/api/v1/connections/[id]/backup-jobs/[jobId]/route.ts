@@ -4,6 +4,7 @@ import { applyMaxfilesTranslation } from "@/lib/backups/prune"
 import { buildSharedVzdumpParams, planBackupRunDispatch, vzdumpRunBody, type VmLocation } from "@/lib/backups/runDispatch"
 import { invalidateBackupRuns } from "@/lib/backups/vzdumpRunsService"
 import { namespaceMismatchResponse } from "@/lib/backups/pbsNamespace"
+import { jobTargetError } from "@/lib/backups/jobTargets"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { buildStorageResourceId, checkPermission, getRequestStorageGrantPerimeter, PERMISSIONS, type StorageGrantPerimeter } from "@/lib/rbac"
@@ -13,6 +14,7 @@ import { getAllowedJobPools, isJobOwnedByTenantPools, validateTenantJobBody, val
 import { denyJobGuestsOutsideBackupRight, jobSelection } from "@/lib/backups/jobGuestScope"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { vdcBackupQuotaRefusal } from "@/lib/vdc/backupUsage"
 
 /**
  * Connection-level RBAC check with the storage-scope fallback (issue #921): a
@@ -96,7 +98,7 @@ async function getHandler(_req: Request, ctx: RouteContext) {
     const conn = await getConnectionById(id)
 
     const owned = await loadJobForTenant(conn, id, jobId)
-    if ('error' in owned) return owned.error
+    if (owned.error) return owned.error
     const outside = outsideJobStorage(owned.job, perimeter, PERMISSIONS.BACKUP_JOB_VIEW)
     if (outside) return outside
     return NextResponse.json({ data: owned.job })
@@ -120,6 +122,8 @@ async function putHandler(req: Request, ctx: RouteContext) {
     if (!id || !jobId) {
       return NextResponse.json({ error: "Missing parameters" }, { status: 400 })
     }
+    const targetError = jobTargetError(body)
+    if (targetError) return NextResponse.json({ error: targetError }, { status: 400 })
 
     // RBAC check - permission de modifier les backup jobs
     const { denied, perimeter } = await checkJobPermission(PERMISSIONS.BACKUP_JOB_EDIT, id)
@@ -141,7 +145,7 @@ async function putHandler(req: Request, ctx: RouteContext) {
 
     // Tenant guard: must own the job before we let any field through.
     const owned = await loadJobForTenant(conn, id, jobId)
-    if ('error' in owned) return owned.error
+    if (owned.error) return owned.error
     const outside = outsideJobStorage(owned.job, perimeter, PERMISSIONS.BACKUP_JOB_EDIT)
     if (outside) return outside
     // A storage-scoped editor holds the destination, not the guests: the job
@@ -349,7 +353,7 @@ async function deleteHandler(_req: Request, ctx: RouteContext) {
     const conn = await getConnectionById(id)
 
     const owned = await loadJobForTenant(conn, id, jobId)
-    if ('error' in owned) return owned.error
+    if (owned.error) return owned.error
     const outside = outsideJobStorage(owned.job, perimeter, PERMISSIONS.BACKUP_JOB_DELETE)
     if (outside) return outside
 
@@ -365,6 +369,25 @@ async function deleteHandler(_req: Request, ctx: RouteContext) {
 
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
   }
+}
+
+/**
+ * Guests a run reaches: the vmids each node is sent, plus the pool members
+ * when a node is sent a whole selection. A pool run never carries the job's
+ * exclude list (Proxmox only honours it with `all`), so every member counts.
+ * At least one, so a selection that cannot be resolved here is still metered.
+ */
+function runGuestCount(entries: Array<{ selection: Record<string, string> }>, poolVmids: number[] | undefined): number {
+  const guests = new Set<string>()
+  for (const entry of entries) {
+    const listed = entry.selection.vmid
+    if (listed) {
+      for (const v of listed.split(',')) if (v.trim()) guests.add(v.trim())
+    } else {
+      for (const v of poolVmids ?? []) guests.add(String(v))
+    }
+  }
+  return Math.max(guests.size, 1)
 }
 
 /**
@@ -398,7 +421,7 @@ async function postHandler(req: Request, ctx: RouteContext) {
       // arbitrary nodes[0], so it backed up nothing when the guest lived on a
       // different node (issue #537).
       const owned = await loadJobForTenant(conn, id, jobId)
-      if ('error' in owned) return owned.error
+      if (owned.error) return owned.error
       const job = owned.job
       const outside = outsideJobStorage(job, perimeter, PERMISSIONS.BACKUP_JOB_RUN)
       if (outside) return outside
@@ -411,13 +434,15 @@ async function postHandler(req: Request, ctx: RouteContext) {
       // Pinned jobs run exactly where configured and need no guest lookup.
       let vmLocations: VmLocation[] = []
       let poolVmids: number[] | undefined
+      // A tenant's pinned pool job still needs its members: the backup quota
+      // counts them (runGuestCount below).
+      if (job.pool && (!job.node || owned.scope)) {
+        const pool = await pveFetch<any>(conn, `/pools/${encodeURIComponent(job.pool)}`)
+        poolVmids = (pool?.members || [])
+          .map((m: any) => Number(m.vmid))
+          .filter((n: number) => Number.isFinite(n))
+      }
       if (!job.node) {
-        if (job.pool) {
-          const pool = await pveFetch<any>(conn, `/pools/${encodeURIComponent(job.pool)}`)
-          poolVmids = (pool?.members || [])
-            .map((m: any) => Number(m.vmid))
-            .filter((n: number) => Number.isFinite(n))
-        }
         const resources = (await pveFetch<any[]>(conn, `/cluster/resources?type=vm`)) || []
         vmLocations = resources
           .filter((r: any) => Number.isFinite(Number(r.vmid)))
@@ -431,6 +456,13 @@ async function postHandler(req: Request, ctx: RouteContext) {
           ? "Selected guests are not on an online node"
           : "No node available"
         return NextResponse.json({ error: msg }, { status: 400 })
+      }
+
+      // Backup quota of the vDC (maxBackups) for a tenant's run now: one
+      // backup per guest the run reaches. Scheduled runs are never blocked.
+      if (owned.scope) {
+        const quotaDenied = await vdcBackupQuotaRefusal(await getCurrentTenantId(), id, conn, runGuestCount(entries, poolVmids), job.storage ? String(job.storage) : undefined)
+        if (quotaDenied) return quotaDenied
       }
 
       // Replay the job's real options (retention, fleecing, notes, ...) on

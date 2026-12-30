@@ -273,8 +273,8 @@ export default function BroadcastTab() {
     <Box sx={{ p: 3 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
         <Box>
-          <Typography variant='h6' fontWeight={700}>{t('settings.broadcast.title')}</Typography>
-          <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5 }}>
+          <Typography variant='h6' sx={{ fontWeight: 700 }}>{t('settings.broadcast.title')}</Typography>
+          <Typography variant='body2' sx={{ color: 'text.secondary', mt: 0.5 }}>
             {t('settings.broadcast.description')}
           </Typography>
         </Box>
@@ -387,7 +387,7 @@ export default function BroadcastTab() {
                 slotProps={{ htmlInput: { 'data-testid': 'broadcast-message-input' } }}
               />
               <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 0.5 }}>
-                <Typography variant='caption' color='text.secondary' data-testid='broadcast-message-count'>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }} data-testid='broadcast-message-count'>
                   {messageLength} / 500
                 </Typography>
               </Box>
@@ -493,9 +493,9 @@ export default function BroadcastTab() {
                 getOptionLabel={option => option.name ?? option.id}
                 value={(form.targetKind === 'tenants' ? tenants : roles).filter(o => form.targetIds.includes(o.id))}
                 onChange={(_e, selected) => setField('targetIds', selected.map(o => o.id))}
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
-                    <Chip size='small' label={option.name ?? option.id} {...getTagProps({ index })} key={option.id} />
+                    <Chip size='small' label={option.name ?? option.id} {...getItemProps({ index })} key={option.id} />
                   ))
                 }
                 renderInput={params => <TextField {...params} label={t('settings.broadcast.targetIds')} />}

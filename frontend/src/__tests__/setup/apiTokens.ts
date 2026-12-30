@@ -1,3 +1,5 @@
+import { Prisma } from '@prisma/client'
+
 import type { ServerLicense } from '@/lib/auth/requireEnterprise'
 import { generateApiToken } from '@/lib/api-tokens/tokenCrypto'
 import { prismaTest } from './prisma-test'
@@ -43,7 +45,7 @@ export async function seedApiToken(opts: {
       tokenPrefix: generated.prefix,
       tokenHash: generated.hash,
       scopes: opts.scopes ?? ['vms:read'],
-      connectionIds: opts.connectionIds === undefined ? null : opts.connectionIds,
+      connectionIds: opts.connectionIds ?? Prisma.DbNull,
       revokedAt: opts.revokedAt ?? null,
       expiresAt: opts.expiresAt ?? null,
       rateLimitPerMin: opts.rateLimitPerMin ?? 600,

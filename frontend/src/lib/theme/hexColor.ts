@@ -2,7 +2,7 @@
  * Hex colour normalisation for the branding primary colour (issue #754).
  *
  * The White Label primary colour is free text typed by an administrator and it
- * ends up in `lighten()` / `darken()` in `src/components/theme/index.jsx`, which
+ * ends up in `lighten()` / `darken()` in `src/components/theme/index.tsx`, which
  * throw on anything MUI cannot parse. That palette is built by the theme
  * provider wrapping BOTH the dashboard layout and the blank layout, so a single
  * malformed value (`00ECB2` instead of `#00ECB2`) turned every page of the

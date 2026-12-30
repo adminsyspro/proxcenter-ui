@@ -31,6 +31,17 @@ describe('LicenseContext', () => {
     expect(result.current.hasFeature(Features.DRS)).toBe(true)
   })
 
+  it('grants Kubernetes only through its option', async () => {
+    const { result } = renderHook(() => useLicense(), { wrapper })
+    await waitFor(() => expect(result.current.isLicensed).toBe(true))
+    expect(result.current.hasFeature(Features.KUBERNETES)).toBe(false)
+
+    server.use(http.get(LICENSE_STATUS_URL, () => HttpResponse.json({ ...ENTERPRISE_WITH_OPTION, options: ['kubernetes'] })))
+    await act(async () => { await result.current.refresh() })
+    expect(result.current.hasFeature(Features.KUBERNETES)).toBe(true)
+    expect(result.current).not.toHaveProperty('k8sNodeQuota')
+  })
+
   it('falls back to community when a refresh fails after a valid status (P2)', async () => {
     const { result } = renderHook(() => useLicense(), { wrapper })
     await waitFor(() => expect(result.current.isLicensed).toBe(true))

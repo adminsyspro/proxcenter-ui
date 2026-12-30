@@ -217,6 +217,25 @@ describe('P1: expired handling', () => {
     const mod = await import('./requireEnterprise')
     expect((await mod.getServerLicense()).options).toEqual(['control_plane_ha'])
   })
+
+  it('getServerLicense keeps the option quantities, {} when absent', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      licensed: true, expired: false, edition: 'enterprise', options: ['kubernetes'], option_quantities: { kubernetes: 25 },
+    }))))
+    const mod = await import('./requireEnterprise')
+    expect((await mod.getServerLicense()).optionQuantities).toEqual({ kubernetes: 25 })
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      licensed: true, expired: false, edition: 'enterprise', options: [],
+    }))))
+    expect((await mod.getServerLicense()).optionQuantities).toEqual({})
+  })
+
+  it('the community fallback carries no quantity', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('ECONNREFUSED')))
+    const mod = await import('./requireEnterprise')
+    expect((await mod.getServerLicense()).optionQuantities).toEqual({})
+  })
 })
 
 describe('requireFeature', () => {

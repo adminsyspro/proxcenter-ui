@@ -82,6 +82,8 @@ describe("runXcpngWarmNodePreflight", () => {
       "conn",
       { host: "10.0.0.7", port: 2201, source: "override" },
       expect.stringContaining("nbdkit-nbd-plugin=ok"),
+      undefined,
+      { op: "migration.warm" },
     )
   })
 })

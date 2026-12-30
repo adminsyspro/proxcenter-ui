@@ -16,8 +16,17 @@ import { getPbsAgent } from '@/lib/proxmox/pbs-client'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 import { assertVdcPbsAccess } from '@/lib/vdc/scope'
 import { residualEscapeRefusal } from '@/lib/api/pathParam'
+import { secureNotesAllowed } from '@/lib/secureNotes/access'
+import { withoutSecureBlocks } from '@/lib/secureNotes/block'
 
 export const runtime = 'nodejs'
+
+/** A guest config file without its secure notes. latin1 keeps every other byte as it is. */
+function withoutSecureNotes(config: ArrayBuffer): Uint8Array<ArrayBuffer> {
+  const lines = Buffer.from(config).toString('latin1').split('\n')
+
+  return Uint8Array.from(Buffer.from(lines.map(line => withoutSecureBlocks(line)).join('\n'), 'latin1'))
+}
 
 export async function GET(
   req: Request,
@@ -86,7 +95,7 @@ export async function GET(
     if (ns) qs.set('ns', ns)
 
     const upstreamUrl = `${conn.baseUrl.replace(/\/$/, '')}/api2/json/admin/datastore/${encodeURIComponent(datastore)}/download-decoded?${qs.toString()}`
-    const dispatcher = getPbsAgent(conn.insecureDev)
+    const dispatcher = getPbsAgent(conn)
 
     const upstream = await request(upstreamUrl, {
       method: 'GET',
@@ -112,6 +121,13 @@ export async function GET(
       'Cache-Control': 'no-store',
     }
     if (typeof contentLength === 'string') headers['Content-Length'] = contentLength
+
+    // A guest config carries the secure notes of the guest in its description.
+    if (fileName.endsWith('.conf.blob') && !(await secureNotesAllowed(id, 'pbs'))) {
+      const config = withoutSecureNotes(await new Response(body).arrayBuffer())
+
+      return new Response(config, { status: 200, headers: { ...headers, 'Content-Length': String(config.byteLength) } })
+    }
 
     return new Response(body, { status: 200, headers })
   } catch (e: any) {

@@ -15,6 +15,7 @@ import { getSetting } from "@/lib/db/settings"
 import { discoverNodeIps } from "@/lib/proxmox/discoverNodeIps"
 import { getFailureCount, getNodeIps } from "@/lib/cache/nodeIpCache"
 import { reconcileCachedGuests } from "@/lib/cache/inventoryCache"
+import { nicsHeld, nicsSettled } from "@/lib/vdc/nicHold"
 
 // ---------- Types ----------
 
@@ -388,6 +389,12 @@ function isReplica(e: InventoryEvent & { tags?: string }): boolean {
   return (e.tags || '').split(';').some(tag => tag.trim() === REPLICA_TAG)
 }
 
+/** Never rejects: `enrol` reports its own failures. */
+async function enrolOnceSettled<T extends { vmid: string | number }>(connId: string, vm: T, enrol: (vm: T) => Promise<void>): Promise<void> {
+  await nicsSettled(connId, vm.vmid)
+  await enrol(vm)
+}
+
 async function handleAutoHaEvents(events: InventoryEvent[]) {
   // Relocations emit a remove+add pair in the same batch (see pollConnection).
   // Skip Auto-HA for those: the VM is already an HA resource, just moved.
@@ -431,9 +438,10 @@ async function handleAutoHaEvents(events: InventoryEvent[]) {
       })
       const conn = await getConnectionById(connId, row?.tenantId)
 
-      for (const vm of vms) {
+      const enrol = async (vm: (typeof vms)[number]) => {
         const sid = `${vm.type === 'lxc' ? 'ct' : 'vm'}:${vm.vmid}`
         try {
+          if (nicsHeld(connId, vm.vmid)) throw new Error('its network interfaces are not limited to its vDC')
           const params = new URLSearchParams()
           params.append("sid", sid)
           params.append("state", settings.state || "started")
@@ -454,6 +462,13 @@ async function handleAutoHaEvents(events: InventoryEvent[]) {
           console.error(`[auto-ha] Failed to enable HA on ${sid}:`, e?.message)
           await auditAutoHa(connId, row?.tenantId, sid, vm.name, settings, e?.message)
         }
+      }
+
+      for (const vm of vms) {
+        // HA starts the guest: not before the NICs of a tenant's clone or
+        // restore are back inside its vDC, which may take hours.
+        if (nicsHeld(connId, vm.vmid)) void enrolOnceSettled(connId, vm, enrol)
+        else await enrol(vm)
       }
     } catch (e: any) {
       console.error(`[auto-ha] Error processing connId ${connId}:`, e?.message)

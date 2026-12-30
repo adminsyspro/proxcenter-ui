@@ -7,7 +7,7 @@ import { SCOPE_DEFINITIONS } from "./scopes"
 // Same order as the ApiTag union.
 const API_TAGS: ApiTag[] = [
   "Monitoring", "VMs", "Snapshots", "Backups", "Storage", "HA", "Pools", "Network", "Firewall", "Tasks",
-  "Tenants", "vDCs", "RBAC", "Users", "Identity", "Templates",
+  "Tenants", "vDCs", "RBAC", "Users", "Identity", "Templates", "Kubernetes", "MCP",
 ]
 
 const REFUSAL_METHODS: HttpMethod[] = ["POST", "DELETE", "PUT", "PATCH", "GET"]
@@ -22,7 +22,7 @@ function jsonErrorExamples(description: string, examples: Record<string, Record<
 }
 
 function forbiddenResponse(entry: AllowlistEntry) {
-  const scopeBody = { error: "Route not available to API tokens", route: entry.pattern }
+  const scopeBody = { error: "Token holds none of the required scopes", requiredScopes: entry.requiredScopes, route: entry.pattern }
   const examples: Record<string, Record<string, unknown>> = { scope: scopeBody }
   if (entry.connectionSegment || entry.vmKeySegment || entry.connectionField) {
     examples.perimeter = { error: "Connection not in token scope", connection: "conn-1" }
@@ -40,12 +40,15 @@ function forbiddenResponse(entry: AllowlistEntry) {
   return jsonErrorExamples("Token holds none of the required scopes, or the target is outside the token perimeter", examples)
 }
 
+/** Responses that are not JSON, by response schema. */
+const TEXT_MEDIA_TYPES: Record<string, string> = { PrometheusExposition: "text/plain", ShowbackCsv: "text/csv" }
+
 type SchemaSets = { request: Record<string, Record<string, unknown>>; response: Record<string, Record<string, unknown>> }
 
 function successResponse(entry: AllowlistEntry, schemas: SchemaSets) {
   const schema = schemas.response[entry.responseSchemaRef]
   if (!schema) throw new Error(`Unknown responseSchemaRef ${entry.responseSchemaRef} for ${entry.id}`)
-  const mediaType = entry.responseSchemaRef === "PrometheusExposition" ? "text/plain" : "application/json"
+  const mediaType = TEXT_MEDIA_TYPES[entry.responseSchemaRef] ?? "application/json"
   return {
     description: entry.responseSchemaRef === "TaskStartedResponse"
       ? "Proxmox task started; poll GET /api/v1/tasks/{connectionId}/{node}/{upid} with the returned UPID"
@@ -60,13 +63,18 @@ function successResponse(entry: AllowlistEntry, schemas: SchemaSets) {
   }
 }
 
+/** Path parameters whose meaning is the same on every route that carries them. */
+const PATH_PARAMETER_DESCRIPTIONS: Record<string, string> = {
+  vnet: "VNet of the vDC: its Proxmox name (pveName), its id or its display name. The Proxmox name and the id are stable keys; the display name is the tenant's and can change.",
+}
+
 function parameters(entry: AllowlistEntry) {
   const params: Array<Record<string, unknown>> = []
   for (const segment of entry.pattern.split("/")) {
     if (segment.startsWith("{") && segment.endsWith("}")) {
       const name = segment.slice(1, -1)
       const allowed = entry.segmentEnum?.[name]
-      let description = "Path parameter."
+      let description = PATH_PARAMETER_DESCRIPTIONS[name] ?? "Path parameter."
       if (entry.connectionSegment === name) {
         description = "Raw connection id; must be inside the token connection perimeter."
       } else if (entry.vmKeySegment === name) {

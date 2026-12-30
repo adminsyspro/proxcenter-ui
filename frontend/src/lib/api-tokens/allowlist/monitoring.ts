@@ -18,6 +18,7 @@ export const MONITORING_ENTRIES: AllowlistEntry[] = [
       { name: "connId", description: "Restrict to a single connection id" },
       { name: "include", description: "Set to 'agent' to probe the guest agent on running VMs" },
       { name: "vmids", description: "Comma-separated VMIDs: only these guests are returned" },
+      { name: "templates", description: "Set to '1' to return the VM and container templates only" },
     ],
     responseSchemaRef: "VmsResponse",
   },
@@ -30,7 +31,7 @@ export const MONITORING_ENTRIES: AllowlistEntry[] = [
     routeFile: "src/app/api/v1/inventory/route.ts",
     summary: "Multi-cluster inventory tree (clusters, nodes, guests, PBS)",
     description:
-      "Full inventory tree served from the shared SWR cache, filtered by tenant, vDC and token connection perimeter.",
+      "Full inventory tree served from the shared SWR cache, filtered by tenant, vDC and token connection perimeter. The token needs vms:read as well, since the tree lists the guests.",
     queryParams: [{ name: "refresh", description: "Set to 'true' to force a blocking refresh" }],
     responseSchemaRef: "InventoryResponse",
   },

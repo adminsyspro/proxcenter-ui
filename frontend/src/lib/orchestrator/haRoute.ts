@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
 import { proxyHaJson } from './haProxy'
+import { refuseAmbiguousBody } from './requestBody'
 import { requireFeature } from '@/lib/auth/requireEnterprise'
 import { Features } from '@/lib/license/features'
 import { PERMISSIONS } from '@/lib/rbac'
@@ -59,6 +60,8 @@ export function haOperationWithBody(path: string, method: WriteMethod) {
     } catch {
       return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
     }
+    const ambiguous = refuseAmbiguousBody(body)
+    if (ambiguous) return ambiguous
 
     return proxyHaJson(path, { method, body })
   }

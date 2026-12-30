@@ -55,15 +55,15 @@ function Stat({ name, value, label }: { name: string; value: number | null; labe
   return (
     <Box data-stat={name} sx={{ flex: '1 1 0', minWidth: 0 }}>
       <Typography variant='h6' component='span' sx={{ display: 'block', lineHeight: 1.2 }}>{value ?? '-'}</Typography>
-      <Typography variant='caption' color='text.secondary' noWrap sx={{ display: 'block' }}>{label}</Typography>
+      <Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block' }}>{label}</Typography>
     </Box>
   )
 }
 
 function MemberPreview({ members, known }: { members: ZoneMember[]; known: boolean }) {
   const t = useTranslations('microsegPilot.policy.zone')
-  if (!known) return <Typography variant='body2' color='text.disabled'>{t('membersUnknown')}</Typography>
-  if (members.length === 0) return <Typography variant='body2' color='text.disabled'>{t('noMembers')}</Typography>
+  if (!known) return <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t('membersUnknown')}</Typography>
+  if (members.length === 0) return <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t('noMembers')}</Typography>
   const more = members.length - CARD_PREVIEW
   return (
     <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', minWidth: 0 }}>
@@ -94,7 +94,7 @@ function FlowPreview({ zone, flows, zonesById }: { zone: MicrosegZone; flows: Mi
   const selections = useSelectionsById()
   const { incoming, outgoing } = flowsOfZone(zone.id, flows)
   const all = [...incoming, ...outgoing.filter(f => f.dst_zone_id !== zone.id)]
-  if (all.length === 0) return <Typography variant='body2' color='text.disabled'>{t('noFlows')}</Typography>
+  if (all.length === 0) return <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t('noFlows')}</Typography>
   const more = all.length - CARD_PREVIEW
   return (
     <Box sx={{ minWidth: 0 }}>
@@ -106,7 +106,7 @@ function FlowPreview({ zone, flows, zonesById }: { zone: MicrosegZone; flows: Mi
           </Tooltip>
         )
       })}
-      {more > 0 && <Typography variant='caption' color='text.secondary'>{t('moreFlows', { count: more })}</Typography>}
+      {more > 0 && <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('moreFlows', { count: more })}</Typography>}
     </Box>
   )
 }
@@ -271,7 +271,7 @@ export function ZoneCardDetails({ work, ...props }: ZoneRowProps & { work?: Zone
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1 }}>
         <ZoneGlyph zone={zone} label={t(`state.${zone.state}`)} />
-        <Typography fontWeight={600} noWrap>{zone.name}</Typography>
+        <Typography sx={{ fontWeight: 600 }} noWrap>{zone.name}</Typography>
       </Box>
       <ZoneDetails {...props} />
     </Box>
@@ -286,10 +286,10 @@ export function RemovedZoneCard({ zone }: { zone: MicrosegZone }) {
       <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
           <ZoneGlyph zone={zone} label={t(`state.${zone.state}`)} />
-          <Typography noWrap fontWeight={600} sx={{ flex: '1 1 0', minWidth: 0, textDecoration: 'line-through' }}>{zone.name}</Typography>
+          <Typography noWrap sx={{ fontWeight: 600, flex: '1 1 0', minWidth: 0, textDecoration: 'line-through' }}>{zone.name}</Typography>
           <DiffChip kind='removed' />
         </Box>
-        <Typography noWrap variant='body2' color='text.secondary' sx={{ textDecoration: 'line-through', minHeight: 20 }}>{zone.label}</Typography>
+        <Typography noWrap variant='body2' sx={{ color: 'text.secondary', textDecoration: 'line-through', minHeight: 20 }}>{zone.label}</Typography>
       </Box>
     </Box>
   )

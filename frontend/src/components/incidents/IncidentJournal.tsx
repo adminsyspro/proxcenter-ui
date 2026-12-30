@@ -72,7 +72,7 @@ export default function IncidentJournal({ incidentId, comments, canManage, curre
 
   return (
     <IncidentSection icon='ri-chat-history-line' title={t('journal.title')} description={t('journal.description')}>
-      {comments.length === 0 && <Typography variant='body2' color='text.secondary'>{t('journal.empty')}</Typography>}
+      {comments.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('journal.empty')}</Typography>}
       {comments.map(c => {
         const own = c.author_id === currentUserId
         const canEditThis = canManage && own
@@ -83,11 +83,11 @@ export default function IncidentJournal({ incidentId, comments, canManage, curre
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
               <Typography variant='body2' sx={{ fontWeight: 500 }}>{c.author_name}</Typography>
               <Tooltip title={fmt.dateTime(c.created_at)}>
-                <Typography variant='caption' color='text.secondary'>{format.relativeTime(new Date(c.created_at), now)}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>{format.relativeTime(new Date(c.created_at), now)}</Typography>
               </Tooltip>
               {c.edited_at && (
                 <Tooltip title={fmt.dateTime(c.edited_at)}>
-                  <Typography variant='caption' color='text.secondary'>{t('journal.edited')}</Typography>
+                  <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('journal.edited')}</Typography>
                 </Tooltip>
               )}
               {c.internal && (

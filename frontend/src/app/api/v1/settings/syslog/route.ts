@@ -1,7 +1,8 @@
 // src/app/api/v1/settings/syslog/route.ts
 //
 // Provider-level syslog / SIEM destinations of the audit log (issue #184).
-// GET returns the saved destinations with the live counters of their senders;
+// GET returns the saved destinations with the live counters of their senders
+// and the hostname sent when a destination leaves its own empty;
 // PUT replaces the whole list. Destinations hold no secret (a CA certificate
 // is public), so nothing is redacted on the way out.
 
@@ -10,7 +11,7 @@ import { nanoid } from 'nanoid'
 import { z } from 'zod'
 
 import { audit } from '@/lib/audit'
-import { getSyslogStatus, loadSyslogConfig, saveSyslogConfig } from '@/lib/syslog/forwarder'
+import { formatContext, getSyslogStatus, loadSyslogConfig, saveSyslogConfig } from '@/lib/syslog/forwarder'
 import { requireSyslogAdmin } from '@/lib/syslog/guard'
 import { MAX_SYSLOG_DESTINATIONS, syslogDestinationSchema, type SyslogConfig, type SyslogDestination } from '@/lib/syslog/types'
 import { withAudit } from '@/lib/audit/withAudit'
@@ -29,6 +30,8 @@ function payload(config: SyslogConfig) {
     destinations: config.destinations,
     status: getSyslogStatus(),
     limits: { maxDestinations: MAX_SYSLOG_DESTINATIONS },
+    // What a destination with an empty hostname sends: the dialog shows it.
+    defaultHostname: formatContext().hostname,
   }
 }
 
@@ -44,6 +47,7 @@ function summarize(destinations: SyslogDestination[]) {
     format: d.format,
     framing: d.framing,
     facility: d.facility,
+    hostname: d.hostname,
     categories: d.categories,
     tlsVerify: d.tls.verify,
   }))

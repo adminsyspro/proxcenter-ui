@@ -12,7 +12,7 @@ import { getProfile, getProfileChecks, getActiveProfile } from '@/lib/compliance
 import { applyRiskAcceptances, listRiskAcceptances } from '@/lib/compliance/riskAcceptance'
 import { getCurrentTenantId, verifyConnectionOwnership } from '@/lib/tenant'
 import { demoResponse } from '@/lib/demo/demo-api'
-import { getSessionPrisma } from "@/lib/tenant"
+import { getConnectionOwnerPrisma } from "@/lib/connections/ownerPrisma"
 import { getHardeningData } from '@/lib/compliance/collectionCache'
 import { denyIaasTenant } from '@/lib/tenant/iaasGuard'
 
@@ -36,7 +36,6 @@ export async function GET(
     const iaasDenied = await denyIaasTenant()
     if (iaasDenied) return iaasDenied
 
-    const prisma = await getSessionPrisma()
     const { connectionId } = await ctx.params
 
     // Verify connection belongs to current tenant
@@ -53,6 +52,7 @@ export async function GET(
     const forceRefresh = searchParams.get('refresh') === '1'
 
     // Look up SSH setting for this connection
+    const prisma = await getConnectionOwnerPrisma(connectionId, PERMISSIONS.ADMIN_COMPLIANCE)
     const connectionRecord = await prisma.connection.findUnique({
       where: { id: connectionId },
       select: { sshEnabled: true },

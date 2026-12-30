@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { cleanup } from '@testing-library/react'
+import { act, cleanup } from '@testing-library/react'
 import { renderWithProviders, screen, fireEvent, waitFor } from '@/__tests__/setup/renderWithProviders'
 
 const h = vi.hoisted(() => {
@@ -271,5 +271,30 @@ describe('XTermShell incoming data', () => {
     ]))
     // The Blob is decoded asynchronously, so it lands after the synchronous frames.
     expect(term.written.at(-1)).toBe('root@pve1:~# ')
+  })
+})
+
+describe('XTermShell closed for withdrawn rights (roadmap#298)', () => {
+  it('says the access was withdrawn and why, instead of a bare disconnection', async () => {
+    const { socket } = await renderShell()
+
+    socket.connected()
+    act(() => socket.onclose?.({ code: 4012, reason: 'Access withdrawn: your account was disabled' }))
+
+    expect(await screen.findByText('Access withdrawn')).toBeInTheDocument()
+    expect(screen.getByText('Your account was disabled')).toBeInTheDocument()
+    expect(screen.queryByText('Disconnected')).toBeNull()
+    expect(screen.queryByText(/Connection closed/)).toBeNull()
+  })
+
+  it('keeps the plain disconnection for any other close', async () => {
+    const { socket } = await renderShell()
+
+    socket.connected()
+    act(() => socket.onclose?.({ code: 4003, reason: 'Proxmox connection error' }))
+
+    expect(await screen.findByText('Disconnected')).toBeInTheDocument()
+    expect(screen.getByText('Connection closed: Proxmox connection error')).toBeInTheDocument()
+    expect(screen.queryByText('Access withdrawn')).toBeNull()
   })
 })

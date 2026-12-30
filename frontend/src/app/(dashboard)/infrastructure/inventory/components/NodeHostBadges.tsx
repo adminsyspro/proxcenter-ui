@@ -222,7 +222,7 @@ export default function NodeHostBadges({
                   sx={{ minHeight: 44, '& .MuiAccordionSummary-content': { my: 0 } }}
                 >
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
-                    <Typography variant="body2" fontWeight={500} sx={{ flex: 1 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 500, flex: 1 }}>
                       {update.package}
                     </Typography>
                     <Chip

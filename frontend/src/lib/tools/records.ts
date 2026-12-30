@@ -147,9 +147,13 @@ export const getVdcQuotasTool: CatalogTool = {
     // The vDC landing's visibility rule, word for word: admins and API
     // tokens see the tenant's vDCs, a user only those a grant maps to.
     let grants: VdcVisibilityGrant[] | null = null
+    // A token restricted to connections reads the vDCs of those only.
+    let connectionIds: string[] | null = null
 
     try {
       const rbacCtx = await getRBACContext()
+
+      connectionIds = rbacCtx?.principal?.connectionIds ?? null
 
       if (rbacCtx && !rbacCtx.isAdmin && rbacCtx.userId) {
         grants = await getAccessibleResources(rbacCtx.userId, PERMISSIONS.VM_VIEW, rbacCtx.tenantId)
@@ -161,6 +165,7 @@ export const getVdcQuotasTool: CatalogTool = {
     // The usage is the cached one, refreshed by the vDC pages and the
     // sampler: refreshing it here would cost Proxmox calls per question.
     const vdcs = filterVisibleVdcs(await listVdcs(ctx.tenantId), grants)
+      .filter(v => !connectionIds || connectionIds.includes(v.connectionId))
 
     if (vdcs.length === 0) return { vdcs: [], note: 'No virtual datacenter is visible to you.' }
 

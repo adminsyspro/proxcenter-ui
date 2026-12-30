@@ -16,7 +16,7 @@
 // The verdict is taken from the tenant the principal itself carries, never
 // from getCurrentTenantId() (see requireProviderTenant in lib/tenant). Any
 // error on the way refuses (fail closed). The classification of every
-// connection route lives in src/lib/connections/iaasRoutePolicy.ts.
+// connection route lives in src/lib/tenant/iaasGuard.routes.test.ts.
 
 import { NextResponse } from "next/server"
 

@@ -27,7 +27,7 @@ export async function sshReady(connectionId: string): Promise<boolean> {
 export async function nodeSsh(conn: PveConn, node: string): Promise<SshRunner> {
   const endpoint = await resolveNodeSshEndpoint(conn, node)
 
-  return (command, opts) => executeSSH(conn.id, endpoint, command, 30_000, opts?.stdin === undefined ? {} : { stdin: opts.stdin })
+  return (command, opts) => executeSSH(conn.id, endpoint, command, 30_000, { ...opts?.stdin === undefined ? {} : { stdin: opts.stdin }, op: 'migration.common' })
 }
 
 /** The API view of a configuration written as lines: its main section only. */

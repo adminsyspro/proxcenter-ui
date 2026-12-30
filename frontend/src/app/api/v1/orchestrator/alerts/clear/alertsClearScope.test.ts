@@ -32,9 +32,12 @@ vi.mock("@/lib/tenant", () => ({
   getTenantConnectionIds: (...a: any[]) => tenantConnectionIdsMock(...a),
 }))
 
+const getActiveMock = vi.fn()
+const k8sPermMock = vi.fn()
 vi.mock("@/lib/orchestrator/client", () => ({
-  alertsApi: { clearAll: (...a: any[]) => clearAllMock(...a) },
+  alertsApi: { clearAll: (...a: any[]) => clearAllMock(...a), getActiveAlerts: (...a: any[]) => getActiveMock(...a) },
 }))
+vi.mock("@/lib/k8s/requireK8sPermission", () => ({ requireK8sPermission: (...a: any[]) => k8sPermMock(...a), k8sClusterPerimeter: async () => ({ all: true }), inPerimeter: () => true }))
 
 vi.mock("@/lib/alerts/clearVisible", () => ({
   clearVisibleTenantAlerts: (...a: any[]) => clearVisibleMock(...a),
@@ -46,6 +49,8 @@ beforeEach(() => {
   rbacScopeMock.mockResolvedValue(null)
   clearAllMock.mockResolvedValue({ data: { status: "ok" } })
   clearVisibleMock.mockResolvedValue(3)
+  getActiveMock.mockResolvedValue({ data: [] })
+  k8sPermMock.mockResolvedValue(null)
 })
 
 describe("DELETE /api/v1/orchestrator/alerts/clear — scoping", () => {
@@ -95,6 +100,20 @@ describe("DELETE /api/v1/orchestrator/alerts/clear — scoping", () => {
     expect(clearVisibleMock).not.toHaveBeenCalled()
     expect(clearAllMock.mock.calls).toEqual([["c1"], ["c2"]])
     expect(await res.json()).toEqual({ cleared: 2 })
+  })
+
+  it("provider Clear all also resolves the Kubernetes alerts it sees, with k8s.view", async () => {
+    getCurrentTenantIdMock.mockResolvedValue("default")
+    tenantConnectionIdsMock.mockResolvedValue(new Set(["c1"]))
+    getActiveMock.mockResolvedValue({ data: [{ connection_id: "k8s:a" }, { connection_id: "k8s:a" }, { connection_id: "k8s:b" }, { connection_id: "c1" }] })
+    const { DELETE } = await import("./route")
+    const res = await callRoute(DELETE as any, { method: "DELETE" })
+    expect(clearAllMock.mock.calls).toEqual([["c1"], ["k8s:a"], ["k8s:b"]])
+    expect(await res.json()).toEqual({ cleared: 3 })
+    clearAllMock.mockClear()
+    k8sPermMock.mockResolvedValue(new Response("no", { status: 403 }))
+    await callRoute(DELETE as any, { method: "DELETE" })
+    expect(clearAllMock.mock.calls).toEqual([["c1"]])
   })
 
   it("provider clears one connection when it names it", async () => {

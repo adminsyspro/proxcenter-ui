@@ -60,6 +60,12 @@ function makeScope(over: Partial<{
   }
 }
 
+describe('validateTenantJobInfra: a target that is not a name', () => {
+  it.each(['storage', 'node', 'fleecingStorage', 'namespace'])('refuses a %s that is not text', (field) => {
+    expect(validateTenantJobInfra({ [field]: ['vdc-acme-pbs'] } as any, makeScope(), CONN)).toMatch(/must be a string/)
+  })
+})
+
 describe('validateTenantJobBody (pool-only contract)', () => {
   const allowed = new Set(['pool-acme'])
 
@@ -104,10 +110,11 @@ describe('validateTenantJobInfra (storage / node / fleecing / namespace)', () =>
     expect(err).toMatch(/Node "pve9" is not authorised/)
   })
 
-  it('rejects an empty node when the body explicitly sets it (PUT delete-pin attempt)', () => {
+  it('accepts a job that names no node: it follows the guests of its pool over the whole cluster', () => {
     const scope = makeScope()
-    expect(validateTenantJobInfra({ node: '' }, scope, CONN)).toMatch(/pinned to a vDC node/)
-    expect(validateTenantJobInfra({ node: null }, scope, CONN)).toMatch(/pinned to a vDC node/)
+    expect(validateTenantJobInfra({ node: '' }, scope, CONN)).toBeNull()
+    expect(validateTenantJobInfra({ node: null }, scope, CONN)).toBeNull()
+    expect(validateTenantJobInfra({ storage: 'vdc-acme-pbs' }, scope, CONN)).toBeNull()
   })
 
   it('rejects fleecing onto a foreign storage when fleecing is enabled', () => {

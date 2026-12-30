@@ -13,7 +13,7 @@ import { vdiKnownError, vdiRemedyText, type VdiSubject } from './types'
 /** An error by its code. One this screen does not know keeps a sentence, the code in small beside it for support. */
 export function ErrorText({ code, about }: { code: string; about?: VdiSubject }) {
   const t = useTranslations('vdi')
-  const known = vdiKnownError(t as any, code, about)
+  const known = vdiKnownError(t, code, about)
   if (known !== null) return <>{known}</>
 
   return <>{t('errors.generic')} <Typography component='span' variant='caption' sx={{ color: 'text.secondary' }}>{code}</Typography></>
@@ -22,7 +22,7 @@ export function ErrorText({ code, about }: { code: string; about?: VdiSubject })
 /** Why the server refused, then what to do about it when there is something to do. */
 export function RefusalText({ code, about }: { code: string; about?: VdiSubject }) {
   const t = useTranslations('vdi')
-  const remedy = vdiRemedyText(t as any, code, about)
+  const remedy = vdiRemedyText(t, code, about)
   return (
     <>
       <ErrorText code={code} about={about} />

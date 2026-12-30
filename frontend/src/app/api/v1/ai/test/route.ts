@@ -4,20 +4,23 @@ import { NextResponse } from 'next/server'
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { validateAIUrl } from "@/lib/ai/url-guard"
 import { resolveMaskedAiSecrets } from "@/lib/ai/storedSecrets"
+import { SecretRetypeRequired, secretRetypeBody } from "@/lib/crypto/savedSecret"
 import { getRequestLocale, languageInstruction } from "@/lib/ai/locale"
 import { fetchOllamaCapabilities, OllamaProbeTimeoutError, probeOllamaModel } from "@/lib/ai/ollama"
 import { preflightVerdict } from "@/lib/ai/qualifiedModels"
+import { OPENAI_DEFAULT_BASE_URL, openAiErrorMessage, openAiUsesResponses, reasoningOutputCap, responsesOutputText } from "@/lib/ai/providerModels"
+import { parseAssistantText } from "@/lib/ai/tools/adapters"
 import { requireFeature } from "@/lib/auth/requireEnterprise"
 import { Features } from "@/lib/license/features"
 import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
 
 /** Sanitize a string for safe logging (strip newlines/control chars) */
-function sanitizeLog(str) {
+function sanitizeLog(str: unknown) {
   return String(str || '').replace(/[\r\n]/g, '')
 }
 
 // POST /api/v1/ai/test - Tester la connexion au LLM
-export async function POST(request) {
+export async function POST(request: Request) {
   // No AI assistant for an IaaS (vDC) tenant (lib/tenant/iaasGuard).
   const iaasDenied = await denyIaasTenant()
   if (iaasDenied) return iaasDenied
@@ -71,37 +74,48 @@ return NextResponse.json({
       
     } else if (settings.provider === 'openai') {
       // Test OpenAI
-      const openaiRaw = settings.openaiBaseUrl || 'https://api.openai.com/v1'
+      const openaiRaw = settings.openaiBaseUrl || OPENAI_DEFAULT_BASE_URL
       const openaiBase = await validateAIUrl(openaiRaw)
-      const response = await fetch(`${openaiBase}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${settings.openaiKey}`
-        },
-        body: JSON.stringify({
-          model: settings.openaiModel,
-          messages: [{ role: 'user', content: probePrompt }],
-          // One sentence, but the probe now answers in the caller's
-          // language and Korean or Chinese spend noticeably more tokens on
-          // the same sentence. 50 truncated them mid-word, which reads in
-          // the settings panel like a broken provider.
-          max_tokens: 150
-        })
-      })
-      
-      if (!response.ok) {
-        const json = await response.json().catch(() => ({}))
-
-        throw new Error(json?.error?.message || `OpenAI error: ${response.status}`)
+      const headers = {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${settings.openaiKey}`
       }
+      // OpenAI's own platform answers through the Responses API, the one
+      // that serves its current models; a compatible server through Chat
+      // Completions (lib/ai/providerModels). One sentence, but the probe
+      // answers in the caller's language and Korean or Chinese spend
+      // noticeably more tokens on it: 50 truncated them mid-word, which
+      // reads in the settings panel like a broken provider.
+      const responses = openAiUsesResponses(openaiBase)
+      const response = responses
+        ? await fetch(`${openaiBase}/responses`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model: settings.openaiModel,
+            input: probePrompt,
+            store: false,
+            max_output_tokens: reasoningOutputCap(150),
+          })
+        })
+        : await fetch(`${openaiBase}/chat/completions`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model: settings.openaiModel,
+            messages: [{ role: 'user', content: probePrompt }],
+            max_tokens: 150
+          })
+        })
+      
+      if (!response.ok) throw new Error(await openAiErrorMessage(response))
       
       const json = await response.json()
 
       
 return NextResponse.json({ 
         success: true, 
-        response: json.choices?.[0]?.message?.content,
+        response: responses ? responsesOutputText(json) : json.choices?.[0]?.message?.content,
         provider: 'openai',
         model: settings.openaiModel
       })
@@ -121,8 +135,9 @@ return NextResponse.json({
           // One sentence, but the probe now answers in the caller's
           // language and Korean or Chinese spend noticeably more tokens on
           // the same sentence. 50 truncated them mid-word, which reads in
-          // the settings panel like a broken provider.
-          max_tokens: 150
+          // the settings panel like a broken provider. Current Claude
+          // models may think first, which counts toward the cap.
+          max_tokens: reasoningOutputCap(150)
         })
       })
       
@@ -137,7 +152,9 @@ return NextResponse.json({
       
 return NextResponse.json({ 
         success: true, 
-        response: json.content?.[0]?.text,
+        // Current Claude models think before they answer, so the first block
+        // is a `thinking` one: read the text blocks, wherever they sit (#1606).
+        response: parseAssistantText('anthropic', json),
         provider: 'anthropic',
         model: settings.anthropicModel
       })
@@ -147,13 +164,16 @@ return NextResponse.json({
     }
     
   } catch (e) {
-    console.error('AI test failed:', sanitizeLog(e?.message || e))
+    if (e instanceof SecretRetypeRequired) return NextResponse.json(secretRetypeBody(), { status: 400 })
+
+    const message = (e as { message?: string } | null | undefined)?.message
+    console.error('AI test failed:', sanitizeLog(message || e))
 
     // Not a failure of the server: a cold model may still be loading.
     if (e instanceof OllamaProbeTimeoutError) {
       return NextResponse.json({ error: e.message, code: 'probe-timeout' }, { status: 504 })
     }
 
-return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
+return NextResponse.json({ error: message || String(e) }, { status: 500 })
   }
 }

@@ -86,6 +86,11 @@ describe('TagManager - renders existing tags', () => {
     expect(within(container).getByText('gamma')).toBeInTheDocument()
   })
 
+  it('shows a tag in the case Proxmox has it (#1630)', () => {
+    const { container } = renderWithProviders(<TagManager {...makeProps({ tags: ['PROD'] })} />)
+    expect(within(container).getByText('PROD')).toBeInTheDocument()
+  })
+
   it('renders with an empty tags array without crashing', () => {
     const { container } = renderWithProviders(<TagManager {...makeProps({ tags: [] })} />)
     // The Add icon-button is still present (aria-label from the Tooltip title)
@@ -203,7 +208,51 @@ describe('TagManager - adding a tag via input calls onTagsChange', () => {
     await waitFor(() => {
       expect(onTagsChange).toHaveBeenCalledWith(['prod', 'db'])
     })
-    expect(bodies).toEqual([{ tags: 'prod;db' }])
+    expect(bodies).toEqual([{ tags: 'prod;db', baseTags: 'prod' }])
+  })
+
+  it('shows the tags the guest really has after the write (#1630)', async () => {
+    const onTagsChange = vi.fn()
+    const user = userEvent.setup()
+
+    server.use(
+      http.get(TAG_ACCESS_URL, () => HttpResponse.json({ data: FREE_ACCESS })),
+      http.put(CONFIG_URL, () => HttpResponse.json({ data: null, tags: ['renamed', 'db'] })),
+    )
+
+    const { container } = renderWithProviders(<TagManager {...makeProps({ tags: ['prod'], onTagsChange })} />)
+    await user.click(findAddBtn(container))
+    const popover = await waitFor(() => findPopover())
+    await user.click(await within(popover).findByText('db'))
+
+    await waitFor(() => expect(onTagsChange).toHaveBeenCalledWith(['renamed', 'db']))
+  })
+
+  it.each([
+    [true, 'prod;PROD', 'prod;Mixed'],
+    [false, 'prod;PROD', 'prod;mixed'],
+  ])('case-sensitive=%s: an offered tag is written as it is, a typed one follows the datacenter (#1630)', async (caseSensitive, offered, typed) => {
+    const user = userEvent.setup()
+    const bodies: any[] = []
+
+    server.use(
+      http.get(TAG_ACCESS_URL, () => HttpResponse.json({ data: { ...FREE_ACCESS, allowedTags: ['PROD'], caseSensitive } })),
+      http.put(CONFIG_URL, async ({ request }) => {
+        bodies.push(await request.json())
+
+        return HttpResponse.json({ data: null })
+      }),
+    )
+
+    const { container } = renderWithProviders(<TagManager {...makeProps({ tags: ['prod'] })} />)
+    await user.click(findAddBtn(container))
+    const popover = await waitFor(() => findPopover())
+    await user.click(await within(popover).findByText('PROD'))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    await user.type(within(popover).getByPlaceholderText('New tag...'), 'Mixed{Enter}')
+    await waitFor(() => expect(bodies).toHaveLength(2))
+
+    expect(bodies.map(b => b.tags)).toEqual([offered, typed])
   })
 
   it('shows the API refusal in a toast and does not call onTagsChange', async () => {
@@ -267,7 +316,7 @@ describe('TagManager - removing a tag calls onTagsChange', () => {
     })
   })
 
-  it('sends delete=tags body when the last tag is removed', async () => {
+  it('sends an empty list with the shown one when the last tag is removed', async () => {
     const onTagsChange = vi.fn()
     const user = userEvent.setup()
 
@@ -290,8 +339,8 @@ describe('TagManager - removing a tag calls onTagsChange', () => {
     await waitFor(() => {
       expect(onTagsChange).toHaveBeenCalledWith([])
     })
-    // Proxmox requires `delete: 'tags'` when removing the last tag (empty string ignored)
-    expect(capturedBody).toEqual({ delete: 'tags' })
+    // The route turns it into `delete: tags`: Proxmox ignores an empty string.
+    expect(capturedBody).toEqual({ tags: '', baseTags: 'only-tag' })
   })
 })
 
@@ -364,5 +413,20 @@ describe('TagManager - datacenter User Tag Access', () => {
     expect(within(popover).getByPlaceholderText('New tag...')).toBeInTheDocument()
     const chip = within(container).getByText('reserved').closest('.MuiChip-root') as HTMLElement
     expect(chip.querySelector('.MuiChip-deleteIcon')).not.toBeNull()
+  })
+})
+
+describe('TagManager - the tags of the micro-segmentation zones', () => {
+  it('cannot be removed nor typed by a tenant they are reserved from', async () => {
+    withAccess({ ...FREE_ACCESS, zonePrefix: 'zone-' })
+    const user = userEvent.setup()
+    const { container } = renderWithProviders(<TagManager {...makeProps({ tags: ['web', 'zone-db'] })} />)
+    await waitFor(() => expect(container.querySelectorAll('.MuiChip-deleteIcon')).toHaveLength(1))
+
+    await user.click(findAddBtn(container))
+    const input = await within(findPopover()).findByPlaceholderText('New tag...')
+    await user.type(input, 'zone-web{Enter}')
+    expect(toastError).toHaveBeenCalledWith('Micro-segmentation zone tag: only your provider can add or remove it')
+    cleanup()
   })
 })

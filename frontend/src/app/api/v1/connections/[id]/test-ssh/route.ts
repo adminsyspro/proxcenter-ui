@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server"
 
-import { getSessionPrisma } from "@/lib/tenant"
 import { decryptSecret } from "@/lib/crypto/secret"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { getConnectionById } from "@/lib/connections/getConnection"
+import { getConnectionOwnerPrisma } from "@/lib/connections/ownerPrisma"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getNodeIp } from "@/lib/ssh/node-ip"
 import { buildOrchestratorSshOverrides, normalizeSshAddress, pickNodeSshEndpoint } from "@/lib/ssh/node-endpoint-core"
@@ -14,6 +14,7 @@ import { buildSudoCheckCommand, parseSudoCheck, sudoProfilesFor } from "@/lib/ss
 import { loadSudoRules } from "@/lib/ssh/loadSudoRules"
 import type { HostKeyRefusal } from "@/lib/ssh/host-key-store"
 import { ORCHESTRATOR_URL } from "@/lib/orchestrator/url"
+import { HOSTNAME_COMMAND } from '@/lib/ssh/nodeCommands'
 
 /** A refused host key in the orchestrator's wire format, so the dialog reads one shape. */
 function hostKeyWire(r: HostKeyRefusal | undefined) {
@@ -46,7 +47,7 @@ async function withSudoCheck(result: any, creds: SshCreds, connectionType: strin
 
     if (!host) return n
     const probe = await executeSSHDirect({
-      host, port: Number(n.port) > 0 ? Number(n.port) : creds.port, user: creds.user,
+      op: 'connection.sudo-check', host, port: Number(n.port) > 0 ? Number(n.port) : creds.port, user: creds.user,
       key: creds.key, password: creds.password, passphrase: creds.passphrase, command, timeoutMs: 30_000,
     }).catch(() => null)
 
@@ -74,7 +75,6 @@ export async function POST(
   if (iaasDenied) return iaasDenied
 
   try {
-    const prisma = await getSessionPrisma()
     const params = await Promise.resolve(ctx.params)
     const id = (params as any)?.id
 
@@ -85,6 +85,8 @@ export async function POST(
     // RBAC: Check connection.manage permission
     const denied = await checkPermission(PERMISSIONS.CONNECTION_MANAGE, "connection", id)
     if (denied) return denied
+
+    const prisma = await getConnectionOwnerPrisma(id, PERMISSIONS.CONNECTION_MANAGE)
 
     // Optional form overrides: allow testing SSH against unsaved edits in
     // the connection dialog. Missing fields fall back to the stored DB
@@ -215,14 +217,14 @@ export async function POST(
       const user = effectiveSshUser
 
       try {
-        const result = await executeSSHDirect({
+        const result = await executeSSHDirect({ op: 'connection.test',
           host,
           port,
           user,
           key: sshKey,
           password: sshPassword,
           passphrase: sshPassphrase,
-          command: 'hostname',
+          command: HOSTNAME_COMMAND,
         })
 
         const single = {
@@ -343,14 +345,14 @@ export async function POST(
         }
 
         try {
-          const result = await executeSSHDirect({
+          const result = await executeSSHDirect({ op: 'connection.test',
             host: endpoint.host,
             port: endpoint.port,
             user,
             key: sshKey,
             password: sshPassword,
             passphrase: sshPassphrase,
-            command: 'hostname',
+            command: HOSTNAME_COMMAND,
           })
 
           return {

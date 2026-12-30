@@ -230,7 +230,7 @@ export function FlowsList({ flows, zonesById, editor, size, unapplied = null }: 
   const t = useTranslations('microsegPilot.overview')
   return (
     <>
-      {flows.length === 0 && <Typography variant='body2' color='text.disabled'>{t('panel.noFlows')}</Typography>}
+      {flows.length === 0 && <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t('panel.noFlows')}</Typography>}
       <PagedList items={flows} size={size} render={rows => (
         <Box role='list'>
           {rows.map(flow => (
@@ -379,7 +379,7 @@ export function useExceptionEditor(
 
   const list = (size: number) => (
     <>
-      {rows.length === 0 && <Typography variant='body2' color='text.disabled'>{t('exceptions.none')}</Typography>}
+      {rows.length === 0 && <Typography variant='body2' sx={{ color: 'text.disabled' }}>{t('exceptions.none')}</Typography>}
       <PagedList items={rows} size={size} render={page => (
         <Box role='list'>
           {page.map(({ e, mark }) => {

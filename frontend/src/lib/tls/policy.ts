@@ -1,8 +1,8 @@
 // src/lib/tls/policy.ts
 //
 // Turns the stored settings into the handful of values start.js applies on
-// every request. Kept here rather than in start.js because start.js is
-// CommonJS outside the Next bundle and no unit test of this repo reaches it.
+// every request. Kept here rather than in start.mts, which runs
+// outside the Next bundle and which no unit test of this repo reaches.
 
 import type { TlsSettings } from '@/lib/tls/schema'
 
@@ -61,7 +61,7 @@ export function buildHttpPolicy(settings: TlsSettings, appUrl = process.env.APP_
  * is needed (same reasoning as requestPrefersSecure in lib/auth/cookies.ts).
  *
  * This is the tested source of truth for the identical, hand-mirrored
- * function in start.js.
+ * function in start.mts.
  */
 export function forwardedFromHttps(
   forwardedProto: string | string[] | undefined,
@@ -89,8 +89,8 @@ export function forwardedFromHttps(
  * can skip the redirect rather than emit one that fails.
  *
  * This is the tested source of truth for the identical, hand-mirrored
- * function in start.js: start.js is CommonJS outside the Next bundle and
- * cannot import this module directly, so keep the two in sync by hand.
+ * function in start.mts, which runs outside the Next bundle: the image does
+ * not carry this module, so keep the two in sync by hand.
  */
 export function redirectHost(hostHeader: string | undefined): string | null {
   const host = String(hostHeader ?? '').trim()

@@ -186,7 +186,7 @@ function NodeFilter({ nodes, selected, onChange }: NodeFilterProps) {
       <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => setAnchorEl(null)} slotProps={{ paper: { sx: { maxHeight: 300 } } }}>
         <MenuItem dense onClick={() => { onChange([]); setAnchorEl(null) }}>
           <Checkbox size='small' checked={allSelected} sx={{ p: 0, mr: 1 }} />
-          <ListItemText primaryTypographyProps={{ fontSize: '0.8571rem' }}>{t('common.all')}</ListItemText>
+          <ListItemText slotProps={{ primary: { sx: { fontSize: '0.8571rem' } } }}>{t('common.all')}</ListItemText>
         </MenuItem>
         {nodes.map(n => {
           const key = `${n.connId}:${n.node || n.name}`
@@ -197,7 +197,7 @@ return (
             <MenuItem key={key} dense onClick={() => handleToggle(key)}>
               <Checkbox size='small' checked={checked} sx={{ p: 0, mr: 1 }} />
               <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: n.status === 'online' ? '#4caf50' : '#f44336', mr: 0.75 }} />
-              <ListItemText primaryTypographyProps={{ fontSize: '0.8571rem' }}>{n.name}</ListItemText>
+              <ListItemText slotProps={{ primary: { sx: { fontSize: '0.8571rem' } } }}>{n.name}</ListItemText>
               <Typography sx={{ fontSize: '0.7143rem', opacity: 0.65, ml: 1 }}>{n.connection}</Typography>
             </MenuItem>
           )

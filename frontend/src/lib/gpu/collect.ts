@@ -2,7 +2,7 @@
 //
 // Cost per connection: one /nodes, one /hardware/pci per online node, one
 // /cluster/mapping/pci, one /cluster/resources and one config read per QEMU
-// guest that sits on a node holding a display device (its /pending view, see
+// guest that sits on a node holding a GPU (its /pending view, see
 // guestConfigSource.ts). All per-node and per-guest reads go through the
 // bounded pool of the inventory (PVEPROXY_CONCURRENCY), and the result is
 // cached per connection for SNAPSHOT_TTL_MS, with the in-flight read shared
@@ -111,10 +111,12 @@ export async function readConnectionGpus(
   snapshot.nodes = perNode.map((p) => p.state)
   snapshot.devices = perNode.flatMap((p) => p.devices)
 
-  // A guest can only hold a device of its own node: no display device on a
-  // node means no config worth reading there.
-  const nodesWithDevices = new Set(snapshot.devices.map((d) => d.node))
-  if (nodesWithDevices.size === 0) return snapshot
+  // A guest can only hold a device of its own node, and only a GPU makes its
+  // config worth reading: every server has a console chip (BMC VGA, emulated
+  // VGA), and reading each guest of its node for it costs one call per VM on
+  // every pass of the inventory.
+  const nodesWithGpus = new Set(snapshot.devices.filter((d) => d.kind === "gpu").map((d) => d.node))
+  if (nodesWithGpus.size === 0) return snapshot
 
   let resources: any[] = []
   try {
@@ -124,7 +126,7 @@ export async function readConnectionGpus(
   }
 
   const candidates = resources.filter(
-    (r) => r?.type === "qemu" && r?.vmid !== undefined && nodesWithDevices.has(String(r.node)),
+    (r) => r?.type === "qemu" && r?.vmid !== undefined && nodesWithGpus.has(String(r.node)),
   )
   const guests: GuestForAllocation[] = await mapWithConcurrency(candidates, PVEPROXY_CONCURRENCY, async (r) => {
     const vmid = String(r.vmid)

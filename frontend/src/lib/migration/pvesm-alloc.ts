@@ -221,7 +221,7 @@ export async function allocateAndMapBlockVolume(args: AllocateAndMapArgs): Promi
   if (devicePath.startsWith("rbd:")) {
     const rbdSpec = devicePath.split(":")[1]
     if (!rbdSpec) throw new Error(`Cannot parse RBD path: ${devicePath}`)
-    const mapped = await executeSSH(connectionId, nodeIp, `rbd map ${shellEscape(rbdSpec)} 2>&1`)
+    const mapped = await executeSSH(connectionId, nodeIp, `rbd map ${shellEscape(rbdSpec)} 2>&1`, undefined, { op: 'migration.common' })
     if (!mapped.success || !mapped.output?.trim()) {
       throw new Error(`Failed to rbd map ${rbdSpec}: ${(mapped.output || mapped.error || "").trim()}`)
     }
@@ -230,7 +230,7 @@ export async function allocateAndMapBlockVolume(args: AllocateAndMapArgs): Promi
     await onLog?.(`RBD mapped ${rbdSpec} → ${devicePath}`)
   } else if (krbdMatch) {
     const rbdSpec = `${krbdMatch[1]}/${krbdMatch[2]}`
-    const mapped = await executeSSH(connectionId, nodeIp, `rbd device map ${shellEscape(rbdSpec)} 2>&1`)
+    const mapped = await executeSSH(connectionId, nodeIp, `rbd device map ${shellEscape(rbdSpec)} 2>&1`, undefined, { op: 'migration.common' })
     if (!mapped.success) {
       throw new Error(`Failed to rbd device map ${rbdSpec}: ${(mapped.output || mapped.error || "").trim()}`)
     }
@@ -296,7 +296,7 @@ export async function allocateBlockVolumeAndResolvePath(
       connectionId,
       nodeIp,
       `pvesm alloc ${shellEscape(targetStorage)} ${targetVmid} ${shellEscape(name)} ${sizeKB} --format raw 2>&1`,
-      PVESM_ALLOC_TIMEOUT_MS,
+      PVESM_ALLOC_TIMEOUT_MS, { op: 'migration.common' },
     )
 
     if (allocResult.success && allocResult.output?.trim()) {
@@ -355,11 +355,11 @@ export async function allocateBlockVolumeAndResolvePath(
   const pathResult = await executeSSH(
     connectionId,
     nodeIp,
-    `pvesm path ${shellEscape(volumeId)} 2>/dev/null`,
+    `pvesm path ${shellEscape(volumeId)} 2>/dev/null`, undefined, { op: 'migration.common' },
   )
 
   if (!pathResult.success || !pathResult.output?.trim()) {
-    const diag = await executeSSH(connectionId, nodeIp, `pvesm path ${shellEscape(volumeId)} 2>&1`)
+    const diag = await executeSSH(connectionId, nodeIp, `pvesm path ${shellEscape(volumeId)} 2>&1`, undefined, { op: 'migration.common' })
     const message = (diag.output || diag.error || pathResult.error || "no output from pvesm path").trim()
     throw new Error(`Failed to resolve device path for ${volumeId}: ${message}`)
   }

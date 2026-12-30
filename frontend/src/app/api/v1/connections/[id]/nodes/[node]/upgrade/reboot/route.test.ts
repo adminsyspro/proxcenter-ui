@@ -53,7 +53,7 @@ describe('POST reboot — identity guard', () => {
 
   it('returns the actionable C error when the reboot SSH fails to a private IP', async () => {
     getNodeIpMock.mockResolvedValue('10.0.0.5')
-    executeSSHMock.mockResolvedValueOnce({ success: false, error: 'timeout' })
+    executeSSHMock.mockResolvedValueOnce({ success: false, error: 'connect ETIMEDOUT 10.0.0.5:22' })
     const POST = await importPOST()
     const res = await callRoute(POST, { params: { id: 'c1', node: 'pve1' }, body: {} })
     expect(res.status).toBe(500)
@@ -69,7 +69,7 @@ describe('POST reboot — identity guard', () => {
     const res = await callRoute(POST, { params: { id: 'c1', node: 'pve1' }, body: {} })
     expect(res.status).toBe(403)
     expect(await readJson<any>(res)).toMatchObject({ code: 'CONNECTION_LICENSE_EXCLUDED' })
-    expect(executeSSHMock.mock.calls[0][4]).toEqual({ readOnly: true, asAccount: true })
-    expect(executeSSHMock.mock.calls[1][4]).toBeUndefined()
+    expect(executeSSHMock.mock.calls[0][4]).toEqual({ op: 'connection.test', readOnly: true, asAccount: true })
+    expect(executeSSHMock.mock.calls[1][4]).toEqual({ op: 'node.reboot' })
   })
 })

@@ -11,6 +11,8 @@ const { connFindUniqueMock, hostFindManyMock } = vi.hoisted(() => ({
   hostFindManyMock: vi.fn(),
 }))
 
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock("@/lib/connections/ownerPrisma", async () => ({ getConnectionOwnerPrisma: (await import("@/lib/tenant")).getSessionPrisma }))
 vi.mock("@/lib/tenant", () => ({
   getCurrentTenantId: vi.fn(),
   getTenantConnectionIds: vi.fn(),
@@ -64,7 +66,7 @@ describe.each([
 ])("POST rolling update %s", (_label, path) => {
   it("sends ssh_overrides in the object form and keeps the connection port as the default", async () => {
     const { POST } = await import(path)
-    const res = await callRoute(POST as any, { method: "POST", body: { connection_id: "c1", config: { reboot: true } } })
+    const res = await callRoute(POST as any, { method: "POST", body: { connection_id: "c1", config: { auto_reboot: true } } })
 
     expect(res.status).toBe(200)
     expect(hostFindManyMock).toHaveBeenCalledWith({
@@ -74,7 +76,7 @@ describe.each([
     const config = sentConfig()
     expect(config.ssh_overrides).toEqual(EXPECTED)
     expect(config.ssh_credentials.sshPort).toBe(2222)
-    expect(config.reboot).toBe(true)
+    expect(config.auto_reboot).toBe(true)
   })
 
   it("omits ssh_overrides when no node has an override", async () => {

@@ -31,9 +31,9 @@ export default function BandwidthSection({
       <CardContent sx={{ p: 2 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
           <i className="ri-speed-line" style={{ fontSize: 18, color: theme.palette.primary.main }} />
-          <Typography variant="subtitle1" fontWeight={700}>{t('dcSettingsBwTitle')}</Typography>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('dcSettingsBwTitle')}</Typography>
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
           {t('dcSettingsBwDesc')}
         </Typography>
 
@@ -48,8 +48,7 @@ export default function BandwidthSection({
             value={bwDefault}
             onChange={e => onChange('bwDefault', e.target.value)}
             type="number"
-            inputProps={{ min: 0 }}
-            InputProps={{ endAdornment: <InputAdornment position="end">MiB/s</InputAdornment> }}
+            slotProps={{ htmlInput: { min: 0 }, input: { endAdornment: <InputAdornment position="end">MiB/s</InputAdornment> } }}
             fullWidth
           />
           <TextField
@@ -58,8 +57,7 @@ export default function BandwidthSection({
             value={bwRestore}
             onChange={e => onChange('bwRestore', e.target.value)}
             type="number"
-            inputProps={{ min: 0 }}
-            InputProps={{ endAdornment: <InputAdornment position="end">MiB/s</InputAdornment> }}
+            slotProps={{ htmlInput: { min: 0 }, input: { endAdornment: <InputAdornment position="end">MiB/s</InputAdornment> } }}
             fullWidth
           />
           <TextField
@@ -68,8 +66,7 @@ export default function BandwidthSection({
             value={bwMigration}
             onChange={e => onChange('bwMigration', e.target.value)}
             type="number"
-            inputProps={{ min: 0 }}
-            InputProps={{ endAdornment: <InputAdornment position="end">MiB/s</InputAdornment> }}
+            slotProps={{ htmlInput: { min: 0 }, input: { endAdornment: <InputAdornment position="end">MiB/s</InputAdornment> } }}
             fullWidth
           />
           <TextField
@@ -78,8 +75,7 @@ export default function BandwidthSection({
             value={bwClone}
             onChange={e => onChange('bwClone', e.target.value)}
             type="number"
-            inputProps={{ min: 0 }}
-            InputProps={{ endAdornment: <InputAdornment position="end">MiB/s</InputAdornment> }}
+            slotProps={{ htmlInput: { min: 0 }, input: { endAdornment: <InputAdornment position="end">MiB/s</InputAdornment> } }}
             fullWidth
           />
           <TextField
@@ -88,8 +84,7 @@ export default function BandwidthSection({
             value={bwMove}
             onChange={e => onChange('bwMove', e.target.value)}
             type="number"
-            inputProps={{ min: 0 }}
-            InputProps={{ endAdornment: <InputAdornment position="end">MiB/s</InputAdornment> }}
+            slotProps={{ htmlInput: { min: 0 }, input: { endAdornment: <InputAdornment position="end">MiB/s</InputAdornment> } }}
             fullWidth
           />
         </Box>

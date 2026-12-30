@@ -442,7 +442,7 @@ export default function WhiteLabelTab() {
             <i className="ri-eye-off-line" style={{ marginRight: 8, opacity: 0.7 }} />
             {t('settings.whiteLabel.uiVisibility')}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
             {t('settings.whiteLabel.uiVisibilityDesc')}
           </Typography>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>

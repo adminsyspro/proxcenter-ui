@@ -11,7 +11,10 @@ import { renderWithProviders, screen, userEvent } from '@/__tests__/setup/render
 import { HOST_SOURCE } from '@/lib/console/embed'
 import { consoleKey, consoleWindows, frontWindow, initialConsoleWindows, ranks, type ConsoleTarget, type ConsoleWindowsAction, type ConsoleWindowsState } from '@/lib/console/windows'
 
-import ConsoleWindow from './ConsoleWindow'
+import ConsoleWindow, { consoleFullTitle, protocolLabel } from './ConsoleWindow'
+
+const { vdcTenant } = vi.hoisted(() => ({ vdcTenant: { value: false } }))
+vi.mock('@/hooks/useIsVdcTenant', () => ({ useIsVdcTenant: () => vdcTenant.value }))
 
 const VIEW = { w: 1600, h: 900 }
 const web: ConsoleTarget = { connId: 'c', type: 'qemu', node: 'pve1', vmid: '101' }
@@ -37,7 +40,10 @@ const frame = () => screen.getByTestId(`console-window-${KEY}`).querySelector('i
 const fromFrame = (source: unknown, data: unknown) =>
   act(() => { window.dispatchEvent(new MessageEvent('message', { origin: window.location.origin, source: source as Window, data })) })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vdcTenant.value = false
+})
 
 describe('ConsoleWindow', () => {
   it('frames the embedded console page of its guest', () => {
@@ -156,5 +162,31 @@ describe('ConsoleWindow', () => {
     expect(screen.getByText(/web-prod-01 login:/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open in a new window' })).toBeNull()
     vi.unstubAllEnvs()
+  })
+})
+
+describe('ConsoleWindow for a vDC tenant: it neither chooses nor reads its hosts', () => {
+  it('titles its window and labels its console page without the host', () => {
+    vdcTenant.value = true
+    renderWithProviders(<Windows start={opened()} />)
+    const bar = screen.getByTestId(`console-window-${KEY}`)
+
+    expect(bar).toHaveTextContent('QEMU 101')
+    expect(bar).not.toHaveTextContent('pve1')
+    expect(frame().getAttribute('src')).toBe('/novnc/console.html?connId=c&type=qemu&node=pve1&vmid=101&embedded=1&nohost=1')
+
+    fromFrame(frame().contentWindow, { source: 'proxcenter-console', type: 'status', name: 'web-01', status: 'running' })
+    expect(screen.getByText('web-01 • QEMU 101')).toBeInTheDocument()
+  })
+
+  it('the labels drop the host only when asked to', () => {
+    const spice = { name: 'db-01', type: 'qemu' as const, vmid: '102', node: 'pve2', protocol: 'spice' as const }
+
+    expect(consoleFullTitle(spice)).toBe('db-01 • SPICE 102 • pve2')
+    expect(consoleFullTitle(spice, true)).toBe('db-01 • SPICE 102')
+    expect(consoleFullTitle({ type: 'lxc', vmid: '102', node: 'pve2', protocol: 'novnc' }, true)).toBe('LXC 102')
+    expect(protocolLabel(spice)).toBe('SPICE · pve2')
+    expect(protocolLabel(spice, true)).toBe('SPICE')
+    expect(protocolLabel({ node: 'pve2', protocol: 'novnc' }, true)).toBe('noVNC')
   })
 })

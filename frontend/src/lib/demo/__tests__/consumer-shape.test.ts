@@ -145,7 +145,7 @@ describe('demo mock: shapes the screens actually read', () => {
   })
 
   it('audit rows use the snake_case wire contract of getAuditLogs', () => {
-    // security/audit/page.jsx reads row.timestamp / user_email / resource_type
+    // security/audit/page.tsx reads row.timestamp / user_email / resource_type
     // / ip_address / status / category, and parses `details` as JSON.
     const payload = get('GET:/api/v1/audit')
     expect(payload.meta.total).toBe(payload.data.length)

@@ -13,24 +13,25 @@
 // reaches here already cleared the route-level gate. Any per-FAMILY
 // filtering below that (metrics only) is the handler's own business, not
 // this prologue's.
-import { checkPermission } from "@/lib/rbac"
+import { NextResponse } from "next/server"
+
+import { checkPermission, getCurrentRbacInfraScope } from "@/lib/rbac"
 import type { Principal } from "@/lib/auth/principal"
 import { buildFleetBackupFreshness, type FleetBackupFreshness } from "@/lib/backups/freshness"
 
 import { loadPublicFleetView, type PublicFleetView } from "./publicData"
 
-// FLAT on purpose (repo constraint): tsconfig strict:false breaks
-// discriminated-union narrowing, so this is `{ ok, response?, view? }`
-// rather than a union callers would need `.ok` to narrow.
-export type PublicViewResult = {
-  ok: boolean
-  response?: Response
-  view?: PublicFleetView
-}
+// Both sides name `response` and `view`, so a caller that tests `ok` compiles
+// with strict null checks (the union narrows) and without them (it does not).
+export type PublicViewResult =
+  | { ok: true; response?: undefined; view: PublicFleetView }
+  | { ok: false; response: Response; view?: undefined }
 
 /**
  * Resolves the fleet view for one of the three public endpoints, applying
- * `sessionPermission` via `checkPermission` ONLY for a non-token caller.
+ * `sessionPermission` via `checkPermission` ONLY for a non-token caller. The
+ * view is the whole tenant's, so a session needs that permission on all of it:
+ * a grant on one guest or one node does not open the others.
  */
 export async function loadPublicView(
   principal: Principal | undefined,
@@ -39,6 +40,10 @@ export async function loadPublicView(
   if (!principal || principal.kind !== "token") {
     const denied = await checkPermission(sessionPermission)
     if (denied) return { ok: false, response: denied }
+    if ((await getCurrentRbacInfraScope(sessionPermission)) !== null) {
+      const error = `Permission denied: ${sessionPermission} on the whole infrastructure is required`
+      return { ok: false, response: NextResponse.json({ error }, { status: 403 }) }
+    }
   }
   const view = await loadPublicFleetView(principal)
   return { ok: true, view }

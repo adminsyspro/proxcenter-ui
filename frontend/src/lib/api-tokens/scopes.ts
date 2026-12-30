@@ -34,16 +34,54 @@ export const READ_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
   // Service accounts, their tokens (never a secret) and the IdP connection of
   // customer tenants (issue #1404).
   "identity:read": ["admin.apitokens.view", "admin.settings.view"],
+  // Kubernetes clusters of the tenant, imported or deployed onto Proxmox:
+  // their inventory, resources, events and deployment state. Never a
+  // kubeconfig (no route serving one is allowlisted).
+  "k8s:read": ["k8s.view"],
+  // Opens the MCP endpoint (roadmap#284) and nothing else: it holds no
+  // permission, so what an AI assistant reads is set by the other scopes of
+  // the token, and a token made before MCP existed does not open it.
+  "mcp:use": [],
 }
 
 /**
  * Read scopes whose creator must hold every key, at creation and on each
  * call, exactly like a write scope: they read administration data (users,
  * roles, tenants, provider settings, vDC networks) that holding
- * admin.apitokens alone does not show. The older read scopes keep their
- * historical rule.
+ * admin.apitokens alone does not show. reports:read is one of them since it
+ * opens what every tenant costs (vDC showback, roadmap#286). mcp:use holds no
+ * key, it is here for the rest of the check: the endpoint closes with the
+ * account of its creator. The older read
+ * scopes keep their historical rule.
  */
-export const CREATOR_CHECKED_READ_SCOPE_IDS: readonly string[] = ["tenants:read", "vdcs:read", "ipam:read", "rbac:read", "users:read", "identity:read"]
+export const CREATOR_CHECKED_READ_SCOPE_IDS: readonly string[] = ["tenants:read", "vdcs:read", "ipam:read", "rbac:read", "users:read", "identity:read", "k8s:read", "reports:read", "mcp:use"]
+
+/** Parts that hold the same permissions: what tells them apart is the routes each one opens. */
+function partsHolding(permissions: readonly string[], ...ids: string[]): Record<string, readonly string[]> {
+  return Object.fromEntries(ids.map(id => [id, permissions]))
+}
+
+/**
+ * The parts of the write scopes that open a whole domain on their own (issue
+ * #1637): one narrower scope per kind of operation, so a token can hold one
+ * without the others. The whole scope keeps its meaning and opens every route
+ * of its parts; a part never carries a permission its whole does not.
+ */
+export const SCOPE_PARTS: Record<string, Record<string, readonly string[]>> = {
+  "storage:write": {
+    "storage:upload": ["storage.view", "storage.content", "storage.upload", "connection.view"],
+    "storage:config": ["storage.view", "storage.content", "connection.view", "connection.manage", "backup.view"],
+    "storage:delete": ["storage.view", "storage.content", "storage.delete", "connection.view"],
+  },
+  "vdcs:write": partsHolding(["admin.settings.view", "admin.settings.vdcs"], "vdcs:manage", "vdcs:evpn", "vdcs:policies", "vdcs:delete"),
+  "tenants:write": partsHolding(["admin.tenants.view", "admin.tenants"], "tenants:manage", "tenants:members", "tenants:delete"),
+  "users:write": partsHolding(["admin.users.view", "admin.users"], "users:create", "users:update", "users:delete"),
+  "rbac:write": partsHolding(["admin.rbac.view", "admin.rbac"], "rbac:assign", "rbac:revoke"),
+  "identity:write": {
+    ...partsHolding(["admin.apitokens.view", "admin.apitokens"], "identity:accounts", "identity:tokens"),
+    ...partsHolding(["admin.settings.view", "admin.settings.identity"], "identity:idp"),
+  },
+}
 
 export const WRITE_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
   "vms:power": ["vm.view", "connection.view", "vm.start", "vm.stop", "vm.restart", "vm.suspend"],
@@ -89,7 +127,7 @@ export const WRITE_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
     "sdn.vnet.delete",
   ],
   "firewall:write": ["node.view", "connection.view", "node.manage"],
-  // Provider administration (issue #1360): the only write scope with admin
+  // Provider administration (issue #1360): a write scope with admin
   // keys, both narrow children of admin.settings that need a global grant,
   // on routes that answer the provider tenant only.
   "vdcs:write": ["admin.settings.view", "admin.settings.vdcs", "vm.view", "sdn.vnet.view"],
@@ -104,6 +142,13 @@ export const WRITE_SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
   // (issue #1404). A token never mints a token wider than itself, nor one its
   // service account could not use.
   "identity:write": ["admin.apitokens.view", "admin.apitokens", "admin.settings.view", "admin.settings.identity"],
+  // Kubernetes: the day-2 operations on nodes and workloads (cordon, drain,
+  // restart, scale, rollback, pod deletion), and apart from them the
+  // deployment of clusters onto Proxmox with their workers, upgrades and
+  // destruction, which create and destroy VMs.
+  "k8s:write": ["k8s.view", "k8s.manage", "k8s.namespaces"],
+  "k8s:provision": ["k8s.view", "k8s.provision"],
+  ...Object.assign({}, ...Object.values(SCOPE_PARTS)),
 }
 
 export const SCOPE_DEFINITIONS: Record<string, readonly string[]> = {
@@ -115,11 +160,32 @@ export const READ_SCOPE_IDS = Object.keys(READ_SCOPE_DEFINITIONS)
 export const WRITE_SCOPE_IDS = Object.keys(WRITE_SCOPE_DEFINITIONS)
 export const ALL_SCOPE_IDS = Object.keys(SCOPE_DEFINITIONS)
 
+/** The part ids of a whole write scope; empty for any other scope. */
+export function partsOfScope(id: string): string[] {
+  return Object.hasOwn(SCOPE_PARTS, id) ? Object.keys(SCOPE_PARTS[id]) : []
+}
+
+/** The scopes with, after them, the parts of every whole write scope among them. */
+export function withScopeParts(ids: readonly string[]): string[] {
+  return [...new Set([...ids, ...ids.flatMap(partsOfScope)])]
+}
+
+/** Whether a token carrying `carried` holds `id`, by itself or through the whole scope it is a part of. */
+export function carriesScope(carried: readonly string[], id: string): boolean {
+  return withScopeParts(carried).includes(id)
+}
+
 /**
  * Write scopes carrying an admin right, which only counts when granted
  * globally. They read back what they manage.
  */
-export const ADMIN_WRITE_SCOPE_IDS: readonly string[] = ["vdcs:write", "tenants:write", "users:write", "rbac:write", "identity:write"]
+export const ADMIN_WRITE_SCOPE_IDS: readonly string[] = withScopeParts(["vdcs:write", "tenants:write", "users:write", "rbac:write", "identity:write"])
+
+/**
+ * Kubernetes scopes: a cluster belongs to a tenant, not to a connection (an
+ * imported one has none), so no connection perimeter bounds them.
+ */
+export const K8S_SCOPE_IDS: readonly string[] = ["k8s:read", "k8s:write", "k8s:provision"]
 
 /**
  * Write scopes no connection perimeter can hold: vDC operations reach
@@ -128,16 +194,25 @@ export const ADMIN_WRITE_SCOPE_IDS: readonly string[] = ["vdcs:write", "tenants:
  * no connection at all. A token restricted to connections cannot carry them
  * (issue #1360).
  */
-export const FLEET_SCOPE_IDS: readonly string[] = ADMIN_WRITE_SCOPE_IDS
+export const FLEET_SCOPE_IDS: readonly string[] = [...ADMIN_WRITE_SCOPE_IDS, ...K8S_SCOPE_IDS]
 
 /**
  * Scopes whose every route answers the provider tenant only: a customer
  * tenant's token is never minted with them (issue #1404).
  */
-export const PROVIDER_ONLY_SCOPE_IDS: readonly string[] = ["tenants:read", "tenants:write", "vdcs:write"]
+export const PROVIDER_ONLY_SCOPE_IDS: readonly string[] = withScopeParts(["tenants:read", "tenants:write", "vdcs:write"])
 
 /** Scopes that let a token destroy data; the UI asks for extra confirmation. */
-export const DESTRUCTIVE_SCOPE_IDS: readonly string[] = ["vms:delete", "backups:delete"]
+export const DESTRUCTIVE_SCOPE_IDS: readonly string[] = [
+  "vms:delete", "backups:delete", "k8s:provision",
+  "storage:delete", "vdcs:delete", "tenants:delete", "users:delete",
+]
+
+/**
+ * Scopes whose every route is closed to a vDC tenant (lib/tenant/iaasGuard):
+ * its tokens are never minted with them.
+ */
+export const NOT_FOR_VDC_TENANT_SCOPE_IDS: readonly string[] = ["mcp:use"]
 
 export function isWriteScope(id: string): boolean {
   return Object.hasOwn(WRITE_SCOPE_DEFINITIONS, id)

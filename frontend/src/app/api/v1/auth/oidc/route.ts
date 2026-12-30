@@ -4,15 +4,20 @@ import { NextResponse } from "next/server"
 import {
   ALL_PUBLISHED_TENANTS,
   DEFAULT_TENANT_ID,
+  groupMappingError,
   normalizeGroupGrantMapping,
+  pickRowExtras,
   REQUIRE_GROUP_NEEDS_MAPPING,
   normalizeMappingStrategy,
   protectedRoleTargets,
   type GroupGrant,
+  type MappingRowExtras,
 } from "@/lib/auth/groupMapping"
 import { checkProxyUrl, environmentProxyDisplay } from "@/lib/auth/oidcProxy"
 import { prisma } from "@/lib/db/prisma"
 import { encryptSecret } from "@/lib/crypto/secret"
+import { secretRetypeBody } from "@/lib/crypto/savedSecret"
+import { keptOidcSecrets, OIDC_SAVED_SECRETS_SELECT } from "@/lib/auth/oidcSavedSecrets"
 import { getRBACContext, PERMISSIONS, PROTECTED_ROLE_IDS, PROVIDER_ONLY_ROLE_IDS } from "@/lib/rbac"
 import { toRoleId } from "@/lib/auth/oidc"
 import { roleHasSensitiveNicPermissions } from "@/lib/rbac/nicPermissions"
@@ -147,7 +152,7 @@ export async function GET(req: Request) {
 // ADMIN_SETTINGS, so an admin allowed to configure SSO would otherwise get an
 // empty tenant list and no way to tell why.
 
-type WireEntry = { group: string; tenant: string; vdc: string; role: string }
+type WireEntry = { group: string; tenant: string; vdc: string; role: string } & MappingRowExtras
 
 /** Grant entries in the shape the config form posts and reads back. */
 function toWireEntries(grants: readonly GroupGrant[]): WireEntry[] {
@@ -156,6 +161,7 @@ function toWireEntries(grants: readonly GroupGrant[]): WireEntry[] {
     tenant: g.tenantId,
     vdc: g.vdcId || "",
     role: g.role,
+    ...pickRowExtras(g),
   }))
 }
 
@@ -324,6 +330,8 @@ async function handlePut(req: Request) {
     const persistShowLocalLogin = enabled ? show_local_login !== false : true
     const persistForceSsoRedirect = enabled ? !!force_sso_redirect : false
 
+    const mappingError = groupMappingError(group_role_mapping)
+    if (mappingError) return NextResponse.json({ error: mappingError }, { status: 400 })
     const grants = normalizeGroupGrantMapping(group_role_mapping)
 
     // Requiring a mapped group with no mapping at all would refuse every SSO
@@ -360,7 +368,7 @@ async function handlePut(req: Request) {
     let proxyUrl: string | null = null
     if (rawProxyUrl) {
       const checked = checkProxyUrl(rawProxyUrl)
-      if (checked.error) return NextResponse.json({ error: checked.error }, { status: 400 })
+      if (checked.error !== undefined) return NextResponse.json({ error: checked.error }, { status: 400 })
       proxyUrl = checked.url
     }
     // Credentials only mean something with a proxy: clearing the URL clears them.
@@ -397,10 +405,18 @@ async function handlePut(req: Request) {
       updatedAt: now,
     }
 
+    // The secrets left blank are kept for the servers they were saved for.
+    const saved = await prisma.oidcConfig.findUnique({
+      where: { id: "default" },
+      select: OIDC_SAVED_SECRETS_SELECT,
+    })
+    const kept = keptOidcSecrets(saved, { ...baseData, clientSecretTyped: !!client_secret, proxyPasswordTyped: !!proxy_password })
+    if (kept === "retype") return NextResponse.json(secretRetypeBody(), { status: 400 })
+
     // Same pattern as LDAP: only overwrite the encrypted client secret when
     // a fresh value is submitted, so the form blank-by-default UX preserves
     // the existing secret on every save that doesn't rotate it.
-    const update: Record<string, unknown> = { ...baseData }
+    const update: Record<string, unknown> = { ...baseData, ...kept }
     const create: Record<string, unknown> = {
       id: "default",
       ...baseData,

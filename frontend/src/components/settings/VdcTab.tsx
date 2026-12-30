@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
+import { useState, useEffect, useCallback, useContext, useRef, type ReactNode } from 'react'
 
 import {
   Alert,
@@ -46,7 +46,11 @@ import VdcHelpSection from './VdcHelpSection'
 import VdcGpuQuotaEditor, { type VdcGpuQuotaHandle } from './VdcGpuQuotaEditor'
 import { QUOTA_INPUT_SX, QUOTA_ROW_SX, QUOTA_TRAIL_SX, QuotaRowLead, SMALL_SELECT_SX } from './VdcQuotaRow'
 import VdcUsageHistorySettings from './VdcUsageHistorySettings'
+import VdcShowbackSection from './VdcShowbackSection'
+import LicenseContext from '@/contexts/LicenseContext'
+import { Features } from '@/lib/license/features'
 import VdcMoveSettings from './VdcMoveSettings'
+import VdcOpenNicsDialog from './VdcOpenNicsDialog'
 import DeletedVdcUsageHistory from './DeletedVdcUsageHistory'
 import TransportModeDiagram, { TRANSPORT_MODE_KEYS } from './TransportModeDiagram'
 import QuotaDonut from '@/components/mydc/QuotaDonut'
@@ -73,6 +77,7 @@ import {
   type VxlanTransportMode,
 } from '@/lib/vdc/transport'
 import { EDGE_MODELS, type VdcEdgeModel } from '@/lib/vdc/types'
+import { mergeNodeLists } from '@/lib/vdc/mergeNodeLists'
 import type { VdiPoolLeft } from '@/lib/vdi/poolsRemain'
 
 const KNOWN_CPU_TYPES = listKnownCpuTypes()
@@ -372,7 +377,9 @@ export default function VdcTab() {
   const [dialogTab, setDialogTab] = useState(0)
   // Sub-tabs: the vDC list and the connection-level storage policies are
   // separate concerns; showing both stacked made the page too long.
-  const [activeSection, setActiveSection] = useState<'vdcs' | 'policies' | 'networks' | 'evpn' | 'usage-history' | 'moves' | 'help'>('vdcs')
+  const [activeSection, setActiveSection] = useState<'vdcs' | 'policies' | 'networks' | 'evpn' | 'usage-history' | 'showback' | 'moves' | 'help'>('vdcs')
+  // Showback (roadmap#286): its own licence feature, hidden without it.
+  const showbackLicensed = !!useContext(LicenseContext)?.hasFeature(Features.SHOWBACK)
   const [editingVdc, setEditingVdc] = useState<any>(null)
   const [saving, setSaving] = useState(false)
   // GPU contingent row of the Quotas tab (#672): written by the dialog's save.
@@ -397,21 +404,26 @@ export default function VdcTab() {
   const [givenUp, setGivenUp] = useState('')
   // vDC whose usage history dialog is open (#902)
   const [historyVdc, setHistoryVdc] = useState<any>(null)
+  const [openNicsOpen, setOpenNicsOpen] = useState(false)
 
   // Shared bridges (SDN)
-  const [providerBridges, setProviderBridges] = useState<Array<{ iface: string; nodes: string[]; type: string }>>([])
+  const [providerBridges, setProviderBridges] = useState<Array<{ iface: string; nodes: string[]; type: string; vlanAware?: boolean }>>([])
   const [selectedSharedBridges, setSelectedSharedBridges] = useState<Map<string, string>>(new Map())
+
+  // React keys of the editable rows below: they have no id until saved.
+  const lastRowId = useRef(0)
+  const nextRowId = () => ++lastRowId.current
 
   // VLAN pools (tenant-VLANs, #646): provider-dedicated ranges of VLAN IDs
   // on a bridge, which the tenant can later carve VLAN networks out of.
-  const [vlanPools, setVlanPools] = useState<Array<{ bridge: string; rangeStart: string; rangeEnd: string }>>([])
+  const [vlanPools, setVlanPools] = useState<Array<{ rowId: number; bridge: string; rangeStart: string; rangeEnd: string }>>([])
   const [poolBridges, setPoolBridges] = useState<Array<{ iface: string; vlanAware?: boolean }>>([])
 
   // Storage policy assignments (storage policies + QoS, P3): QoS-capped
   // storage policies the connection's provider defined, and the subset (with
   // a per-vDC quota override) this vDC is assigned.
   const [connPolicies, setConnPolicies] = useState<Array<{ id: string; name: string; storageId: string }>>([])
-  const [vdcPolicies, setVdcPolicies] = useState<Array<{ policyId: string; quotaGb: string }>>([])
+  const [vdcPolicies, setVdcPolicies] = useState<Array<{ rowId: number; policyId: string; quotaGb: string }>>([])
 
   // PBS bindings (inline in the edit dialog, below Nodes)
   const [pbsConnections, setPbsConnections] = useState<Array<{ id: string; name: string; fingerprint: string | null }>>([])
@@ -1067,11 +1079,11 @@ export default function VdcTab() {
     }
 
     setVlanPools((vdc.vlanPools ?? []).map((p: any) => ({
-      bridge: p.bridge, rangeStart: String(p.rangeStart), rangeEnd: String(p.rangeEnd),
+      rowId: nextRowId(), bridge: p.bridge, rangeStart: String(p.rangeStart), rangeEnd: String(p.rangeEnd),
     })))
 
     setVdcPolicies((vdc.storagePolicies ?? []).map((sp: any) => ({
-      policyId: sp.policyId, quotaGb: sp.quotaMb != null ? String(Math.round(sp.quotaMb / 1024)) : '',
+      rowId: nextRowId(), policyId: sp.policyId, quotaGb: sp.quotaMb != null ? String(Math.round(sp.quotaMb / 1024)) : '',
     })))
 
     const cp = vdc.computePolicy
@@ -1177,7 +1189,12 @@ export default function VdcTab() {
       const liveNodes = (availableResources?.nodes || [])
         .map((n: any) => n.name)
         .filter(Boolean)
-      const nodesPayload = (editingVdc ? form.nodes : (form.nodes.length > 0 ? form.nodes : liveNodes))
+      // On edit, keep the stored nodes and add the ones that joined the
+      // cluster since the vDC was created: re-sending the old list would
+      // drop them again and hide the guests placed there (lib/vdc/nodeSync).
+      const nodesPayload = (editingVdc
+        ? mergeNodeLists(form.nodes, liveNodes)
+        : (form.nodes.length > 0 ? form.nodes : liveNodes))
 
       if (!form.primaryStorage) {
         throw new Error(t('vdc.primaryStorageRequired'))
@@ -1413,7 +1430,7 @@ export default function VdcTab() {
                 sx={{ fontSize: 22, color: 'primary.main', flexShrink: 0 }}
               />
               <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', overflow: 'hidden', minWidth: 0 }}>
-                <Stack direction="row" alignItems="center" spacing={0.5}>
+                <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.5}>
                   <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
                     {params.value}
                   </Typography>
@@ -1430,9 +1447,8 @@ export default function VdcTab() {
                 {subtitle && (
                   <Typography
                     variant="caption"
-                    color="text.secondary"
                     noWrap
-                    sx={{ fontSize: '0.7rem', lineHeight: 1.2, opacity: 0.7 }}
+                    sx={{ color: 'text.secondary', fontSize: '0.7rem', lineHeight: 1.2, opacity: 0.7 }}
                   >
                     {subtitle}
                   </Typography>
@@ -1467,7 +1483,7 @@ export default function VdcTab() {
       renderCell: (params) => {
         const users = tenantUsers[params.row.tenantId] || []
         if (users.length === 0) {
-          return <Typography variant="caption" color="text.secondary">—</Typography>
+          return <Typography variant="caption" sx={{ color: 'text.secondary' }}>—</Typography>
         }
         const MAX_VISIBLE = 2
         const visible = users.slice(0, MAX_VISIBLE)
@@ -1476,7 +1492,7 @@ export default function VdcTab() {
           <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', overflow: 'hidden', width: '100%' }}>
             {visible.map((u) => (
               <Tooltip key={u.id} arrow title={u.name ? u.email : ''} disableInteractive>
-                <Stack direction="row" alignItems="center" spacing={0.5} sx={{ overflow: 'hidden' }}>
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', overflow: 'hidden' }}>
                   <Box
                     component="i"
                     className="ri-user-line"
@@ -1501,7 +1517,7 @@ export default function VdcTab() {
                   </Box>
                 }
               >
-                <Typography variant="caption" color="primary.main" sx={{ cursor: 'default', lineHeight: 1.3, mt: 0.25 }}>
+                <Typography variant="caption" sx={{ color: 'primary.main', cursor: 'default', lineHeight: 1.3, mt: 0.25 }}>
                   +{hidden.length}
                 </Typography>
               </Tooltip>
@@ -1571,7 +1587,7 @@ export default function VdcTab() {
                     {hidden.map((name) => {
                       const status = nodeStatuses[`${connId}|${name}`]
                       return (
-                        <Stack key={name} direction="row" alignItems="center" spacing={0.5}>
+                        <Stack key={name} direction="row" sx={{ alignItems: 'center' }} spacing={0.5}>
                           <NodeIcon status={status} size={14} />
                           <Typography variant="caption">{name}</Typography>
                         </Stack>
@@ -1871,14 +1887,14 @@ export default function VdcTab() {
           slotProps={{ htmlInput: { min: 0, max: cluster?.total } }}
         />
         {cluster && cluster.total > 0 && (
-          <Stack direction="row" alignItems="center" spacing={1} sx={QUOTA_TRAIL_SX}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', ...QUOTA_TRAIL_SX }}>
             <LinearProgress
               variant="determinate"
               value={pct}
               color={barColor}
               sx={{ flex: 1, height: 6, borderRadius: 3, opacity: hasValue ? 1 : 0.35 }}
             />
-            <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap', minWidth: 110, textAlign: 'right' }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', whiteSpace: 'nowrap', minWidth: 110, textAlign: 'right' }}>
               {hasValue
                 ? `${numeric.toLocaleString()} / ${cluster.total.toLocaleString()} ${cluster.unit} (${Math.round(pct)}%)`
                 : `— / ${cluster.total.toLocaleString()} ${cluster.unit}`}
@@ -1944,12 +1960,12 @@ export default function VdcTab() {
   // is picked, progress while /available-resources loads, the content after.
   const connectionGated = (content: ReactNode) => {
     if (!form.connectionId) {
-      return <Typography variant="body2" color="text.secondary">{t('vdc.selectConnectionFirst')}</Typography>
+      return <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('vdc.selectConnectionFirst')}</Typography>
     }
     if (resourcesLoading) {
       return (
         <Box sx={{ py: 2 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>
             {t('vdc.loadingResources')}
           </Typography>
           <LinearProgress />
@@ -2019,9 +2035,9 @@ export default function VdcTab() {
   )
 
   const renderPeerChips = (label: string, peers: string[], mtu: number | null) => (
-    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'flex-start' }}>
-      <Typography variant="caption" color="text.secondary" sx={{ width: { sm: 144 }, flexShrink: 0, pt: { sm: 0.25 } }}>{label}</Typography>
-      <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap sx={{ minWidth: 0 }}>
+    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'flex-start' } }}>
+      <Typography variant="caption" sx={{ color: 'text.secondary', width: { sm: 144 }, flexShrink: 0, pt: { sm: 0.25 } }}>{label}</Typography>
+      <Stack direction="row" spacing={0.75} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
         {peers.length === 0 ? (
           <Typography variant="caption" sx={{ fontStyle: 'italic' }}>{t('vdc.zoneNoPeers')}</Typography>
         ) : (
@@ -2126,6 +2142,17 @@ export default function VdcTab() {
             </Box>
           }
         />
+        {showbackLicensed && (
+          <Tab
+            value="showback"
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <i className="ri-money-dollar-circle-line" style={{ fontSize: 18 }} />
+                {t('vdcShowback.tabLabel')}
+              </Box>
+            }
+          />
+        )}
         <Tab
           value="moves"
           label={
@@ -2155,8 +2182,11 @@ export default function VdcTab() {
           <DeletedVdcUsageHistory />
         </>
       )}
+      {activeSection === 'showback' && showbackLicensed && <VdcShowbackSection />}
       {activeSection === 'moves' && <VdcMoveSettings />}
       {activeSection === 'help' && <VdcHelpSection />}
+
+      {openNicsOpen && <VdcOpenNicsDialog onClose={() => setOpenNicsOpen(false)} />}
 
       {activeSection === 'vdcs' && (
       <Card>
@@ -2169,22 +2199,29 @@ export default function VdcTab() {
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
             <Box>
               <Typography variant="h6">{t('vdc.title')}</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                 {t('vdc.subtitle')}
               </Typography>
             </Box>
-            <Tooltip title={tenants.filter(tn => tn.id !== 'default').length === 0 ? t('vdc.createNeedsTenant') : ''}>
-              <span>
-                <Button
-                  variant="contained"
-                  startIcon={<i className="ri-add-line" />}
-                  onClick={handleCreate}
-                  disabled={tenants.filter(tn => tn.id !== 'default').length === 0}
-                >
-                  {t('vdc.newVdc')}
-                </Button>
-              </span>
-            </Tooltip>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
+              <Tooltip title={t('vdc.openNics.title')}>
+                <IconButton size="small" aria-label={t('vdc.openNics.title')} onClick={() => setOpenNicsOpen(true)}>
+                  <i className="ri-shield-keyhole-line" />
+                </IconButton>
+              </Tooltip>
+              <Tooltip title={tenants.filter(tn => tn.id !== 'default').length === 0 ? t('vdc.createNeedsTenant') : ''}>
+                <span>
+                  <Button
+                    variant="contained"
+                    startIcon={<i className="ri-add-line" />}
+                    onClick={handleCreate}
+                    disabled={tenants.filter(tn => tn.id !== 'default').length === 0}
+                  >
+                    {t('vdc.newVdc')}
+                  </Button>
+                </span>
+              </Tooltip>
+            </Stack>
           </Box>
 
           {loading ? (
@@ -2195,7 +2232,7 @@ export default function VdcTab() {
               <Typography variant="h6" sx={{ mt: 2 }}>
                 {t('vdc.noVdcs')}
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
                 {tenants.filter(tn => tn.id !== 'default').length === 0
                   ? t('vdc.createNeedsTenant')
                   : t('vdc.noVdcsDesc')}
@@ -2294,14 +2331,14 @@ export default function VdcTab() {
                 label={t('vdc.tenant')}
                 placeholder={t('vdc.selectTenant')}
                 required
-                InputProps={{
-                  ...params.InputProps,
+                slotProps={{ ...params.slotProps, input: {
+                  ...params.slotProps.input,
                   startAdornment: (
                     <InputAdornment position="start">
                       <i className="ri-building-line" style={{ fontSize: 18, color: 'var(--mui-palette-primary-main)' }} />
                     </InputAdornment>
                   ),
-                }}
+                } }}
               />
             )}
           />
@@ -2373,14 +2410,14 @@ export default function VdcTab() {
                 label={t('vdc.connection')}
                 placeholder={t('vdc.selectConnection')}
                 required
-                InputProps={{
-                  ...params.InputProps,
+                slotProps={{ ...params.slotProps, input: {
+                  ...params.slotProps.input,
                   startAdornment: (
                     <InputAdornment position="start">
                       <i className="ri-cloud-line" style={{ fontSize: 18, color: 'var(--mui-palette-primary-main)' }} />
                     </InputAdornment>
                   ),
-                }}
+                } }}
               />
             )}
           />
@@ -2425,7 +2462,7 @@ export default function VdcTab() {
                     }
                     return (
                       <Box>
-                        <Stack direction="row" alignItems="center" spacing={0.75} sx={{ mb: 1.5 }}>
+                        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 1.5 }}>
                           <Typography variant="subtitle2">
                             {t('vdc.primaryStorageTitle')}
                           </Typography>
@@ -2446,20 +2483,20 @@ export default function VdcTab() {
                               const pct = s.maxdisk ? Math.min(100, (usedGb / totalGb) * 100) : 0
                               return (
                                 <MenuItem key={s.id} value={s.id}>
-                                  <Stack direction="row" alignItems="center" spacing={1.5} sx={{ width: '100%' }}>
+                                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', width: '100%' }}>
                                     <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 140 }}>
                                       {s.id}
                                     </Typography>
                                     <Chip size="small" label={s.type} sx={{ height: 18, fontSize: 10 }} />
                                     {s.maxdisk ? (
-                                      <Stack direction="row" alignItems="center" spacing={1} sx={{ ml: 'auto' }}>
+                                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', ml: 'auto' }}>
                                         <LinearProgress
                                           variant="determinate"
                                           value={pct}
                                           color={pct >= 90 ? 'error' : pct >= 70 ? 'warning' : 'success'}
                                           sx={{ width: 80, height: 6, borderRadius: 3 }}
                                         />
-                                        <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                                        <Typography variant="caption" sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
                                           {usedGb.toFixed(0)} / {totalGb.toFixed(0)} GB ({Math.round(pct)}%)
                                         </Typography>
                                       </Stack>
@@ -2476,7 +2513,7 @@ export default function VdcTab() {
 
                   {/* Storage policy assignments (storage policies + QoS, P3) */}
                   <Box sx={{ p: 2, border: 1, borderColor: 'divider', borderRadius: 1 }}>
-                    <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+                    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
                       <Typography variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <i className="ri-database-2-line" />
                         {t('vdc.vdcPoliciesTitle')}
@@ -2486,7 +2523,7 @@ export default function VdcTab() {
                           <IconButton
                             size="small"
                             aria-label={t('vdc.vdcPolicyAdd')}
-                            onClick={() => setVdcPolicies((prev) => [...prev, { policyId: '', quotaGb: '' }])}
+                            onClick={() => { const rowId = nextRowId(); setVdcPolicies((prev) => [...prev, { rowId, policyId: '', quotaGb: '' }]) }}
                             disabled={connPolicies.length === 0 || vdcPolicies.length >= connPolicies.length}
                           >
                             <i className="ri-add-line" />
@@ -2494,12 +2531,12 @@ export default function VdcTab() {
                         </span>
                       </Tooltip>
                     </Stack>
-                    <Typography variant="caption" color="text.secondary">{t('vdc.vdcPoliciesHint')}</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('vdc.vdcPoliciesHint')}</Typography>
                     {connPolicies.length === 0 && (
                       <Alert severity="info" sx={{ mt: 1, py: 0 }}>{t('vdc.storagePolicyNoneOnConnection')}</Alert>
                     )}
                     {connPolicies.length > 0 && vdcPolicies.length >= connPolicies.length && (
-                      <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>{t('vdc.storagePolicyAllAttached')}</Typography>
+                      <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5, display: 'block' }}>{t('vdc.storagePolicyAllAttached')}</Typography>
                     )}
 
                     <Stack spacing={1} sx={{ mt: 1 }}>
@@ -2507,7 +2544,7 @@ export default function VdcTab() {
                         const takenByOthers = new Set(vdcPolicies.filter((_, i) => i !== idx).map((p) => p.policyId))
                         const options = connPolicies.filter((p) => !takenByOthers.has(p.id) || p.id === sp.policyId)
                         return (
-                          <Stack key={idx} direction="row" spacing={1} alignItems="flex-start">
+                          <Stack key={sp.rowId} direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
                             <TextField
                               select size="small" sx={{ flex: 1, minWidth: 200 }}
                               label={t('vdc.storagePolicyName')}
@@ -2533,7 +2570,7 @@ export default function VdcTab() {
                                     <Typography variant="body2">{p.name}</Typography>
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                       <i className="ri-hard-drive-2-line" style={{ fontSize: 13, opacity: 0.6 }} />
-                                      <Typography variant="caption" color="text.secondary">{p.storageId}</Typography>
+                                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>{p.storageId}</Typography>
                                     </Box>
                                   </Box>
                                 </MenuItem>
@@ -2581,7 +2618,7 @@ export default function VdcTab() {
                           <i className="ri-disc-line" />
                           {t('vdc.isoLibraryTitle')}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">{t('vdc.isoLibraryHint')}</Typography>
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('vdc.isoLibraryHint')}</Typography>
 
                         {rows.length === 0 ? (
                           <Typography variant="body2" sx={{ mt: 1, fontStyle: 'italic' }}>
@@ -2613,12 +2650,12 @@ export default function VdcTab() {
                                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                         <Typography>{s.storage}</Typography>
                                         {s.missing ? (
-                                          <Typography variant="caption" color="warning.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                          <Typography variant="caption" sx={{ color: 'warning.main', display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                             <i className="ri-error-warning-line" style={{ fontSize: 14 }} />
                                             {t('vdc.isoLibraryMissing')}
                                           </Typography>
                                         ) : (
-                                          <Typography variant="caption" color="text.secondary">
+                                          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                             {s.type} · {s.shared ? t('vdc.isoLibraryShared') : t('vdc.isoLibraryPerNode')}
                                           </Typography>
                                         )}
@@ -2641,7 +2678,7 @@ export default function VdcTab() {
                                         }
                                         label={<Typography variant="body2">{t('vdc.isoLibraryAllowUploads')}</Typography>}
                                       />
-                                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                                      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                                         {t('vdc.isoLibraryAllowUploadsHint')}
                                       </Typography>
                                     </Box>
@@ -2663,7 +2700,7 @@ export default function VdcTab() {
                       <i className="ri-instance-line" />
                       {t('vdc.catalogGrantTitle')}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">{t('vdc.catalogGrantHint')}</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('vdc.catalogGrantHint')}</Typography>
                     {catalogCandidates.images.length + catalogCandidates.blueprints.length === 0 ? (
                       <Typography variant="body2" sx={{ mt: 1, fontStyle: 'italic' }}>{t('vdc.catalogGrantNone')}</Typography>
                     ) : (
@@ -2675,7 +2712,7 @@ export default function VdcTab() {
                           <Box key={group.key} sx={{ flex: 1, minWidth: 0 }}>
                             <Typography variant="caption" sx={{ fontWeight: 600, display: 'block' }}>{group.title}</Typography>
                             {group.rows.length === 0 ? (
-                              <Typography variant="caption" color="text.secondary" sx={{ fontStyle: 'italic' }}>{t('common.noData')}</Typography>
+                              <Typography variant="caption" sx={{ color: 'text.secondary', fontStyle: 'italic' }}>{t('common.noData')}</Typography>
                             ) : (
                               <Stack spacing={0}>
                                 {group.rows.map((row) => {
@@ -2702,7 +2739,7 @@ export default function VdcTab() {
                                       label={
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                                           <Typography variant="body2" noWrap>{row.name}</Typography>
-                                          <Typography variant="caption" color="text.secondary" noWrap>
+                                          <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap>
                                             {row.isShared ? t('vdc.catalogGrantShared') : row.detail}
                                           </Typography>
                                         </Box>
@@ -2743,7 +2780,7 @@ export default function VdcTab() {
                   {!editingVdc && (
                     <>
                       <Box>
-                        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
                           <Typography variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             <i className="ri-save-3-line" />
                             {t('vdc.pbsBindings')}
@@ -2759,20 +2796,20 @@ export default function VdcTab() {
                               />
                             }
                             label={
-                              <Typography variant="caption" color="text.secondary">
+                              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                 {t('vdc.pbsConfigureAtCreate')}
                               </Typography>
                             }
                           />
                         </Stack>
                         {pbsConnections.length === 0 && (
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontStyle: 'italic' }}>
+                          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', fontStyle: 'italic' }}>
                             {t('vdc.pbsNoConnections')}
                           </Typography>
                         )}
                         {pbsDraft.enabled && pbsConnections.length > 0 && (
                           <Stack spacing={1.5} sx={{ mt: 1 }}>
-                            <Stack direction="row" alignItems="center" spacing={0.75}>
+                            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
                               <FormControlLabel
                                 control={
                                   <Switch
@@ -2857,7 +2894,7 @@ export default function VdcTab() {
                       <i className="ri-cpu-line" />
                       {t('vdc.computePolicyTitle')}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">{t('vdc.computePolicyHint')}</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('vdc.computePolicyHint')}</Typography>
 
                     <Stack spacing={2} sx={{ mt: 2 }}>
                       <TextField
@@ -2881,7 +2918,7 @@ export default function VdcTab() {
                           <MenuItem key={mode} value={mode}>
                             <Box>
                               <Typography variant="body2">{t(CPU_MODE_KEYS[mode].label)}</Typography>
-                              <Typography variant="caption" color="text.secondary">{t(CPU_MODE_KEYS[mode].hint)}</Typography>
+                              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t(CPU_MODE_KEYS[mode].hint)}</Typography>
                             </Box>
                           </MenuItem>
                         ))}
@@ -2890,7 +2927,7 @@ export default function VdcTab() {
                       {computePolicy.cpuModelMode === 'custom' && (
                         customCpuModels.length > 0 ? (
                           <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
-                            <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5 }}>
+                            <Typography variant="caption" sx={{ color: 'text.secondary', mr: 0.5 }}>
                               {t('vdc.cpuCustomModelsDetected', { count: customCpuModels.length })}
                             </Typography>
                             {customCpuModels.map((m) => (
@@ -2936,7 +2973,7 @@ export default function VdcTab() {
                           }
                           label={t('vdc.cpuAdvancedSettings')}
                         />
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                           {t('vdc.cpuAdvancedSettingsHint')}
                         </Typography>
                       </Box>
@@ -2958,7 +2995,7 @@ export default function VdcTab() {
                       }
                       label={t('vdc.allowBlankVms')}
                     />
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                       {t('vdc.allowBlankVmsHint')}
                     </Typography>
                   </Box>
@@ -3041,14 +3078,14 @@ export default function VdcTab() {
 
                   {/* VXLAN transport (#899): how the tenant zone reaches its peers */}
                   <Box sx={{ p: 2, border: 1, borderColor: 'divider', borderRadius: 1 }}>
-                    <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" useFlexGap spacing={1.5}>
+                    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }} useFlexGap spacing={1.5}>
                       <Typography variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <i className="ri-route-line" />
                         {t('vdc.transportTitle')}
                         {hintIcon(t('vdc.transportHint'), false)}
                       </Typography>
                       {editingVdc?.sdnZoneName && (
-                        <Stack direction="row" spacing={1} alignItems="center" justifyContent="flex-end" flexWrap="wrap" useFlexGap sx={{ ml: 'auto' }}>
+                        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', ml: 'auto' }}>
                           <Tooltip arrow placement="top" title={
                             <Stack spacing={0.5}>
                               <Typography variant="caption">{t('vdc.sdnZoneHint')}</Typography>
@@ -3226,7 +3263,7 @@ export default function VdcTab() {
                               />
                             </Stack>
                             {transportIface && (
-                              <Typography variant="caption" color="text.secondary">
+                              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                 {t('vdc.transportIfaceOnNodes', { iface: transportIface })}
                                 {mtuNumber !== null && !mtuInvalid
                                   ? ` ${t('vdc.transportIfaceMtu', { mtu: mtuNumber + VXLAN_OVERHEAD })}`
@@ -3237,9 +3274,9 @@ export default function VdcTab() {
 
                           {/* Node addresses and interface status share one row per node. */}
                           <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 1.5 }}>
-                            <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" useFlexGap spacing={1} sx={{ mb: 1.5 }}>
+                            <Stack direction="row" useFlexGap spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', mb: 1.5 }}>
                               <Typography variant="body2">{t('vdc.transportNodeAddresses')}</Typography>
-                              <Stack direction="row" spacing={1} alignItems="center" justifyContent="flex-end" flexWrap="wrap" useFlexGap sx={{ ml: 'auto' }}>
+                              <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', ml: 'auto' }}>
                                 <Button
                                   size="small"
                                   variant="text"
@@ -3309,9 +3346,9 @@ export default function VdcTab() {
                                   }}
                                 >
                                   <Box role="row" sx={{ pb: 0.5 }}>
-                                    <Typography role="columnheader" variant="caption" color="text.secondary">{t('common.node')}</Typography>
-                                    <Stack role="columnheader" direction="row" spacing={0.75} alignItems="center">
-                                      <Typography variant="caption" color="text.secondary">{t('vdc.transportNodeAddress')}</Typography>
+                                    <Typography role="columnheader" variant="caption" sx={{ color: 'text.secondary' }}>{t('common.node')}</Typography>
+                                    <Stack role="columnheader" direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('vdc.transportNodeAddress')}</Typography>
                                       {hintIcon(t('vdc.transportNodeAddressPlaceholder'), false)}
                                     </Stack>
                                   </Box>
@@ -3370,7 +3407,7 @@ export default function VdcTab() {
                                     return (
                                       <Box key={name} role="row">
                                         <Box role="cell" sx={{ minWidth: 0, pt: 0.5, opacity: known ? 1 : 0.6 }}>
-                                          <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minHeight: 30 }}>
+                                          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minHeight: 30 }}>
                                             {renderNodeGlyph(name)}
                                             {!known && (
                                               <IconButton
@@ -3388,7 +3425,7 @@ export default function VdcTab() {
                                             )}
                                           </Stack>
                                           {!known && (
-                                            <Typography variant="caption" color="text.secondary">{t('vdc.transportNodeGone')}</Typography>
+                                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('vdc.transportNodeGone')}</Typography>
                                           )}
                                         </Box>
                                         <Box role="cell">
@@ -3453,7 +3490,7 @@ export default function VdcTab() {
                       <i className="ri-router-line" />
                       {t('vdc.sharedBridgesTitle')}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">{t('vdc.sharedBridgesHintRevised')}</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('vdc.sharedBridgesHintRevised')}</Typography>
 
                     {providerBridges.length === 0 ? (
                       <Typography variant="body2" sx={{ mt: 1, fontStyle: 'italic' }}>
@@ -3466,7 +3503,7 @@ export default function VdcTab() {
                           const isVnet = pb.type === 'sdn-vnet'
                           const label = selectedSharedBridges.get(pb.iface) ?? ''
                           return (
-                            <Stack key={pb.iface} direction="row" spacing={1} alignItems="center">
+                            <Stack key={pb.iface} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                               <FormControlLabel
                                 sx={{ minWidth: 220 }}
                                 control={
@@ -3487,7 +3524,7 @@ export default function VdcTab() {
                                     <i className={isVnet ? 'ri-share-line' : 'ri-router-line'} style={{ fontSize: 16, opacity: 0.6 }} />
                                     <Typography>{pb.iface}</Typography>
                                     {isVnet && pb.zone && (
-                                      <Typography variant="caption" color="text.secondary">({pb.zone})</Typography>
+                                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>({pb.zone})</Typography>
                                     )}
                                   </Box>
                                 }
@@ -3496,6 +3533,8 @@ export default function VdcTab() {
                                 size="small"
                                 fullWidth
                                 placeholder={t('vdc.sharedBridgeLabelPlaceholder')}
+                                helperText={selected && pb.vlanAware === false ? t('vdc.sharedBridgeNotVlanAware') : undefined}
+                                slotProps={{ formHelperText: { sx: { color: 'warning.main' } } }}
                                 value={label}
                                 disabled={!selected}
                                 onChange={(e) => {
@@ -3515,7 +3554,7 @@ export default function VdcTab() {
 
                   {/* VLAN pools */}
                   <Box sx={{ mt: 2, p: 2, border: 1, borderColor: 'divider', borderRadius: 1 }}>
-                    <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+                    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
                       <Typography variant="subtitle2" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <i className="ri-price-tag-3-line" />
                         {t('vdc.vlanPoolsTitle')}
@@ -3525,7 +3564,7 @@ export default function VdcTab() {
                           <IconButton
                             size="small"
                             aria-label={t('vdc.vlanPoolAdd')}
-                            onClick={() => setVlanPools((prev) => [...prev, { bridge: poolBridges[0]?.iface ?? '', rangeStart: '', rangeEnd: '' }])}
+                            onClick={() => { const rowId = nextRowId(); setVlanPools((prev) => [...prev, { rowId, bridge: poolBridges[0]?.iface ?? '', rangeStart: '', rangeEnd: '' }]) }}
                             disabled={poolBridges.length === 0}
                           >
                             <i className="ri-add-line" />
@@ -3533,13 +3572,13 @@ export default function VdcTab() {
                         </span>
                       </Tooltip>
                     </Stack>
-                    <Typography variant="caption" color="text.secondary">{t('vdc.vlanPoolsHint')}</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('vdc.vlanPoolsHint')}</Typography>
 
                     <Stack spacing={1} sx={{ mt: 1 }}>
                       {vlanPools.map((pool, idx) => {
                         const bridgeMeta = poolBridges.find((b) => b.iface === pool.bridge)
                         return (
-                          <Stack key={idx} direction="row" spacing={1} alignItems="flex-start">
+                          <Stack key={pool.rowId} direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
                             <TextField
                               select size="small" sx={{ flex: 1, minWidth: 160, ...SMALL_SELECT_SX }}
                               label={t('vdc.vlanPoolBridge')}
@@ -3581,11 +3620,11 @@ export default function VdcTab() {
                         <i className="ri-git-branch-line" />
                         {t('vdc.tenantNetworksTitle')}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>{t('vdc.tenantNetworkOnVdcHint')}</Typography>
+                      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>{t('vdc.tenantNetworkOnVdcHint')}</Typography>
                       {vdcNetworks.length === 0 ? (
                         <Typography variant="caption" sx={{ fontStyle: 'italic' }}>{t('vdc.tenantNetworkOnVdcNone')}</Typography>
                       ) : (
-                        <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+                        <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap' }} useFlexGap>
                           {vdcNetworks.map((n) => (
                             <Chip key={n.id} size="small" variant="outlined" icon={<i className="ri-git-branch-line" style={{ fontSize: 14 }} />} label={`${n.name} · VNI ${n.vni} · ${n.pveName}`} />
                           ))}

@@ -15,7 +15,12 @@ export type GuardedRouteContext = {
   principal?: Principal
 }
 
-type GuardedHandler<C extends GuardedRouteContext> = (req: Request, ctx: C) => Promise<Response>
+/**
+ * Declared as a method, so its parameters compare both ways: a handler may ask
+ * for the NextRequest that Next hands to every route handler, while the wrapped
+ * export keeps the plain `Request` its callers pass.
+ */
+type GuardedHandler<C extends GuardedRouteContext> = { handle(req: Request, ctx: C): Promise<Response> }["handle"]
 
 /** The wrapped export: `ctx` may be absent (a static route), the guard then hands the handler `{}`. */
 type GuardedExport<C extends GuardedRouteContext> = (req: Request, ctx?: C) => Promise<Response>

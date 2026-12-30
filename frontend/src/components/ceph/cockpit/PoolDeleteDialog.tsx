@@ -75,7 +75,7 @@ export default function PoolDeleteDialog({ open, connId, pool, storages, onClose
           <Typography variant='body2'>{t('deleteDataValue', { used: pool.bytesUsedFormatted, objects: format.number(pool.objects) })}</Typography>
         </FormRow>
         <FormRow label={t('deleteStorages')}>
-          <Typography variant='body2' color={storages.length > 0 ? 'text.primary' : 'text.secondary'} noWrap title={storages.join(', ')}>
+          <Typography variant='body2' sx={{ color: storages.length > 0 ? 'text.primary' : 'text.secondary' }} noWrap title={storages.join(', ')}>
             {storages.length > 0 ? storages.join(', ') : t('deleteNoStorage')}
           </Typography>
         </FormRow>
@@ -92,7 +92,7 @@ export default function PoolDeleteDialog({ open, connId, pool, storages, onClose
             <TextField id={confirmId} size='small' value={typed} onChange={e => setTyped(e.target.value)} autoComplete='off' sx={{ width: 240 }} />
           </FormRow>
         )}
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 0.5 }}>{t('deleteExternal')}</Typography>
+        <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>{t('deleteExternal')}</Typography>
         <Box sx={{ mt: 1 }}>
           {task.phase === 'following' && <TaskFollowing />}
           {task.failure && listed.length > 0 && (

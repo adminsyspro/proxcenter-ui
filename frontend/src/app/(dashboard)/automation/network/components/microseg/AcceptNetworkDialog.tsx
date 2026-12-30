@@ -34,7 +34,7 @@ export default function AcceptNetworkDialog({ ip, onAccept, onClose }: Readonly<
           <Select size='small' value={len} onChange={e => setLen(Number(e.target.value))} inputProps={{ 'aria-label': t('length') }} sx={{ ...SMALL_SELECT_SX, minWidth: 90 }}>
             {lengths.map(n => <MenuItem key={n} value={n}>{`/${n}`}</MenuItem>)}
           </Select>
-          <Typography variant='body2' fontWeight={600} noWrap sx={{ minWidth: 0, fontVariantNumeric: 'tabular-nums' }}>{cidrPreview(ip, len)}</Typography>
+          <Typography variant='body2' noWrap sx={{ fontWeight: 600, minWidth: 0, fontVariantNumeric: 'tabular-nums' }}>{cidrPreview(ip, len)}</Typography>
         </Box>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>

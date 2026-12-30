@@ -124,8 +124,8 @@ describe('OverviewTab', () => {
     expect(lgStyle(screen.getByTestId('overview-tab'))).toMatchObject(FILL_COLUMN)
     expect(lgStyle(screen.getByTestId('host-map').parentElement as HTMLElement)).toMatchObject(FILL_COLUMN)
     expect(lgStyle(screen.getByTestId('host-map'))).toMatchObject(FILL_COLUMN)
-    expect(lgStyle(screen.getByTestId('tile-raw'))).not.toHaveProperty('flex')
-    expect(lgStyle(screen.getByTestId('recovery-banner'))).not.toHaveProperty('flex')
+    expect(lgStyle(screen.getByTestId('tile-raw'))).not.toHaveProperty('flex-grow')
+    expect(lgStyle(screen.getByTestId('recovery-banner'))).not.toHaveProperty('flex-grow')
   })
 
   it('has no Pools nor PG block any more: they live in their own tabs', () => {

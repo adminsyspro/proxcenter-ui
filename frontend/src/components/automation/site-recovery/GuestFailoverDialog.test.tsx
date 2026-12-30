@@ -67,7 +67,7 @@ describe('GuestFailoverDialog: failover of one guest', () => {
     expect(screen.getByText('Failover i943-a to the DR site')).toBeInTheDocument()
     expect(screen.getByText(/VMID 59943/)).toBeInTheDocument()
     expect(screen.getByText('The other guest of the plan keeps replicating.')).toBeInTheDocument()
-    const confirm = screen.getByRole('button', { name: 'Failover this VM' })
+    const confirm = screen.getByRole('button', { name: 'Failover this guest' })
 
     expect(confirm).toBeDisabled()
     await userEvent.type(screen.getByLabelText('Type i943-a to confirm'), 'i943-a')
@@ -84,7 +84,7 @@ describe('GuestFailoverDialog: failover of one guest', () => {
     await userEvent.click(screen.getByRole('combobox'))
     await userEvent.click(await screen.findByRole('option', { name: /2026|10\/14|14\/10/ }))
     await userEvent.type(screen.getByLabelText('Type i943-a to confirm'), 'i943-a')
-    await userEvent.click(screen.getByRole('button', { name: 'Failover this VM' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Failover this guest' }))
     expect(h.onFailover).toHaveBeenCalledWith('mirror-20261014100809')
   })
 
@@ -92,8 +92,8 @@ describe('GuestFailoverDialog: failover of one guest', () => {
     const h = render({ execution: execution(), guestState: 'failing_over' })
 
     expect(screen.getByText('Failover in progress')).toBeInTheDocument()
-    expect(screen.getByText('Stopping the source VM')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Failover this VM' })).not.toBeInTheDocument()
+    expect(screen.getByText('Stopping the source guest')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Failover this guest' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
     expect(h.onClose).not.toHaveBeenCalled()
   })
@@ -121,7 +121,7 @@ describe('GuestFailoverDialog: failover of one guest', () => {
       guestState: null,
       execution: execution({ status: 'failed', vm_results: [{ vm_id: 9943, vm_name: 'i943-a', status: 'failed', progress_percent: 10, error: 'no DR node' }] }),
     })
-    expect(screen.getByText(/the VM is still replicating/)).toBeInTheDocument()
+    expect(screen.getByText(/the guest is still replicating/)).toBeInTheDocument()
   })
 })
 
@@ -176,6 +176,20 @@ describe('GuestFailoverDialog: failback of one guest', () => {
     expect(within(to).getByRole('progressbar')).toBeInTheDocument()
   })
 
+  it('draws a container with the container glyph on both ends of the reverse sync', () => {
+    render({
+      mode: 'failback', guestState: 'failing_back',
+      target: { ...target, guestType: 'lxc' },
+      placements: { source: { node: 'pve1', status: 'stopped' }, dr: { node: 'pve1-dr', status: 'running' } },
+      execution: execution({ type: 'failback', phase: 'reverse_sync', vm_results: [{ vm_id: 9943, vm_name: 'i943-a', status: 'running', progress_percent: 0, target_vmid: 59943 }] }),
+    })
+
+    for (const end of ['reverse-sync-from', 'reverse-sync-to']) {
+      expect(screen.getByTestId(end).querySelector('i.ri-instance-line'), end).not.toBeNull()
+      expect(screen.getByTestId(end).querySelector('i.ri-computer-line'), end).toBeNull()
+    }
+  })
+
   it('reads 0 B for a reverse sync that had nothing to send, and - before the first one', () => {
     render({
       mode: 'failback', guestState: 'failing_back',
@@ -205,7 +219,7 @@ describe('GuestFailoverDialog: failback of one guest', () => {
 
     expect(cutover).toBeEnabled()
     await userEvent.click(cutover)
-    expect(screen.getByText('Stop the replica of i943-a, apply the final delta and start the source VM?')).toBeInTheDocument()
+    expect(screen.getByText('Stop the replica of i943-a, apply the final delta and start the source guest?')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     expect(h.onCutover).toHaveBeenCalled()
   })

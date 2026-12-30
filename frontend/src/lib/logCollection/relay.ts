@@ -15,7 +15,7 @@ import { NextResponse } from 'next/server'
 import { orchestratorRelay } from '@/lib/orchestrator/client'
 // The path grammar has no dependency: it keeps the real checks where the client is mocked.
 import { OrchestratorPathError, orchestratorSegment } from '@/lib/orchestrator/path'
-import { getSessionPrisma } from '@/lib/tenant'
+import { getConnectionOwnerPrisma } from '@/lib/connections/ownerPrisma'
 import { checkPermission, PERMISSIONS } from '@/lib/rbac'
 
 /** The settings are five short values: anything larger is not one. */
@@ -62,11 +62,12 @@ export async function relayLogCollection(request: Request, connectionId: string,
     throw error
   }
 
-  const denied = await checkPermission(call.write ? PERMISSIONS.CONNECTION_MANAGE : PERMISSIONS.CONNECTION_VIEW, 'connection', connectionId)
+  const permission = call.write ? PERMISSIONS.CONNECTION_MANAGE : PERMISSIONS.CONNECTION_VIEW
+  const denied = await checkPermission(permission, 'connection', connectionId)
 
   if (denied) return denied
 
-  const prisma = await getSessionPrisma()
+  const prisma = await getConnectionOwnerPrisma(connectionId, permission)
   const connection = await prisma.connection.findUnique({ where: { id: connectionId }, select: { type: true } })
 
   if (!connection) return refusal(404, 'NOT_FOUND', 'Connection not found')

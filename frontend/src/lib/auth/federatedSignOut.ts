@@ -10,6 +10,7 @@
 import { signOut } from "next-auth/react"
 
 import { clearConsoleWindows } from "@/lib/console/windowsStorage"
+import { forgetKeys } from "@/lib/secureNotes/session"
 
 /**
  * The end-session URL has to be fetched BEFORE the local sign-out: the route
@@ -32,8 +33,10 @@ async function fetchEndSessionUrl(): Promise<string | null> {
 export async function federatedSignOut(callbackUrl = "/login"): Promise<void> {
   const endSessionUrl = await fetchEndSessionUrl()
 
-  // The next person to sign in on this tab must not get these consoles back.
+  // The next person to sign in on this tab must not get these consoles back,
+  // nor find the secure notes unlocked (#1596).
   clearConsoleWindows()
+  forgetKeys()
 
   if (!endSessionUrl) {
     await signOut({ callbackUrl })

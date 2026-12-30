@@ -23,6 +23,7 @@ export interface PutGuestConfigOptions {
 /**
  * Write a sparse config patch to a guest and return once PVE has applied it.
  * Throws with a message fit for display when the write or the task fails.
+ * Answers the tags the guest ends with when the patch carried `baseTags`.
  */
 export async function putGuestConfig(
   connId: string,
@@ -31,7 +32,7 @@ export async function putGuestConfig(
   vmid: string,
   patch: Record<string, any>,
   options: PutGuestConfigOptions = {},
-): Promise<void> {
+): Promise<string[] | undefined> {
   const res = await fetch(
     `/api/v1/connections/${encodeURIComponent(connId)}/guests/${type}/${encodeURIComponent(node)}/${encodeURIComponent(vmid)}/config`,
     {
@@ -45,8 +46,10 @@ export async function putGuestConfig(
 
   if (!res.ok) throw new Error(json?.error || `HTTP ${res.status}`)
 
+  const tags = Array.isArray(json?.tags) ? json.tags as string[] : undefined
+
   // 200: PVE is done. 202: it handed us a task to keep following.
-  if (!json?.pending || typeof json?.upid !== 'string' || typeof json?.node !== 'string') return
+  if (!json?.pending || typeof json?.upid !== 'string' || typeof json?.node !== 'string') return tags
 
   options.onPending?.()
 
@@ -59,4 +62,6 @@ export async function putGuestConfig(
   if (outcome.outcome === 'timeout') {
     throw new Error(options.timeoutMessage || 'Proxmox is still applying this change.')
   }
+
+  return tags
 }

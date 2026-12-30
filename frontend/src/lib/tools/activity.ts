@@ -15,7 +15,7 @@
  * reused vmid must not hand a vDC tenant the history of the guest before.
  */
 
-import { buildChangeVisibilityCtx, isChangeVisibleToTenant } from '@/lib/changes/visibility'
+import { buildChangeVisibilityCtx, isChangeVisibleToTenant, redactChangeForTenant, type ChangeActor } from '@/lib/changes/visibility'
 import { orchestratorFetch } from '@/lib/orchestrator/client'
 import { fetchStoredTasks } from '@/lib/tasks/history'
 import { taskFamily, taskStatusClass } from '@/lib/tasks/archive'
@@ -31,6 +31,14 @@ import {
   type CatalogTool,
   type ToolContext,
 } from './types'
+
+/**
+ * Said on every answer of a restricted caller: it never gets the records that
+ * name no guest, and "no failed task" would pass for a clean bill of health.
+ */
+const RESTRICTED_NOTE = 'Only what concerns a guest is shown to you: host and cluster level records are left out, failed ones included.'
+
+const partialNote = (ctx: ToolContext) => (ctx.snapshot.restricted === false ? {} : { note: RESTRICTED_NOTE })
 
 /** The longest look back a question may ask for: 30 days. */
 export const MAX_ACTIVITY_HOURS = 720
@@ -163,6 +171,7 @@ export const listTasksTool: CatalogTool = {
       hours,
       total: tasks.length,
       truncatedHistory: stored.truncated,
+      ...partialNote(ctx),
       byStatus: {
         ok: tasks.filter(t => t.endTime && taskStatusClass(t.status) === 'ok').length,
         failed: tasks.filter(t => t.endTime && taskStatusClass(t.status) === 'error').length,
@@ -201,6 +210,7 @@ type ChangeRow = {
   resourceName?: string
   action?: string
   user?: string
+  actors?: ChangeActor[]
   node?: string
   fields?: Array<{ field?: string; oldValue?: unknown; newValue?: unknown }>
 }
@@ -268,7 +278,8 @@ export const listChangesTool: CatalogTool = {
     return {
       hours,
       total: changes.length,
-      changes: changes.slice(0, limit).map(c => ({
+      ...partialNote(ctx),
+      changes: changes.slice(0, limit).map(c => redactChangeForTenant(c, visibility)).map(c => ({
         when: formatInstant(c.timestamp, ctx.timeZone),
         cluster: c.connectionId ? clusterName(ctx.snapshot, c.connectionId) : null,
         resource: c.resourceName || (c.resourceId !== undefined ? String(c.resourceId) : null),

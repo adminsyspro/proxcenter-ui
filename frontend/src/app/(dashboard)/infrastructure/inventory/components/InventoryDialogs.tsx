@@ -82,6 +82,7 @@ import { effectiveMigrationLimits } from '@/lib/migration/migration-limits'
 import { BULK_MIG_CONCURRENCY_MIN, bulkTargetNodes, bulkTempBytesRequired, bulkVmDiskBytes, clampBulkConcurrency } from '../bulkMigrationConfig'
 import { countExtVmPower, isSourcePaused, isSourcePoweredOn } from '../extVmList'
 import { bulkBatchFromPayload, bulkJobRowTone, bulkJobsAwaitingCutover, bulkJobsWithSyncInterval, bulkRowsFromBatch, countBulkJobs, fetchBulkBatch, isTerminalJobStatus, orderBulkJobs, type BulkMigBatch, type BulkMigJobRow } from '../bulkJobList'
+import { bulkBatchSourceLogo, sourceHypervisorName } from '@/lib/migration/bulkBatchOpen'
 import { pageOf } from '@/lib/paging'
 import { STICKY_PAGER_SX } from '@/components/ui/PagedRows'
 import { isNodeActionDrainOver, nodeActionDrainConfig, nodeActionDrainProgress, nodeActionDrainReason, nodeActionDrainRemaining, type NodeActionDrain } from '@/lib/tasks/nodeActionDrain'
@@ -102,6 +103,7 @@ import { parseNodeId, parseVmId, HOTPLUG_DEVICES, LXC_FEATURES, canEditLxcFeatur
 import { AllVmItem, HostItem } from '../InventoryTree'
 import { PlayArrowIcon, StopIcon, PowerSettingsNewIcon } from './IconWrappers'
 import { StatusIcon } from './TreeIcons'
+import { coldConversionApplies, coldSkipsConversion, v2vDepsMissing } from './coldConversion'
 import { warmCutoverPayload, vsanBlocksMigrationType, vsanBlocksDirectEsxiRun, requiredTempBytes, warmNeedsBlockStorage, isDowntimeBudgetValid, DOWNTIME_BUDGET_PRESETS, DOWNTIME_BUDGET_DEFAULT_SEC, DOWNTIME_BUDGET_MIN_SEC, DOWNTIME_BUDGET_MAX_SEC, downtimeBudgetIndex, formatDowntimeBudget } from './migrationGuards'
 import { SYNC_INTERVAL_STEPS_SEC, formatSyncInterval, syncIntervalStepIndex } from '@/lib/migration/warm/sync-interval'
 import WarmCutoverButton from './WarmCutoverButton'
@@ -123,12 +125,15 @@ import { bulkLoadProjection } from '../bulkLoadProjection'
 import MigrationLiveColumns, { type LiveJob } from './MigrationLiveColumns'
 import LiveLogBox from '@/components/ui/LiveLogBox'
 import BulkLoadProjectionBlock from './BulkLoadProjectionBlock'
-import BulkWarmReadinessAlert, { installGuestConversion, useBulkWarmReadiness, useWarmSetupConfirmText } from './BulkWarmReadiness'
+import BulkWarmReadinessAlert, { RecheckButton, conversionSpaceValues, installGuestConversion, useBulkWarmReadiness, useWarmSetupConfirmText } from './BulkWarmReadiness'
 import NodeDownloadsHint from './NodeDownloadsHint'
 import { COLD_NODE_DOWNLOADS, WARM_NODE_DOWNLOADS } from '@/lib/migration/node-download-catalog'
 import { scriptReasons } from '@/lib/migration/node-downloads'
 import { VIRT_V2V_BACKPORT_DEB } from '@/lib/migration/virt-v2v-backport'
-import { ColdSourceReachAlert, ColdBatchReachAlert, coldSourceBlocksLaunch, coldBatchBlocksLaunch, bulkColdState, hostedCloudShape, type ColdSourceReach, type ColdSourceReachState, type ColdBatchReach } from './ColdSourceReachability'
+import { GuestSpaceBatchAlert } from './GuestSpaceAlert'
+import { CheckLine, MigrationChecksPanel, coldSourceRow, guestSpaceRow, toolsReadyRow } from './MigrationChecks'
+import { reportedSystemDrive, type GuestDiskUsage } from '@/lib/migration/guest-space-report'
+import { ColdBatchReachAlert, coldSourceBlocksLaunch, coldBatchBlocksLaunch, bulkColdState, hostedCloudShape, type ColdSourceReach, type ColdSourceReachState, type ColdBatchReach } from './ColdSourceReachability'
 import { OPENVDDK_DEFAULT_LIBDIR, OPENVDDK_KIT } from '@/lib/migration/warm/vddk-library'
 
 /**
@@ -400,7 +405,7 @@ export interface InventoryDialogsProps {
   retryMigStorages: () => void
   migSshfsAvailable: boolean | null
   vcenterPreflight: { checked: boolean; ok: boolean; installing: boolean; errors: string[]; virtV2vInstalled: boolean; virtioWinInstalled: boolean; nbdkitInstalled: boolean; nbdcopyInstalled: boolean; guestfsToolsInstalled: boolean; ovmfInstalled: boolean; ntfsCompressionPluginInstalled: boolean; detectedDisks: string[]; tempStorages: { path: string; availableBytes: number; totalBytes: number; filesystem: string }[]; installError?: { hintKey?: '401_enterprise'; output: string }; virtV2v?: VirtV2vSupport } | null
-  setVcenterPreflight: (v: any) => void
+  setVcenterPreflight: React.Dispatch<React.SetStateAction<InventoryDialogsProps['vcenterPreflight']>>
   migStarting: boolean
   setMigStarting: (v: boolean) => void
   migJobId: string | null
@@ -714,7 +719,7 @@ export default function InventoryDialogs(props: InventoryDialogsProps) {
       sx={{ fontSize: 12, mb: 1, '& .MuiAlert-message': { width: '100%' } }}
       icon={<i className="ri-error-warning-line" style={{ fontSize: 18 }} />}
     >
-      <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+      <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
         {t('inventoryPage.esxiMigration.installFailedTitle')}
       </Typography>
       {vcenterPreflight.installError.hintKey === '401_enterprise' && (
@@ -850,7 +855,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
   // The review step (#317) reads the hardware, the disk list and the NIC list
   // from the same answer: `disks` and `nics` are parsed server side in the
   // order the pipelines index them.
-  const [sourceVmDetail, setSourceVmDetail] = useState<(Omit<ReviewSource, 'disks'> & { snapshotCount: number; vmxVersion: string; disks: (ReviewSourceDisk & { diskMode?: string; sharing?: string })[] }) | null>(null)
+  const [sourceVmDetail, setSourceVmDetail] = useState<(Omit<ReviewSource, 'disks'> & { snapshotCount: number; vmxVersion: string; guestDisks: GuestDiskUsage[]; disks: (ReviewSourceDisk & { diskMode?: string; sharing?: string })[] }) | null>(null)
   // Per-disk choices of the review step (#317, lot 2): target storage and
   // exclusion, one row per source disk. Local to this dialog rather than in
   // useMigrationOptions because the only way into the review step is
@@ -869,6 +874,12 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
     setBulkNetworkRows([])
   }, [esxiMigrateVm, bulkMigOpen])
   const isVmwareSource = esxiMigrateVm?.hostType === 'vmware' || esxiMigrateVm?.hostType === 'vcenter'
+  // Offline migration from VMware with the guest conversion off (#1575):
+  // virt-v2v does not run, so none of its packages or OS limits apply.
+  const migWindowsGuest = !!esxiMigrateVm?.guestOS?.toLowerCase().includes('win')
+  const bulkWindowsGuest = (bulkMigHostInfo?.vms || []).some((vm: any) => bulkMigSelected.has(vm.vmid) && String(vm.guest_OS || vm.guestOS || '').toLowerCase().includes('win'))
+  const coldSkipsV2v = coldSkipsConversion(esxiMigrateVm?.hostType, migType, migWindowsGuest, migConvertGuest)
+  const bulkColdSkipsV2v = coldSkipsConversion(bulkMigHostInfo?.hostType, migType, bulkWindowsGuest, migConvertGuest)
   React.useEffect(() => {
     if (!esxiMigrateVm) { setSourceDatastores([]); setSourceVmDetail(null); setMigDisks([]); return }
     if (esxiMigrateVm.hostType === 'hyperv' || esxiMigrateVm.hostType === 'nutanix' || esxiMigrateVm.hostType === 'xcpng') {
@@ -902,13 +913,14 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
         } else {
           const names = [...new Set<string>(disks
             .map((disk: { fileName: string }) => /^\[([^\]]+)\]/.exec(disk.fileName || '')?.[1])
-            .filter((n): n is string => !!n))]
+            .filter((n: string | undefined): n is string => !!n))]
           setSourceDatastores(names)
         }
         setSourceVmDetail(detail ? {
           snapshotCount: Number(detail.snapshotCount) || 0,
           vmxVersion: String(detail.vmxVersion || ''),
           disks,
+          guestDisks: Array.isArray(detail.guestDisks) ? detail.guestDisks : [],
           numCPU: Number(detail.numCPU) || 0,
           numCoresPerSocket: Number(detail.numCoresPerSocket) || 0,
           sockets: Number(detail.sockets) || 0,
@@ -926,6 +938,19 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
       .finally(() => { if (!cancelled) setSourceDatastoresLoading(false) })
     return () => { cancelled = true }
   }, [esxiMigrateVm?.connId, esxiMigrateVm?.vmid, esxiMigrateVm?.hostType])
+  // Free space inside the guest, when this migration converts it (discussion 1657).
+  const guestSpaceMatters = isVmwareSource && migConvertGuest && (migType === 'warm' || coldConversionApplies(esxiMigrateVm?.hostType, migType, migWindowsGuest))
+  const guestSystemDrive = guestSpaceMatters ? reportedSystemDrive(sourceVmDetail?.guestDisks) : null
+  const unknownSystemDrive = migWindowsGuest ? 'C:' : '/'
+  const guestSpace = guestSpaceRow(t, { system: guestSystemDrive, unknownDrive: guestSpaceMatters && sourceVmDetail ? unknownSystemDrive : null, warm: migType === 'warm' })
+  // The conversion tools, once all there: one line of the checks panel. What is
+  // missing keeps its own block, with the install buttons.
+  const v2vRuns = !coldSkipsV2v && ((esxiMigrateVm?.hostType === 'vcenter' && migType !== 'warm') || esxiMigrateVm?.hostType === 'hyperv'
+    || esxiMigrateVm?.hostType === 'nutanix' || (migWindowsGuest && migType === 'cold'))
+  const v2vNodeCount = migTargetNode === '__auto__' ? migNodeOptions.filter(o => o.connId === migTargetConn && o.status === 'online').length : null
+  const v2vToolsRow = v2vRuns && vcenterPreflight?.checked && !v2vDepsMissing(vcenterPreflight, migWindowsGuest)
+    ? toolsReadyRow(t, migTargetNode, v2vNodeCount)
+    : null
   const sourceVsanDatastores = sourceDatastores.filter(n => n.toLowerCase().includes('vsan'))
   const vsanBlocksMigration = sourceVsanDatastores.length > 0
   // Only the file-based types are impossible on vSAN; warm reads through VDDK.
@@ -1201,6 +1226,11 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
     if (!gc || warmPreflightCurrent?.loading || !migConvertGuest || migType !== 'warm' || !(isVmwareSource || esxiMigrateVm?.hostType === 'xcpng')) return []
     return /windows/i.test(sourceVmDetail?.guestOS || esxiMigrateVm?.guestOS || '') ? gc.windows : gc.linux
   })()
+  // The conversion writes on the node itself (/var/tmp, or /tmp): a node
+  // without the room would lose it at the cutover, with the source off.
+  const conversionSpace = migConvertGuest && migType === 'warm' && !warmPreflightCurrent?.loading && (isVmwareSource || esxiMigrateVm?.hostType === 'xcpng')
+    ? warmPreflightCurrent?.guestConversion?.space : undefined
+  const conversionSpaceShort = conversionSpace && !conversionSpace.ok ? conversionSpace : null
   // #1173: a Windows release the node's virt-v2v does not know (Server 2025
   // on the stock 2.6.0 of PVE 9) gets no driver, the cutover skips its conversion.
   const conversionUnsupported = (() => {
@@ -1257,7 +1287,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
     if (warmSetupCurrent?.phase === 'error') {
       return (
         <>
-          <Typography variant="caption" color="error.main" sx={{ display: 'block', mt: 0.75 }}>
+          <Typography variant="caption" sx={{ color: 'error.main', display: 'block', mt: 0.75 }}>
             {t('inventoryPage.esxiMigration.warmSetupFailed', { error: warmSetupCurrent.error || '' })}
           </Typography>
           <NodeDownloadsHint downloads={WARM_NODE_DOWNLOADS} testId="mig-warm-downloads-hint" />
@@ -1294,8 +1324,8 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
     // The copy adapter's reachability belongs to the same go/no-go: a node
     // that cannot reach the source must not read "ready" next to the red field.
     const copyRow = pf.copy && !pf.loading ? pf.copy : null
-    const allOk = !nodeMissing && conversionMissing.length === 0 && !warmCopyUnreachable
-    // Something to install reads "Missing on"; a node complete that cannot reach the source reads "cannot run".
+    const allOk = !nodeMissing && conversionMissing.length === 0 && !conversionSpaceShort && !warmCopyUnreachable
+    // Something to install reads "Missing on"; a node complete that cannot reach the source, or has no room to convert, reads "cannot run".
     let warmPrereqTitleKey = 'inventoryPage.esxiMigration.warmPrereqTitleReady'
     if (!allOk) warmPrereqTitleKey = nodeMissing || conversionMissing.length > 0 ? 'inventoryPage.esxiMigration.warmPrereqTitle' : 'inventoryPage.esxiMigration.warmPrereqTitleBlocked'
     const libName = pf.libdir === OPENVDDK_DEFAULT_LIBDIR ? `OpenVDDK ${OPENVDDK_KIT.version}` : 'VDDK'
@@ -1304,12 +1334,12 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
       : t('inventoryPage.esxiMigration.warmPrereqRuntimeReady', { lib: libName })
     return (
       <Alert
-        severity={allOk ? 'success' : 'warning'}
+        severity={allOk && !guestSpace ? 'success' : 'warning'}
         sx={{ fontSize: 12, '& .MuiAlert-message': { width: '100%' } }}
-        icon={<i className={allOk ? 'ri-checkbox-circle-line' : 'ri-error-warning-line'} style={{ fontSize: 18 }} />}
+        icon={<i className={allOk && !guestSpace ? 'ri-checkbox-circle-line' : 'ri-error-warning-line'} style={{ fontSize: 18 }} />}
         data-testid="mig-warm-prereqs"
       >
-        <Typography variant="body2" fontWeight={600} sx={{ mb: 1 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
           {t(warmPrereqTitleKey, { node: migTargetNode })}
         </Typography>
         <Stack spacing={1.25}>
@@ -1351,11 +1381,13 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
               ? t('inventoryPage.esxiMigration.warmPrereqCopyReady', { address: copyRow.address, ports: Object.keys(copyRow.ports).join(', ') })
               : warmCopyRowDetail(copyRow),
           })}
-          {conversionChecked && conversionMissing.length === 0 && prereqRow({
+          {conversionChecked && conversionMissing.length === 0 && !conversionSpaceShort && prereqRow({
             testId: 'mig-convert-guest-ready',
             ok: true,
             label: t('inventoryPage.esxiMigration.warmPrereqConversion'),
-            detail: t('inventoryPage.esxiMigration.warmPrereqConversionReady'),
+            detail: conversionSpace?.ok
+              ? t('inventoryPage.esxiMigration.warmPrereqConversionReadySpace', conversionSpaceValues(conversionSpace))
+              : t('inventoryPage.esxiMigration.warmPrereqConversionReady'),
           })}
           {conversionMissing.length > 0 && prereqRow({
             testId: 'mig-convert-guest-missing',
@@ -1371,13 +1403,22 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
             }),
             below: convPrepCurrent?.error ? (
               <>
-                <Typography variant="caption" color="error.main" sx={{ display: 'block', mt: 0.5 }}>
+                <Typography variant="caption" sx={{ color: 'error.main', display: 'block', mt: 0.5 }}>
                   {t('inventoryPage.esxiMigration.convertGuestInstallFailed', { error: convPrepCurrent.error })}
                 </Typography>
                 <NodeDownloadsHint downloads={COLD_NODE_DOWNLOADS} testId="mig-convert-downloads-hint" />
               </>
             ) : undefined,
           })}
+          {conversionSpaceShort && prereqRow({
+            testId: 'mig-convert-guest-space',
+            ok: false,
+            label: t('inventoryPage.esxiMigration.warmPrereqSpace'),
+            detail: t('inventoryPage.esxiMigration.warmPrereqSpaceShort', conversionSpaceValues(conversionSpaceShort)),
+            hint: t('inventoryPage.esxiMigration.warmPrereqSpaceHint', { dir: conversionSpaceShort.dir }),
+            action: <RecheckButton onClick={() => setWarmPreflightRefresh(n => n + 1)} testId="mig-convert-guest-recheck" />,
+          })}
+          {guestSpace && <CheckLine row={guestSpace} />}
         </Stack>
         {nodeMissing && pf.kind !== 'nbd' && (
           <Link
@@ -1409,6 +1450,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
     if (migType === 'cold') return t('inventoryPage.esxiMigration.coldMigrationInfo')
     return t('inventoryPage.esxiMigration.sshfsBootMigrationInfo')
   }
+  const showMigrationInfo = migType !== 'cold' || esxiMigrateVm?.hostType === 'hyperv' || esxiMigrateVm?.hostType === 'nutanix' || isSourcePoweredOn(esxiMigrateVm?.status)
   // Warm go/no-go, at the bottom of the dialog (right above the launch button):
   // is the chosen target node provisioned with the VDDK runtime, can it convert
   // the guest? Mirrors the engine's planning-time preflight so a launch that
@@ -1431,7 +1473,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
            replaces the node alert entirely: nothing about the node is wrong,
            and offering to prepare it again would send the operator nowhere. */
         <Alert severity="error" sx={{ fontSize: 12, '& .MuiAlert-message': { width: '100%' } }} icon={<i className="ri-close-circle-line" style={{ fontSize: 18 }} />}>
-          <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+          <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
             {t('inventoryPage.esxiMigration.warmSourceTooOldTitle')}
           </Typography>
           <Typography variant="body2" sx={{ mb: 0.5 }}>
@@ -1677,7 +1719,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
   const renderIntegrityNote = (hostType: string | undefined) => migTargetConn && hostType !== 'xcpng' && (
     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75, px: 0.5 }} data-testid="migration-integrity-note">
       <Box component="i" className={integrity.enabled ? 'ri-shield-check-line' : 'ri-shield-line'} sx={{ fontSize: 16, mt: '1px', color: integrity.enabled ? 'success.main' : 'warning.main' }} />
-      <Typography variant="caption" color={integrity.enabled ? 'text.secondary' : 'warning.main'}>
+      <Typography variant="caption" sx={{ color: integrity.enabled ? 'text.secondary' : 'warning.main' }}>
         {t(integrityNoteKey, { seconds: integritySeconds })}
       </Typography>
     </Box>
@@ -1756,7 +1798,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
           </Alert>
         )}
         {el10Names.length > 0 && migCpuType === EL10_CPU_TYPE && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', px: 0.5 }} data-testid="mig-cpu-el10-preselected">
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', px: 0.5 }} data-testid="mig-cpu-el10-preselected">
             {t('inventoryPage.esxiMigration.cpuEl10Preselected', { names, target: EL10_CPU_TYPE })}
           </Typography>
         )}
@@ -1784,7 +1826,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
           <MenuItem key={model} value={model}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <i className="ri-cpu-line" style={{ fontSize: 14, opacity: 0.7 }} />
-              <Typography variant="body2" fontWeight={500}>{model}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 500 }}>{model}</Typography>
               {model === MIGRATION_CPU_TYPE_DEFAULT && (
                 <Typography variant="caption" sx={{ opacity: 0.5 }}>({t('inventoryPage.esxiMigration.cpuTypeDefault')})</Typography>
               )}
@@ -1825,20 +1867,25 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
 
   // Guest conversion at cutover (#1000), every warm source (ESXi, vCenter,
   // XCP-ng; single VM or batch). The default the "Cutover now" dialog opens
-  // with, and what an automatic cutover applies.
-  const renderConvertGuestSwitch = (hostType: string | undefined) => migType === 'warm' && (hostType === 'vmware' || hostType === 'vcenter' || hostType === 'xcpng') && (
-    <FormControlLabel
-      control={<Switch size="small" checked={migConvertGuest} onChange={(_, v) => setMigConvertGuest(v)} data-testid="mig-convert-guest" />}
-      label={
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-          <Typography variant="body2">{t('inventoryPage.esxiMigration.convertGuest')}</Typography>
-          <MuiTooltip title={t('inventoryPage.esxiMigration.convertGuestTooltip')} arrow placement="top" slotProps={tooltipSlotProps}>
-            <i className="ri-question-line" style={{ fontSize: 14, opacity: 0.6 }} />
-          </MuiTooltip>
-        </Box>
-      }
-    />
-  )
+  // with, and what an automatic cutover applies. On an offline migration from
+  // VMware (#1575) the same switch decides whether virt-v2v runs at all.
+  const renderConvertGuestSwitch = (hostType: string | undefined, windowsGuest: boolean) => {
+    const cold = coldConversionApplies(hostType, migType, windowsGuest)
+    if (!cold && !(migType === 'warm' && (hostType === 'vmware' || hostType === 'vcenter' || hostType === 'xcpng'))) return null
+    return (
+      <FormControlLabel
+        control={<Switch size="small" checked={migConvertGuest} onChange={(_, v) => setMigConvertGuest(v)} data-testid="mig-convert-guest" />}
+        label={
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            <Typography variant="body2">{t(cold ? 'inventoryPage.esxiMigration.convertGuestCold' : 'inventoryPage.esxiMigration.convertGuest')}</Typography>
+            <MuiTooltip title={t(cold ? 'inventoryPage.esxiMigration.convertGuestColdTooltip' : 'inventoryPage.esxiMigration.convertGuestTooltip')} arrow placement="top" slotProps={tooltipSlotProps}>
+              <i className="ri-question-line" style={{ fontSize: 14, opacity: 0.6 }} />
+            </MuiTooltip>
+          </Box>
+        }
+      />
+    )
+  }
 
   // Same shape as the CPU and memory sliders of the VM hardware tab: a label row
   // carrying the current value, then the slider itself. The explanation lives in
@@ -1860,7 +1907,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
         <MuiTooltip title={t('inventoryPage.esxiMigration.syncIntervalTooltip')} arrow placement="top" slotProps={tooltipSlotProps}>
           <i className="ri-question-line" style={{ fontSize: 14, opacity: 0.6 }} />
         </MuiTooltip>
-        <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }} data-testid="warm-sync-interval-value">
+        <Typography variant="body2" sx={{ fontWeight: 700, ml: 'auto' }} data-testid="warm-sync-interval-value">
           {formatSyncInterval(SYNC_INTERVAL_STEPS_SEC[syncIntervalIndex])}
         </Typography>
       </Box>
@@ -1879,7 +1926,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
         <MuiTooltip title={t(migManualCutover ? 'inventoryPage.esxiMigration.downtimeTargetTooltip' : 'inventoryPage.esxiMigration.downtimeBudgetTooltip')} arrow placement="top" slotProps={tooltipSlotProps}>
           <i className="ri-question-line" style={{ fontSize: 14, opacity: 0.6 }} />
         </MuiTooltip>
-        <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }}>
+        <Typography variant="body2" sx={{ fontWeight: 700, ml: 'auto' }}>
           {formatDowntimeBudget(Number(migDowntimeBudget) || DOWNTIME_BUDGET_DEFAULT_SEC)}
         </Typography>
       </Box>
@@ -2037,7 +2084,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
         <MuiTooltip title={t('inventoryPage.esxiMigration.bulkConcurrencyTooltip')} arrow placement="top" slotProps={tooltipSlotProps}>
           <i className="ri-question-line" style={{ fontSize: 14, opacity: 0.6 }} />
         </MuiTooltip>
-        <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }} data-testid="bulk-concurrency-value">
+        <Typography variant="body2" sx={{ fontWeight: 700, ml: 'auto' }} data-testid="bulk-concurrency-value">
           {t('inventoryPage.esxiMigration.bulkConcurrencyValue', { count: bulkConcurrency })}
         </Typography>
       </Box>
@@ -2055,7 +2102,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
           data-testid="bulk-concurrency-slider"
         />
       </Box>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }} data-testid="bulk-concurrency-limits">
+      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }} data-testid="bulk-concurrency-limits">
         {t('inventoryPage.esxiMigration.bulkConcurrencyLimits', { perNode: bulkTargetLimits.perNode, cluster: bulkTargetLimits.cluster })}
       </Typography>
     </Box>
@@ -2071,7 +2118,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
         <MuiTooltip title={t('inventoryPage.esxiMigration.nfcConcurrencyTooltip')} arrow placement="top" slotProps={tooltipSlotProps}>
           <i className="ri-question-line" style={{ fontSize: 14, opacity: 0.6 }} />
         </MuiTooltip>
-        <Typography variant="body2" fontWeight={700} sx={{ ml: 'auto' }}>
+        <Typography variant="body2" sx={{ fontWeight: 700, ml: 'auto' }}>
           {t('inventoryPage.esxiMigration.nfcConcurrencyValue', { count: migNfcConcurrency })}
         </Typography>
       </Box>
@@ -2249,7 +2296,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
         .then(r => r.json())
         .then(d => {
           if (stale) return
-          const reach = d?.data ? { problems: d.data.problems || [], unchecked: d.data.unchecked || [], errors: d.data.errors || [] } : null
+          const reach = d?.data ? { problems: d.data.problems || [], unchecked: d.data.unchecked || [], errors: d.data.errors || [], lowSpace: d.data.lowSpace || [], spaceUnknown: d.data.spaceUnknown || [] } : null
           setBulkColdResult({ key: bulkColdKey, reach })
         })
         .catch(() => { if (!stale) setBulkColdResult({ key: bulkColdKey, reach: null }) })
@@ -2257,6 +2304,8 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
     return () => { stale = true; clearTimeout(timer) }
   }, [bulkColdKey])
   const bulkColdReach = bulkColdState(bulkColdKey, bulkColdResult)
+  const bulkLowSpace = bulkColdReach.status === 'done' && !bulkColdSkipsV2v ? bulkColdReach.reach.lowSpace : []
+  const bulkSpaceUnknown = bulkColdReach.status === 'done' && !bulkColdSkipsV2v ? bulkColdReach.reach.spaceUnknown : []
   // Node of each selected VM: the copy-network placement on Auto once known,
   // else the round-robin. Shared by the launch, the space check and the projection.
   const bulkNodeOf = React.useCallback((vmid: string, idx: number, nodes: string[]) => {
@@ -2469,8 +2518,10 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
           // Warm only: the switch is hidden everywhere else, so the payload
           // is gated on the type too rather than trusting the UI state.
           ...warmCutoverPayload({ migType, manualCutover: migManualCutover, downtimeBudget: migDowntimeBudget, syncIntervalSec: migSyncIntervalSec, defaultSyncIntervalSec: sourceDefaultSyncIntervalSec }),
-          // Guest conversion default (#1000), warm VMware only like the switch.
+          // Guest conversion default (#1000), warm VMware only like the switch,
+          // and whether virt-v2v runs on an offline migration from VMware (#1575).
           ...(migType === 'warm' && (isVmwareSource || esxiMigrateVm?.hostType === 'xcpng') && { convertGuest: migConvertGuest }),
+          ...(coldConversionApplies(esxiMigrateVm?.hostType, migType, migWindowsGuest) && { convertGuest: migConvertGuest }),
           // Thick zeroing cap (roadmap#45); empty keeps the global default.
           ...(showZeroRateLimit && migZeroRateLimit.trim() !== '' && {
             zeroRateLimitMBps: Number(migZeroRateLimit.trim()),
@@ -2602,7 +2653,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
                       {/* Shared storage VMs — will be auto-migrated */}
                       {!nodeActionStorageLoading && isClusterNode && sharedVms.length > 0 && (
                         <Alert severity="success" icon={<i className="ri-upload-2-line" style={{ fontSize: 20 }} />}>
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {t('inventory.nodeActionSharedVms', { count: sharedVms.length })}
                           </Typography>
                           <NodeActionGuestList vms={sharedVms} />
@@ -2617,7 +2668,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
                       {/* Local storage VMs — cannot be migrated */}
                       {!nodeActionStorageLoading && localVms.length > 0 && (
                         <Alert severity={isClusterNode ? 'warning' : 'info'} icon={<i className={isClusterNode ? 'ri-hard-drive-2-line' : 'ri-computer-line'} style={{ fontSize: 20 }} />}>
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {isClusterNode
                               ? t('inventory.nodeActionLocalVms', { count: localVms.length })
                               : t('inventory.nodeActionRunningVms', { count: localVms.length })}
@@ -2691,19 +2742,19 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
                       {/* Failed VMs after migration attempt */}
                       {nodeActionFailedVms.length > 0 && (
                         <Alert severity="error" icon={<i className="ri-error-warning-line" style={{ fontSize: 20 }} />} data-testid="node-action-remaining">
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {t('inventory.nodeActionDrainPartial', { count: nodeActionFailedVms.length })}
                           </Typography>
                           <Typography variant="body2" sx={{ mt: 0.5, opacity: 0.85 }}>
-                            {t('inventory.nodeActionDrainPartialDesc', { action: nodeActionDialog?.action })}
+                            {t('inventory.nodeActionDrainPartialDesc', { action: nodeActionDialog?.action ?? '' })}
                           </Typography>
                           <NodeActionGuestList vms={nodeActionFailedVms.map(vm => ({ ...vm, status: 'running' }))} limit={nodeActionFailedVms.length} />
                           <Box
                             onClick={() => !nodeActionBusy && setNodeActionShutdownFailed(!nodeActionShutdownFailed)}
                               sx={{ mt: 1.5, display: 'flex', alignItems: 'center', gap: 1, cursor: nodeActionBusy ? 'default' : 'pointer' }}
                             >
-                              <Checkbox size="small" checked={nodeActionShutdownFailed} disabled={nodeActionBusy} sx={{ p: 0 }} inputProps={{ 'aria-label': t('inventory.nodeActionForceOption', { action: nodeActionDialog?.action }) }} />
-                              <Typography variant="body2">{t('inventory.nodeActionForceOption', { action: nodeActionDialog?.action })}</Typography>
+                              <Checkbox size="small" checked={nodeActionShutdownFailed} disabled={nodeActionBusy} sx={{ p: 0 }} slotProps={{ input: { 'aria-label': t('inventory.nodeActionForceOption', { action: nodeActionDialog?.action ?? '' }) } }} />
+                              <Typography variant="body2">{t('inventory.nodeActionForceOption', { action: nodeActionDialog?.action ?? '' })}</Typography>
                             </Box>
                           </Alert>
                         )}
@@ -3158,7 +3209,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
                     />
                     )
                   })}
-                  <Typography variant="caption" color="text.secondary">{t('inventory.lxcFeaturesHint')}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('inventory.lxcFeaturesHint')}</Typography>
                 </Stack>
               )
             })()}
@@ -3215,8 +3266,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
                         type="number"
                         label={t('inventory.displayMemory')}
                         helperText={t('inventory.displayMemoryHelper')}
-                        inputProps={{ min: 4, max: 512, step: 1 }}
-                        InputProps={{ endAdornment: <InputAdornment position="end">MB</InputAdornment> }}
+                        slotProps={{ htmlInput: { min: 4, max: 512, step: 1 }, input: { endAdornment: <InputAdornment position="end">MB</InputAdornment> } }}
                         value={memoryValue ?? 16}
                         onChange={(n) => setEditOptionValue(buildValue(vgaType, n, clipboard))}
                         fallback={16}
@@ -3233,7 +3283,7 @@ chmod 644 /etc/apt/sources.list.d/pve-no-subscription.sources`}</Box>
                           <MenuItem value="default">{t('inventory.displayClipboardDefault')}</MenuItem>
                           <MenuItem value="vnc">{t('inventory.displayClipboardVnc')}</MenuItem>
                         </Select>
-                        <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5 }}>
                           {t('inventory.displayClipboardHelper')}
                         </Typography>
                       </FormControl>
@@ -3625,7 +3675,7 @@ return
         </DialogTitle>
         <DialogContent>
           <Alert severity="error" sx={{ mt: 3, mb: 3 }}>
-            <Typography variant="body2" fontWeight={600}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>
               {t('common.warning')}
             </Typography>
             <Typography variant="body2" sx={{ mt: 0.5 }}>
@@ -3689,7 +3739,7 @@ return
         </DialogTitle>
         <DialogContent>
           <Alert severity="warning" sx={{ mb: 2 }}>
-            <Typography variant="body2" fontWeight={600}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>
               {t('templates.convertWarning')}
             </Typography>
           </Alert>
@@ -3739,7 +3789,7 @@ return
                 fontFamily: 'monospace',
                 fontSize: 14
               }}>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
                   {t('inventory.unlockHint')}
                 </Typography>
                 <code style={{
@@ -3797,10 +3847,10 @@ return
         </DialogTitle>
         <DialogContent>
           <Box sx={{ mb: 2 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>
               {t('common.node')}: <strong>{bulkActionDialog.node?.name}</strong>
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
               VMs: <strong>{bulkActionDialog.node?.vms ?? 0}</strong>
             </Typography>
           </Box>
@@ -3860,8 +3910,8 @@ return
               {/* Source VM info */}
               <Box sx={{ p: 2, borderRadius: 1.5, bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)', border: '1px solid', borderColor: 'divider' }}>
                 <Typography variant="subtitle2" sx={{ mb: 1, color: 'text.secondary', fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5 }}>{t('inventoryPage.esxiMigration.sourceVm')}</Typography>
-                <Typography variant="body1" fontWeight={600}>{esxiMigrateVm.name}</Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="body1" sx={{ fontWeight: 600 }}>{esxiMigrateVm.name}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {esxiMigrateVm.connName} — {esxiMigrateVm.cpu || '?'} vCPU · {esxiMigrateVm.memoryMB ? (esxiMigrateVm.memoryMB / 1024).toFixed(1) : '?'} GB RAM
                   {esxiMigrateVm.committed ? ` · ${(esxiMigrateVm.committed / 1073741824).toFixed(1)} GB disk` : ''}
                 </Typography>
@@ -3902,7 +3952,7 @@ return
                               <img src={isDarkRv ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} style={{ opacity: 0.8 }} />
                               <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 7, height: 7, borderRadius: '50%', bgcolor: opt?.status === 'online' ? 'success.main' : 'error.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                             </Box>
-                            <Typography variant="body2" fontWeight={500}>{isCluster ? `${node} (${conn.name})` : conn.name}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 500 }}>{isCluster ? `${node} (${conn.name})` : conn.name}</Typography>
                           </Box>
                         )
                       }}
@@ -3919,7 +3969,7 @@ return
                             <MenuItem key={`header-${conn.id}`} disabled sx={{ opacity: '1 !important', py: 0.5, minHeight: 32, bgcolor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }}>
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
                                 <i className="ri-server-fill" style={{ fontSize: 14, opacity: 0.8 }} />
-                                <Typography variant="caption" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 10, color: 'text.secondary' }}>
+                                <Typography variant="caption" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 10, color: 'text.secondary' }}>
                                   {conn.name}
                                 </Typography>
                                 <Chip size="small" label="Cluster" sx={{ height: 16, fontSize: 9, fontWeight: 600 }} />
@@ -3934,7 +3984,7 @@ return
                                     <img src={isDark ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} style={{ opacity: 0.8 }} />
                                     <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 7, height: 7, borderRadius: '50%', bgcolor: node.status === 'online' ? 'success.main' : 'error.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                                   </Box>
-                                  <Typography variant="body2" fontWeight={500}>{node.node}</Typography>
+                                  <Typography variant="body2" sx={{ fontWeight: 500 }}>{node.node}</Typography>
                                   {node.ip && <Typography variant="caption" sx={{ opacity: 0.6, ml: 'auto' }}>{node.ip}</Typography>}
                                 </Box>
                               </MenuItem>
@@ -3951,7 +4001,7 @@ return
                                     <img src={isDark ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} style={{ opacity: 0.8 }} />
                                     <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 7, height: 7, borderRadius: '50%', bgcolor: node.status === 'online' ? 'success.main' : 'error.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                                   </Box>
-                                  <Typography variant="body2" fontWeight={500}>{conn.name}</Typography>
+                                  <Typography variant="body2" sx={{ fontWeight: 500 }}>{conn.name}</Typography>
                                   {node.ip && <Typography variant="caption" sx={{ opacity: 0.6, ml: 'auto' }}>{node.ip}</Typography>}
                                 </Box>
                               </MenuItem>
@@ -3974,7 +4024,7 @@ return
                         return (
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             <i className="ri-hard-drive-2-line" style={{ fontSize: 14, opacity: 0.7 }} />
-                            <Typography variant="body2" fontWeight={500}>{s.storage}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: 500 }}>{s.storage}</Typography>
                             <Typography variant="caption" sx={{ opacity: 0.5 }}>({s.type})</Typography>
                           </Box>
                         )
@@ -3986,7 +4036,7 @@ return
                           <MenuItem key={s.storage} value={s.storage}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
                               <i className="ri-hard-drive-2-line" style={{ fontSize: 14, opacity: 0.7 }} />
-                              <Typography variant="body2" fontWeight={500}>{s.storage}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 500 }}>{s.storage}</Typography>
                               <Typography variant="caption" sx={{ opacity: 0.5 }}>({s.type})</Typography>
                               <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 100 }}>
                                 <Box sx={{ flex: 1, height: 4, bgcolor: 'action.hover', borderRadius: 0, overflow: 'hidden' }}>
@@ -4016,7 +4066,7 @@ return
                           return (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                               <i className="ri-router-line" style={{ fontSize: 14, opacity: 0.7 }} />
-                              <Typography variant="body2" fontWeight={500}>{b.iface}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 500 }}>{b.iface}</Typography>
                               {b.comments && <Typography variant="caption" sx={{ opacity: 0.5 }}>({b.comments})</Typography>}
                             </Box>
                           )
@@ -4026,7 +4076,7 @@ return
                           <MenuItem key={b.iface} value={b.iface}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
                               <i className="ri-router-line" style={{ fontSize: 14, opacity: 0.7 }} />
-                              <Typography variant="body2" fontWeight={500}>{b.iface}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 500 }}>{b.iface}</Typography>
                               {b.comments && <Typography variant="caption" sx={{ opacity: 0.5 }}>({b.comments})</Typography>}
                               {b.cidr && <Typography variant="caption" sx={{ opacity: 0.5, ml: 'auto' }}>{b.cidr}</Typography>}
                             </Box>
@@ -4042,7 +4092,7 @@ return
                       value={canEditVlan ? migVlanTag : ''}
                       disabled={!canEditVlan}
                       onChange={e => setMigVlanTag(e.target.value.replaceAll(/[^0-9]/g, ''))}
-                      inputProps={{ min: 1, max: 4094, inputMode: 'numeric' }}
+                      slotProps={{ htmlInput: { min: 1, max: 4094, inputMode: 'numeric' } }}
                       error={migVlanTag !== '' && (Number(migVlanTag) < 1 || Number(migVlanTag) > 4094)}
                       helperText={!canEditVlan ? t('hardware.nicVlanPermissionRequired') : migVlanTag !== '' && (Number(migVlanTag) < 1 || Number(migVlanTag) > 4094)
                         ? t('inventoryPage.esxiMigration.vlanTagInvalid')
@@ -4058,7 +4108,15 @@ return
                     value={migTargetVmid}
                     onChange={e => setMigTargetVmid(e.target.value)}
                     disabled={!migTargetConn}
-                    inputProps={{ min: 100, max: 999999999 }}
+                    slotProps={{ htmlInput: { min: 100, max: 999999999 }, input: {
+                      endAdornment: migTargetVmidStatus === 'checking' ? (
+                        <CircularProgress size={14} />
+                      ) : migTargetVmidStatus === 'available' ? (
+                        <i className="ri-checkbox-circle-fill" style={{ fontSize: 16, color: 'var(--mui-palette-success-main)' }} />
+                      ) : migTargetVmidStatus === 'taken' || migTargetVmidStatus === 'invalid' ? (
+                        <i className="ri-error-warning-fill" style={{ fontSize: 16, color: 'var(--mui-palette-error-main)' }} />
+                      ) : undefined,
+                    } }}
                     helperText={
                       migTargetVmidStatus === 'available' ? t('inventoryPage.esxiMigration.targetVmidAvailable') :
                       migTargetVmidStatus === 'taken' ? t('inventoryPage.esxiMigration.targetVmidTaken') :
@@ -4068,15 +4126,6 @@ return
                     }
                     error={migTargetVmidStatus === 'taken' || migTargetVmidStatus === 'invalid'}
                     color={migTargetVmidStatus === 'available' ? 'success' : undefined}
-                    InputProps={{
-                      endAdornment: migTargetVmidStatus === 'checking' ? (
-                        <CircularProgress size={14} />
-                      ) : migTargetVmidStatus === 'available' ? (
-                        <i className="ri-checkbox-circle-fill" style={{ fontSize: 16, color: 'var(--mui-palette-success-main)' }} />
-                      ) : migTargetVmidStatus === 'taken' || migTargetVmidStatus === 'invalid' ? (
-                        <i className="ri-error-warning-fill" style={{ fontSize: 16, color: 'var(--mui-palette-error-main)' }} />
-                      ) : undefined,
-                    }}
                   />
                   {/* What the chosen node still needs for a warm run, or that it
                       is ready: it speaks of the target, so it sits with it. */}
@@ -4124,7 +4173,7 @@ return
                             }}
                           >
                             <i className={opt.icon} style={{ fontSize: 16, color: migType === opt.value ? theme.palette[opt.color.split('.')[0] as 'info' | 'success' | 'warning'].main : undefined, opacity: migType === opt.value ? 1 : 0.6 }} />
-                            <Typography variant="body2" fontWeight={migType === opt.value ? 700 : 500} fontSize={12} noWrap>
+                            <Typography variant="body2" sx={{ fontWeight: migType === opt.value ? 700 : 500, fontSize: 12 }} noWrap>
                               {t(`inventoryPage.esxiMigration.${opt.labelKey}`)}
                             </Typography>
                           </Box>
@@ -4198,7 +4247,7 @@ return
                       the launch (the fallback is lossless, just not low-downtime). */}
                   {migType === 'warm' && warmCbtFallbackCause && (
                     <Alert severity="warning" sx={{ fontSize: 12, '& .MuiAlert-message': { width: '100%' } }} icon={<i className="ri-error-warning-line" style={{ fontSize: 18 }} />}>
-                      <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                         {t('inventoryPage.esxiMigration.warmCbtFallbackTitle')}
                       </Typography>
                       <Typography variant="body2" sx={{ mb: 0.5 }}>
@@ -4239,9 +4288,9 @@ return
                   {(() => {
                     const isV2vVcenter = (esxiMigrateVm?.hostType === 'vcenter' && migType !== 'warm') || esxiMigrateVm?.hostType === 'hyperv' || esxiMigrateVm?.hostType === 'nutanix'
                     const isWindowsGuest = !!esxiMigrateVm?.guestOS?.toLowerCase().includes('win')
-                    const isDirectEsxiWinCold = !isV2vVcenter && isWindowsGuest && migType === 'cold'
-                    return (isV2vVcenter || isDirectEsxiWinCold) && vcenterPreflight?.checked
-                  })() && (() => {
+                    const isDirectEsxiWinCold = !isV2vVcenter && isWindowsGuest && migType === 'cold' && !coldSkipsV2v
+                    return (isV2vVcenter || isDirectEsxiWinCold) && !coldSkipsV2v && vcenterPreflight?.checked
+                  })() && vcenterPreflight && (() => {
                     const isWindowsGuest = !!esxiMigrateVm?.guestOS?.toLowerCase().includes('win')
                     // Describe the scope of the preflight check so the user understands
                     // that the dep status is aggregated across ALL nodes the batch
@@ -4250,7 +4299,6 @@ return
                     const checkedNodes = isAuto
                       ? migNodeOptions.filter((o: any) => o.connId === migTargetConn && o.status === 'online').length
                       : 1
-                    const scopeLabel = isAuto ? `all ${checkedNodes} online nodes of the cluster` : 'the target node'
                     // Split the dep list into "apt-installable" (what the Install button
                     // covers) and "manual" (virtio-win — a proprietary Red Hat ISO not
                     // packaged in Debian repos, the user must fetch it themselves). The
@@ -4269,13 +4317,8 @@ return
                     const missingApt = aptChecklist.some(d => !d.installed)
                     const allAptOk = !missingApt
                     const allOk = allAptOk && (!virtioWinRequired || !virtioWinMissing)
-                    if (allOk) {
-                      return (
-                        <Alert severity="success" sx={{ fontSize: 12 }} icon={<i className="ri-checkbox-circle-line" style={{ fontSize: 18 }} />}>
-                          All virt-v2v dependencies are installed on {scopeLabel}.
-                        </Alert>
-                      )
-                    }
+                    // All there: one line of the checks panel below.
+                    if (allOk) return null
                     // Build the full checklist for display (apt + virtio-win info line).
                     const checklist: { label: string; installed: boolean; required: boolean; note?: string; manual?: boolean }[] = [
                       ...aptChecklist,
@@ -4289,7 +4332,7 @@ return
                         sx={{ fontSize: 12, '& .MuiAlert-message': { width: '100%' } }}
                         icon={<i className="ri-tools-line" style={{ fontSize: 18 }} />}
                       >
-                        <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                           {isAuto
                             ? `At least one node in the cluster is missing required migration tools (checked ${checkedNodes} online nodes)`
                             : 'Target node is missing required migration tools'}
@@ -4352,7 +4395,7 @@ return
                           Start Migration button is not blocked on this. */}
                       {virtioWinMissing && virtioWinRequired && (
                         <Alert severity="info" sx={{ fontSize: 11, mt: 1, '& .MuiAlert-message': { width: '100%' } }} icon={<i className="ri-windows-line" style={{ fontSize: 18 }} />}>
-                          <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                             virtio-win ISO (Windows guest detected)
                           </Typography>
                           <Typography variant="body2" sx={{ mb: 1, fontSize: 11 }}>
@@ -4364,7 +4407,7 @@ return
                                 <Typography variant="caption" sx={{ fontSize: 10 }}>
                                   Downloading virtio-win.iso… {(virtioWinProgress.sizeBytes / 1048576).toFixed(0)} MB
                                 </Typography>
-                                <Typography variant="caption" fontWeight={700} sx={{ fontSize: 10 }}>
+                                <Typography variant="caption" sx={{ fontWeight: 700, fontSize: 10 }}>
                                   {virtioWinProgress.percent}%
                                 </Typography>
                               </Box>
@@ -4387,10 +4430,10 @@ return
                     )
                   })()}
 
-                  <ColdSourceReachAlert state={coldSourceCurrent} node={migTargetNode} />
+                  {(migType !== 'warm' || !isVmwareSource) && <MigrationChecksPanel rows={[v2vToolsRow, coldSourceRow(t, coldSourceCurrent, migTargetNode), guestSpace]} />}
 
                   {migType === 'cold' && (esxiMigrateVm?.hostType === 'vcenter' || esxiMigrateVm?.hostType === 'hyperv' || esxiMigrateVm?.hostType === 'nutanix' || esxiMigrateVm?.hostType === 'vmware')
-                    && vcenterPreflight?.checked && renderColdUnsupportedWindows(esxiMigrateVm?.guestOS)}
+                    && vcenterPreflight?.checked && !coldSkipsV2v && renderColdUnsupportedWindows(esxiMigrateVm?.guestOS)}
 
                   {/* Defensive: when virt-v2v is required but preflight returned no
                       tempStorages at all (degenerate node layout where even /tmp has
@@ -4401,13 +4444,13 @@ return
                   {(() => {
                     const isV2vVcenter = (esxiMigrateVm?.hostType === 'vcenter' && migType !== 'warm') || esxiMigrateVm?.hostType === 'hyperv' || esxiMigrateVm?.hostType === 'nutanix'
                     const isWindowsGuest = !!esxiMigrateVm?.guestOS?.toLowerCase().includes('win')
-                    const isDirectEsxiWinCold = !isV2vVcenter && isWindowsGuest && migType === 'cold'
+                    const isDirectEsxiWinCold = !isV2vVcenter && isWindowsGuest && migType === 'cold' && !coldSkipsV2v
                     const needsV2vDeps = isV2vVcenter || isDirectEsxiWinCold
                     const noTempStorage = !vcenterPreflight?.tempStorages || vcenterPreflight.tempStorages.length === 0
                     if (!(needsV2vDeps && vcenterPreflight?.checked && noTempStorage)) return null
                     return (
                       <Alert severity="warning" sx={{ fontSize: 12 }} icon={<i className="ri-error-warning-line" style={{ fontSize: 18 }} />}>
-                        <Typography variant="body2" fontWeight={600}>No usable temporary storage detected on the target node</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>No usable temporary storage detected on the target node</Typography>
                         <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>
                           virt-v2v needs at least 1 GiB free on a non-tmpfs mount point to stage the converted disk. Free up space on /tmp or mount a data volume on the node, then reopen this dialog to re-run the preflight.
                         </Typography>
@@ -4560,7 +4603,7 @@ return
 
                   {/* Post-migration qcow2 conversion (#595) — thick LVM targets only */}
                   {renderAutomaticCutoverSwitch()}
-                  {renderConvertGuestSwitch(esxiMigrateVm?.hostType)}
+                  {renderConvertGuestSwitch(esxiMigrateVm?.hostType, migWindowsGuest)}
                   {renderConvertGuestReadiness()}
                   {renderDowntimeBudgetField()}
                   {renderSyncIntervalField()}
@@ -4600,13 +4643,13 @@ return
                 </Alert>
               )}
 
-              {/* Info banner */}
-              <Box sx={{ p: 1.5, borderRadius: 1, bgcolor: theme.palette.mode === 'dark' ? 'rgba(var(--mui-palette-primary-mainChannel) / 0.08)' : 'rgba(var(--mui-palette-primary-mainChannel) / 0.06)', border: '1px solid', borderColor: 'primary.main', borderOpacity: 0.2, display: 'flex', alignItems: 'center', gap: 1 }}>
+              {/* Info banner. An offline migration only reminds to power the VM off: nothing to say once it is. */}
+              {showMigrationInfo && <Box data-testid="mig-info-banner" sx={{ p: 1.5, borderRadius: 1, bgcolor: theme.palette.mode === 'dark' ? 'rgba(var(--mui-palette-primary-mainChannel) / 0.08)' : 'rgba(var(--mui-palette-primary-mainChannel) / 0.06)', border: '1px solid', borderColor: 'primary.main', borderOpacity: 0.2, display: 'flex', alignItems: 'center', gap: 1 }}>
                 <i className="ri-information-line" style={{ fontSize: 18, color: theme.palette.primary.main }} />
                 <Typography variant="caption" color="primary">
                   {migrationInfoText()}
                 </Typography>
-              </Box>
+              </Box>}
             </Stack>
           )}
 
@@ -4641,7 +4684,7 @@ return
                   {migType === 'warm' && reviewSpacePending && (
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }} data-testid="review-disks-space-pending">
                       <CircularProgress size={12} />
-                      <Typography variant="caption" color="text.secondary">{t('inventoryPage.esxiMigration.reviewDiskSpaceChecking')}</Typography>
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('inventoryPage.esxiMigration.reviewDiskSpaceChecking')}</Typography>
                     </Box>
                   )}
                   {migType === 'warm' && reviewSpaceShort.map(space => (
@@ -4770,25 +4813,25 @@ return
                     sx={{ fontWeight: 600 }}
                   />
                 )}
-                {migJob.targetVmid && <Typography variant="caption" color="text.secondary">{t('inventoryPage.esxiMigration.targetVmid')}: {migJob.targetVmid}</Typography>}
+                {migJob.targetVmid && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('inventoryPage.esxiMigration.targetVmid')}: {migJob.targetVmid}</Typography>}
               </Box>
 
               {/* Progress bar */}
               {!['completed', 'failed', 'cancelled'].includes(migJob.status) && (
                 <Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-                    <Typography variant="caption" color="text.secondary">{t('inventoryPage.esxiMigration.progress')}</Typography>
-                    <Typography variant="caption" fontWeight={700}>{migJob.progress || 0}%</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('inventoryPage.esxiMigration.progress')}</Typography>
+                    <Typography variant="caption" sx={{ fontWeight: 700 }}>{migJob.progress || 0}%</Typography>
                   </Box>
                   <LinearProgress variant="determinate" value={migJob.progress || 0} sx={{ height: 6, borderRadius: 3 }} />
                   {migJob.transferSpeed && (
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 0.5 }}>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                         {migJob.bytesTransferred ? `${(Number(migJob.bytesTransferred) / 1073741824).toFixed(1)} GB` : '0 GB'}
                         {migJob.totalBytes ? ` / ${(Number(migJob.totalBytes) / 1073741824).toFixed(1)} GB` : ''}
                       </Typography>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                        <Typography variant="caption" color="text.secondary">{migJob.transferSpeed}</Typography>
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{migJob.transferSpeed}</Typography>
                         {/* The copy rate cap is changed right where its effect shows. */}
                         <CopyRateButton job={migJob} variant="icon" />
                       </Box>
@@ -4857,7 +4900,7 @@ return
                   const isWindowsGuest = !!esxiMigrateVm?.guestOS?.toLowerCase().includes('win')
                   // Direct-ESXi Windows Cold is auto-routed through virt-v2v by the API
                   // for automatic driver injection, so we gate on the same deps as vCenter.
-                  const isDirectEsxiWinCold = !isV2vVcenter && isWindowsGuest && migType === 'cold'
+                  const isDirectEsxiWinCold = !isV2vVcenter && isWindowsGuest && migType === 'cold' && !coldSkipsV2v
                   const needsV2vDeps = isV2vVcenter || isDirectEsxiWinCold
                   // vSAN source: tested HERE, above the needsV2vDeps branch, because that
                   // branch returns false on its own and used to swallow the check for the
@@ -4876,17 +4919,12 @@ return
                   // The node cannot reach the address the disks are downloaded from,
                   // or the check is still running for this target.
                   if (coldSourceBlocksLaunch(coldSourceCurrent)) return true
+                  // The conversion would refuse the guest once its disks are copied.
+                  if (migType === 'cold' && guestSystemDrive?.room === 'low') return true
                   if (needsV2vDeps) {
                     if (!vcenterPreflight?.checked) return false // preflight not run yet, don't pre-gate
-                    if (!vcenterPreflight.virtV2vInstalled) return true
-                    if (!vcenterPreflight.nbdkitInstalled) return true
-                    if (!vcenterPreflight.nbdcopyInstalled) return true
-                    if (!vcenterPreflight.guestfsToolsInstalled) return true
-                    if (!vcenterPreflight.ovmfInstalled) return true
-                    if (!vcenterPreflight.ntfsCompressionPluginInstalled) return true
-                    // virtio-win is required for Windows guests — without it the
-                    // VM will likely BSOD with INACCESSIBLE_BOOT_DEVICE.
-                    if (isWindowsGuest && !vcenterPreflight.virtioWinInstalled) return true
+                    // The packages only matter when virt-v2v runs (#1575).
+                    if (!coldSkipsV2v && v2vDepsMissing(vcenterPreflight, isWindowsGuest)) return true
                     // Temp storage room: the source download always lands there, the
                     // converted image only when the target is block storage, since #292
                     // writes it straight onto a file-based target. requiredTempBytes owns
@@ -4923,6 +4961,8 @@ return
                   // Guest conversion asked for at cutover but the node cannot do it: install
                   // what is missing or switch the conversion off, never a silent fallback.
                   if (migType === 'warm' && conversionMissing.length > 0) return true
+                  // Nor when the node has no room to convert it: free it up and check again.
+                  if (conversionSpaceShort) return true
                   // Warm: the selected storage cannot hold the source disks (or could not be read).
                   if (migType === 'warm' && warmSpaceShort) return true
                   // Review step (#317 lot 2): a kept disk on a file-based storage, or a
@@ -5066,7 +5106,7 @@ return
                   >
                     <i className={listOpen ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 16, opacity: 0.5 }} />
                     <Typography variant="subtitle2" sx={{ color: 'text.secondary', fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5 }}>{t('inventoryPage.esxiMigration.selectedVms')}</Typography>
-                    <Typography variant="body2" fontSize={12} fontWeight={600}>
+                    <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 600 }}>
                       {t('inventoryPage.esxiMigration.selectedVmsSummary', { count: selectedVms.length, running: power.running, stopped: power.stopped })}
                     </Typography>
                   </Box>
@@ -5098,7 +5138,7 @@ return
                                 }}
                               />
                             </Box>
-                            <Typography variant="body2" fontSize={12} fontWeight={600}>{vm.name || vm.vmid}</Typography>
+                            <Typography variant="body2" sx={{ fontSize: 12, fontWeight: 600 }}>{vm.name || vm.vmid}</Typography>
                           </Box>
                         )
                       })}
@@ -5163,7 +5203,7 @@ return
                           if (node === '__auto__') return (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                               <i className="ri-equalizer-line" style={{ fontSize: 14, color: theme.palette.primary.main }} />
-                              <Typography variant="body2" fontWeight={500}>
+                              <Typography variant="body2" sx={{ fontWeight: 500 }}>
                                 {t('inventoryPage.esxiMigration.autoDistribute')} — {conn.name}
                               </Typography>
                             </Box>
@@ -5174,7 +5214,7 @@ return
                                 <img src={isDarkRv ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} style={{ opacity: 0.8 }} />
                                 <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 7, height: 7, borderRadius: '50%', bgcolor: opt?.status === 'online' ? 'success.main' : 'error.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                               </Box>
-                              <Typography variant="body2" fontWeight={500}>{isCluster ? `${node} (${conn.name})` : conn.name}</Typography>
+                              <Typography variant="body2" sx={{ fontWeight: 500 }}>{isCluster ? `${node} (${conn.name})` : conn.name}</Typography>
                             </Box>
                           )
                         }}
@@ -5190,7 +5230,7 @@ return
                               <MenuItem key={`header-${conn.id}`} disabled sx={{ opacity: '1 !important', py: 0.5, minHeight: 32, bgcolor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }}>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
                                   <i className="ri-server-fill" style={{ fontSize: 14, opacity: 0.8 }} />
-                                  <Typography variant="caption" fontWeight={700} sx={{ textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 10, color: 'text.secondary' }}>
+                                  <Typography variant="caption" sx={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 10, color: 'text.secondary' }}>
                                     {conn.name}
                                   </Typography>
                                   <Chip size="small" label="Cluster" sx={{ height: 16, fontSize: 9, fontWeight: 600 }} />
@@ -5207,10 +5247,10 @@ return
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
                                   <i className="ri-equalizer-line" style={{ fontSize: 16, color: theme.palette.primary.main, width: 14 }} />
                                   <Box>
-                                    <Typography variant="body2" fontWeight={600} fontSize={13}>
+                                    <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 13 }}>
                                       {t('inventoryPage.esxiMigration.autoDistribute')}
                                     </Typography>
-                                    <Typography variant="caption" color="text.secondary" fontSize={10}>
+                                    <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: 10 }}>
                                       {t('inventoryPage.esxiMigration.autoDistributeDesc')}
                                     </Typography>
                                   </Box>
@@ -5225,7 +5265,7 @@ return
                                       <img src={isDark ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} style={{ opacity: 0.8 }} />
                                       <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 7, height: 7, borderRadius: '50%', bgcolor: node.status === 'online' ? 'success.main' : 'error.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                                     </Box>
-                                    <Typography variant="body2" fontWeight={500}>{node.node}</Typography>
+                                    <Typography variant="body2" sx={{ fontWeight: 500 }}>{node.node}</Typography>
                                     {node.ip && <Typography variant="caption" sx={{ opacity: 0.6, ml: 'auto' }}>{node.ip}</Typography>}
                                   </Box>
                                 </MenuItem>
@@ -5241,7 +5281,7 @@ return
                                       <img src={isDark ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={14} height={14} style={{ opacity: 0.8 }} />
                                       <Box sx={{ position: 'absolute', bottom: -2, right: -2, width: 7, height: 7, borderRadius: '50%', bgcolor: node.status === 'online' ? 'success.main' : 'error.main', border: '1.5px solid', borderColor: 'background.paper' }} />
                                     </Box>
-                                    <Typography variant="body2" fontWeight={500}>{conn.name}</Typography>
+                                    <Typography variant="body2" sx={{ fontWeight: 500 }}>{conn.name}</Typography>
                                     {node.ip && <Typography variant="caption" sx={{ opacity: 0.6, ml: 'auto' }}>{node.ip}</Typography>}
                                   </Box>
                                 </MenuItem>
@@ -5266,7 +5306,7 @@ return
                               return (
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                   <i className="ri-hard-drive-2-line" style={{ fontSize: 14, opacity: 0.7 }} />
-                                  <Typography variant="body2" fontWeight={500}>{s.storage}</Typography>
+                                  <Typography variant="body2" sx={{ fontWeight: 500 }}>{s.storage}</Typography>
                                   <Typography variant="caption" sx={{ opacity: 0.5 }}>({s.type})</Typography>
                                 </Box>
                               )
@@ -5278,7 +5318,7 @@ return
                                 <MenuItem key={s.storage} value={s.storage}>
                                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
                                     <i className="ri-hard-drive-2-line" style={{ fontSize: 14, opacity: 0.7 }} />
-                                    <Typography variant="body2" fontWeight={500}>{s.storage}</Typography>
+                                    <Typography variant="body2" sx={{ fontWeight: 500 }}>{s.storage}</Typography>
                                     <Typography variant="caption" sx={{ opacity: 0.5 }}>({s.type})</Typography>
                                     <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 100 }}>
                                       <Box sx={{ flex: 1, height: 4, bgcolor: 'action.hover', borderRadius: 0, overflow: 'hidden' }}>
@@ -5294,7 +5334,7 @@ return
                             })}
                           </Select>
                           {migStorageHelper}
-                          {migTargetNode === '__auto__' && <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, ml: 1.5 }}>{t('inventoryPage.esxiMigration.sharedStorageHint')}</Typography>}
+                          {migTargetNode === '__auto__' && <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5, ml: 1.5 }}>{t('inventoryPage.esxiMigration.sharedStorageHint')}</Typography>}
                         </FormControl>
                         {warmStorageBlocked && (
                           <Alert severity="error" sx={{ fontSize: 12 }} icon={<i className="ri-error-warning-line" style={{ fontSize: 18 }} />}>
@@ -5314,7 +5354,7 @@ return
                                 return (
                                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                     <i className="ri-router-line" style={{ fontSize: 14, opacity: 0.7 }} />
-                                    <Typography variant="body2" fontWeight={500}>{b.iface}</Typography>
+                                    <Typography variant="body2" sx={{ fontWeight: 500 }}>{b.iface}</Typography>
                                     {b.comments && <Typography variant="caption" sx={{ opacity: 0.5 }}>({b.comments})</Typography>}
                                   </Box>
                                 )
@@ -5324,7 +5364,7 @@ return
                                 <MenuItem key={b.iface} value={b.iface}>
                                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
                                     <i className="ri-router-line" style={{ fontSize: 14, opacity: 0.7 }} />
-                                    <Typography variant="body2" fontWeight={500}>{b.iface}</Typography>
+                                    <Typography variant="body2" sx={{ fontWeight: 500 }}>{b.iface}</Typography>
                                     {b.comments && <Typography variant="caption" sx={{ opacity: 0.5 }}>({b.comments})</Typography>}
                                     {b.cidr && <Typography variant="caption" sx={{ opacity: 0.5, ml: 'auto' }}>{b.cidr}</Typography>}
                                   </Box>
@@ -5340,7 +5380,7 @@ return
                             value={canEditVlan ? migVlanTag : ''}
                             disabled={!canEditVlan}
                             onChange={e => setMigVlanTag(e.target.value.replaceAll(/[^0-9]/g, ''))}
-                            inputProps={{ min: 1, max: 4094, inputMode: 'numeric' }}
+                            slotProps={{ htmlInput: { min: 1, max: 4094, inputMode: 'numeric' } }}
                             error={migVlanTag !== '' && (Number(migVlanTag) < 1 || Number(migVlanTag) > 4094)}
                             helperText={!canEditVlan ? t('hardware.nicVlanPermissionRequired') : migVlanTag !== '' && (Number(migVlanTag) < 1 || Number(migVlanTag) > 4094)
                               ? t('inventoryPage.esxiMigration.vlanTagInvalid')
@@ -5406,7 +5446,7 @@ return
                           }}
                         >
                           <i className={opt.icon} style={{ fontSize: 16, color: migType === opt.value ? theme.palette[opt.color.split('.')[0] as 'info' | 'success' | 'warning'].main : undefined, opacity: migType === opt.value ? 1 : 0.6 }} />
-                          <Typography variant="body2" fontWeight={migType === opt.value ? 700 : 500} fontSize={12} noWrap>
+                          <Typography variant="body2" sx={{ fontWeight: migType === opt.value ? 700 : 500, fontSize: 12 }} noWrap>
                             {t(`inventoryPage.esxiMigration.${opt.labelKey}`)}
                           </Typography>
                         </Box>
@@ -5447,7 +5487,7 @@ return
                   </Alert>
                 )}
 
-                {(bulkMigHostInfo?.hostType === 'vcenter' || bulkMigHostInfo?.hostType === 'hyperv' || bulkMigHostInfo?.hostType === 'nutanix') && migType !== 'warm' && vcenterPreflight?.checked
+                {(bulkMigHostInfo?.hostType === 'vcenter' || bulkMigHostInfo?.hostType === 'hyperv' || bulkMigHostInfo?.hostType === 'nutanix') && migType !== 'warm' && vcenterPreflight?.checked && !bulkColdSkipsV2v
                   && renderColdUnsupportedWindows((bulkMigHostInfo?.vms || [])
                     .filter((vm: any) => bulkMigSelected.has(vm.vmid))
                     .map((vm: any) => String(vm.guest_OS || vm.guestOS || ''))
@@ -5458,12 +5498,11 @@ return
                     covers apt-installable deps (virt-v2v / nbdkit / libnbd-bin),
                     virtio-win is a separate manual step surfaced via instructions
                     below and does NOT block the Start Migration button. */}
-                {(bulkMigHostInfo?.hostType === 'vcenter' || bulkMigHostInfo?.hostType === 'hyperv' || bulkMigHostInfo?.hostType === 'nutanix') && migType !== 'warm' && vcenterPreflight?.checked && (() => {
+                {(bulkMigHostInfo?.hostType === 'vcenter' || bulkMigHostInfo?.hostType === 'hyperv' || bulkMigHostInfo?.hostType === 'nutanix') && migType !== 'warm' && vcenterPreflight?.checked && !bulkColdSkipsV2v && (() => {
                   const isAutoBulk = migTargetNode === '__auto__'
                   const checkedNodesBulk = isAutoBulk
                     ? migNodeOptions.filter((o: any) => o.connId === migTargetConn && o.status === 'online').length
                     : 1
-                  const scopeLabelBulk = isAutoBulk ? `all ${checkedNodesBulk} online nodes of the cluster` : 'the target node'
                   // Detect whether the user has any Windows VMs in the selected
                   // batch by looking at the Guest OS string each hypervisor
                   // reports (same field shown in the "Guest OS" table column).
@@ -5495,11 +5534,7 @@ return
                     ]
                     : aptChecklistBulk
                   if (!missingAptBulk && !virtioWinMissingBulk) {
-                    return (
-                      <Alert severity="success" sx={{ fontSize: 12 }} icon={<i className="ri-checkbox-circle-line" style={{ fontSize: 18 }} />}>
-                        All virt-v2v dependencies are installed on {scopeLabelBulk}.
-                      </Alert>
-                    )
+                    return <MigrationChecksPanel rows={[toolsReadyRow(t, migTargetNode, isAutoBulk ? checkedNodesBulk : null)]} />
                   }
                   return (
                     <>
@@ -5509,7 +5544,7 @@ return
                       sx={{ fontSize: 12, '& .MuiAlert-message': { width: '100%' } }}
                       icon={<i className="ri-tools-line" style={{ fontSize: 18 }} />}
                     >
-                      <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                         {isAutoBulk
                           ? `At least one node in the cluster is missing required migration tools (checked ${checkedNodesBulk} online nodes)`
                           : 'Target node is missing required migration tools'}
@@ -5558,7 +5593,7 @@ return
                       }).length
                       return (
                         <Alert severity="info" sx={{ fontSize: 11, mt: 1, '& .MuiAlert-message': { width: '100%' } }} icon={<i className="ri-windows-line" style={{ fontSize: 18 }} />}>
-                          <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                             virtio-win ISO ({windowsCount} Windows VM{windowsCount === 1 ? '' : 's'} in the batch)
                           </Typography>
                           <Typography variant="body2" sx={{ mb: 1, fontSize: 11 }}>
@@ -5570,7 +5605,7 @@ return
                                 <Typography variant="caption" sx={{ fontSize: 10 }}>
                                   Downloading virtio-win.iso… {(virtioWinProgress.sizeBytes / 1048576).toFixed(0)} MB
                                 </Typography>
-                                <Typography variant="caption" fontWeight={700} sx={{ fontSize: 10 }}>
+                                <Typography variant="caption" sx={{ fontWeight: 700, fontSize: 10 }}>
                                   {virtioWinProgress.percent}%
                                 </Typography>
                               </Box>
@@ -5686,7 +5721,7 @@ return
 
                 {renderBulkConcurrencyField()}
                 {renderAutomaticCutoverSwitch()}
-                {renderConvertGuestSwitch(bulkMigHostInfo?.hostType)}
+                {renderConvertGuestSwitch(bulkMigHostInfo?.hostType, bulkWindowsGuest)}
                 {renderDowntimeBudgetField()}
                 {renderSyncIntervalField()}
                 {renderCopyRateFields(true)}
@@ -5755,12 +5790,12 @@ return
               </>
             )}
 
-            {bulkMigJobs.length === 0 && migType === 'warm' && <BulkWarmReadinessAlert readiness={bulkWarm} />}
-
             {/* What blocks the launch stays in view above the buttons: the
                 content scrolls, and these alerts come last in it. */}
             <Box data-testid="bulk-blocking-alerts" sx={{ position: 'sticky', bottom: 0, zIndex: 2, bgcolor: 'background.paper', pt: 3.5, display: 'flex', flexDirection: 'column', gap: 1, '&:empty': { display: 'none' } }}>
+              {bulkMigJobs.length === 0 && migType === 'warm' && <BulkWarmReadinessAlert readiness={bulkWarm} />}
               {bulkMigJobs.length === 0 && <ColdBatchReachAlert state={bulkColdReach} />}
+              {bulkMigJobs.length === 0 && <GuestSpaceBatchAlert vms={bulkLowSpace} unknown={bulkSpaceUnknown} />}
               {bulkMigJobs.length === 0 && bulkCopy.problems.length > 0 && (
                 <Alert severity="error" data-testid="bulk-copy-error">
                   {bulkCopy.problems.map((p, i) => {
@@ -5814,7 +5849,7 @@ return
 
               {bulkMigJobs.length === 0 && bulkStartError && (
                 <Alert severity="error" data-testid="bulk-start-error">
-                  <Typography variant="body2" fontWeight={700}>{t('inventoryPage.esxiMigration.batchStartFailed')}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{t('inventoryPage.esxiMigration.batchStartFailed')}</Typography>
                   <Typography variant="body2">{bulkStartError}</Typography>
                 </Alert>
               )}
@@ -5851,12 +5886,12 @@ return
                     sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer', userSelect: 'none', py: 0.5 }}
                   >
                     <i className={bulkMigProgressExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 18, opacity: 0.5 }} />
-                    <Typography variant="body2" fontWeight={700} fontSize={12} sx={{ flex: 1 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12, flex: 1 }}>
                       {t('inventoryPage.esxiMigration.bulkMigration')} — {completedCount}/{bulkMigJobs.length} {t('inventoryPage.esxiMigration.completed').toLowerCase()}
-                      {failedCount > 0 && <Typography component="span" color="error.main" fontWeight={700} fontSize={12}> ({failedCount} {t('inventoryPage.esxiMigration.failed').toLowerCase()})</Typography>}
-                      {jobCounts.cancelled > 0 && <Typography component="span" color="text.secondary" fontWeight={700} fontSize={12} data-testid="bulk-cancelled-count"> ({jobCounts.cancelled} {t('inventoryPage.esxiMigration.cancelled').toLowerCase()})</Typography>}
+                      {failedCount > 0 && <Typography component="span" sx={{ color: 'error.main', fontWeight: 700, fontSize: 12 }}> ({failedCount} {t('inventoryPage.esxiMigration.failed').toLowerCase()})</Typography>}
+                      {jobCounts.cancelled > 0 && <Typography component="span" sx={{ color: 'text.secondary', fontWeight: 700, fontSize: 12 }} data-testid="bulk-cancelled-count"> ({jobCounts.cancelled} {t('inventoryPage.esxiMigration.cancelled').toLowerCase()})</Typography>}
                       {!allDone && (
-                        <Typography component="span" fontSize={12} fontWeight={600} sx={{ opacity: 0.6 }} data-testid="bulk-job-counts">
+                        <Typography component="span" sx={{ fontSize: 12, fontWeight: 600, opacity: 0.6 }} data-testid="bulk-job-counts">
                           {' · '}{isPaused
                             ? t('inventoryPage.esxiMigration.batchPaused', { running: jobCounts.active - bulkAwaitingCutover.length, queued: jobCounts.queued })
                             : t('inventoryPage.esxiMigration.bulkJobsInFlight', { running: jobCounts.active - bulkAwaitingCutover.length, queued: jobCounts.queued })}
@@ -5897,7 +5932,7 @@ return
                         )}
                       </Box>
                     )}
-                    <Typography variant="caption" fontWeight={700} sx={{ opacity: 0.6 }}>{globalProgress}%</Typography>
+                    <Typography variant="caption" sx={{ fontWeight: 700, opacity: 0.6 }}>{globalProgress}%</Typography>
                   </Box>
                   {bulkBatchError && (
                     <Alert severity="error" onClose={() => setBulkBatchError(null)} sx={{ py: 0 }} data-testid="bulk-batch-error">
@@ -6000,7 +6035,7 @@ return
                               </Box>
                               {/* VM name + thin progress bar */}
                               <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <Typography variant="body2" fontWeight={600} fontSize={12} noWrap>{job.name}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 600, fontSize: 12 }} noWrap>{job.name}</Typography>
                                 <LinearProgress
                                   variant={job.status === 'pending' ? 'indeterminate' : 'determinate'}
                                   value={isQueued ? 0 : job.progress}
@@ -6042,7 +6077,7 @@ return
                     sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer', userSelect: 'none', py: 0.5, mt: 1 }}
                   >
                     <i className={bulkMigLogsExpanded ? 'ri-subtract-line' : 'ri-add-line'} style={{ fontSize: 18, opacity: 0.5 }} />
-                    <Typography variant="body2" fontWeight={700} fontSize={12}>
+                    <Typography variant="body2" sx={{ fontWeight: 700, fontSize: 12 }}>
                       {t('inventoryPage.esxiMigration.migrationLogs')}
                     </Typography>
                     <Typography component="span" variant="caption" sx={{ opacity: 0.4 }}>({allLogs.length})</Typography>
@@ -6135,21 +6170,9 @@ return
                   if (warmStorageBlocked) return true
                   const isV2vSource = (bulkMigHostInfo?.hostType === 'vcenter' && migType !== 'warm') || bulkMigHostInfo?.hostType === 'hyperv' || bulkMigHostInfo?.hostType === 'nutanix'
                   if (isV2vSource) {
-                    if (vcenterPreflight?.checked) {
-                      if (!vcenterPreflight.virtV2vInstalled) return true
-                      if (!vcenterPreflight.nbdkitInstalled) return true
-                      if (!vcenterPreflight.nbdcopyInstalled) return true
-                      if (!vcenterPreflight.guestfsToolsInstalled) return true
-                      if (!vcenterPreflight.ovmfInstalled) return true
-                    if (!vcenterPreflight.ntfsCompressionPluginInstalled) return true
-                      // In bulk, block if batch contains Windows VMs and virtio-win is missing
-                      if (!vcenterPreflight.virtioWinInstalled) {
-                        const hasWin = (bulkMigHostInfo?.vms || [])
-                          .filter((vm: any) => bulkMigSelected.has(vm.vmid))
-                          .some((vm: any) => (vm.guest_OS || vm.guestOS || '').toString().toLowerCase().includes('win'))
-                        if (hasWin) return true
-                      }
-                    }
+                    // In bulk, virtio-win only blocks a batch holding Windows VMs; no
+                    // package matters when the conversion is off (#1575).
+                    if (vcenterPreflight?.checked && !bulkColdSkipsV2v && v2vDepsMissing(vcenterPreflight, bulkWindowsGuest)) return true
                   } else {
                     if (migTargetConn && !migPveConnections.find((c: any) => c.id === migTargetConn)?.sshEnabled) return true
                     if (migSshfsAvailable === false && (migTransferMode === 'sshfs' || migType === 'sshfs_boot')) return true
@@ -6170,6 +6193,8 @@ return
                   if (bulkCopy.problems.length > 0) return true
                   // A target node cannot reach the address the cold batch downloads from.
                   if (coldBatchBlocksLaunch(bulkColdReach)) return true
+                  // The conversion would refuse one of the guests once its disks are copied.
+                  if (bulkLowSpace.length > 0) return true
                   // A target node is being checked for, or lacks, the warm runtime.
                   if (migType === 'warm' && bulkWarm.blocked) return true
                   // A row of the network table holds a VLAN tag that is not one (ui#1333).
@@ -6256,6 +6281,8 @@ return
                         ...(isVcenterBulk && migType !== 'warm' && { nfcConcurrency: migNfcConcurrency }),
                         // Guest conversion at each VM's automatic cutover (#1000), every warm source.
                         ...(migType === 'warm' && (bulkMigHostInfo.hostType === 'vmware' || isVcenterBulk || bulkMigHostInfo.hostType === 'xcpng') && { convertGuest: migConvertGuest }),
+                        // Whether virt-v2v runs on an offline batch from VMware (#1575).
+                        ...(coldConversionApplies(bulkMigHostInfo.hostType, migType, bulkWindowsGuest) && { convertGuest: migConvertGuest }),
                         // Thick zeroing cap of a warm batch (roadmap#45).
                         ...(showZeroRateLimit && migZeroRateLimit.trim() !== '' && { zeroRateLimitMBps: Number(migZeroRateLimit.trim()) }),
                         // Copy rate cap of a warm batch, shared by its VMs while they copy.
@@ -6381,12 +6408,12 @@ return
           </Typography>
           <Box sx={{ p: 2, borderRadius: 2, bgcolor: 'action.hover', display: 'flex', alignItems: 'center', gap: 2 }}>
             <Box sx={{ display: 'flex', gap: 1.5 }}>
-              <img src={esxiMigrateVm?.hostType === 'nutanix' ? '/images/nutanix-logo.svg' : esxiMigrateVm?.hostType === 'hyperv' ? '/images/hyperv-logo.svg' : esxiMigrateVm?.hostType === 'xcpng' ? '/images/xcpng-logo.svg' : '/images/esxi-logo.svg'} alt="" width={24} height={24} />
+              <img src={bulkBatchSourceLogo(esxiMigrateVm?.hostType)} alt="" width={24} height={24} />
               <i className="ri-arrow-right-line" style={{ fontSize: 20, opacity: 0.4 }} />
               <img src={theme.palette.mode === 'dark' ? '/images/proxmox-logo-dark.svg' : '/images/proxmox-logo.svg'} alt="" width={24} height={24} />
             </Box>
             <Box>
-              <Typography variant="body2" fontWeight={700}>{esxiMigrateVm?.hostType === 'nutanix' ? 'Nutanix' : esxiMigrateVm?.hostType === 'hyperv' ? 'Hyper-V' : esxiMigrateVm?.hostType === 'xcpng' ? 'XCP-ng' : esxiMigrateVm?.hostType === 'vcenter' ? 'vCenter' : 'VMware'} → Proxmox VE</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>{sourceHypervisorName(esxiMigrateVm?.hostType)} → Proxmox VE</Typography>
               <Typography variant="caption" sx={{ opacity: 0.6 }}>Enterprise / Enterprise+</Typography>
             </Box>
           </Box>

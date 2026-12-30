@@ -50,7 +50,7 @@ type Props = {
   partialLimit?: number | null
 }
 
-const Empty = ({ text }: { text: string }) => <Typography variant='body2' color='text.disabled'>{text}</Typography>
+const Empty = ({ text }: { text: string }) => <Typography variant='body2' sx={{ color: 'text.disabled' }}>{text}</Typography>
 
 /** An observed flow of the guest on one line: direction, peer, service, hits, kind, the three ways out. */
 function ObservedLine({ row, peers, zonesById, sharedServices, busy, onResolve }: {
@@ -142,7 +142,7 @@ export default function TargetPanel({ target, zonesById, suggestions, flows, pee
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
       <StatusIcon type='vm' vmType={target.type} status={target.status} />
       <TruncatedText text={target.name} fontWeight={600} sx={{ flex: '0 1 auto', minWidth: NAME_MIN_WIDTH }} />
-      <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }}>
+      <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flex: '1 1 0', minWidth: 0 }}>
         {t('target.panel.where', { type: t(`target.type.${target.type}`), vmid: target.vmid, node: target.node })}
       </Typography>
       <IconButton size='small' aria-label={t('panel.close')} onClick={onClose}><i className='ri-close-line' /></IconButton>

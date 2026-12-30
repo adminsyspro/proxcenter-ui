@@ -255,7 +255,7 @@ describe('FailoverDialog real-failover per-VM steps and completion summary (issu
       }),
     })
 
-    expect(screen.getByText('Stopping the source VM')).toBeInTheDocument()
+    expect(screen.getByText('Stopping the source guest')).toBeInTheDocument()
   })
 
   it('shows a completion summary alert and hides the confirm input once a failover execution has completed', () => {
@@ -356,7 +356,7 @@ describe('FailoverDialog failback reverse-sync monitor (issue #664 failback)', (
 
     expect(screen.getByText('Reverse replication in progress')).toBeInTheDocument()
     expect(screen.queryByText('Operation in progress...')).not.toBeInTheDocument()
-    expect(screen.getByText('VM')).toBeInTheDocument()
+    expect(screen.getByText('Guest')).toBeInTheDocument()
     expect(screen.getByText('Last reverse sync')).toBeInTheDocument()
     expect(screen.getByText('Transferred')).toBeInTheDocument()
   })
@@ -483,7 +483,7 @@ describe('FailoverDialog failback reverse-sync monitor (issue #664 failback)', (
 
     await userEvent.click(screen.getByRole('button', { name: 'Cutover' }))
     expect(onFailbackCutover).not.toHaveBeenCalled()
-    expect(screen.getByText('Stop the DR VMs, apply the final delta and start the source VMs?')).toBeInTheDocument()
+    expect(screen.getByText('Stop the DR guests, apply the final delta and start the source guests?')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     expect(onFailbackCutover).toHaveBeenCalledWith('plan-1')
@@ -499,7 +499,7 @@ describe('FailoverDialog failback reverse-sync monitor (issue #664 failback)', (
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancel failback' }))
     expect(onFailbackCancel).not.toHaveBeenCalled()
-    expect(screen.getByText('Stop reverse replication and return the plan to failed over? Nothing is changed on the VMs.')).toBeInTheDocument()
+    expect(screen.getByText('Stop reverse replication and return the plan to failed over? Nothing is changed on the guests.')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     expect(onFailbackCancel).toHaveBeenCalledWith('plan-1')
@@ -538,7 +538,7 @@ describe('FailoverDialog failback completion summary (issue #664 failback)', () 
     })
 
     expect(screen.getByText('Failback complete')).toBeInTheDocument()
-    expect(screen.getByText('Source VMs are running and replication protects them again in the original direction.')).toBeInTheDocument()
+    expect(screen.getByText('Source guests are running and replication protects them again in the original direction.')).toBeInTheDocument()
   })
 })
 
@@ -581,8 +581,41 @@ describe('FailoverDialog camera button on rehydrated results (issue #664 follow-
   })
 })
 
+describe('FailoverDialog boot screenshot of a container', () => {
+  it('names a nameless container by its kind in the screenshot preview', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(JSON.stringify([
+        { vm_id: 9920, target_vmid: 89920, captured_at: '2026-10-15T07:47:35Z' },
+      ]), { status: 200, headers: { 'content-type': 'application/json' } })
+    ))
+
+    renderWithProviders(
+      <SWRConfig value={{ revalidateOnMount: true }}>
+        <FailoverDialog
+          open
+          onClose={vi.fn()}
+          plan={plan({ vms: [{ vm_id: 9920, vm_name: '', replication_job_id: 'job-1', tier: 1, boot_order: 1 }] })}
+          type='test'
+          onConfirm={vi.fn()}
+          execution={execution({
+            id: 'exec-ct',
+            status: 'completed',
+            vm_results: [
+              { vm_id: 9920, vm_name: '', guest_type: 'lxc', status: 'completed', progress_percent: 100, target_node: 'pve1-dr', target_vmid: 89920 },
+            ],
+          })}
+        />
+      </SWRConfig>,
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'View boot screenshot' }))
+
+    expect(await screen.findByRole('img')).toHaveAttribute('alt', 'CT 9920')
+  })
+})
+
 describe('FailoverDialog test-failover options (issues #744, #747)', () => {
-  const networkConnectedWarning = 'The DR VMs will boot with their production addresses on the mapped target bridges. Only run this where the DR site is not bridged to production, otherwise addresses will collide.'
+  const networkConnectedWarning = 'The DR guests will boot with their production addresses on the mapped target bridges. Only run this where the DR site is not bridged to production, otherwise addresses will collide.'
 
   it('shows the network isolation switch and screenshot delay field only for a test failover with no execution yet', () => {
     renderDialog({ type: 'test', execution: null })
@@ -855,4 +888,35 @@ it('shows an explicit cleanup-first banner for a 409', () => {
   renderDialog({ type: 'failover', errorStatus: 409, errorMessage: 'raw backend error' })
   expect(screen.getByText('A test failover is active. Run cleanup before starting this operation.')).toBeInTheDocument()
   expect(screen.queryByText('raw backend error')).not.toBeInTheDocument()
+})
+
+// roadmap#9: a test replica of a container is a container on the DR site, so
+// its console opens with type=lxc. The kind comes from the execution result,
+// then from the DR cluster's inventory for an older execution that does not
+// carry it, and only then defaults to a VM.
+describe('FailoverDialog console of a test replica', () => {
+  const result = (extra: Record<string, unknown> = {}) => execution({
+    vm_results: [{ vm_id: 100, vm_name: 'web-01', status: 'completed', progress_percent: 100, target_node: 'pve1-dr', target_vmid: 9100, ...extra }],
+  })
+
+  async function openConsole(overrides: Partial<Props>) {
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    renderDialog({ targetConnId: 'dst', onCleanup: vi.fn(), ...overrides })
+    await userEvent.click(screen.getAllByRole('button', { name: 'Open Console' })[0])
+
+    return String(open.mock.calls[0][0])
+  }
+
+  it('opens a container console for a result the orchestrator marks lxc', async () => {
+    expect(await openConsole({ execution: result({ guest_type: 'lxc' }) })).toContain('type=lxc&node=pve1-dr&vmid=9100')
+  })
+
+  it('falls back on the DR inventory when the result does not carry the kind', async () => {
+    expect(await openConsole({ execution: result(), vmTypesByConn: { dst: { 9100: 'lxc' } } })).toContain('type=lxc')
+  })
+
+  it('keeps a VM console when nothing says the guest is a container', async () => {
+    expect(await openConsole({ execution: result() })).toContain('type=qemu&node=pve1-dr&vmid=9100')
+  })
 })

@@ -59,15 +59,15 @@ describe("pbsFetch transport", () => {
 
     expect(out).toEqual({ version: "4.0" })
     const dispatcher = requestMock.mock.calls[0][1].dispatcher
-    expect(dispatcher).toBe(getPbsAgent(false))
-    expect(dispatcher).not.toBe(getPbsAgent(true))
+    expect(dispatcher).toBe(getPbsAgent({ insecureDev: false }))
+    expect(dispatcher).not.toBe(getPbsAgent({ insecureDev: true }))
     expect(agentOptions(dispatcher).allowH2).toBe(false)
-    expect(agentOptions(dispatcher).connect.rejectUnauthorized).toBeUndefined()
+    expect(agentOptions(dispatcher).connect.rejectUnauthorized).toBe(true)
   })
 
   it("bounds the TCP and TLS handshake on both agents", () => {
     for (const insecure of [false, true]) {
-      expect(agentOptions(getPbsAgent(insecure)).connect.timeout).toBe(5_000)
+      expect(agentOptions(getPbsAgent({ insecureDev: insecure })).connect.timeout).toBe(5_000)
     }
   })
 

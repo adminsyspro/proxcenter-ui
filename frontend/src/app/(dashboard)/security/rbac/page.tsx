@@ -8,12 +8,12 @@ import { useLocale, useTranslations } from 'next-intl'
 import {
   Alert, alpha, Autocomplete, Box, Button, Card, CardContent, Checkbox, Chip,
   Collapse, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
-  FormControl, IconButton, InputLabel, List, ListItem, ListItemIcon,
-  ListItemSecondaryAction, ListItemText, MenuItem, Paper, Select, Tab, Table,
+  FormControl, IconButton, InputLabel, List, ListItem, ListItemIcon, ListItemText, MenuItem, Paper, Select, Tab, Table,
   TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, Tabs,
   TextField, Tooltip, Typography
 } from '@mui/material'
 
+import { credentialsResetNotice } from '@/lib/auth/credentialsNotice'
 import { getDateLocale } from '@/lib/i18n/date'
 import { pageOf } from '@/lib/paging'
 import { PAGE_SIZES, STICKY_PAGER_SX } from '@/components/ui/PagedRows'
@@ -34,6 +34,7 @@ import {
   isAssignableFromDialog,
   isServiceDeskRole,
   publishedTenantOptions,
+  type RoleWire,
   type TenantOption,
 } from '@/components/rbac/catalogueClient'
 import RolePublicationEditor from '@/components/rbac/RolePublicationEditor'
@@ -48,10 +49,17 @@ interface PermissionCategory { id: string; label: string; permissions: Permissio
 interface Role { id: string; name: string; description: string | null; is_system: boolean; color: string; permissions: Permission[]; user_count: number; default_scopes?: { scopeType: string; scopeTarget: string }[] | null }
 interface User { id: string; email: string; name: string | null }
 interface Assignment { id: string; user: User; role: { id: string; name: string; color: string }; scope_type: string; scope_target: string | null; granted_at: string; granted_by_email: string | null }
+/** A role as GET /api/v1/rbac/roles returns it, catalogue fields included. */
+type CatalogueRole = Role & Omit<RoleWire, 'color' | 'permissions'>
+/** The assignments of one user, role, tenant and scope type: one row of the table. */
+interface AssignmentGroup { user: User; role: { id: string }; tenant_id?: string; tenant_name?: string | null; scope_type: string; scope_targets: string[]; assignments: Assignment[] }
+type VdcOption = Parameters<typeof buildVdcScopeOptions>[0][number]
+type Translate = ((key: string, values?: Record<string, unknown>) => string) & Pick<ReturnType<typeof useTranslations>, 'rich'>
 
 // Constants
-const scopeIcons = { global: 'ri-global-line', connection: 'ri-server-line', node: 'ri-computer-line', vm: 'ri-instance-line', tag: 'ri-price-tag-3-line', pool: 'ri-folder-shared-line', storage: 'ri-hard-drive-3-line', inherit: 'ri-links-line' }
-const catIcons = { vm: 'ri-instance-line', storage: 'ri-hard-drive-3-line', node: 'ri-computer-line', connection: 'ri-server-line', backup: 'ri-archive-line', admin: 'ri-shield-user-line' }
+const KUBERNETES_LOGO = '/images/kubernetes-logo.svg'
+const scopeIcons: Record<string, string> = { global: 'ri-global-line', connection: 'ri-server-line', node: 'ri-computer-line', vm: 'ri-instance-line', tag: 'ri-price-tag-3-line', pool: 'ri-folder-shared-line', storage: 'ri-hard-drive-3-line', k8s_cluster: KUBERNETES_LOGO, k8s_project: KUBERNETES_LOGO, inherit: 'ri-links-line' }
+const catIcons: Record<string, string> = { vm: 'ri-instance-line', storage: 'ri-hard-drive-3-line', node: 'ri-computer-line', connection: 'ri-server-line', backup: 'ri-archive-line', admin: 'ri-shield-user-line' }
 
 // Roles that must NEVER be assigned in a non-default tenant. Two reasons
 // stack here:
@@ -78,7 +86,7 @@ const isAssignableToTenant = (role: any, tenantId: string) =>
   tenantId === 'default' || !TENANT_FORBIDDEN_ROLE_IDS.has(role?.id)
 
 // Scope labels function
-const getScopeLabels = (t: any) => ({
+const getScopeLabels = (t: any): Record<string, string> => ({
   global: t('rbac.scopes.global'),
   connection: t('rbac.scopes.connection'),
   node: t('rbac.scopes.node'),
@@ -86,10 +94,12 @@ const getScopeLabels = (t: any) => ({
   tag: t('rbac.scopes.tag'),
   pool: t('rbac.scopes.pool'),
   storage: t('rbac.scopes.storage'),
+  k8s_cluster: t('rbac.scopes.k8sCluster'),
+  k8s_project: t('rbac.scopes.k8sProject'),
   inherit: t('rbac.scopes.inherit')
 })
 
-const timeAgo = (d, t?: any, locale?: string) => {
+const timeAgo = (d: string | null | undefined, t?: any, locale?: string) => {
   if (!d) return t ? t('common.notAvailable') : 'N/A'
   const diff = Math.floor((Date.now() - new Date(d).getTime()) / 1000)
 
@@ -101,6 +111,12 @@ return new Date(d).toLocaleDateString(locale)
 }
 
 /** Leading icon of a permission row: reserved to the provider (ui#1336), dangerous, or plain. */
+/** A scope or resource glyph: a Remix icon class, or an image path (the Kubernetes logo, as in the inventory tree). */
+function ScopeGlyph({ icon, size, opacity, className }: { icon?: string; size: number; opacity?: number; className?: string }) {
+  if (icon?.startsWith('/')) return <img src={icon} alt='' width={size} height={size} className={className} style={{ flexShrink: 0 }} />
+  return <i className={[icon, className].filter(Boolean).join(' ')} style={{ fontSize: size, opacity }} />
+}
+
 function permissionIcon(perm: { is_dangerous?: boolean }, reserved: boolean, t: (key: string) => string) {
   if (reserved) {
     return <Tooltip title={t('rbacPage.catalogue.ceilingHint')} arrow><i className='ri-building-2-line' style={{ fontSize: '1.1rem' }} /></Tooltip>
@@ -136,7 +152,7 @@ function RoleDialog({ open, onClose, role, categories, onSave, t, roles = [] as 
       setName(role.name)
       setDescription(role.description || '')
       setColor(role.color || '#6366f1')
-      setSelectedPerms(new Set(role.permissions.map(p => p.id)))
+      setSelectedPerms(new Set(role.permissions.map((p: Permission) => p.id)))
       setHiddenWidgets(new Set(role.widget_overrides?.hidden || []))
       setDefaultScopes(Array.isArray(role.default_scopes) ? role.default_scopes : [])
       setAudience(role.audience ?? null)
@@ -150,7 +166,7 @@ function RoleDialog({ open, onClose, role, categories, onSave, t, roles = [] as 
     }
     setRevoked(null)
 
-    setExpanded(new Set(categories.map(c => c.id)))
+    setExpanded(new Set(categories.map((c: PermissionCategory) => c.id)))
     setWidgetExpanded(new Set())
     setError('')
   }, [role, open, categories, enableTenantMgmt])
@@ -174,9 +190,9 @@ function RoleDialog({ open, onClose, role, categories, onSave, t, roles = [] as 
     }
   }
 
-  const toggleWidget = (widgetType) => setHiddenWidgets(p => toggleHiddenWidget(p, widgetType))
+  const toggleWidget = (widgetType: string) => setHiddenWidgets(p => toggleHiddenWidget(p, widgetType))
 
-  const toggleWidgetCat = (catId) => {
+  const toggleWidgetCat = (catId: string) => {
     const cats = WIDGET_REGISTRY ? Object.values(WIDGET_REGISTRY).filter(w => w.category === catId && !w.isSection) : []
 
     if (cats.length === 0) return
@@ -185,14 +201,14 @@ function RoleDialog({ open, onClose, role, categories, onSave, t, roles = [] as 
     setHiddenWidgets(p => toggleWidgetCategory(p, types))
   }
 
-  const togglePerm = (id) => setSelectedPerms(p => { const n = new Set(p);
+  const togglePerm = (id: string) => setSelectedPerms(p => { const n = new Set(p);
 
  n.has(id) ? n.delete(id) : n.add(id); 
 
 return n })
 
-  const toggleCat = (catId) => {
-    const cat = categories.find(c => c.id === catId)
+  const toggleCat = (catId: string) => {
+    const cat: PermissionCategory | undefined = categories.find((c: PermissionCategory) => c.id === catId)
 
     if (!cat) return
     const ids = cat.permissions.map(p => p.id).filter(id => !overCeiling(id))
@@ -292,7 +308,7 @@ return }
         </Box>
         {role?.is_system && <Alert severity='info' sx={{ mb: 1 }}>{t('rbac.cannotModifySystem')}</Alert>}
         <Paper variant='outlined' sx={{ maxHeight: 350, overflow: 'auto' }}>
-          {categories.map(cat => {
+          {categories.map((cat: PermissionCategory) => {
             const ids = cat.permissions.map(p => p.id)
             const sel = ids.filter(id => selectedPerms.has(id)).length
             const isExp = expanded.has(cat.id)
@@ -317,10 +333,9 @@ return n })}>
                       const reserved = overCeiling(perm.id)
 
                       return (
-                        <ListItem key={perm.id} sx={{ pl: 6, borderBottom: '1px solid', borderColor: 'divider', opacity: reserved ? 0.5 : 1 }}>
+                        <ListItem key={perm.id} sx={{ pl: 6, borderBottom: '1px solid', borderColor: 'divider', opacity: reserved ? 0.5 : 1 }} secondaryAction={<Checkbox checked={selectedPerms.has(perm.id)} onChange={() => togglePerm(perm.id)} size='small' disabled={role?.is_system || reserved} />}>
                           <ListItemIcon sx={{ minWidth: 32 }}>{permissionIcon(perm, reserved, t)}</ListItemIcon>
                           <ListItemText primary={<code style={{ fontSize: '0.85rem' }}>{perm.name}</code>} secondary={t(`rbac.permDesc.${perm.id}`, { defaultValue: perm.description })} />
-                          <ListItemSecondaryAction><Checkbox checked={selectedPerms.has(perm.id)} onChange={() => togglePerm(perm.id)} size='small' disabled={role?.is_system || reserved} /></ListItemSecondaryAction>
                         </ListItem>
                       )
                     })}
@@ -389,10 +404,9 @@ return n })}>
                         const widgetDesc = t(`dashboard.widgetDescs.${widgetNameKey}`, { defaultValue: w.description })
 
                         return (
-                          <ListItem key={w.type} sx={{ pl: 6, borderBottom: '1px solid', borderColor: 'divider' }}>
+                          <ListItem key={w.type} sx={{ pl: 6, borderBottom: '1px solid', borderColor: 'divider' }} secondaryAction={<Checkbox checked={!hiddenWidgets.has(w.type)} onChange={() => toggleWidget(w.type)} size='small' />}>
                             <ListItemIcon sx={{ minWidth: 32 }}><i className={w.icon} style={{ fontSize: '1.1rem', opacity: 0.7 }} /></ListItemIcon>
                             <ListItemText primary={widgetName} secondary={widgetDesc} />
-                            <ListItemSecondaryAction><Checkbox checked={!hiddenWidgets.has(w.type)} onChange={() => toggleWidget(w.type)} size='small' /></ListItemSecondaryAction>
                           </ListItem>
                         )
                       })}
@@ -421,12 +435,77 @@ return n })}>
   )
 }
 
+/** Kubernetes project id -> "cluster / project", to name the targets of "k8s_project" assignments; empty without Kubernetes. */
+function useK8sProjectNames(): Map<string, string> {
+  const [names, setNames] = useState<Map<string, string>>(() => new Map())
+
+  useEffect(() => {
+    let active = true
+    fetch('/api/v1/k8s/projects')
+      .then(res => (res.ok ? res.json() : { projects: [] }))
+      .then(json => {
+        if (active && Array.isArray(json?.projects)) setNames(new Map(json.projects.map((p: any) => [p.id, `${p.clusterName} / ${p.name}`])))
+      })
+      .catch(() => {})
+
+    return () => { active = false }
+  }, [])
+
+  return names
+}
+
+/** Kubernetes cluster id -> name, to name the targets of "k8s_cluster" assignments; empty without Kubernetes. */
+function useK8sClusterNames(): Map<string, string> {
+  const [names, setNames] = useState<Map<string, string>>(() => new Map())
+
+  useEffect(() => {
+    let active = true
+    fetch('/api/v1/k8s/clusters')
+      .then(res => (res.ok ? res.json() : { clusters: [] }))
+      .then(json => {
+        if (active && Array.isArray(json?.clusters)) setNames(new Map(json.clusters.map((c: any) => [c.id, c.name])))
+      })
+      .catch(() => {})
+
+    return () => { active = false }
+  }, [])
+
+  return names
+}
+
 // Storage targets for the "storage" scope (issue #921). The inventory payload
 // carries clusters, nodes and guests only, so the dialogs attach the rows of
 // /api/v1/storage to it as `storages` for buildScopeOptions. Loaded once per
 // dialog opening, in parallel with the inventory, and never blocks it.
 function useInventoryWithStorages(open: boolean, inventory: any) {
   const [storages, setStorages] = useState<any[] | null>(null)
+  // The tenant's Kubernetes clusters, for the "k8s_cluster" scope: none when
+  // Kubernetes is not licensed or the caller cannot list them.
+  const [k8sClusters, setK8sClusters] = useState<any[] | null>(null)
+  // Their projects, for the "k8s_project" scope.
+  const [k8sProjects, setK8sProjects] = useState<any[] | null>(null)
+
+  useEffect(() => {
+    if (!open || k8sProjects) return
+    let active = true
+    fetch('/api/v1/k8s/projects')
+      .then(res => (res.ok ? res.json() : { projects: [] }))
+      .then(json => { if (active) setK8sProjects(Array.isArray(json?.projects) ? json.projects : []) })
+      .catch(() => { if (active) setK8sProjects([]) })
+
+    return () => { active = false }
+  }, [open, k8sProjects])
+
+  useEffect(() => {
+    if (!open || k8sClusters) return
+    let active = true
+    fetch('/api/v1/k8s/clusters')
+      .then(res => (res.ok ? res.json() : { clusters: [] }))
+      .then(json => { if (active) setK8sClusters(Array.isArray(json?.clusters) ? json.clusters : []) })
+      .catch(() => { if (active) setK8sClusters([]) })
+
+    return () => { active = false }
+  }, [open, k8sClusters])
 
   useEffect(() => {
     if (!open || storages) return
@@ -439,12 +518,30 @@ function useInventoryWithStorages(open: boolean, inventory: any) {
     return () => { active = false }
   }, [open, storages])
 
-  return useMemo(() => (inventory ? { ...inventory, storages: storages ?? [] } : inventory), [inventory, storages])
+  return useMemo(
+    () => (inventory ? { ...inventory, storages: storages ?? [], k8sClusters: k8sClusters ?? [], k8sProjects: k8sProjects ?? [] } : inventory),
+    [inventory, storages, k8sClusters, k8sProjects],
+  )
 }
 
 // Assignment Dialog avec sélection dynamique des ressources
-function AssignmentDialog({ open, onClose, roles, users, assignments = [], tenants = [], enableTenantMgmt = false, currentTenantId = 'default', vdcs = [], onSave, t }) {
-  const [user, setUser] = useState(null)
+type AssignmentDialogProps = Readonly<{
+  open: boolean
+  onClose: () => void
+  roles: CatalogueRole[]
+  users: User[]
+  assignments?: Assignment[]
+  tenants?: TenantOption[]
+  enableTenantMgmt?: boolean
+  currentTenantId?: string
+  vdcs?: VdcOption[]
+  onSave: () => void
+  onNotice: (notice: string) => void
+  t: Translate
+}>
+
+function AssignmentDialog({ open, onClose, roles, users, assignments = [], tenants = [], enableTenantMgmt = false, currentTenantId = 'default', vdcs = [], onSave, onNotice, t }: AssignmentDialogProps) {
+  const [user, setUser] = useState<User | null>(null)
   const [roleId, setRoleId] = useState('')
   // Provider view: tenant defaults to the session tenant ('default'), but the
   // operator can pick any enabled tenant — the POST body's tenant_id field is
@@ -620,6 +717,8 @@ return scopeOptions.filter((o: any) =>
 
         return
       }
+      const notice = credentialsResetNotice(data.data, user.email, t)
+      if (notice) onNotice(notice)
       onSave()
       onClose()
     } catch {
@@ -881,6 +980,28 @@ return
                 </Box>
               </Box>
             </MenuItem>
+            {(inventoryWithStorages?.k8sClusters?.length ?? 0) > 0 && (
+              <MenuItem value='k8s_cluster'>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <ScopeGlyph icon={KUBERNETES_LOGO} size={16} />
+                  <Box>
+                    <Typography variant='body2'>{t('rbac.scopes.k8sCluster')}</Typography>
+                    <Typography variant='caption' sx={{ opacity: 0.6 }}>{t('rbacPage.limitedToK8sCluster')}</Typography>
+                  </Box>
+                </Box>
+              </MenuItem>
+            )}
+            {(inventoryWithStorages?.k8sProjects?.length ?? 0) > 0 && (
+              <MenuItem value='k8s_project'>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <ScopeGlyph icon={KUBERNETES_LOGO} size={16} />
+                  <Box>
+                    <Typography variant='body2'>{t('rbac.scopes.k8sProject')}</Typography>
+                    <Typography variant='caption' sx={{ opacity: 0.6 }}>{t('rbacPage.limitedToK8sProject')}</Typography>
+                  </Box>
+                </Box>
+              </MenuItem>
+            )}
             {buildVdcScopeOptions(vdcs, tenantId).length > 0 && (
               <MenuItem value='vdc'>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -926,9 +1047,9 @@ return
               value={searchFilter}
               onChange={e => setSearchFilter(e.target.value)}
               sx={{ mb: 1 }}
-              InputProps={{
+              slotProps={{ input: {
                 startAdornment: <i className='ri-search-line' style={{ marginRight: 8, opacity: 0.5 }} />
-              }}
+              } }}
             />
 
             {loadingInventory ? (
@@ -966,7 +1087,7 @@ return
                         />
                       </ListItemIcon>
                       <ListItemIcon sx={{ minWidth: 32 }}>
-                        <i className={option.icon} style={{ fontSize: 18, opacity: 0.7 }} />
+                        <ScopeGlyph icon={option.icon} size={18} opacity={0.7} />
                       </ListItemIcon>
                       <ListItemText
                         primary={
@@ -1042,7 +1163,7 @@ return
 }
 
 // Delete Dialog
-function DeleteDialog({ open, onClose, title, message, onConfirm, loading, t }) {
+function DeleteDialog({ open, onClose, title, message, onConfirm, loading, t }: Readonly<{ open: boolean; onClose: () => void; title: string; message: string; onConfirm: () => void; loading: boolean; t: Translate }>) {
   return (
     <Dialog open={open} onClose={onClose}>
       <DialogTitle>{title}</DialogTitle>
@@ -1062,12 +1183,12 @@ function RolesTab({ roles, categories, onRefresh, t, tenants = [] as TenantOptio
   // read-only surface.
   const { isAdmin: isSuperAdmin } = useRBAC()
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [selected, setSelected] = useState(null)
+  const [selected, setSelected] = useState<CatalogueRole | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [toDelete, setToDelete] = useState(null)
+  const [toDelete, setToDelete] = useState<CatalogueRole | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
-  const [connNames, setConnNames] = useState({})
+  const [connNames, setConnNames] = useState<Record<string, string>>({})
 
   // Connection id -> name so the default-scope chips show the connection name
   // instead of its opaque id (issue #383). Lighter than the full inventory the
@@ -1078,7 +1199,7 @@ function RolesTab({ roles, categories, onRefresh, t, tenants = [] as TenantOptio
       .then(r => r.json())
       .then(d => {
         if (!active) return
-        const map = {}
+        const map: Record<string, string> = {}
         for (const c of d?.data ?? []) if (c?.id) map[c.id] = c.name || c.id
         setConnNames(map)
       })
@@ -1090,13 +1211,13 @@ function RolesTab({ roles, categories, onRefresh, t, tenants = [] as TenantOptio
   // Map permission id -> its category, so a role's permissions can be
   // summarised by area (e.g. "VM 13") instead of listing individual names.
   const permCat = useMemo(() => {
-    const m = {}
+    const m: Record<string, PermissionCategory | undefined> = {}
     for (const cat of categories || []) for (const p of cat.permissions || []) m[p.id] = cat
 
     return m
   }, [categories])
 
-  const catCounts = useCallback(role => {
+  const catCounts = useCallback((role: CatalogueRole) => {
     const counts = new Map()
     for (const p of role.permissions) {
       const cat = permCat[p.id]
@@ -1135,7 +1256,7 @@ return }
         )}
       </Box>
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 2 }}>
-        {roles.map(role => (
+        {roles.map((role: CatalogueRole) => (
           <Paper key={role.id} variant='outlined' sx={{ p: 2, overflow: 'hidden', borderLeft: 4, borderLeftColor: role.color, '&:hover': { bgcolor: 'action.hover' } }}>
             {/* Tinted header band carries the role colour from the left accent
                 across the whole header (issue #383 polish). */}
@@ -1184,7 +1305,7 @@ return }
                   </span>
                 </Tooltip>
               )}
-              {enableTenantMgmt && !role.audience && (role.published_tenants || []).length > 0 && (
+              {enableTenantMgmt && !role.audience && role.published_tenants && role.published_tenants.length > 0 && (
                 <Tooltip title={t('rbacPage.catalogue.legacyPublishedHint')}>
                   <span>&nbsp;·&nbsp;{t('rbacPage.catalogue.legacyPublished', { count: role.published_tenants.length })}</span>
                 </Tooltip>
@@ -1228,7 +1349,7 @@ return }
                       size='small'
                       color='primary'
                       variant='outlined'
-                      icon={<i className={scopeIcons[s.scopeType] || 'ri-price-tag-3-line'} style={{ fontSize: 14 }} />}
+                      icon={<ScopeGlyph icon={scopeIcons[s.scopeType] || 'ri-price-tag-3-line'} size={14} />}
                       label={formatScopeTarget(connNames, s.scopeType, s.scopeTarget)}
                       sx={{ height: 22, fontSize: '0.72rem' }}
                     />
@@ -1265,6 +1386,7 @@ function AssignmentsTab({ assignments, roles, users, tenants = [] as TenantOptio
   const [perPage, setPerPage] = useState(PAGE_SIZES[0])
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [sdEdit, setSdEdit] = useState<ServiceDeskAssignmentWire | null>(null)
+  const [notice, setNotice] = useState('')
 
   const toggleUser = (userId: string) => setExpanded(prev => {
     const next = new Set(prev)
@@ -1320,7 +1442,7 @@ function AssignmentsTab({ assignments, roles, users, tenants = [] as TenantOptio
 
     // One group per service-desk assignment (ui#1336), whatever the number of tenants it reaches.
     const sdGroups = enableTenantMgmt
-      ? serviceDeskAssignments.map(sd => ({
+      ? serviceDeskAssignments.map((sd: ServiceDeskAssignmentWire) => ({
           id: `sd:${sd.id}`,
           user: sd.user,
           role: { ...sd.role, is_system: false },
@@ -1387,6 +1509,8 @@ function AssignmentsTab({ assignments, roles, users, tenants = [] as TenantOptio
   }
 
   const scopeLabels = getScopeLabels(t)
+  const k8sClusterNames = useK8sClusterNames()
+  const k8sProjectNames = useK8sProjectNames()
 
   // Formater l'affichage des ressources
   const formatScopeTargets = (row: any) => {
@@ -1442,6 +1566,10 @@ function AssignmentsTab({ assignments, roles, users, tenants = [] as TenantOptio
         displayName = `${parts[2]}/${parts[3]}`
       } else if ((row.scope_type === 'node' || row.scope_type === 'storage') && parts.length >= 2) {
         displayName = parts[1]
+      } else if (row.scope_type === 'k8s_cluster') {
+        displayName = k8sClusterNames.get(target) ?? target
+      } else if (row.scope_type === 'k8s_project') {
+        displayName = k8sProjectNames.get(target) ?? target
       }
 
 
@@ -1459,6 +1587,8 @@ return (
       vm: 'rbacPage.vmsCts',
       node: 'rbac.scopes.node',
       storage: 'rbacPage.storages',
+      k8s_cluster: 'rbacPage.k8sClusters',
+      k8s_project: 'rbacPage.k8sProjects',
     }
 
     return (
@@ -1508,7 +1638,7 @@ return (
 
   const scopeCell = (scopeType: string) => (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-      <i className={scopeIcons[scopeType]} style={{ opacity: 0.6, fontSize: 14 }} />
+      <ScopeGlyph icon={scopeIcons[scopeType]} size={14} opacity={0.6} />
       <Typography variant='body2' noWrap>{scopeLabels[scopeType]}</Typography>
     </Box>
   )
@@ -1609,8 +1739,9 @@ return (
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1 }}>
+      {notice && <Alert severity='warning' onClose={() => setNotice('')}>{notice}</Alert>}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
-        <TextField size='small' placeholder={t('common.search')} value={filter} onChange={e => setFilter(e.target.value)} InputProps={{ startAdornment: <i className='ri-search-line' style={{ marginRight: 8, opacity: 0.5 }} /> }} sx={{ width: 250 }} />
+        <TextField size='small' placeholder={t('common.search')} value={filter} onChange={e => setFilter(e.target.value)} slotProps={{ input: { startAdornment: <i className='ri-search-line' style={{ marginRight: 8, opacity: 0.5 }} /> } }} sx={{ width: 250 }} />
         <Button variant='contained' size='small' startIcon={<i className='ri-user-add-line' />} onClick={() => setDialogOpen(true)} disabled={users.length === 0}>
           {t('common.add')}
         </Button>
@@ -1681,7 +1812,7 @@ return (
           />
         )}
       </Box>
-      <AssignmentDialog open={dialogOpen} onClose={() => setDialogOpen(false)} roles={roles} users={availableUsers} assignments={assignments} tenants={tenants} enableTenantMgmt={enableTenantMgmt} currentTenantId={currentTenantId} vdcs={vdcs} onSave={onRefresh} t={t} />
+      <AssignmentDialog open={dialogOpen} onClose={() => setDialogOpen(false)} roles={roles} users={availableUsers} assignments={assignments} tenants={tenants} enableTenantMgmt={enableTenantMgmt} currentTenantId={currentTenantId} vdcs={vdcs} onSave={onRefresh} onNotice={setNotice} t={t} />
       <ServiceDeskEditDialog
         open={sdEdit !== null}
         assignment={sdEdit}
@@ -1705,7 +1836,18 @@ return (
 }
 
 // Edit Assignment Dialog avec multi-sélection (travaille sur un groupe d'assignations)
-function EditAssignmentDialog({ open, onClose, assignmentGroup, roles, enableTenantMgmt = false, vdcs = [], onSave, t }) {
+type EditAssignmentDialogProps = Readonly<{
+  open: boolean
+  onClose: () => void
+  assignmentGroup: AssignmentGroup | null
+  roles: CatalogueRole[]
+  enableTenantMgmt?: boolean
+  vdcs?: VdcOption[]
+  onSave: () => void
+  t: Translate
+}>
+
+function EditAssignmentDialog({ open, onClose, assignmentGroup, roles, enableTenantMgmt = false, vdcs = [], onSave, t }: EditAssignmentDialogProps) {
   const [roleId, setRoleId] = useState('')
   const [scopeType, setScopeType] = useState('global')
   const [selectedTargets, setSelectedTargets] = useState<string[]>([])
@@ -1815,6 +1957,7 @@ return scopeOptions.filter((o: any) =>
   }
 
   const handleSave = async () => {
+    if (!assignmentGroup) return
     if (!roleId) {
       setError(t('common.error'))
 
@@ -2102,6 +2245,28 @@ return
                 </Box>
               </Box>
             </MenuItem>
+            {(inventoryWithStorages?.k8sClusters?.length ?? 0) > 0 && (
+              <MenuItem value='k8s_cluster'>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <ScopeGlyph icon={KUBERNETES_LOGO} size={16} />
+                  <Box>
+                    <Typography variant='body2'>{t('rbac.scopes.k8sCluster')}</Typography>
+                    <Typography variant='caption' sx={{ opacity: 0.6 }}>{t('rbacPage.limitedToK8sCluster')}</Typography>
+                  </Box>
+                </Box>
+              </MenuItem>
+            )}
+            {(inventoryWithStorages?.k8sProjects?.length ?? 0) > 0 && (
+              <MenuItem value='k8s_project'>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <ScopeGlyph icon={KUBERNETES_LOGO} size={16} />
+                  <Box>
+                    <Typography variant='body2'>{t('rbac.scopes.k8sProject')}</Typography>
+                    <Typography variant='caption' sx={{ opacity: 0.6 }}>{t('rbacPage.limitedToK8sProject')}</Typography>
+                  </Box>
+                </Box>
+              </MenuItem>
+            )}
             {buildVdcScopeOptions(vdcs, assignmentGroup?.tenant_id || 'default').length > 0 && (
               <MenuItem value='vdc'>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -2136,9 +2301,9 @@ return
               value={searchFilter}
               onChange={e => setSearchFilter(e.target.value)}
               sx={{ mb: 1 }}
-              InputProps={{
+              slotProps={{ input: {
                 startAdornment: <i className='ri-search-line' style={{ marginRight: 8, opacity: 0.5 }} />
-              }}
+              } }}
             />
             
             {loadingInventory ? (
@@ -2172,7 +2337,7 @@ return
                         />
                       </ListItemIcon>
                       <ListItemIcon sx={{ minWidth: 32 }}>
-                        <i className={option.icon} style={{ fontSize: 18, opacity: 0.7 }} />
+                        <ScopeGlyph icon={option.icon} size={18} opacity={0.7} />
                       </ListItemIcon>
                       <ListItemText
                         primary={
@@ -2239,11 +2404,11 @@ export default function RBACPage() {
   const currentTenantId = session?.user?.tenantId || 'default'
 
   const [tab, setTab] = useState(0)
-  const [roles, setRoles] = useState([])
-  const [permissions, setPermissions] = useState([])
-  const [categories, setCategories] = useState([])
-  const [assignments, setAssignments] = useState([])
-  const [users, setUsers] = useState([])
+  const [roles, setRoles] = useState<CatalogueRole[]>([])
+  const [permissions, setPermissions] = useState<Permission[]>([])
+  const [categories, setCategories] = useState<PermissionCategory[]>([])
+  const [assignments, setAssignments] = useState<Assignment[]>([])
+  const [users, setUsers] = useState<User[]>([])
   const [tenants, setTenants] = useState<Array<{ id: string; name: string }>>([])
   const [serviceDeskAssignments, setServiceDeskAssignments] = useState<ServiceDeskAssignmentWire[]>([])
   const [loading, setLoading] = useState(true)

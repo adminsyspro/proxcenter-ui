@@ -39,8 +39,7 @@ function ViewFilters({ scope, onScope, filter, onFilter }: Pick<ViewToolbarProps
         {SCOPE_FILTERS.map(s => <MenuItem key={s} value={s} sx={{ fontSize: 13 }}>{t(`scope.${s}`)}</MenuItem>)}
       </Select>
       <TextField size='small' value={filter} onChange={e => onFilter(e.target.value)} placeholder={t('filter')}
-        inputProps={{ 'aria-label': t('filter') }}
-        InputProps={{ startAdornment: <i className='ri-search-line' style={{ marginRight: 6, fontSize: 16, color: theme.palette.text.disabled }} />, sx: { fontSize: 13 } }}
+        slotProps={{ htmlInput: { 'aria-label': t('filter') }, input: { startAdornment: <i className='ri-search-line' style={{ marginRight: 6, fontSize: 16, color: theme.palette.text.disabled }} />, sx: { fontSize: 13 } } }}
         sx={{ width: 240, '& fieldset': { borderColor: paletteAlpha(theme, 'divider', 0.6) } }} />
     </>
   )

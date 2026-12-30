@@ -33,7 +33,7 @@ function NicLine({ nic, addresses, missing }: Readonly<{ nic: string; addresses:
   return (
     <Box role='listitem' aria-label={nic} data-testid='ipfilter-nic' sx={FILTER_LINE_SX}>
       <Box component='i' aria-hidden className='ri-router-line' sx={{ fontSize: 16, color: missing ? 'warning.main' : 'text.secondary', flexShrink: 0 }} />
-      <Typography variant='body2' color='text.secondary' noWrap sx={{ flexShrink: 0, minWidth: 36 }}>{nic}</Typography>
+      <Typography variant='body2' noWrap sx={{ color: 'text.secondary', flexShrink: 0, minWidth: 36 }}>{nic}</Typography>
       {missing && own.length === 0
         ? <TruncatedText text={t('nicNoAddress')} variant='body2' color='warning.main' sx={{ flex: '1 1 0', minWidth: 0 }} />
         : <TruncatedText text={own.join(', ')} title={all} variant='body2' sx={{ flex: '0 1 auto', minWidth: 0 }} />}

@@ -11,6 +11,7 @@ import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 
 import CreateTokenDialog from './CreateTokenDialog'
+import EditTokenScopesDialog from './EditTokenScopesDialog'
 import RotateTokenDialog from './RotateTokenDialog'
 import ServiceAccountsPanel from './ServiceAccountsPanel'
 import FeatureGuard from '@/components/guards/FeatureGuard'
@@ -92,6 +93,7 @@ function ApiTokensPanel() {
   const [createOpen, setCreateOpen] = useState(false)
   const [deletingToken, setDeletingToken] = useState<ApiTokenView | null>(null)
   const [rotatingToken, setRotatingToken] = useState<ApiTokenView | null>(null)
+  const [editingToken, setEditingToken] = useState<ApiTokenView | null>(null)
   // A customer tenant whose provider has not opened self-service (issue #1404).
   const [closed, setClosed] = useState(false)
 
@@ -135,26 +137,28 @@ function ApiTokensPanel() {
   }
 
 
+  // The widths add up to less than the page leaves on a 1600 px screen: the
+  // actions sit in the last column, which a wider grid pushes out of sight.
   const columns: GridColDef[] = [
     {
       field: 'tokenPrefix',
       headerName: t('columns.prefix'),
-      width: 190,
+      width: 150,
       // Leading key icon marks every row's identity cell; the prefix text
       // itself stays plain, selectable text (no wrapper blocks selection).
       renderCell: params => (
-        <Stack direction='row' alignItems='center' spacing={1}>
+        <Stack direction='row' sx={{ alignItems: 'center' }} spacing={1}>
           <i className='ri-key-2-line' />
           <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>{params.value}</Typography>
         </Stack>
       ),
     },
-    { field: 'name', headerName: t('columns.name'), flex: 1, minWidth: 160 },
+    { field: 'name', headerName: t('columns.name'), flex: 1, minWidth: 120 },
     {
       field: 'tenant',
       headerName: t('columns.tenant'),
       flex: 1,
-      minWidth: 140,
+      minWidth: 110,
       // Human-readable tenant name, joined server-side (TOKEN_VIEW_SELECT) --
       // no monospace, this is a name, not an identifier.
       valueGetter: (_value, row: ApiTokenView) => row.tenant?.name ?? '',
@@ -163,20 +167,20 @@ function ApiTokensPanel() {
       field: 'scopes',
       headerName: t('columns.scopes'),
       flex: 1,
-      minWidth: 240,
+      minWidth: 220,
       sortable: false,
       renderCell: params => <ScopesCell scopes={params.value as string[]} />,
     },
     {
       field: 'expiresAt',
       headerName: t('columns.expires'),
-      width: 150,
+      width: 110,
       renderCell: params => (params.value ? new Date(params.value as string).toLocaleDateString() : t('never')),
     },
     {
       field: 'lastUsedAt',
       headerName: t('columns.lastUsed'),
-      width: 220,
+      width: 190,
       renderCell: params => {
         const row = params.row as ApiTokenView
         if (!row.lastUsedAt) return t('never')
@@ -187,7 +191,7 @@ function ApiTokensPanel() {
       field: 'createdByEmail',
       headerName: t('columns.createdBy'),
       flex: 1,
-      minWidth: 200,
+      minWidth: 150,
       // Offboarding (#632): without this the grid never says who minted a
       // credential, so an admin cannot tie a live token to a departing
       // person. Plain text like the tenant column -- an email is a name,
@@ -208,7 +212,7 @@ function ApiTokensPanel() {
     {
       field: 'actions',
       headerName: '',
-      width: 170,
+      width: 140,
       sortable: false,
       renderCell: params => {
         const row = params.row as ApiTokenView
@@ -226,6 +230,13 @@ function ApiTokensPanel() {
         return (
           <Stack direction='row' spacing={1} sx={{ alignItems: 'center' }}>
             {row.revokedAt && <Chip label={t('revoked')} size='small' color='warning' variant='outlined' />}
+            {!row.revokedAt && (
+              <Tooltip title={t('edit')} slotProps={tooltipSlotProps}>
+                <IconButton size='small' aria-label={t('edit')} onClick={() => setEditingToken(row)}>
+                  <i className='ri-edit-line' />
+                </IconButton>
+              </Tooltip>
+            )}
             {!row.revokedAt && (
               <Tooltip title={t('rotate')} slotProps={tooltipSlotProps}>
                 <IconButton size='small' aria-label={t('rotate')} onClick={() => setRotatingToken(row)}>
@@ -256,7 +267,7 @@ function ApiTokensPanel() {
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
             <Box>
               <Typography variant='h6'>{t('title')}</Typography>
-              <Typography variant='body2' color='text.secondary'>{t('subtitle')}</Typography>
+              <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('subtitle')}</Typography>
             </Box>
             <Stack direction='row' spacing={1}>
               {/* Documentation of what a token can call, rendered in-product
@@ -295,6 +306,19 @@ function ApiTokensPanel() {
       <ServiceAccountsPanel onTokensChanged={load} />
 
       <CreateTokenDialog open={createOpen} onClose={() => setCreateOpen(false)} onCreated={load} />
+
+      {editingToken && (
+        <EditTokenScopesDialog
+          key={editingToken.id}
+          token={editingToken}
+          onClose={() => setEditingToken(null)}
+          onSaved={() => {
+            setEditingToken(null)
+            setSuccess(t('editSuccess'))
+            void load()
+          }}
+        />
+      )}
 
       <RotateTokenDialog
         token={rotatingToken}

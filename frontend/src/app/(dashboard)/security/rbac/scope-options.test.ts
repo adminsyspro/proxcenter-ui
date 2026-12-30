@@ -199,4 +199,10 @@ describe('storage scope options', () => {
     expect(formatScopeTarget({}, 'storage', 'c1:local')).toBe('local · c1')
     expect(formatScopeTarget({}, 'storage', 'broken')).toBe('broken')
   })
+
+  it('offers the Kubernetes projects, named with their cluster, with the Kubernetes logo', () => {
+    const inv = { clusters: [], k8sProjects: [{ id: 'p1', name: 'web', clusterName: 'prod' }] }
+    expect(buildScopeOptions(inv, 'k8s_project', t)).toEqual([{ id: 'p1', label: 'web', sublabel: 'prod', icon: '/images/kubernetes-logo.svg' }])
+    expect(buildScopeOptions({ clusters: [] }, 'k8s_project', t)).toEqual([])
+  })
 })

@@ -17,6 +17,7 @@ import {
   screen,
   fireEvent,
 } from '@/__tests__/setup/renderWithProviders'
+import type { JsonBodyType } from 'msw'
 import { server, http, HttpResponse } from '@/__tests__/setup/msw-server'
 
 import HaDeployWizard from './HaDeployWizard'
@@ -32,7 +33,7 @@ const PASSING_NODE = {
   ping: {},
 }
 
-function seedValidate(capture: { body?: unknown }, response: unknown) {
+function seedValidate(capture: { body?: unknown }, response: JsonBodyType) {
   server.use(
     http.post('*/api/v1/ha/validate', async ({ request }) => {
       capture.body = await request.json()
@@ -60,7 +61,7 @@ async function walkToValidationPassed(externalUrl?: string, externalUrlInput?: s
 }
 
 // Walks steps 0-3 and clicks Run Validation with the given seeded response.
-async function walkToValidationResult(response: unknown, externalUrlInput?: string, onNetworkStep?: () => void) {
+async function walkToValidationResult(response: JsonBodyType, externalUrlInput?: string, onNetworkStep?: () => void) {
   const capture: { body?: unknown } = {}
   seedValidate(capture, response)
   renderWithProviders(<HaDeployWizard config={undefined} onDeployed={vi.fn()} />)

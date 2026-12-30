@@ -63,8 +63,13 @@ vi.mock('@/lib/schemas', () => ({ deploySchema: { safeParse: (b: any) => ({ succ
 vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: getConnectionByIdMock }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: pveFetchMock }))
 const getImageBySlugMock = vi.fn<(...args: any[]) => any>()
-vi.mock('@/lib/templates/cloudImages', () => ({ customImageToCloudImage: vi.fn() }))
-vi.mock('@/lib/templates/catalogStore', () => ({ resolveBuiltInImage: getImageBySlugMock }))
+// The real module keeps the shipped catalog (the download integrity helper
+// reads its hosts); only the custom image mapping is a stand-in.
+vi.mock('@/lib/templates/cloudImages', async (io) => ({
+  ...(await io<typeof import('@/lib/templates/cloudImages')>()),
+  customImageToCloudImage: vi.fn(),
+}))
+vi.mock('@/lib/templates/catalogStore', () => ({ resolveBuiltInImage: getImageBySlugMock, getCatalogNodeTlsVerify: async () => true }))
 const isBuiltInCatalogHiddenMock = vi.fn<(tenantId: string) => Promise<boolean>>()
 vi.mock('@/lib/templates/builtInCatalogAccess', () => ({
   BUILT_IN_CATALOG_HIDDEN: 'The built-in image catalogue is not available to this tenant',
@@ -86,6 +91,8 @@ vi.mock('@/lib/templates/catalogGrants', async (io) => {
 const resolveVdcForTenantMock = vi.fn<(...args: any[]) => Promise<any>>()
 const checkVdcQuotaMock = vi.fn<(...args: any[]) => Promise<any>>()
 const releaseQuotaMock = vi.fn()
+const { placementRefusalMock } = vi.hoisted(() => ({ placementRefusalMock: vi.fn() }))
+vi.mock('@/lib/vdc/placement', () => ({ vdcPlacementRefusal: (...a: any[]) => placementRefusalMock(...a) }))
 vi.mock('@/lib/vdc/quota', () => ({
   resolveVdcForTenant: resolveVdcForTenantMock,
   checkVdcQuota: checkVdcQuotaMock,
@@ -101,13 +108,24 @@ vi.mock('@/lib/vdc/vnets', async (io) => {
   return {
     getAllowedNetworksForTenant: getAllowedNetworksForTenantMock,
     validateNetAgainstScope: actual.validateNetAgainstScope,
+    parseBridgeFromNet: actual.parseBridgeFromNet,
     resolveSubnetForBridge: vi.fn(async () => null),
   }
 })
 vi.mock('@/lib/vdc/sdn', () => ({ generatePveMacAddress: () => 'BC:24:11:00:00:01' }))
-vi.mock('@/lib/vdc/ipam', () => ({ allocateIp: vi.fn(), allocateIpTracked: vi.fn(), releaseIp: vi.fn(), IpamExhaustedError: class extends Error {} }))
-vi.mock('@/lib/vdc/ipamScan', () => ({ scanUsedIpsForSubnet: vi.fn(), scannedToIntSet: vi.fn(() => new Set()) }))
-vi.mock('@/lib/vdc/network', () => ({ parseCidr: () => null }))
+vi.mock('@/lib/vdc/ipam', () => ({
+  allocateIp: vi.fn(),
+  allocateIpTracked: vi.fn(),
+  releaseIp: vi.fn(),
+  IpamExhaustedError: class extends Error {},
+  IpamHintUnavailableError: class extends Error { constructor(public hint: string) { super(`IP ${hint} is not available`) } },
+}))
+vi.mock('@/lib/vdc/ipamScan', async (io) => ({
+  parseIpconfigLine: (await io<typeof import('@/lib/vdc/ipamScan')>()).parseIpconfigLine,
+  scanUsedIpsForSubnet: vi.fn(),
+  scannedToIntSet: vi.fn(() => new Set()),
+}))
+vi.mock('@/lib/vdc/network', async (io) => ({ ...(await io<typeof import('@/lib/vdc/network')>()), parseCidr: () => null }))
 vi.mock('@/lib/proxmox/tasks', () => ({ waitForTask: vi.fn() }))
 const getVdcScopeMock = vi.fn<(...args: any[]) => Promise<any>>()
 // Spread the real module: the route also imports the pure helpers
@@ -166,6 +184,7 @@ beforeEach(async () => {
   getImageBySlugMock.mockReset().mockReturnValue(undefined)
   isBuiltInCatalogHiddenMock.mockReset().mockResolvedValue(false)
   resolveVdcForTenantMock.mockReset().mockResolvedValue(null)
+  placementRefusalMock.mockReset().mockResolvedValue(null)
   checkVdcQuotaMock.mockReset().mockResolvedValue({ allowed: true })
   releaseQuotaMock.mockReset()
   guardPrincipal.value = undefined
@@ -443,6 +462,21 @@ describe('POST templates/deploy: vDC network allow-list', () => {
     expect(pveFetchMock).not.toHaveBeenCalled()
   })
 
+  it('limits a NIC without a tag to the native VLAN of a VLAN-aware shared bridge, without the VLAN right', async () => {
+    reachTheGuard()
+    getImageBySlugMock.mockReturnValue({ slug: 'ubuntu-22.04', format: 'qcow2', downloadUrl: 'https://img.test/u.qcow2' })
+    stubPveFetchForDeploy()
+    const answer = pveFetchMock.getMockImplementation()!
+    pveFetchMock.mockImplementation(async (...a: any[]) =>
+      a[1] === '/nodes/pve1/network' ? [{ iface: 'vmbr0', type: 'bridge', bridge_vlan_aware: 1 }] : answer(...a))
+    getAllowedNetworksForTenantMock.mockResolvedValue(scoped())
+    checkPermissionMock.mockImplementation(async (p: string) => p === 'vm.config.nic.vlan' ? new Response('{}', { status: 403 }) : null)
+
+    expect((await callRoute(await loadPost(), { body: bodyWith({ networkBridge: 'vmbr0' }) })).status).toBe(200)
+    await runAfters()
+    expect(qemuCreateParams().get('net0')).toContain('bridge=vmbr0,tag=1')
+  })
+
   it('passes a tag inside the vDC pools through to the deployment', async () => {
     reachTheGuard()
     getAllowedNetworksForTenantMock.mockResolvedValue(scoped())
@@ -466,6 +500,32 @@ describe('POST templates/deploy: storage-policy QoS stamping on deployed disks',
 
   beforeEach(() => { stubPveFetchForDeploy() })
 
+  it('a tenant deploy is refused with 503 when its node cannot take the guest, nothing deployed', async () => {
+    reachDeployPipeline()
+    getImageBySlugMock.mockReturnValue({ slug: 'ubuntu-22.04', format: 'qcow2', downloadUrl: 'https://img.test/u.qcow2' })
+    const { NextResponse } = await import('next/server')
+    placementRefusalMock.mockResolvedValue(NextResponse.json({ code: 'VDC_PLACEMENT_UNAVAILABLE' }, { status: 503 }))
+
+    const res = await callRoute(await loadPost(), { body: baseBody })
+
+    expect(res.status).toBe(503)
+    expect(placementRefusalMock).toHaveBeenCalledWith({ id: 'conn-1' }, 'pve1')
+    expect(afterCbs).toHaveLength(0)
+    // Judged before the quota: a host that cannot take the guest must read as
+    // such, not as a quota that could not be verified.
+    expect(checkVdcQuotaMock).not.toHaveBeenCalled()
+  })
+
+  it('a tenant deploy on a usable node goes through the placement check', async () => {
+    reachDeployPipeline()
+    getImageBySlugMock.mockReturnValue({ slug: 'ubuntu-22.04', format: 'qcow2', downloadUrl: 'https://img.test/u.qcow2' })
+
+    const res = await callRoute(await loadPost(), { body: baseBody })
+
+    expect(res.status).toBe(200)
+    expect(placementRefusalMock).toHaveBeenCalledTimes(1)
+  })
+
   it('cloud-image branch: scsi0 carries the policy QoS suffix, ide2 stays plain', async () => {
     reachDeployPipeline()
     getImageBySlugMock.mockReturnValue({ slug: 'ubuntu-22.04', format: 'qcow2', downloadUrl: 'https://img.test/u.qcow2' })
@@ -480,6 +540,8 @@ describe('POST templates/deploy: storage-policy QoS stamping on deployed disks',
       'local-lvm:0,import-from=local-lvm:import/u.qcow2,iops_rd=5000,iops_wr=3000,mbps_rd=200,mbps_wr=100',
     )
     expect(params.get('ide2')).toBe('local-lvm:cloudinit')
+    // A vDC tenant's NIC is filtered by the provider's policy (#1539).
+    expect(params.get('net0')).toMatch(/,firewall=1$/)
   })
 
   it('ISO branch: scsi0 carries the suffix, ide2 and efidisk0 stay plain', async () => {
@@ -497,6 +559,7 @@ describe('POST templates/deploy: storage-policy QoS stamping on deployed disks',
     expect(params.get('scsi0')).toBe('local-lvm:10,iops_rd=5000,iops_wr=3000,mbps_rd=200,mbps_wr=100')
     expect(params.get('ide2')).toBe('local-lvm:iso/d.iso,media=cdrom')
     expect(params.get('efidisk0')).toBe('local-lvm:1,efitype=4m,pre-enrolled-keys=1')
+    expect(params.get('net0')).toMatch(/,firewall=1$/)
   })
 
   it('provider deploy: scope is never fetched, so no suffix is stamped', async () => {
@@ -512,6 +575,7 @@ describe('POST templates/deploy: storage-policy QoS stamping on deployed disks',
     const params = qemuCreateParams()
     expect(params.get('scsi0')).toBe('local-lvm:0,import-from=local-lvm:import/u.qcow2')
     expect(getVdcScopeMock).not.toHaveBeenCalled()
+    expect(params.get('net0')).not.toContain('firewall')
   })
 })
 
@@ -814,6 +878,56 @@ describe('template download regressions (#967)', () => {
   })
 })
 
+describe('POST templates/deploy: a static cloud-init IP is the address the IPAM reserves', () => {
+  const subnet = { vdcId: 'vdc-1', vnetId: 'vnet-1', subnetId: 'subnet-1', cidr: '10.1.0.0/24', dnsServers: [], gateway: '10.1.0.254', pveName: 'vnet1', pvePoolName: 'pool' }
+
+  beforeEach(async () => {
+    getCurrentTenantIdMock.mockResolvedValue('default')
+    getImageBySlugMock.mockReturnValue({ slug: 'debian-12', format: 'qcow2', downloadUrl: 'https://image.test/debian.qcow2' })
+    stubPveFetchForDeploy()
+    const { resolveSubnetForBridge } = await import('@/lib/vdc/vnets')
+    const { allocateIp } = await import('@/lib/vdc/ipam')
+    vi.mocked(resolveSubnetForBridge).mockResolvedValue(subnet as any)
+    vi.mocked(allocateIp).mockReset().mockImplementation(async (input: any) => ({ ip: input.hint ?? '10.1.0.3' }) as any)
+  })
+
+  async function deploy(ipconfig0: string) {
+    const response = await callRoute(await loadPost(), { body: { ...baseBody, cloudInit: { ciuser: 'ops', ipconfig0 } } })
+    expect(response.status).toBe(200)
+    await runAfters()
+  }
+  const finalUpdate = () => deploymentUpdateMock.mock.calls.at(-1)?.[0].data
+  const cloudInitBody = () => String(pveFetchMock.mock.calls.find(([, path, opts]: any) => path === '/nodes/pve1/qemu/190/config' && opts?.method === 'PUT')?.[2]?.body ?? '')
+
+  it('reserves the static IP passed in ipconfig0 and keeps that ipconfig0', async () => {
+    const { allocateIp } = await import('@/lib/vdc/ipam')
+
+    await deploy('ip=10.1.0.50/24,gw=10.1.0.254')
+
+    expect(vi.mocked(allocateIp).mock.calls[0]?.[0]).toMatchObject({ subnetId: 'subnet-1', hint: '10.1.0.50' })
+    expect(decodeURIComponent(cloudInitBody())).toContain('ipconfig0=ip=10.1.0.50/24,gw=10.1.0.254')
+  })
+
+  it('still picks the first free address for the DHCP default and writes it in ipconfig0', async () => {
+    const { allocateIp } = await import('@/lib/vdc/ipam')
+
+    await deploy('ip=dhcp')
+
+    expect(vi.mocked(allocateIp).mock.calls[0]?.[0]).not.toHaveProperty('hint')
+    expect(decodeURIComponent(cloudInitBody())).toContain('ipconfig0=ip=10.1.0.3,gw=10.1.0.254')
+  })
+
+  it('fails the deployment before any VM is created when the static IP cannot be reserved', async () => {
+    const { allocateIp, IpamHintUnavailableError } = await import('@/lib/vdc/ipam')
+    vi.mocked(allocateIp).mockRejectedValue(new (IpamHintUnavailableError as any)('10.1.0.2'))
+
+    await deploy('ip=10.1.0.2/24,gw=10.1.0.254')
+
+    expect(finalUpdate()).toMatchObject({ status: 'failed', error: expect.stringContaining('IP 10.1.0.2 passed in cloud-init ipconfig0 cannot be reserved in subnet 10.1.0.0/24') })
+    expect(qemuCreateParams()).toBeUndefined()
+  })
+})
+
 describe('template staging on a vDC ISO library (#1120)', () => {
   // A Ceph-only vDC: the primary is RBD, and the only file storage carrying
   // `import` is the CephFS ISO library the provider attached to the vDC.
@@ -1083,7 +1197,7 @@ describe('POST templates/deploy: source volume authorization', () => {
       findCustomImageForTenantMock.mockResolvedValue({ ...golden, extraLocations: [] })
       const res = await callRoute(await loadPost(), { body: baseBody })
       expect(res.status).toBe(400)
-      expect((await readJson(res)).error).toMatch(/no copy on the selected cluster/)
+      expect((await readJson(res) as { error: string }).error).toMatch(/no copy on the selected cluster/)
       expect(pveFetchMock).not.toHaveBeenCalled()
       expect(afterCbs).toHaveLength(0)
     })
@@ -1405,6 +1519,118 @@ describe('POST templates/deploy: the vDC quota stays reserved until the pipeline
   })
 })
 
+describe('POST templates/deploy: the disk counts at the size of the image when it is the larger', () => {
+  const GiB = 1024 ** 3
+  const image = {
+    tenantId: 'tenant-1', isShared: false, sourceType: 'volume', format: 'qcow2',
+    volumeId: 'local-lvm:vm-201-disk-0', sourceConnectionId: 'conn-1', sourceNode: 'pve1',
+  }
+  let imageSize: unknown
+  const metered = () => checkVdcQuotaMock.mock.calls.map(c => c[3].addStorageMb)
+  const created = () => pveFetchMock.mock.calls.some(c => String(c[1]).endsWith('/qemu') && c[2]?.method === 'POST')
+  const deploy = async (diskSize: string, volumeImage = true) => {
+    const { customImageToCloudImage } = await import('@/lib/templates/cloudImages')
+    vi.mocked(customImageToCloudImage).mockImplementation((row: any) => row)
+    if (volumeImage) findCustomImageForTenantMock.mockResolvedValue(image)
+    else getImageBySlugMock.mockReturnValue({ slug: 'ubuntu-22.04', format: 'qcow2', downloadUrl: 'https://img.test/u.qcow2' })
+    return callRoute(await loadPost(), { body: { ...baseBody, hardware: { ...baseBody.hardware, diskSize } } })
+  }
+
+  beforeEach(() => {
+    imageSize = 8 * GiB
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-a', quota: { maxStorageMb: 6 * 1024 }, storagePolicies: [] })
+    getVdcScopeMock.mockResolvedValue({
+      connectionIds: new Set(['conn-1']),
+      nodesByConnection: new Map([['conn-1', new Set(['pve1'])]]),
+      storagesByConnection: new Map([['conn-1', new Set(['local-lvm'])]]),
+      writableStoragesByConnection: new Map([['conn-1', new Set(['local-lvm'])]]),
+      poolsByConnection: new Map([['conn-1', new Set(['pool-a'])]]),
+      isoLibrariesByConnection: new Map(),
+      storagePoliciesByConnection: new Map(),
+    })
+    // A quota with 6 GB left.
+    checkVdcQuotaMock.mockImplementation(async (...a: any[]) => ({ allowed: a[3].addStorageMb <= 6 * 1024, violations: ['Storage: no room'] }))
+    stubPveFetchForDeploy()
+    const generic = pveFetchMock.getMockImplementation()!
+    pveFetchMock.mockImplementation(async (conn: any, path: string, opts?: any) => {
+      if (path.endsWith('/content')) return [{ volid: image.volumeId, content: 'images', vmid: 201 }]
+      if (path === '/cluster/resources?type=vm') return [{ vmid: 201, type: 'qemu', node: 'pve1', pool: 'pool-a' }]
+      if (/\/content\/[^?]+$/.test(path)) {
+        if (imageSize instanceof Error) throw imageSize
+        return { size: imageSize }
+      }
+      return generic(conn, path, opts)
+    })
+  })
+
+  it.each(['0G', '00G', '1G'])('409 for an image larger than the quota left, asked with diskSize %s', async (diskSize) => {
+    const res = await deploy(diskSize)
+    expect(res.status).toBe(409)
+    expect(metered().at(-1)).toBe(8 * 1024)
+    expect(checkVdcQuotaMock.mock.calls.at(-1)![3].addStorageMbByStorage).toEqual({ 'local-lvm': 8 * 1024 })
+    expect(deploymentCreateMock).not.toHaveBeenCalled()
+    // Every reservation made on the way is given back.
+    expect(releaseQuotaMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the size asked for when it covers the image', async () => {
+    imageSize = 2 * GiB
+    expect((await deploy('5G')).status).toBe(200)
+    expect(metered()).toEqual([5 * 1024])
+    await runAfters()
+    expect(metered()).toEqual([5 * 1024])
+    expect(created()).toBe(true)
+  })
+
+  it('an image that fits deploys at its own size, reserved once until the pipeline ends', async () => {
+    imageSize = 4 * GiB
+    expect((await deploy('0G')).status).toBe(200)
+    expect(metered().at(-1)).toBe(4 * 1024)
+    expect(releaseQuotaMock).toHaveBeenCalledTimes(1)
+    await runAfters()
+    expect(created()).toBe(true)
+    expect(releaseQuotaMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('a downloaded image is measured before the VM is created', async () => {
+    expect((await deploy('1G', false)).status).toBe(200)
+    await runAfters()
+    expect(metered()).toEqual([1024, 8 * 1024])
+    expect(created()).toBe(false)
+    expect(deploymentUpdateMock.mock.calls.at(-1)![0].data).toMatchObject({ status: 'failed', error: expect.stringContaining('Quota exceeded') })
+    expect(releaseQuotaMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('an image replaced by a larger one after the response is refused', async () => {
+    imageSize = 4 * GiB
+    expect((await deploy('5G')).status).toBe(200)
+    imageSize = 40 * GiB
+    await runAfters()
+    expect(created()).toBe(false)
+  })
+
+  it.each([new Error('HTTP 500'), undefined, 0])('503 when the size of the image cannot be read (%s)', async (size) => {
+    imageSize = size
+    const res = await deploy('5G')
+    expect(res.status).toBe(503)
+    expect((await readJson(res) as any).code).toBe('VDC_QUOTA_UNVERIFIABLE')
+    expect(deploymentCreateMock).not.toHaveBeenCalled()
+  })
+
+  it('does not read the image when the vDC limits no storage', async () => {
+    imageSize = new Error('HTTP 500')
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-a', quota: { maxVms: 5, maxStorageMb: null }, storagePolicies: [{ policyId: 'p', name: 'Gold', storageId: 'other', quotaMb: 10 }] })
+    expect((await deploy('5G')).status).toBe(200)
+    await runAfters()
+    expect(created()).toBe(true)
+  })
+
+  it('reads it when only the tier of the target storage is limited', async () => {
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-a', quota: null, storagePolicies: [{ policyId: 'p', name: 'Gold', storageId: 'local-lvm', quotaMb: 10 }] })
+    expect((await deploy('0G')).status).toBe(409)
+  })
+})
+
 describe('POST templates/deploy: the deployment record never keeps the cloud-init password (roadmap#265)', () => {
   it('stores the config without the password, the pipeline still gets it', async () => {
     stubPveFetchForDeploy()
@@ -1578,11 +1804,42 @@ describe('POST templates/deploy: custom cloud-init file (roadmap#289)', () => {
     expect(pveFetchMock.mock.calls.some(([, path]: any) => String(path).includes('content=snippets'))).toBe(false)
   })
 
-  it('a vDC tenant may use a file on its own storage', async () => {
+  const ownFile = 'snip:snippets/custom-acme-base.yaml'
+
+  it('a vDC tenant may use a file placed for it on its own storage', async () => {
     tenantScope(['local-lvm', 'snip'])
-    stubSnippets([file])
-    const res = await callRoute(await loadPost(), { body: { ...baseBody, cloudInit: { ipconfig0: 'ip=dhcp', customFile: file } } })
+    stubSnippets([ownFile])
+    const res = await callRoute(await loadPost(), { body: { ...baseBody, cloudInit: { ipconfig0: 'ip=dhcp', customFile: ownFile } } })
     expect(res.status).toBe(200)
+  })
+
+  it.each(['snip:snippets/web-1-user-data.yaml', 'snip:snippets/custom-acme-prod-base.yaml'])('403 for a vDC tenant naming %s on its own storage', async (other) => {
+    tenantScope(['local-lvm', 'snip'])
+    stubSnippets([other])
+    const res = await callRoute(await loadPost(), { body: { ...baseBody, cloudInit: { ipconfig0: 'ip=dhcp', customFile: other } } })
+    expect(res.status).toBe(403)
+    expect(deploymentCreateMock).not.toHaveBeenCalled()
+  })
+
+  it('the provider deploying into a vDC chooses the file itself', async () => {
+    getCurrentTenantIdMock.mockResolvedValue('default')
+    resolveProviderVdcTargetMock.mockResolvedValue({ ok: true, target: { tenantId: 'tenant-1', vdcId: 'v1', connectionId: 'conn-1' } })
+    tenantScope(['local-lvm', 'snip'])
+    resolveVdcForTenantMock.mockResolvedValue({ vdcId: 'v1', poolName: 'pool-a', quota: null, storagePolicies: [] })
+    stubSnippets([file])
+    const res = await callRoute(await loadPost(), { body: { ...baseBody, targetVdcId: 'v1', cloudInit: { ipconfig0: 'ip=dhcp', customFile: file } } })
+    expect(res.status).toBe(200)
+  })
+
+  it('a vDC tenant whose own file is missing on the host is refused without the host name', async () => {
+    const file = ownFile
+    tenantScope(['local-lvm', 'snip'])
+    stubSnippets([])
+    const res = await callRoute(await loadPost(), { body: { ...baseBody, cloudInit: { ipconfig0: 'ip=dhcp', customFile: file } } })
+    expect(res.status).toBe(400)
+    const error = (await readJson<{ error: string }>(res))?.error ?? ''
+    expect(error).toContain(file)
+    expect(error).not.toContain(baseBody.node)
   })
 
   it("a vDC tenant gets the file of a provider blueprint, never the provider's storage name when it is missing", async () => {
@@ -1598,6 +1855,8 @@ describe('POST templates/deploy: custom cloud-init file (roadmap#289)', () => {
     const error = (await readJson<{ error: string }>(missing))?.error ?? ''
     expect(error).toMatch(/Contact your provider/)
     expect(error).not.toContain('snip')
+    // Nor the host: a vDC tenant never reads a host name.
+    expect(error).not.toContain(baseBody.node)
   })
 
   it('a provider caller gets no exemption from a provider blueprint: anyone with vm.create can write one', async () => {

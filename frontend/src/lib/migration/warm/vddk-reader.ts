@@ -1,6 +1,8 @@
+import { watchCancel } from "./cancel-watch"
 import { executeSSH, shellEscape } from "@/lib/ssh/exec"
 import { NBD_RELEASE_HOLDERS_FN, nbdReleaseHoldersCall } from "../nbd-holders"
 import { buildNbdkitVddkCmd, type VddkOpts } from "./vddk-cmd"
+import { NodeRestartedError } from "./node-boot"
 import { rateFileOf } from "./rate-file"
 import { type SshTarget } from "@/lib/ssh/node-endpoint-core"
 
@@ -111,7 +113,11 @@ export function buildReaderTeardownCmd(h: VddkReaderHandle): string {
   return `${detach}pkill -f ${shellEscape(`[n]bdkit.*${h.sock}`)} 2>/dev/null; rm -f ${files}`
 }
 
-export interface PollOpts { intervalMs?: number; maxAttempts?: number }
+export interface PollOpts {
+  intervalMs?: number; maxAttempts?: number
+  /** Ends the start at once: with the source unreachable the attach alone lasts minutes. */
+  cancelled?: () => boolean
+}
 
 /**
  * Budget for the launch command alone. It only backgrounds nbdkit, so it takes
@@ -131,6 +137,16 @@ export const VDDK_LAUNCH_TIMEOUT_MS = 120_000
  * the log holds it.
  */
 export const VDDK_ATTACH_TIMEOUT_MS = 180_000
+
+/** Attach a reader's socket; a cancellation stops its nbdkit, which makes nbd-client return. */
+export async function attachUnlessCancelled(connectionId: string, nodeIp: SshTarget, sock: string, cancelled: (() => boolean) | undefined, stop: () => Promise<unknown>) {
+  const watch = cancelled && watchCancel({ cancelled, stop })
+  try {
+    return await executeSSH(connectionId, nodeIp, buildNbdConnectCmd(sock), VDDK_ATTACH_TIMEOUT_MS, { op: 'migration.warm' })
+  } finally {
+    watch?.done()
+  }
+}
 
 /**
  * Stop every nbdkit reader of one job and remove its socket, password and log
@@ -176,7 +192,7 @@ export async function startVddkReader(
     `(umask 077; printf '%s' ${shellEscape(esxiPassword)} > ${shellEscape(opts.passwordFile)}); ` +
     `fuser -k ${shellEscape(opts.sock)} 2>/dev/null; rm -f ${shellEscape(opts.sock)} ${shellEscape(rateFileOf(opts.sock))}; ` +
     `nohup ${buildNbdkitVddkCmd(opts)} > ${shellEscape(logFile)} 2>&1 & echo $!`
-  const launchRes = await executeSSH(connectionId, nodeIp, launch, VDDK_LAUNCH_TIMEOUT_MS)
+  const launchRes = await executeSSH(connectionId, nodeIp, launch, VDDK_LAUNCH_TIMEOUT_MS, { op: 'migration.warm' })
   if (!launchRes.success) {
     // The command may have written the password file and started nbdkit before
     // it failed or ran out of time: remove them like the two later failure
@@ -187,13 +203,17 @@ export async function startVddkReader(
 
   // Poll for the listening socket.
   let ready = false
-  for (let i = 0; i < maxAttempts; i++) {
-    const check = await executeSSH(connectionId, nodeIp, `test -S ${shellEscape(opts.sock)} && echo EXISTS`)
+  for (let i = 0; i < maxAttempts && !poll.cancelled?.(); i++) {
+    const check = await executeSSH(connectionId, nodeIp, `test -S ${shellEscape(opts.sock)} && echo EXISTS`, undefined, { op: 'migration.warm' })
     if (check.output?.includes("EXISTS")) { ready = true; break }
     if (intervalMs > 0) await new Promise(r => setTimeout(r, intervalMs))
   }
   if (!ready) {
-    const log = await executeSSH(connectionId, nodeIp, `cat ${shellEscape(logFile)} 2>/dev/null | tail -n 20`)
+    if (poll.cancelled?.()) {
+      await stopVddkReader(connectionId, nodeIp, { nbdDev: "", sock: opts.sock, pwFile: opts.passwordFile, logFile }).catch(() => {})
+      throw new Error("Migration cancelled")
+    }
+    const log = await executeSSH(connectionId, nodeIp, `cat ${shellEscape(logFile)} 2>/dev/null | tail -n 20`, undefined, { op: 'migration.warm' })
     // No device was attached (we never reached the attach step), so pass nbdDev:""
     // — teardown must not `nbd-client -d` a device this reader never owned.
     await stopVddkReader(connectionId, nodeIp, { nbdDev: "", sock: opts.sock, pwFile: opts.passwordFile, logFile }).catch(() => {})
@@ -202,17 +222,22 @@ export async function startVddkReader(
 
   // Attach the socket to the first free kernel NBD device; the command echoes
   // the device it chose as "NBD_DEV=/dev/nbdN".
-  const connect = await executeSSH(connectionId, nodeIp, buildNbdConnectCmd(opts.sock), VDDK_ATTACH_TIMEOUT_MS)
+  const connect = await attachUnlessCancelled(connectionId, nodeIp, opts.sock, poll.cancelled,
+    () => stopVddkReader(connectionId, nodeIp, { nbdDev: "", sock: opts.sock, pwFile: opts.passwordFile, logFile }))
   const reported = (connect.output ?? "")
     .split("\n").map(l => l.trim())
     .find(l => l.startsWith("NBD_DEV="))?.slice("NBD_DEV=".length).trim() ?? ""
   // Remote output: only a real /dev/nbdN may reach the dd and teardown commands.
   const nbdDev = NBD_DEVICE_RE.test(reported) ? reported : ""
+  if (poll.cancelled?.()) {
+    await stopVddkReader(connectionId, nodeIp, { nbdDev, sock: opts.sock, pwFile: opts.passwordFile, logFile }).catch(() => {})
+    throw new Error("Migration cancelled")
+  }
   if (!connect.success || !nbdDev) {
     // The VDDK failure detail lands in the nbdkit log (and the nbd-client output
     // via the command's NBD_ALLOC_FAILED echo), not in the orchestrator's generic
     // exit message — read both before teardown removes the log.
-    const log = await executeSSH(connectionId, nodeIp, `cat ${shellEscape(logFile)} 2>/dev/null | tail -n 40`)
+    const log = await executeSSH(connectionId, nodeIp, `cat ${shellEscape(logFile)} 2>/dev/null | tail -n 40`, undefined, { op: 'migration.warm' })
     await stopVddkReader(connectionId, nodeIp, { nbdDev, sock: opts.sock, pwFile: opts.passwordFile, logFile }).catch(() => {})
     throw new Error(nbdAttachError(connect.output || connect.error || "", log.output ?? ""))
   }
@@ -233,10 +258,10 @@ export function nbdkitLogErrors(nbdkitLog: string): string[] {
  * unchanged for a cancellation, a reader without a log, or a log without errors.
  */
 export async function withReaderLog(connectionId: string, nodeIp: SshTarget, handle: VddkReaderHandle, error: unknown): Promise<unknown> {
-  if (!(error instanceof Error) || !handle.logFile || error.message === "Migration cancelled") return error
+  if (!(error instanceof Error) || !handle.logFile || error.message === "Migration cancelled" || error instanceof NodeRestartedError) return error
   let log = ""
   try {
-    log = (await executeSSH(connectionId, nodeIp, `tail -n 40 ${shellEscape(handle.logFile)} 2>/dev/null`)).output ?? ""
+    log = (await executeSSH(connectionId, nodeIp, `tail -n 40 ${shellEscape(handle.logFile)} 2>/dev/null`, undefined, { op: 'migration.warm' })).output ?? ""
   } catch {
     // The log could not be read: the copy's own error stands.
   }
@@ -247,5 +272,5 @@ export async function withReaderLog(connectionId: string, nodeIp: SshTarget, han
 
 /** Tear down a reader started by startVddkReader. Best-effort; safe to call twice. */
 export async function stopVddkReader(connectionId: string, nodeIp: SshTarget, handle: VddkReaderHandle): Promise<void> {
-  await executeSSH(connectionId, nodeIp, buildReaderTeardownCmd(handle))
+  await executeSSH(connectionId, nodeIp, buildReaderTeardownCmd(handle), undefined, { op: 'migration.warm' })
 }

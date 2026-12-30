@@ -24,6 +24,7 @@ import {
   generatePveVnetId,
 } from './sdn'
 import { allocateVlanTag, ensureVlanZone } from './vlan'
+import { pickVnetByRef, vnetRefFilter } from './vnetRef'
 
 // ---------------------------------------------------------------------------
 // resolveVdcForVnet
@@ -139,11 +140,22 @@ export async function listVnetsForTenant(vdcId: string): Promise<VdcVnet[]> {
 }
 
 /** Resolve a user-facing display name (scoped to a vDC) to its row. */
+const VNET_ROW_INCLUDE = { subnet: true, tenantNetworkMember: { select: { tenantNetwork: { select: { id: true, name: true, evpnZoneId: true, subnet: { select: { id: true } } } } } } } as const
+
 async function findVnetByDisplayName(vdcId: string, displayName: string) {
   return prisma.vdcVnet.findFirst({
     where: { vdcId, displayName },
-    include: { subnet: true, tenantNetworkMember: { select: { tenantNetwork: { select: { id: true, name: true, evpnZoneId: true, subnet: { select: { id: true } } } } } } },
+    include: VNET_ROW_INCLUDE,
   })
+}
+
+/** The VNet of the vDC a route reference names: display name, Proxmox name or id. */
+async function findVnetByRef(vdcId: string, ref: string) {
+  const rows = await prisma.vdcVnet.findMany({
+    where: { vdcId, ...vnetRefFilter(ref) },
+    include: VNET_ROW_INCLUDE,
+  })
+  return pickVnetByRef(rows, ref)
 }
 
 /**
@@ -199,7 +211,7 @@ export interface CreateVnetInput {
 
 /** Validate the subnet config block. Throws on first violation with a
  *  user-readable message that survives across the API boundary unchanged. */
-function validateSubnetInput(input: CreateVnetInput['subnet']): void {
+function validateSubnetInput(input: NonNullable<CreateVnetInput['subnet']>): void {
   if (!parseCidr(input.cidr)) {
     throw new Error(`Invalid CIDR "${input.cidr}" — expected IPv4 form like 10.42.0.0/24`)
   }
@@ -259,8 +271,10 @@ export async function createVnetForTenant(input: CreateVnetInput): Promise<VdcVn
 
   // Display name uniqueness is scoped to the vDC — two tenants can both
   // legitimately have a "lan". The unique index on (vdc_id, display_name)
-  // also enforces this at the DB level.
-  if (await findVnetByDisplayName(vdc.id, displayName)) {
+  // also enforces this at the DB level. The name must not be the Proxmox
+  // name of another VNet of the vDC either: the {vnet} routes resolve a
+  // display name first, so it would shadow that VNet (lib/vdc/vnetRef).
+  if (await prisma.vdcVnet.findFirst({ where: { vdcId: vdc.id, OR: [{ displayName }, { pveName: displayName }] }, select: { id: true } })) {
     throw new Error(`VNet "${displayName}" already exists in this vDC`)
   }
 
@@ -401,7 +415,8 @@ export async function createVnetForTenant(input: CreateVnetInput): Promise<VdcVn
 export async function updateVnetForTenant(
   vdcId: string,
   tenantId: string,
-  displayName: string,
+  /** Display name, Proxmox name or id of the VNet. */
+  ref: string,
   patch: {
     description?: string
     firewall?: boolean
@@ -415,9 +430,9 @@ export async function updateVnetForTenant(
   const vdc = await resolveVdcForVnet(vdcId, tenantId)
   if (!vdc) throw new Error('vDC not found')
 
-  const row = await findVnetByDisplayName(vdc.id, displayName)
-  if (!row) throw new Error(`VNet "${displayName}" not found`)
-  assertNotTenantNetworkMember(row, displayName)
+  const row = await findVnetByRef(vdc.id, ref)
+  if (!row) throw new Error(`VNet "${ref}" not found`)
+  assertNotTenantNetworkMember(row, ref)
 
   const pveName: string = row.pveName
   const conn = await getConn(vdc)
@@ -429,7 +444,7 @@ export async function updateVnetForTenant(
   // DNS edits are DB-only — CloudInit pushes them to VMs at create time.
   if (patch.subnet?.dnsServers !== undefined) {
     if (!row.subnet) {
-      throw new Error(`VNet "${displayName}" is a pure L2 network: it has no subnet and no DNS to edit.`)
+      throw new Error(`VNet "${ref}" is a pure L2 network: it has no subnet and no DNS to edit.`)
     }
     const dnsCsv = patch.subnet.dnsServers.length > 0
       ? patch.subnet.dnsServers.map(s => s.trim()).filter(Boolean).join(',')
@@ -465,7 +480,7 @@ export async function updateVnetForTenant(
     await prisma.vdcVnet.update({ where: { id: row.id }, data: updateData })
   }
 
-  return rowToVnet(await findVnetByDisplayName(vdc.id, displayName))
+  return rowToVnet(await prisma.vdcVnet.findUnique({ where: { id: row.id }, include: VNET_ROW_INCLUDE }))
 }
 
 // ---------------------------------------------------------------------------
@@ -475,14 +490,15 @@ export async function updateVnetForTenant(
 export async function deleteVnetForTenant(
   vdcId: string,
   tenantId: string,
-  displayName: string
+  /** Display name, Proxmox name or id of the VNet. */
+  ref: string
 ): Promise<{ deleted: true } | { deleted: false; attachmentCount: number }> {
   const vdc = await resolveVdcForVnet(vdcId, tenantId)
   if (!vdc) throw new Error('vDC not found')
 
-  const row = await findVnetByDisplayName(vdc.id, displayName)
-  if (!row) throw new Error(`VNet "${displayName}" not found`)
-  assertNotTenantNetworkMember(row, displayName)
+  const row = await findVnetByRef(vdc.id, ref)
+  if (!row) throw new Error(`VNet "${ref}" not found`)
+  assertNotTenantNetworkMember(row, ref)
 
   // A network of the shared EVPN zone (#1334) leaves this vDC only; it is
   // deleted once no vDC of the tenant carries it any more.
@@ -606,7 +622,9 @@ function collectVlanIdsForKey(netStr: string, re: RegExp): number[] | null {
  * Closes the pre-existing hole where only the bridge NAME was checked: a
  * tenant could append tag=137 (or trunks=) on a shared bridge and land on a
  * neighbour's VLAN. Rules: SDN vnets never take a tag (the vnet carries its
- * own); shared bridges only take tags/trunks inside the vDC's VLAN pools.
+ * own); shared bridges only take tags/trunks inside the vDC's VLAN pools, plus
+ * their native VLAN. A NIC without a tag passes here and is then limited to
+ * that native VLAN by lib/vdc/nativeVlan: every caller must do both.
  */
 export function validateNetAgainstScope(
   netStr: string,
@@ -651,7 +669,9 @@ export function validateNetAgainstScope(
   if (entry.kind === 'vnet') {
     return { ok: false, error: `VLAN tags are not allowed on SDN network "${bridge}" (the network carries its own tag)` }
   }
-  for (const tag of tags) {
+  // tag=1 is the native VLAN of the bridge: what sharing it gives, and what
+  // ProxCenter writes on a NIC sent without a tag (lib/vdc/nativeVlan).
+  for (const tag of [...tagIds.filter(id => id !== 1), ...trunkIds]) {
     const inRange = Number.isInteger(tag) && entry.vlanRanges.some(r => tag >= r.start && tag <= r.end)
     if (!inRange) {
       return { ok: false, error: `VLAN tag ${tag} on bridge "${bridge}" is outside your vDC's VLAN pools` }

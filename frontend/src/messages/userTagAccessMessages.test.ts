@@ -6,8 +6,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 // Datacenter User Tag Access (#1207, #1208): one help line per mode the
 // select offers, the allow-list field, and the tag editor's hints. A missing
@@ -26,7 +27,7 @@ function get(messages: any, path: string): unknown {
   return path.split('.').reduce((node, key) => (node ? node[key] : undefined), messages)
 }
 
-describe('user tag access i18n parity across the 6 served locales', () => {
+describe('user tag access i18n parity across the 7 served locales', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     it(`${locale} declares every user tag access key with a non-empty, brace-free value`, () => {
       for (const key of requiredKeys) {

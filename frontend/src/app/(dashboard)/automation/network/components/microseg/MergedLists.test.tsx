@@ -11,7 +11,7 @@ import { fireEvent, screen, waitFor } from '@/__tests__/setup/renderWithProvider
 import type { MicrosegDrift, MicrosegRevision, MicrosegRun } from '@/lib/microseg/types'
 
 // The kit first: it mocks the map's stylesheet before MicrosegTab is loaded.
-import { GUESTS_ROUTE, calls, mock, policy, renderTab, reply, resetMocks, status, zone, REVISION_HEAD } from './microsegTestKit'
+import { GUESTS_ROUTE, calls, mock, policy, renderTab, reply, resetMocks, status, zone, REVISION_HEAD, eventTs } from './microsegTestKit'
 import { suggestion, vm } from './policyTestKit'
 import { node } from './zoneMapTestKit'
 import { mergeClusterEvents } from '../MicrosegEventsView'
@@ -197,7 +197,7 @@ describe('the zone details of a shared policy', () => {
 describe('the logs of a zone of a shared policy', () => {
   let seq = 500
   const event = (guest: string, src_ip: string) => ({
-    seq: seq--, ts: new Date(Date.now() - 60_000).toISOString(), node: 'pve1', vmid: 101, type: 'qemu', guest, zone: 'db', src_zone: 'web',
+    seq, ts: eventTs(seq--), node: 'pve1', vmid: 101, type: 'qemu', guest, zone: 'db', src_zone: 'web',
     src_ip, dst_ip: '10.0.0.2', proto: 'tcp', dport: 5432, verdict: 'blocked', direction: 'in',
   })
 

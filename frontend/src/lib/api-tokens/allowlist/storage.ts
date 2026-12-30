@@ -7,6 +7,8 @@ const NODE_STORAGE = `${CONN}/nodes/{node}/storage/{storage}`
 const NODE_STORAGE_FILE = "connections/[id]/nodes/[node]/storage/[storage]"
 /** GET neighbours of the storage write routes: the read scope or the write scope. */
 const STORAGE_READ_SCOPES = ["storage:read", "storage:write"]
+// These two need connection.manage, which storage:config alone among the parts of storage:write carries (issue #1637).
+const STORAGE_CONFIG_READ_SCOPES = [...STORAGE_READ_SCOPES, "storage:config"]
 
 type StorageEntry = Omit<AllowlistEntry, "tag" | "routeFile" | "connectionSegment"> & { file: string }
 
@@ -24,7 +26,7 @@ export const STORAGE_ENTRIES: AllowlistEntry[] = [
     requiredScopes: STORAGE_READ_SCOPES,
     summary: "Storages of a cluster",
     description:
-      "The storages of the cluster with their capacity and configuration; a shared storage is one row listing every node that mounts it. Needs connection.view on the cluster (scope storage:write or nodes:read). A vDC tenant only sees the storages of its vDC.",
+      "The storages of the cluster with their capacity and configuration; a shared storage is one row listing every node that mounts it. Needs connection.view on the cluster (a storage write scope or nodes:read). A vDC tenant only sees the storages of its vDC.",
     responseSchemaRef: "ConnectionStoragesResponse",
   }),
   storageEntry({
@@ -32,7 +34,7 @@ export const STORAGE_ENTRIES: AllowlistEntry[] = [
     method: "POST",
     file: "connections/[id]/storage",
     pattern: `${CONN}/storage`,
-    requiredScopes: ["storage:write"],
+    requiredScopes: ["storage:write", "storage:config"],
     clusterObject: true,
     secondaryConnections: [{ source: "body", field: "pbsConnectionId" }],
     summary: "Add a storage to a cluster",
@@ -46,7 +48,7 @@ export const STORAGE_ENTRIES: AllowlistEntry[] = [
     method: "DELETE",
     file: "connections/[id]/storage/[storage]",
     pattern: `${CONN}/storage/{storage}`,
-    requiredScopes: ["storage:write"],
+    requiredScopes: ["storage:write", "storage:config"],
     clusterObject: true,
     summary: "Remove a storage from a cluster",
     description:
@@ -59,7 +61,7 @@ export const STORAGE_ENTRIES: AllowlistEntry[] = [
     method: "GET",
     file: "connections/[id]/storage/[storage]",
     pattern: `${CONN}/storage/{storage}`,
-    requiredScopes: STORAGE_READ_SCOPES,
+    requiredScopes: STORAGE_CONFIG_READ_SCOPES,
     clusterObject: true,
     summary: "Configuration of a cluster storage",
     description: "The storage.cfg entry of {storage}, without its secrets (password, keyring). Needs connection.manage. Not available to a vDC tenant token.",
@@ -70,7 +72,7 @@ export const STORAGE_ENTRIES: AllowlistEntry[] = [
     method: "PUT",
     file: "connections/[id]/storage/[storage]",
     pattern: `${CONN}/storage/{storage}`,
-    requiredScopes: ["storage:write"],
+    requiredScopes: ["storage:write", "storage:config"],
     clusterObject: true,
     summary: "Edit a cluster storage",
     description:
@@ -83,7 +85,7 @@ export const STORAGE_ENTRIES: AllowlistEntry[] = [
     method: "POST",
     file: "connections/[id]/nodes/[node]/storage-scan",
     pattern: `${CONN}/nodes/{node}/storage-scan`,
-    requiredScopes: ["storage:write"],
+    requiredScopes: ["storage:write", "storage:config"],
     clusterObject: true,
     summary: "Test a storage target from a node",
     description:
@@ -96,7 +98,7 @@ export const STORAGE_ENTRIES: AllowlistEntry[] = [
     method: "GET",
     file: "connections/[id]/nodes/[node]/san-luns",
     pattern: `${CONN}/nodes/{node}/san-luns`,
-    requiredScopes: STORAGE_READ_SCOPES,
+    requiredScopes: STORAGE_CONFIG_READ_SCOPES,
     clusterObject: true,
     summary: "SAN LUNs of an iSCSI storage seen from a node",
     description:
@@ -108,11 +110,11 @@ export const STORAGE_ENTRIES: AllowlistEntry[] = [
     method: "DELETE",
     file: `${NODE_STORAGE_FILE}/content/[volid]`,
     pattern: `${NODE_STORAGE}/content/{volid}`,
-    requiredScopes: ["storage:write"],
+    requiredScopes: ["storage:write", "storage:delete"],
     encodedSlashSegment: "volid",
     summary: "Delete a storage volume",
     description:
-      "Deletes the volume {volid} (e.g. `local:iso/debian.iso`) from {storage} on {node}, URL-encoded as a single segment (`/` as %2F). A vDC tenant token only deletes the ISO and import files of its own tenant on its writable storages. Waits up to 20 s for the Proxmox deletion task: a failed task is returned as an error; a task still running then answers `pending: true` with its `upid`. Irreversible.",
+      "Deletes the volume {volid} (e.g. `local:iso/debian.iso`) from {storage} on {node}, URL-encoded as a single segment (`/` as %2F). On its writable storages, a vDC tenant token only deletes the files of its own tenant and the disks and backups of its own guests. Waits up to 20 s for the Proxmox deletion task: a failed task is returned as an error; a task still running then answers `pending: true` with its `upid`. Irreversible.",
     responseSchemaRef: "SuccessResponse",
   }),
   storageEntry({
@@ -120,11 +122,35 @@ export const STORAGE_ENTRIES: AllowlistEntry[] = [
     method: "POST",
     file: `${NODE_STORAGE_FILE}/download-url`,
     pattern: `${NODE_STORAGE}/download-url`,
-    requiredScopes: ["storage:write"],
+    requiredScopes: ["storage:write", "storage:upload"],
     summary: "Download a file from a URL to a storage",
     description:
       "Has {node} fetch `url` into {storage} as `filename` (an ISO, a container template, an import image). The Proxmox token of the connection needs Datastore.AllocateTemplate on the storage and Sys.AccessNetwork on the node. A token may only name an http or https URL (else 403). Not available to a vDC tenant token: the node would fetch the URL from the provider network.",
     requestSchemaRef: "StorageDownloadUrlRequest",
+    responseSchemaRef: "StorageTaskResponse",
+  }),
+  storageEntry({
+    id: "storage-oci-tags",
+    method: "GET",
+    file: `${NODE_STORAGE_FILE}/oci-tags`,
+    pattern: `${NODE_STORAGE}/oci-tags`,
+    requiredScopes: ["storage:write", "storage:upload"],
+    queryParams: [{ name: "reference", description: "OCI repository without a tag, e.g. nginx or registry.example.com:5000/team/app", required: true }],
+    summary: "Tags of an OCI repository",
+    description:
+      "The tags of the OCI repository `reference`, read by {node} from the registry, to choose the image to pull into {storage}. Needs storage.upload on the storage, Proxmox VE 9.1 or later on the node (else 501) and Sys.AccessNetwork on the node for the Proxmox token of the connection. Not available to a vDC tenant token: the node would reach the registry from the provider network.",
+    responseSchemaRef: "OciTagsResponse",
+  }),
+  storageEntry({
+    id: "storage-oci-pull",
+    method: "POST",
+    file: `${NODE_STORAGE_FILE}/oci-pull`,
+    pattern: `${NODE_STORAGE}/oci-pull`,
+    requiredScopes: ["storage:write", "storage:upload"],
+    summary: "Pull an OCI image into a storage",
+    description:
+      "Has {node} pull the OCI image `reference` (`repository:tag`) into {storage} as a container template, from which a container is then created. Needs storage.upload on the storage and Proxmox VE 9.1 or later on the node (else 501). The Proxmox token of the connection needs Datastore.AllocateTemplate on the storage and Sys.AccessNetwork on the node. Not available to a vDC tenant token: the node would reach the registry from the provider network.",
+    requestSchemaRef: "OciPullRequest",
     responseSchemaRef: "StorageTaskResponse",
   }),
   storageEntry({
@@ -143,7 +169,7 @@ export const STORAGE_ENTRIES: AllowlistEntry[] = [
     method: "POST",
     file: "connections/[id]/nodes/[node]/aplinfo",
     pattern: `${CONN}/nodes/{node}/aplinfo`,
-    requiredScopes: ["storage:write"],
+    requiredScopes: ["storage:write", "storage:upload"],
     clusterObject: true,
     summary: "Download a container template",
     description: "Has {node} download the repository template `template` into `storage`. Not available to a vDC tenant token.",

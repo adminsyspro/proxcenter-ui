@@ -163,6 +163,35 @@ describe('poolTolerance', () => {
     }
   })
 
+  it('counts a domain that is down only while the others cannot hold every copy', () => {
+    const m = load('crushmap-3hosts.txt')
+    const hosts = Array.from({ length: 6 }, (_, i) => [
+      { id: i, name: `osd.${i}`, type: 'osd', children: [] }, { id: -10 - i, name: `h${i}`, type: 'host', children: [i] },
+    ]).flat()
+    const six = [...hosts, { id: -1, name: 'default', type: 'root', children: hosts.filter(h => h.type === 'host').map(h => h.id) }]
+    const pool = { size: 3, minSize: 2 }
+
+    expect(poolTolerance(pool, m.rules[0], six, new Set([0, 1, 2, 3, 4]))).toMatchObject({ level: 'tolerates', tolerated: 1 })
+    expect(poolTolerance(pool, m.rules[0], six, new Set([0, 1]))).toMatchObject({ level: 'blocks', tolerated: 0, lost: 4 })
+  })
+
+  it('reads a rule that takes each site in turn, as the Ceph documentation writes the stretch rule', () => {
+    const sites = ['a', 'b'].flatMap((n, i) => [
+      { id: i, name: `osd.${i}`, type: 'osd', children: [] },
+      { id: -10 - i, name: n, type: 'datacenter', children: [i] },
+    ])
+    const two = choose('chooseleaf_firstn', 2, 'host')
+    const r = rule([take('a'), two, emit, take('b'), two, emit])
+    const pool = { size: 4, minSize: 2 }
+
+    expect(poolTolerance(pool, r, sites)).toEqual({ level: 'tolerates', tolerated: 1, domain: 'datacenter', domains: 2, needed: 2 })
+    expect(poolTolerance({ size: 4, minSize: 3 }, r, sites)).toMatchObject({ level: 'blocks', tolerated: 0 })
+    // Ceph lowers min_size to 1 once a site is gone: the other one still cannot go.
+    expect(poolTolerance({ size: 4, minSize: 1 }, r, sites, new Set([0]))).toMatchObject({ level: 'blocks', tolerated: 0, lost: 1 })
+    expect(poolTolerance({ size: 5, minSize: 2 }, r, sites).level).toBe('unknown')
+    expect(poolTolerance(pool, rule([take('a'), two, emit, take('a'), two, emit]), sites).level).toBe('unknown')
+  })
+
   it('ignores set_* tuning steps', () => {
     const m = load('crushmap-3hosts.txt')
     const r = rule([{ op: 'set_chooseleaf_tries', num: 5 }, take(), choose('chooseleaf_indep', 0, 'host'), emit], 'erasure')

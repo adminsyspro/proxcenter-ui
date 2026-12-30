@@ -66,7 +66,7 @@ export default function TopTalkers({ readIds, shown, enabled, guests }: { readId
       </Box>
     )
   } else if (rows.length === 0) {
-    body = <Typography variant='body2' color='text.secondary' data-testid='talkers-empty'>{t('postureTalkersEmpty')}</Typography>
+    body = <Typography variant='body2' sx={{ color: 'text.secondary' }} data-testid='talkers-empty'>{t('postureTalkersEmpty')}</Typography>
   } else {
     const cell = { px: 1, py: 0.75, minWidth: 0, display: 'flex', alignItems: 'center', gap: 1 } as const
     const right = { ...cell, justifyContent: 'flex-end', whiteSpace: 'nowrap' } as const
@@ -84,7 +84,7 @@ export default function TopTalkers({ readIds, shown, enabled, guests }: { readId
                 <Box sx={cell}>
                   <GuestGlyph type={typeOf(guests, r.vmid)} status='running' dotBorder={dotBorder} />
                   <Typography variant='body2' noWrap sx={{ fontWeight: 600, minWidth: 0 }}>{r.vm_name || String(r.vmid)}</Typography>
-                  <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0 }}>#{r.vmid}</Typography>
+                  <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0 }}>#{r.vmid}</Typography>
                 </Box>
                 <Box sx={cell}>
                   {r.node ? (
@@ -92,7 +92,7 @@ export default function TopTalkers({ readIds, shown, enabled, guests }: { readId
                       <NodeGlyph status='online' dark={dark} dotBorder={dotBorder} />
                       <Typography variant='body2' noWrap sx={{ minWidth: 0 }}>{r.node}</Typography>
                     </>
-                  ) : <Typography variant='body2' color='text.secondary'>-</Typography>}
+                  ) : <Typography variant='body2' sx={{ color: 'text.secondary' }}>-</Typography>}
                 </Box>
                 <Typography variant='body2' sx={right}>{formatBytes(r.bytes_in, 1)}</Typography>
                 <Typography variant='body2' sx={right}>{formatBytes(r.bytes_out, 1)}</Typography>

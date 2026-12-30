@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 
 import { invokeTool } from './invoke'
-import { AmbiguousTargetError, ToolArgumentError, ToolScopeError, type CatalogTool, type ToolContext } from './types'
+import { AmbiguousTargetError, ToolArgumentError, ToolBudgetError, ToolScopeError, type CatalogTool, type ToolContext } from './types'
 
 const ctx: ToolContext = {
   snapshot: {
@@ -78,6 +78,17 @@ describe('invokeTool', () => {
     }), {}, ctx)
 
     expect(outcome).toEqual({ ok: false, error: 'out-of-scope', message: 'Unknown cluster "lab". Visible clusters: prod.' })
+  })
+
+  it('hands a spent budget back as an answer, without logging it as a failure', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const outcome = await invokeTool(makeTool(async () => {
+      throw new ToolBudgetError('Try again in 4 s.')
+    }), {}, ctx)
+
+    expect(outcome).toEqual({ ok: false, error: 'out-of-scope', message: 'Try again in 4 s.' })
+    expect(log).not.toHaveBeenCalled()
+    log.mockRestore()
   })
 
   it('carries the choices of an ambiguous reference beside the refusal, and none on a plain one', async () => {

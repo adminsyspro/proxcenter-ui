@@ -71,7 +71,7 @@ function GuestLine({ row, zoneName, checked, selectable, removing, onToggle, clu
       <StatusIcon type='vm' vmType={guest.type} status={guest.status} />
       {cluster !== undefined && <ClusterChip connectionId={guest.connectionId} name={cluster} compact />}
       <TruncatedText text={guest.name} sx={{ flex: '0 1 auto' }} />
-      <Typography noWrap variant='body2' color='text.secondary' sx={{ flex: '1 1 0', minWidth: 0 }}>{`${guest.vmid} · ${guest.node}`}</Typography>
+      <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flex: '1 1 0', minWidth: 0 }}>{`${guest.vmid} · ${guest.node}`}</Typography>
       {row.member === 'tag' && !row.change && !removing && !row.byRule && <Chip size='small' variant='outlined' label={t('member')} sx={{ flexShrink: 0 }} />}
       {row.member === 'tag' && !row.change && !removing && row.byRule && (
         <Tooltip title={t('byRuleHint')}>
@@ -267,7 +267,7 @@ export default function AssignGuestsDialog({ open, connectionId, clusterIds, clu
                 sx={{ p: 0.5 }}
               />
               <Typography noWrap sx={{ flex: 1, minWidth: 0 }}>{selectable.length === filtered.length ? t('selectAllCount', { count: selectable.length }) : t('selectAllCountOf', { count: selectable.length, total: filtered.length })}</Typography>
-              <Typography noWrap variant='body2' color='text.secondary' sx={{ flexShrink: 0 }}>{t('selected', { count: chosen.length })}</Typography>
+              <Typography noWrap variant='body2' sx={{ color: 'text.secondary', flexShrink: 0 }}>{t('selected', { count: chosen.length })}</Typography>
             </Box>
             {filtered.length === 0 ? (
               <OneLine text={t('noMatch')} />

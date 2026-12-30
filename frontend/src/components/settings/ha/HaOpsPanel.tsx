@@ -77,7 +77,7 @@ export default function HaOpsPanel({ members, syncMode, maintenanceNodes, onRefr
       <Card variant="outlined" sx={{ maxWidth: 360 }}>
         <CardContent>
           <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('ops.switchoverTitle')}</Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1 }}>
             {t('ops.switchoverDesc')}
           </Typography>
           <FormControl size="small" fullWidth sx={{ mb: 1 }}>

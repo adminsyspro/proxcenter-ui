@@ -54,6 +54,8 @@ vi.mock("@/lib/tenant", () => ({
   getTenantConnectionIds: (...a: any[]) => h.getTenantConnectionIds(...a),
   getCurrentTenantId: () => { throw new Error("getCurrentTenantId must not decide the Ceph guard") },
 }))
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock("@/lib/connections/ownerPrisma", async () => ({ getConnectionOwnerPrisma: (await import("@/lib/tenant")).getSessionPrisma }))
 vi.mock("@/lib/db/prisma", () => ({ prisma: h.prisma }))
 vi.mock("@/lib/rbac", () => ({
   checkPermission: (...a: any[]) => h.checkPermission(...a),

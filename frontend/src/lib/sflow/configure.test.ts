@@ -171,6 +171,8 @@ describe("applySFlowOnNode", () => {
       "connection-1",
       "10.0.0.1",
       expect.stringMatching(/^for br in \$\(\u0000sudo\u0000ovs-vsctl list-br\)/),
+      undefined,
+      { op: "sflow.configure" },
     )
   })
 

@@ -150,7 +150,7 @@ export default function RestoreDrillSchedules({
           <i className={open ? 'ri-arrow-down-s-line' : 'ri-arrow-right-s-line'} style={{ fontSize: 18, opacity: 0.6 }} />
           <i className='ri-calendar-schedule-line' style={{ fontSize: 18 }} />
           <Typography variant='subtitle2' component='span'>{t(`${S}.title`)}</Typography>
-          <Typography variant='body2' component='span' color='text.secondary'>{t(`${S}.count`, { count: total })}</Typography>
+          <Typography variant='body2' component='span' sx={{ color: 'text.secondary' }}>{t(`${S}.count`, { count: total })}</Typography>
         </Box>
         {canRestore && (
           <Button size='small' variant='outlined' startIcon={<i className='ri-add-line' />} onClick={() => setEditing(null)}>
@@ -163,7 +163,7 @@ export default function RestoreDrillSchedules({
         {error && !data && <Alert severity='error'>{t(`${S}.loadError`)}</Alert>}
 
         {!error && !isLoading && schedules.length === 0 && (
-          <Typography variant='body2' color='text.secondary' sx={{ py: 2, textAlign: 'center' }}>
+          <Typography variant='body2' sx={{ color: 'text.secondary', py: 2, textAlign: 'center' }}>
             {t(`${S}.empty`)}
           </Typography>
         )}
@@ -173,7 +173,7 @@ export default function RestoreDrillSchedules({
             <Box sx={{ display: 'grid', gridTemplateColumns: ROW_COLUMNS, columnGap: 1.5, px: 1.5, pb: 0.5 }}>
               <span />
               {['colName', 'colScope', 'colRecurrence', 'colNextRun', 'colLastRun'].map(k => (
-                <Typography key={k} variant='caption' color='text.secondary' sx={{ fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                <Typography key={k} variant='caption' sx={{ color: 'text.secondary', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4 }}>
                   {t(`${S}.${k}`)}
                 </Typography>
               ))}
@@ -303,13 +303,13 @@ function ScheduleRow({ schedule, clusterName, expanded, onToggle, canRestore, on
         <Typography variant='body2' sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{schedule.name}</Typography>
         <Typography variant='body2' sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{t(scope.key, scope.values)}</Typography>
         <Typography variant='body2' sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{recurrenceText(schedule.calendar, t)}</Typography>
-        <Typography variant='body2' color={schedule.enabled ? 'text.primary' : 'text.secondary'} sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <Typography variant='body2' sx={{ color: schedule.enabled ? 'text.primary' : 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {nextRun}
         </Typography>
         <Box sx={{ minWidth: 0, overflow: 'hidden' }}>
           {last
             ? <Chip size='small' color={last.color} label={t(last.key)} sx={{ height: 22, minWidth: 0 }} />
-            : <Typography variant='body2' color='text.secondary'>{t(`${S}.never`)}</Typography>}
+            : <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t(`${S}.never`)}</Typography>}
         </Box>
         <Box onClick={e => e.stopPropagation()}>
           <Tooltip title={t(`${S}.actions.toggle`)}>
@@ -399,7 +399,7 @@ function ScheduleDetail({ schedule, clusterName, onShowDrills }: { schedule: Sch
         </Button>
       </Box>
       {runs.length === 0 ? (
-        <Typography variant='body2' color='text.secondary' sx={{ mb: 2 }}>{t(`${S}.detail.noRuns`)}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary', mb: 2 }}>{t(`${S}.detail.noRuns`)}</Typography>
       ) : (
         <Stack spacing={0.75} sx={{ mb: 2 }} data-testid='schedule-runs'>
           {runs.map(run => {
@@ -409,11 +409,11 @@ function ScheduleDetail({ schedule, clusterName, onShowDrills }: { schedule: Sch
                 <Box sx={{ display: 'grid', gridTemplateColumns: '150px 110px 80px minmax(0, 1fr)', columnGap: 1.5, alignItems: 'center' }}>
                   <Typography variant='body2'>{at(run.started_at)}</Typography>
                   {chip ? <Chip size='small' color={chip.color} label={t(chip.key)} sx={{ height: 22, justifySelf: 'start' }} /> : <span />}
-                  <Typography variant='body2' color='text.secondary'>{t(`${S}.detail.runDrills`, { count: run.drill_ids?.length ?? 0 })}</Typography>
-                  <Typography variant='body2' color='text.secondary' sx={{ overflowWrap: 'anywhere' }}>{run.summary || ''}</Typography>
+                  <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t(`${S}.detail.runDrills`, { count: run.drill_ids?.length ?? 0 })}</Typography>
+                  <Typography variant='body2' sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>{run.summary || ''}</Typography>
                 </Box>
                 {(run.skipped_vmids?.length ?? 0) > 0 && (
-                  <Typography variant='caption' color='warning.main' sx={{ display: 'block', ml: '162px' }}>
+                  <Typography variant='caption' sx={{ color: 'warning.main', display: 'block', ml: '162px' }}>
                     {`${t(`${S}.detail.skipped`)}: ${run.skipped_vmids.map(v => t(`${S}.detail.skippedVm`, { vmid: String(v.vmid), reason: v.reason })).join(' · ')}`}
                   </Typography>
                 )}
@@ -425,7 +425,7 @@ function ScheduleDetail({ schedule, clusterName, onShowDrills }: { schedule: Sch
 
       <Typography variant='subtitle2' sx={{ mb: 1 }}>{t(`${S}.detail.events`)}</Typography>
       {events.length === 0
-        ? <Typography variant='body2' color='text.secondary'>{t(`${P}.detail.noEvents`)}</Typography>
+        ? <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t(`${P}.detail.noEvents`)}</Typography>
         : <EventLog events={events} testId='schedule-events' />}
     </Box>
   )

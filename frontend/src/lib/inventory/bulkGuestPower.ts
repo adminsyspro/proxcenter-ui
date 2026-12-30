@@ -10,44 +10,16 @@
 // the way Proxmox's own startall bounds itself with max_workers.
 import { requireOk } from '@/lib/api/fetchJsonSafe'
 import { waitForPveTask, type WaitForPveTaskResult } from '@/lib/proxmox/waitForTaskClient'
+import { runGuestBatch, type BatchGuest, type BulkGuestResult, type GuestBatchOutcome } from './guestBatch'
+
+export type { BulkGuestResult, BulkGuestStatus } from './guestBatch'
 
 export type BulkPowerAction = 'start' | 'shutdown' | 'reboot' | 'stop'
 
 export const BULK_POWER_ACTIONS: readonly BulkPowerAction[] = ['start', 'shutdown', 'reboot', 'stop']
 
-export interface BulkPowerGuest {
-  connId: string
-  node: string
-  type: string
-  vmid: string | number
-}
-
-/**
- * Where a guest of the batch stands. `timeout`: the order was taken but the
- * task still runs after the follow-up budget; `cancelled`: never sent, the
- * operator stopped the batch first.
- */
-export type BulkGuestStatus = 'queued' | 'running' | 'completed' | 'failed' | 'timeout' | 'cancelled'
-
-export interface BulkGuestResult {
-  status: BulkGuestStatus
-  error?: string
-  /** A task done with `WARNINGS: n`: what Proxmox warned about. */
-  warning?: string
-}
-
-export interface BulkPowerOutcome {
-  success: number
-  errors: number
-  /** Orders taken whose task still ran when the follow-up gave up. */
-  stillRunning?: number
-  /** Guests never sent because the batch was stopped. */
-  cancelled?: number
-  /** First refusal message, shown next to the counts. */
-  firstError?: string
-  /** One result per guest, in the order given. */
-  results?: BulkGuestResult[]
-}
+export type BulkPowerGuest = BatchGuest
+export type BulkPowerOutcome = GuestBatchOutcome
 
 export const BULK_POWER_PER_NODE_DEFAULT = 4
 export const BULK_POWER_PER_NODE_MIN = 1
@@ -141,92 +113,19 @@ async function runOne(
   }
 }
 
-function summarize(results: BulkGuestResult[]): BulkPowerOutcome {
-  const count = (status: BulkGuestStatus) => results.filter(r => r.status === status).length
-  const firstError = results.find(r => r.status === 'failed')?.error
-  const stillRunning = count('timeout')
-  const cancelled = count('cancelled')
-
-  return {
-    success: count('completed'),
-    errors: count('failed'),
-    ...(stillRunning ? { stillRunning } : {}),
-    ...(cancelled ? { cancelled } : {}),
-    ...(firstError ? { firstError } : {}),
-    results,
-  }
-}
-
 export function runBulkGuestPower(
   guests: ReadonlyArray<BulkPowerGuest>,
   action: BulkPowerAction,
   options: BulkPowerOptions = {},
 ): Promise<BulkPowerOutcome> {
-  const perNode = clampPerNode(options.perNode ?? BULK_POWER_PER_NODE_DEFAULT)
-  const total = Math.max(1, Math.trunc(options.total ?? BULK_POWER_TOTAL))
   const fetchImpl = options.fetchImpl ?? fetch
   const waitTask = options.waitTask ?? followTask
-  const results: BulkGuestResult[] = guests.map(() => ({ status: 'queued' }))
-  const queue = guests.map((_, i) => i)
-  const busy = new Map<string, number>()
-  let running = 0
-  let left = guests.length
 
-  const set = (index: number, result: BulkGuestResult) => {
-    results[index] = result
-    options.onUpdate?.(index, result)
-  }
-  const hostOf = (index: number) => `${guests[index].connId}\u0000${guests[index].node}`
-
-  return new Promise(resolve => {
-    if (left === 0) {
-      resolve(summarize(results))
-
-      return
-    }
-
-    const settle = () => {
-      if (left === 0) resolve(summarize(results))
-    }
-
-    // Fills the free slots, in the order given, skipping a guest whose host
-    // is full for one of the next hosts. Called again as each task ends.
-    const pump = () => {
-      if (options.shouldContinue?.() === false && queue.length > 0) {
-        for (const index of queue.splice(0)) set(index, { status: 'cancelled' })
-        left = running
-        settle()
-
-        return
-      }
-
-      let qi = 0
-
-      while (qi < queue.length && running < total) {
-        const index = queue[qi]
-        const host = hostOf(index)
-
-        if ((busy.get(host) ?? 0) >= perNode) {
-          qi++
-          continue
-        }
-
-        queue.splice(qi, 1)
-        busy.set(host, (busy.get(host) ?? 0) + 1)
-        running++
-        set(index, { status: 'running' })
-        void runOne(guests[index], action, fetchImpl, waitTask).then(result => {
-          set(index, result)
-          busy.set(host, (busy.get(host) ?? 1) - 1)
-          running--
-          left--
-          if (left === 0) settle()
-          else pump()
-        })
-      }
-    }
-
-    pump()
+  return runGuestBatch(guests, guest => runOne(guest, action, fetchImpl, waitTask), {
+    perNode: clampPerNode(options.perNode ?? BULK_POWER_PER_NODE_DEFAULT),
+    total: Math.max(1, Math.trunc(options.total ?? BULK_POWER_TOTAL)),
+    onUpdate: options.onUpdate,
+    shouldContinue: options.shouldContinue,
   })
 }
 

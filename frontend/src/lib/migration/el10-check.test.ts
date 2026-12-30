@@ -6,7 +6,7 @@ import { soapGetGuestIdentities } from "@/lib/vmware/soap"
 import { el10InspectionWarning, warnIfEl10OnLowCpu } from "./el10-check"
 
 const session = { baseUrl: "https://vc" } as any
-const log = vi.fn(async () => {})
+const log = vi.fn(async (_message: string) => {})
 
 beforeEach(() => { vi.mocked(soapGetGuestIdentities).mockReset(); log.mockClear() })
 

@@ -21,7 +21,7 @@ function NodeActions({
   const t = useTranslations()
 
   return (
-    <Stack direction="row" spacing={0.25} alignItems="center">
+    <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center' }}>
       {/* Reboot */}
       <MuiTooltip title={t('inventory.nodeReboot')}>
         <span>

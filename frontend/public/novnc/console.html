@@ -140,7 +140,7 @@
         <p>To use the console, build the noVNC bundle:</p>
         <code>
 npm install @novnc/novnc esbuild<br>
-node bundle-novnc.js
+node bundle-novnc.mts
         </code>
         <p style="margin-top: 12px; font-size: 12px; color: #fecaca;">Then reload this page.</p>
       </div>
@@ -150,7 +150,7 @@ node bundle-novnc.js
   <!-- noVNC est un module ES (await de premier niveau), importé par loadNoVNC -->
   <link rel="modulepreload" href="/novnc/rfb.bundle.js">
   <!-- Helpers partagés avec la console SPICE, testés dans
-       src/lib/console/viewport.test.ts et bundlés par bundle-console.js -->
+       src/lib/console/viewport.test.ts et bundlés par bundle-console.mts -->
   <script src="/console/console-ui.bundle.js"></script>
   
   <script>
@@ -193,8 +193,13 @@ node bundle-novnc.js
     const type = params.get('type');
     const node = params.get('node');
     const vmid = params.get('vmid');
+    // A vDC tenant neither chooses nor reads its hosts: its label names none.
+    const hideHost = params.get('nohost') === '1';
     // Framed by the dashboard (task bar consoles): talk to it, see src/lib/console/embed.ts.
     const embed = ConsoleUI.createEmbedBridge(window);
+    // A console closed because its rights were withdrawn (code 4012): noVNC
+    // reports the close without its code, the wrapped WebSocket keeps it.
+    const consoleSockets = ConsoleUI.watchConsoleSockets(window);
     
     let rfb = null;
     let vmStatus = 'unknown';  // running, stopped, paused
@@ -212,7 +217,7 @@ node bundle-novnc.js
     let vmName = null;
 
     function renderVmLabel() {
-      const suffix = `${type?.toUpperCase()} ${vmid} • ${node}`;
+      const suffix = hideHost ? `${type?.toUpperCase()} ${vmid}` : `${type?.toUpperCase()} ${vmid} • ${node}`;
       const label = vmName ? `${vmName} • ${suffix}` : suffix;
 
       document.title = label;
@@ -558,6 +563,18 @@ node bundle-novnc.js
             loading.style.display = 'block';
             loadingText.textContent = 'Disconnected';
             loadingSubtext.textContent = 'Click Reconnect to resume';
+            return;
+          }
+
+          // Rights withdrawn: say why, and no reconnection loop, a new
+          // session would be refused.
+          const revoked = consoleSockets.takeRevokedReason();
+          if (revoked) {
+            embed.post({ type: 'failed' });
+            setStatus('error', 'Access withdrawn');
+            loading.style.display = 'block';
+            loadingText.textContent = 'Access withdrawn';
+            loadingSubtext.textContent = ConsoleUI.accessRevokedDetail(revoked);
             return;
           }
 

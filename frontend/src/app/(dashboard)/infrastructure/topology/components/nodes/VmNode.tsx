@@ -43,13 +43,13 @@ function VmNodeComponent({ data }: NodeProps) {
           className={d.vmType === 'lxc' ? 'ri-instance-line' : 'ri-computer-line'}
           style={{ fontSize: 13, color: statusColor }}
         />
-        <Typography variant='caption' fontWeight={600} noWrap sx={{ flex: 1, fontSize: '0.7rem' }}>
+        <Typography variant='caption' noWrap sx={{ fontWeight: 600, flex: 1, fontSize: '0.7rem' }}>
           {d.label}
         </Typography>
       </Box>
 
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.25 }}>
-        <Typography variant='caption' color='text.secondary' sx={{ fontSize: '0.6rem' }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', fontSize: '0.6rem' }}>
           {d.vmid}
         </Typography>
         <Typography

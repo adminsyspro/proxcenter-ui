@@ -109,6 +109,8 @@ const COMPONENTS: Components = {
       {children}
     </Link>
   ),
+  // An answer never makes the browser fetch anything: an image shows its text.
+  img: ({ alt }) => (alt ? <span>{alt}</span> : null),
   blockquote: ({ children }) => (
     <Box
       component='blockquote'

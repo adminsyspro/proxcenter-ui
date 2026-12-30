@@ -67,32 +67,30 @@ export default function VmDetailDrawer({ vm, onClose }: Props) {
       anchor="right"
       open={!!vm}
       onClose={onClose}
-      PaperProps={{
+      slotProps={{ paper: {
         sx: { width: { xs: '100%', sm: 520 }, p: 0 },
-      }}
+      } }}
     >
       {vm && (
         <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
           {/* Header */}
           <Stack
             direction="row"
-            alignItems="center"
-            justifyContent="space-between"
-            sx={{ px: 2.5, py: 2, borderBottom: 1, borderColor: 'divider' }}
+            sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2.5, py: 2, borderBottom: 1, borderColor: 'divider' }}
           >
-            <Stack direction="row" alignItems="center" spacing={1.5}>
+            <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1.5}>
               <i className="ri-computer-line" style={{ fontSize: 22, color: COLORS.primary }} />
               <Box>
-                <Typography variant="h6" fontWeight={700} sx={{ lineHeight: 1.3 }}>
+                <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
                   {vm.name}
                 </Typography>
-                <Stack direction="row" spacing={0.5} alignItems="center">
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                   <Chip
                     size="small"
                     label={vm.node}
                     sx={{ height: 20, fontSize: 10, fontWeight: 600 }}
                   />
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {String(vm.type).toUpperCase()} #{vm.vmid}
                   </Typography>
                 </Stack>
@@ -131,7 +129,7 @@ export default function VmDetailDrawer({ vm, onClose }: Props) {
               </Box>
             ) : series.length === 0 ? (
               <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', py: 10 }}>
-                <Typography variant="body2" color="text.secondary">{t('resources.noTrendData')}</Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('resources.noTrendData')}</Typography>
               </Box>
             ) : (
               <Stack spacing={2}>

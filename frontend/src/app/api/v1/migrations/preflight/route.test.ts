@@ -143,10 +143,10 @@ describe("POST /api/v1/migrations/preflight — warm-check action", () => {
   it("threads vddkLibdir through so the check uses the migration's libdir", async () => {
     mockWarm.mockResolvedValueOnce({ ok: true, missing: [] })
     const res = await callRoute(POST, {
-      body: { action: "warm-check", targetConnectionId: "c1", targetNode: "pve1", vddkLibdir: "/opt/vddk" },
+      body: { action: "warm-check", targetConnectionId: "c1", targetNode: "pve1", vddkLibdir: "/usr/lib/vmware-vix-disklib" },
     })
     expect(res.status).toBe(200)
-    expect(mockWarm).toHaveBeenCalledWith("c1", "pve1", "/opt/vddk")
+    expect(mockWarm).toHaveBeenCalledWith("c1", "pve1", "/usr/lib/vmware-vix-disklib")
     const json = await readJson<{ ok: boolean }>(res)
     expect(json?.ok).toBe(true)
   })
@@ -289,9 +289,16 @@ describe("POST /api/v1/migrations/preflight — warm-check action", () => {
     expect(mockWarm).toHaveBeenCalledWith("c1", "pve1", undefined)
   })
 
-  it("never offers the setup for an explicit libdir, which may be a Broadcom VDDK", async () => {
-    mockWarm.mockResolvedValueOnce({ ok: false, missing: ["vddk-lib"], libdir: "/opt/vddk" })
+  it("refuses a library directory ProxCenter does not know, before the node is reached", async () => {
     const res = await callRoute(POST, { body: { action: "warm-check", targetConnectionId: "c1", targetNode: "pve1", vddkLibdir: "/opt/vddk" } })
+    expect(res.status).toBe(400)
+    expect((await readJson<any>(res))?.error).toContain("vddkLibdir")
+    expect(mockWarm).not.toHaveBeenCalled()
+  })
+
+  it("never offers the setup for an explicit libdir, which may be a Broadcom VDDK", async () => {
+    mockWarm.mockResolvedValueOnce({ ok: false, missing: ["vddk-lib"], libdir: "/usr/lib/vmware-vix-disklib" })
+    const res = await callRoute(POST, { body: { action: "warm-check", targetConnectionId: "c1", targetNode: "pve1", vddkLibdir: "/usr/lib/vmware-vix-disklib" } })
     const json = await readJson<{ vddkSetupAvailable?: boolean }>(res)
     expect(json?.vddkSetupAvailable).toBe(false)
   })

@@ -83,8 +83,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   const actor: VdiSessionActor = { call, vdiUser }
   const { poolId } = await ctx.params
 
-  const pool = (await entitledPools(principal)).find(p => p.id === poolId)
-  if (!pool) return brokerError('not_found', 404)
+  const entitled = (await entitledPools(principal)).find(p => p.id === poolId)
+  if (!entitled) return brokerError('not_found', 404)
+  const pool = entitled
   const body = await readBody(req, ConnectRequest)
   if (!body) return brokerError('invalid_input', 400)
   const { start, takeover, replaces, passwordFor } = body

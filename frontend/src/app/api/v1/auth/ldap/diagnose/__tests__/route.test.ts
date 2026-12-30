@@ -59,7 +59,7 @@ function orchestratorAnswers(body: unknown, status = 200) {
   vi.stubGlobal("fetch", fetchMock)
 }
 
-async function post(body: unknown) {
+async function post(body: Record<string, unknown>) {
   const { POST } = await import("../route")
   return callRoute(POST as any, { body })
 }
@@ -67,7 +67,7 @@ async function post(body: unknown) {
 beforeEach(() => {
   vi.clearAllMocks()
   requireProviderAdminMock.mockResolvedValue(null)
-  ldapFindUniqueMock.mockResolvedValue({ bindPasswordEnc: "enc:saved-secret" })
+  ldapFindUniqueMock.mockResolvedValue({ url: FORM.url, bindPasswordEnc: "enc:saved-secret" })
   userFindUniqueMock.mockResolvedValue(null)
   roleFindFirstMock.mockResolvedValue(null)
   orchestratorAnswers({
@@ -92,6 +92,19 @@ describe("POST /api/v1/auth/ldap/diagnose", () => {
     const res = await post({ ...FORM, test_username: "  " })
     expect(res.status).toBe(400)
     expect((await readJson<any>(res)).error).toBe("username_required")
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("answers with every grant of a scoped mapping, and refuses a row a save would refuse (roadmap#59)", async () => {
+    const row = { group: "dcv*Admins", pattern: true, role: "role_vm_user", scope: "tag", target: "ops" }
+    const res = await post({ ...FORM, group_role_mapping: [row], group_mapping_strategy: "cumulative" })
+    const { data } = await readJson<any>(res)
+    expect(data.evaluation.role.grants).toEqual([{ group: "dcvCenter Admins", roleId: "role_vm_user", scope: "tag", target: "ops" }])
+
+    fetchMock.mockClear()
+    const refused = await post({ ...FORM, group_role_mapping: [{ ...row, target: "" }] })
+    expect(refused.status).toBe(400)
+    expect((await readJson<any>(refused)).error).toContain("needs a target")
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -180,5 +193,15 @@ describe("POST /api/v1/auth/ldap/diagnose provider tenant", () => {
     expect(res.status).toBe(403)
     expect(requireProviderAdminMock).toHaveBeenCalledWith("admin.settings")
     expect(ldapFindUniqueMock).not.toHaveBeenCalled()
+  })
+})
+
+describe("POST /api/v1/auth/ldap/diagnose: the saved bind password and the server", () => {
+  it("asks for the password again for another server, and calls nothing", async () => {
+    ldapFindUniqueMock.mockResolvedValue({ url: "ldaps://dc.saved", bindPasswordEnc: "enc:saved" })
+    const res = await post({ ...FORM, url: "ldaps://other.example", bind_dn: "cn=svc", bind_password: "" })
+    expect(res.status).toBe(400)
+    expect((await readJson<any>(res)).code).toBe("secret_retype_required")
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

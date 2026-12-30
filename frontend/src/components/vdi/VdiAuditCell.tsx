@@ -17,7 +17,7 @@ const isObject = (value: unknown): value is object => typeof value === 'object' 
 
 /** One line for each detail: those of the test of a domain, spread out, would not fit a screen. */
 function linesOf(t: Translate, details: unknown): string[] {
-  const label = (key: string) => (t.has(`vdi.audit.details.${key}` as any) ? t(`vdi.audit.details.${key}` as any) : key)
+  const label = (key: string) => (t.has(`vdi.audit.details.${key}`) ? t(`vdi.audit.details.${key}`) : key)
   const line = (key: string, value: unknown) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`
   try {
     const read = typeof details === 'string' ? JSON.parse(details) : details
@@ -38,7 +38,7 @@ export default function VdiAuditCell({ row, tabIndex }: { row: Row; tabIndex: nu
   const box = useRef<HTMLDivElement>(null)
   const lines = linesOf(t, row.details)
   const error = row.error_message
-  const text = error ? vdiAuditText(t as any, { ...row, error_message: error }) : lines.join(', ') || '-'
+  const text = error ? vdiAuditText(t, { ...row, error_message: error }) : lines.join(', ') || '-'
 
   const scroll = (e: React.KeyboardEvent) => {
     const el = box.current

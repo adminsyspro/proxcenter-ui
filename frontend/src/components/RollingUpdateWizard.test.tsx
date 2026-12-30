@@ -47,7 +47,7 @@ describe('RollingUpdateWizard advanced numeric settings', () => {
   it('shows the default configuration values', async () => {
     await renderWizard()
     expect(field('Migration timeout (seconds)').value).toBe('600')
-    expect(field('Reboot timeout (seconds)').value).toBe('300')
+    expect(field('Reboot timeout (seconds)').value).toBe('900')
     // One, not two: quorum decides whether the cluster survives the node
     // going down, this field is only the operator's own floor on top.
     expect(field('Minimum healthy nodes').value).toBe('1')
@@ -62,7 +62,7 @@ describe('RollingUpdateWizard advanced numeric settings', () => {
     await userEvent.type(input, '900')
     expect(input.value).toBe('900')
     // The sibling settings in the same config object are untouched.
-    expect(field('Reboot timeout (seconds)').value).toBe('300')
+    expect(field('Reboot timeout (seconds)').value).toBe('900')
     expect(field('Minimum healthy nodes').value).toBe('1')
   })
 
@@ -85,13 +85,13 @@ describe('RollingUpdateWizard advanced numeric settings', () => {
     expect(input.value).toBe('120')
   })
 
-  it('commits the reboot timeout fallback of 300 when left empty', async () => {
+  it('commits the reboot timeout fallback of 900 when left empty', async () => {
     await renderWizard()
     const input = field('Reboot timeout (seconds)')
 
     await userEvent.clear(input)
     await userEvent.tab()
-    expect(input.value).toBe('300')
+    expect(input.value).toBe('900')
   })
 
   it('lets the minimum healthy nodes be cleared and retyped, then clamps on blur', async () => {

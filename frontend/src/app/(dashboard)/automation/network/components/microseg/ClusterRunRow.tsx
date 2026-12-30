@@ -118,12 +118,12 @@ export default function ClusterRunRow({ connectionId, name, status, text, tip, n
       {/* The cluster as plain text behind its glyph, its note in full after it: no pill, the line already has its marks. */}
       <Box data-testid='cluster-run-name' title={note ? `${name} · ${note}` : name} sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: '0 1 auto' }}>
         <ConnectionGlyph kind={kind} />
-        <Typography variant='body2' fontWeight={600} noWrap sx={{ minWidth: 0, maxWidth: 240, flexShrink: 0 }}>{name}</Typography>
-        {note ? <Typography variant='body2' color='text.secondary' noWrap sx={{ minWidth: 0 }}>{note}</Typography> : null}
+        <Typography variant='body2' noWrap sx={{ fontWeight: 600, minWidth: 0, maxWidth: 240, flexShrink: 0 }}>{name}</Typography>
+        {note ? <Typography variant='body2' noWrap sx={{ color: 'text.secondary', minWidth: 0 }}>{note}</Typography> : null}
       </Box>
       {text ? (
         <Tooltip title={tip ?? text}>
-          <Typography variant='body2' color={status === 'failed' ? 'error' : 'text.secondary'} noWrap sx={{ minWidth: 0, flex: '0 1 auto' }}>{text}</Typography>
+          <Typography variant='body2' noWrap sx={{ color: status === 'failed' ? 'error.main' : 'text.secondary', minWidth: 0, flex: '0 1 auto' }}>{text}</Typography>
         </Tooltip>
       ) : null}
       <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: '1 1 0', justifyContent: 'flex-end' }}>

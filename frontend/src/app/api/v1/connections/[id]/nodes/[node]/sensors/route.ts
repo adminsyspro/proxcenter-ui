@@ -4,6 +4,7 @@ import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { parseHwmon } from "@/lib/sensors/hwmon"
 import { executeSSH } from "@/lib/ssh/exec"
+import { HWMON_COMMAND } from "@/lib/ssh/nodeCommands"
 import { resolveNodeSshEndpoint } from "@/lib/ssh/node-endpoint"
 import { denyIaasTenant } from "@/lib/tenant/iaasGuard"
 
@@ -25,11 +26,6 @@ export const runtime = "nodejs"
  * nothing instead of an error nobody can act on.
  */
 
-/** Single command, no interpolation: nothing user-supplied reaches the shell.
- *  `|| true` because grep exits 1 when no file matches, which is the normal
- *  answer on a node with no hwmon temperature at all. */
-const HWMON_COMMAND =
-  "grep -H . /sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp*_label /sys/class/hwmon/hwmon*/temp*_input 2>/dev/null || true"
 
 /** smartctl aside, this is a sysfs read: fast on a healthy host, and not worth
  *  waiting on when the SSH path itself is degraded. */
@@ -85,7 +81,7 @@ export async function GET(
 
     const nodeIp = await resolveNodeSshEndpoint(conn, node)
     // A sysfs read: still answers on a cluster outside the license (roadmap#58).
-    const result = await executeSSH(id, nodeIp, HWMON_COMMAND, SSH_TIMEOUT_MS, { readOnly: true, asAccount: true })
+    const result = await executeSSH(id, nodeIp, HWMON_COMMAND, SSH_TIMEOUT_MS, { op: "node.sensors", readOnly: true, asAccount: true })
 
     // SSH disabled on the connection, host unreachable, credentials rejected:
     // all indistinguishable to the caller and all mean the same thing on

@@ -233,3 +233,24 @@ describe("redactChangeForTenant", () => {
     expect(redactChangeForTenant(legacy, iaasCtx())).toBe(legacy)
   })
 })
+
+describe("redactChangeForTenant: the secure notes of a guest", () => {
+  const BLOCK = "<!-- pxc-secure:v1:0123456789abcdef:AAAAAAAAAAAAAAAAAAAAAA:600000:BBBBBBBBBBBBBBBB:Q2lwaGVy-dGV4dF9oZXJl -->"
+  const record = {
+    ...VM_OWNED,
+    fields: [
+      { field: "description", oldValue: `Public\n\n${BLOCK}`, newValue: BLOCK.slice(0, 90) },
+      { field: "memory", oldValue: 2048 as unknown, newValue: "4096" },
+    ],
+  }
+
+  it.each([
+    ["the provider", iaasCtx({ infraKind: "provider", vdcScope: undefined })],
+    ["an iaas tenant", iaasCtx()],
+  ])("shows %s that a block was there, not the block", (_who, ctx) => {
+    expect((redactChangeForTenant(record as { user?: string }, ctx) as typeof record).fields).toEqual([
+      { field: "description", oldValue: "Public\n\n[pxc-secure]", newValue: "[pxc-secure]" },
+      { field: "memory", oldValue: 2048, newValue: "4096" },
+    ])
+  })
+})

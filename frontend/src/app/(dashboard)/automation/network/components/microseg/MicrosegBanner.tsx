@@ -65,7 +65,7 @@ function StopFollowLines({ lines, on, nameOf }: { lines: { id: string; state: 'p
             <Box component='i' aria-hidden className={state === 'held' ? 'ri-shield-cross-line' : 'ri-time-line'} sx={{ color: 'warning.main', fontSize: 18, flexShrink: 0 }} />
             <ClusterChip connectionId={id} name={nameOf(id)} compact />
             <Tooltip title={text}>
-              <Typography variant='body2' color='text.secondary' noWrap sx={{ minWidth: 0 }}>{text}</Typography>
+              <Typography variant='body2' noWrap sx={{ color: 'text.secondary', minWidth: 0 }}>{text}</Typography>
             </Tooltip>
           </Box>
         )
@@ -85,7 +85,7 @@ function ClusterStatusLines({ lines, icon, color, testId }: StatusLinesProps) {
         <Box key={text} role='listitem' sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 32, minWidth: 0 }}>
           <Box component='i' aria-hidden className={icon} sx={{ color, fontSize: 18, flexShrink: 0 }} />
           <Tooltip title={text}>
-            <Typography variant='body2' color='text.secondary' noWrap sx={{ minWidth: 0 }}>{text}</Typography>
+            <Typography variant='body2' noWrap sx={{ color: 'text.secondary', minWidth: 0 }}>{text}</Typography>
           </Tooltip>
         </Box>
       ))}

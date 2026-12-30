@@ -45,7 +45,7 @@ export function OneLine({ children, color, variant = 'body2', sx }: {
 }) {
   return (
     <Tooltip title={children} placement="top-start">
-      <Typography variant={variant} color={color} noWrap sx={{ minWidth: 0, ...sx }}>{children}</Typography>
+      <Typography variant={variant} noWrap sx={{ color, minWidth: 0, ...sx }}>{children}</Typography>
     </Tooltip>
   )
 }

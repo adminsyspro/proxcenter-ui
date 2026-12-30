@@ -1,4 +1,4 @@
-// Matching rules of the command palette, kept out of the .jsx so they can be
+// Matching rules of the command palette, kept out of the component so they can be
 // unit tested. Names keep the fuzzy subsequence match the palette always had.
 // Addresses and the description use plain substring matching instead: a
 // subsequence match against a 17-character MAC or a paragraph of notes would

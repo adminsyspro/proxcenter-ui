@@ -82,7 +82,7 @@ export default function DeletedVdcUsageHistory() {
       <CardContent>
         <Box sx={{ mb: 2 }}>
           <Typography variant="h6">{t('deletedTitle')}</Typography>
-          <Typography variant="body2" color="text.secondary">{t('deletedSubtitle')}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('deletedSubtitle')}</Typography>
         </Box>
 
         {loading ? (
@@ -122,7 +122,7 @@ export default function DeletedVdcUsageHistory() {
                       </Box>
                     </TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                      <Typography variant="body2" color="text.secondary" noWrap>
+                      <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>
                         {t('sampledBetween', {
                           from: dateFmt.format(new Date(r.firstSampledAt)),
                           to: dateFmt.format(new Date(r.lastSampledAt)),

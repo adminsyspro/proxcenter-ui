@@ -411,10 +411,10 @@ export default function AffinityRulesManager({
                 {rules.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
-                      <Typography color="text.secondary">
+                      <Typography sx={{ color: 'text.secondary' }}>
                         {t('drsPage.noAffinityRules')}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                         {t('drsPage.noAffinityRulesDesc')}
                       </Typography>
                     </TableCell>
@@ -450,7 +450,7 @@ export default function AffinityRulesManager({
                         />
                       </TableCell>
                       <TableCell>
-                        <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                        <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }} useFlexGap>
                           {rule.vmids?.slice(0, 3).map(vmid => {
                             const vm = vms.find(v => v.vmid === vmid)
                             const icon = vm?.type === 'lxc' ? 'ri-instance-line' : 'ri-computer-line'
@@ -477,7 +477,7 @@ export default function AffinityRulesManager({
                       </TableCell>
                       <TableCell>
                         {rule.nodes?.length > 0 ? (
-                          <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                          <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }} useFlexGap>
                             {rule.nodes.slice(0, 3).map(node => (
                               <Chip
                                 key={node}
@@ -498,7 +498,7 @@ export default function AffinityRulesManager({
                             )}
                           </Stack>
                         ) : (
-                          <Typography variant="caption" color="text.secondary">—</Typography>
+                          <Typography variant="caption" sx={{ color: 'text.secondary' }}>—</Typography>
                         )}
                       </TableCell>
                       <TableCell>
@@ -511,7 +511,7 @@ export default function AffinityRulesManager({
                         />
                       </TableCell>
                       <TableCell align="right">
-                        <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                        <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
                           {/* The HA manager enforces a Proxmox HA rule, not DRS. */}
                           {!rule.fromProxmoxHA && (
                             <Tooltip title={t('drsPage.enforceThisRule')}>
@@ -584,7 +584,7 @@ export default function AffinityRulesManager({
                     <GroupWorkIcon color="success" fontSize="small" />
                     <Box>
                       <Typography variant="body2">{t('drsPage.typeAffinity')}</Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                         {t('drsPage.affinityDesc')}
                       </Typography>
                     </Box>
@@ -595,7 +595,7 @@ export default function AffinityRulesManager({
                     <CallSplitIcon color="error" fontSize="small" />
                     <Box>
                       <Typography variant="body2">{t('drsPage.typeAntiAffinity')}</Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                         {t('drsPage.antiAffinityDesc')}
                       </Typography>
                     </Box>
@@ -606,7 +606,7 @@ export default function AffinityRulesManager({
                     <PushPinIcon color="info" fontSize="small" />
                     <Box>
                       <Typography variant="body2">{t('drsPage.typeNodeAffinity')}</Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                         {t('drsPage.nodeAffinityDesc')}
                       </Typography>
                     </Box>
@@ -635,10 +635,10 @@ export default function AffinityRulesManager({
                   {vm.name} ({vm.vmid})
                 </li>
               )}
-              renderTags={(value, getTagProps) =>
+              renderValue={(value, getItemProps) =>
                 value.map((vm, index) => (
                   <Chip
-                    {...getTagProps({ index })}
+                    {...getItemProps({ index })}
                     key={vm.vmid}
                     icon={<i className={vm.type === 'lxc' ? 'ri-instance-line' : 'ri-computer-line'} style={{ fontSize: 14 }} />}
                     label={`${vm.name} (${vm.vmid})`}
@@ -662,10 +662,10 @@ export default function AffinityRulesManager({
                     placeholder={t('common.select')}
                   />
                 )}
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((node, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={node}
                       label={node}
                       size="small"
@@ -695,7 +695,7 @@ export default function AffinityRulesManager({
                 label={
                   <Box>
                     <Typography variant="body2">{t('drsPage.ruleRequired')}</Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                       {t('drsPage.ruleRequiredDesc')}
                     </Typography>
                   </Box>

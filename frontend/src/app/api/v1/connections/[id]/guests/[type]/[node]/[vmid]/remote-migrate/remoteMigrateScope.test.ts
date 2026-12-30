@@ -10,7 +10,9 @@ import { callRoute } from "../../../../../../../../../../__tests__/setup/route-t
 import { clearTunnelVersionCache } from "@/lib/migration/tunnelVersion"
 
 // Hoist mocks so they are available in vi.mock factories
-const { getInfraMock, checkPermissionMock, getConnectionByIdMock, pveFetchMock, getNodeIpMock, watchMigrationMock, TARGET_FP, tlsState } = vi.hoisted(() => ({
+const { getInfraMock, checkPermissionMock, getConnectionByIdMock, pveFetchMock, getNodeIpMock, watchMigrationMock, sshReadyMock, findVdcByPoolMock, TARGET_FP, tlsState } = vi.hoisted(() => ({
+  sshReadyMock: vi.fn(),
+  findVdcByPoolMock: vi.fn(),
   getInfraMock: vi.fn(),
   checkPermissionMock: vi.fn(),
   getConnectionByIdMock: vi.fn(),
@@ -35,7 +37,7 @@ vi.mock("@/lib/tenant", () => ({
 vi.mock("@/lib/rbac", () => ({
   checkPermission: (...args: any[]) => checkPermissionMock(...args),
   buildVmResourceId: (id: string, node: string, type: string, vmid: string) => `${id}/${node}/${type}/${vmid}`,
-  PERMISSIONS: { VM_MIGRATE: "vm.migrate" },
+  PERMISSIONS: { VM_MIGRATE: "vm.migrate", VM_DELETE: "vm.delete", NODE_MANAGE: "node.manage" },
 }))
 
 vi.mock("@/lib/connections/getConnection", () => ({
@@ -55,6 +57,14 @@ vi.mock("@/lib/migration/cross-cluster-watcher", () => ({
 }))
 
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }))
+
+vi.mock("@/lib/migration/sharedHandover/server", () => ({
+  sshReady: (...args: any[]) => sshReadyMock(...args),
+}))
+
+vi.mock("@/lib/vdc/move/context", () => ({
+  findVdcByPool: (...args: any[]) => findVdcByPoolMock(...args),
+}))
 
 // The route opens a real TLS connection to the resolved host to cross-check the
 // fingerprint the target API reports. Stub it out so the tests reach body
@@ -108,6 +118,8 @@ beforeEach(() => {
   pveFetchMock.mockReset()
   getNodeIpMock.mockReset().mockResolvedValue("10.0.0.2")
   watchMigrationMock.mockReset().mockResolvedValue(undefined)
+  sshReadyMock.mockReset().mockResolvedValue(true)
+  findVdcByPoolMock.mockReset().mockResolvedValue(null)
   getInfraMock.mockReset()
   tlsState.fingerprint = TARGET_FP
   clearTunnelVersionCache()
@@ -188,18 +200,18 @@ describe("POST .../remote-migrate — MSP ownership gate", () => {
     expect(body.error).toMatch(/migration is restricted/i)
   })
 
-  it("rejects LXC type before even reaching the gate — returns 400", async () => {
-    // Type check happens before the gate; ensure we don't regress it
+  it("rejects a guest type other than qemu and lxc before even reaching the gate — returns 400", async () => {
     getInfraMock.mockResolvedValue({ kind: "provider" })
 
     const POST = (await import("./route")).POST as Parameters<typeof callRoute>[0]
     const res = await callRoute(POST, {
       method: "POST",
-      params: { ...PARAMS, type: "lxc" },
+      params: { ...PARAMS, type: "openvz" },
       body: VALID_BODY,
     })
 
     expect(res.status).toBe(400)
+    expect(getInfraMock).not.toHaveBeenCalled()
   })
 })
 
@@ -401,6 +413,43 @@ describe("POST .../remote-migrate — restore plan", () => {
     expect(watchMigrationMock.mock.calls[0][0].restore).toBeUndefined()
   })
 
+  // Same right as the HA and replication routes, on each cluster written to.
+  describe("needs node.manage for what it writes back", () => {
+    const refuseNodeManageOn = (...connections: string[]) => checkPermissionMock.mockImplementation(
+      async (permission: string, _type: string, target: string) =>
+        permission === "node.manage" && connections.includes(target) ? Response.json({ error: "Forbidden" }, { status: 403 }) : null)
+    const ha = { ...CAPTURE, replication: [] }
+    const replication = { ...CAPTURE, ha: null }
+    const snapshots = { ...CAPTURE, ha: null, replication: [] }
+
+    it.each([
+      ["HA put back on the source after a failure", "conn-src", { capture: ha }],
+      ["replication put back on the source after a failure", "conn-src", { capture: replication }],
+      ["HA recreated on the target", "conn-tgt", { capture: ha, restoreHa: true, rollbackOnFailure: false }],
+      ["replication recreated on the target", "conn-tgt", { capture: snapshots, restoreReplication: true, replicationTarget: "pve3" }],
+    ])("%s", async (_label, connection, restore) => {
+      refuseNodeManageOn(connection)
+      expect((await post({ ...VALID_BODY, restore })).status).toBe(403)
+      expect(checkPermissionMock).toHaveBeenCalledWith("node.manage", "connection", connection)
+      expect(pveFetchMock).not.toHaveBeenCalled()
+      expect(watchMigrationMock).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ["no plan", undefined],
+      ["a plan with nothing to write", { capture: snapshots, restoreHa: true, restoreReplication: false }],
+      ["a plan that only names deleted snapshots", { capture: snapshots }],
+    ])("not for %s", async (_label, restore) => {
+      refuseNodeManageOn("conn-src", "conn-tgt")
+      expect((await post({ ...VALID_BODY, restore })).status).toBe(200)
+    })
+
+    it("only on the source when nothing is recreated on the target", async () => {
+      refuseNodeManageOn("conn-tgt")
+      expect((await post({ ...VALID_BODY, restore: { capture: CAPTURE, restoreHa: false, restoreReplication: false, rollbackOnFailure: true } })).status).toBe(200)
+    })
+  })
+
   // Proxmox keeps refusing remote_migrate while a replication job is still being
   // torn down, and answers with a raw perl error. Catch it before the migration.
   it("returns 409 while Proxmox is still removing the replication job", async () => {
@@ -552,5 +601,109 @@ describe("POST .../remote-migrate — target node and fingerprint", () => {
 
     expect(res.status).toBe(400)
     expect((await res.json()).error).toMatch(/Could not retrieve TLS fingerprint/)
+  })
+})
+
+describe("POST .../remote-migrate — containers and source deletion", () => {
+  const post = async (params: any, body: any) => {
+    const POST = (await import("./route")).POST as Parameters<typeof callRoute>[0]
+
+    return callRoute(POST, { method: "POST", params, body })
+  }
+  const migrateCall = () => pveFetchMock.mock.calls.find(([, path]: any[]) => path.includes("remote_migrate"))
+  const sentParams = () => new URLSearchParams(migrateCall()![2].body)
+
+  beforeEach(() => {
+    getInfraMock.mockResolvedValue({ kind: "provider" })
+    pveFetchMock.mockImplementation((conn: any, path: string) => {
+      if (path.includes("remote_migrate")) return Promise.resolve("UPID:pve1:0000A:vzmigrate:100:root@pam:")
+      if (path === "/cluster/resources?type=vm" && conn === STUB_SOURCE_CONN) return Promise.resolve([{ vmid: 100, type: "lxc", pool: "web" }])
+      return Promise.resolve(targetClusterAnswers(path))
+    })
+  })
+
+  it("migrates a running container with a restart, under its own path (PVE refuses online for a container)", async () => {
+    const res = await post({ ...PARAMS, type: "lxc" }, { ...VALID_BODY, online: true })
+
+    expect(res.status).toBe(200)
+    expect(migrateCall()![1]).toBe("/nodes/pve1/lxc/100/remote_migrate")
+    expect(sentParams().get("restart")).toBe("1")
+    expect(sentParams().has("online")).toBe(false)
+    expect(watchMigrationMock).toHaveBeenCalledWith(expect.objectContaining({ guestType: "lxc" }))
+  })
+
+  it("sends neither online nor restart for a stopped container", async () => {
+    await post({ ...PARAMS, type: "lxc" }, { ...VALID_BODY, online: false })
+
+    expect(sentParams().has("restart")).toBe(false)
+    expect(sentParams().has("online")).toBe(false)
+  })
+
+  it("leaves the source deletion to the watcher over SSH when the source connection has SSH", async () => {
+    sshReadyMock.mockResolvedValue(true)
+
+    const res = await post(PARAMS, { ...VALID_BODY, delete: true })
+
+    expect(res.status).toBe(200)
+    expect(sentParams().has("delete")).toBe(false)
+    expect(watchMigrationMock).toHaveBeenCalledWith(expect.objectContaining({ deleteSource: true, nativeDelete: false }))
+    expect((await res.json()).details.deletedBy).toBe("ssh")
+  })
+
+  it("403 when the source is to be deleted without vm.delete on it, before any cluster is contacted", async () => {
+    checkPermissionMock.mockImplementation(async (perm: string) =>
+      perm === "vm.delete" ? new Response(JSON.stringify({ error: "Permission denied: vm.delete" }), { status: 403 }) : null)
+
+    const res = await post({ ...PARAMS, type: "lxc" }, { ...VALID_BODY, delete: true })
+
+    expect(res.status).toBe(403)
+    expect(checkPermissionMock).toHaveBeenCalledWith("vm.delete", "vm", "conn-src/pve1/lxc/100")
+    expect(migrateCall()).toBeUndefined()
+    expect(watchMigrationMock).not.toHaveBeenCalled()
+  })
+
+  it("asks for vm.delete only when the source is to be deleted", async () => {
+    await post(PARAMS, { ...VALID_BODY, delete: false })
+
+    expect(checkPermissionMock).not.toHaveBeenCalledWith("vm.delete", expect.anything(), expect.anything())
+  })
+
+  it("has the task delete the source when the source connection has no SSH, and hands the watcher its pool", async () => {
+    sshReadyMock.mockResolvedValue(false)
+
+    const res = await post({ ...PARAMS, type: "lxc" }, { ...VALID_BODY, delete: true })
+
+    expect(res.status).toBe(200)
+    expect(sshReadyMock).toHaveBeenCalledWith("conn-src")
+    expect(sentParams().get("delete")).toBe("1")
+    expect(watchMigrationMock).toHaveBeenCalledWith(expect.objectContaining({ deleteSource: true, nativeDelete: true, sourcePool: "web" }))
+    expect((await res.json()).details.deletedBy).toBe("task")
+  })
+
+  it("does not ask whether SSH is there when the source is kept", async () => {
+    await post(PARAMS, { ...VALID_BODY, delete: false })
+
+    expect(sshReadyMock).not.toHaveBeenCalled()
+    expect(sentParams().has("delete")).toBe(false)
+  })
+
+  it("refuses a container of a vDC with 409 before any migration call", async () => {
+    findVdcByPoolMock.mockResolvedValue({ id: "vdc-1" })
+
+    const res = await post({ ...PARAMS, type: "lxc" }, VALID_BODY)
+
+    expect(res.status).toBe(409)
+    expect((await res.json()).code).toBe("CONTAINER_IN_VDC")
+    expect(findVdcByPoolMock).toHaveBeenCalledWith("conn-src", "web")
+    expect(migrateCall()).toBeUndefined()
+  })
+
+  it("still migrates a VM of a vDC (it joins the vDC on the target, #1335)", async () => {
+    findVdcByPoolMock.mockResolvedValue({ id: "vdc-1" })
+
+    const res = await post(PARAMS, VALID_BODY)
+
+    expect(res.status).toBe(200)
+    expect(migrateCall()![1]).toBe("/nodes/pve1/qemu/100/remote_migrate")
   })
 })

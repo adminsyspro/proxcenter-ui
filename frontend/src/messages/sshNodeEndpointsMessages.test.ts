@@ -6,8 +6,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 const KEYS = [
   'title',
@@ -25,7 +26,7 @@ const KEYS = [
   'readOnlyHint',
 ]
 
-describe('Per-node SSH address and port editor: i18n parity across the 6 served locales', () => {
+describe('Per-node SSH address and port editor: i18n parity across the 7 served locales', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     it(`${locale} declares every settings.sshNodeEndpoints key`, () => {
       const block = messages?.settings?.sshNodeEndpoints

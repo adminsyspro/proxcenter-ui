@@ -4,6 +4,7 @@ import en from './en.json'
 import fr from './fr.json'
 import de from './de.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 import ko from './ko.json'
 import es from './es.json'
 
@@ -13,7 +14,7 @@ const locales: Array<[string, Messages]> = [
   ['en', en as Messages],
   ['fr', fr as Messages],
   ['de', de as Messages],
-  ['zh-CN', zhCN as Messages],
+  ['zh-CN', zhCN as Messages], ['zh-TW', zhTW as Messages],
   ['ko', ko as Messages],
   ['es', es as Messages],
 ]

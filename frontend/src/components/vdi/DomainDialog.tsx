@@ -186,9 +186,9 @@ export default function DomainDialog({ open, domain, tenants, tenantsMissing, on
   /** Not while it is saved: a refusal has to be seen. */
   const close = () => { if (!saving) onClose() }
 
-  const refusalText = ({ code, pools }: DomainRefusal) => (t.has(`domains.errors.${code}` as any)
-    ? t(`domains.errors.${code}` as any, { pools: (pools ?? []).join(', ') })
-    : domainFailureText(t as any, code))
+  const refusalText = ({ code, pools }: DomainRefusal) => (t.has(`domains.errors.${code}`)
+    ? t(`domains.errors.${code}`, { pools: (pools ?? []).join(', ') })
+    : domainFailureText(t, code))
 
   const field = (key: Field, help?: string, more: Partial<React.ComponentProps<typeof TextField>> = {}) => (
     <TextField
@@ -255,7 +255,7 @@ export default function DomainDialog({ open, domain, tenants, tenantsMissing, on
                           component='i' aria-hidden className={s.ok ? 'ri-checkbox-circle-line' : 'ri-close-circle-line'}
                           sx={[{ fontSize: 18, lineHeight: '20px', flexShrink: 0 }, s.ok ? { color: 'success.main' } : signalSx('error')]}
                         />
-                        <Typography variant='body2' sx={{ minWidth: 0 }}>{s.ok ? t(`domains.steps.${s.step}` as any) : domainFailureText(t as any, s.code, s.step)}</Typography>
+                        <Typography variant='body2' sx={{ minWidth: 0 }}>{s.ok ? t(`domains.steps.${s.step}`) : domainFailureText(t, s.code, s.step)}</Typography>
                       </Box>
                     ))}
                   </Box>

@@ -83,7 +83,7 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
 
   const status = (p: VdiPoolRow) => {
     if (p.deletingAt) return t('pools.deleting')
-    if (p.lastError) return vdiErrorText(t as any, p.lastError, machineOf(p))
+    if (p.lastError) return vdiErrorText(t, p.lastError, machineOf(p))
     return p.enabled ? t('pools.enabled') : t('pools.disabled')
   }
 
@@ -92,7 +92,7 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
     if (!u || u.state === 'scheduled' || (u.state === 'running' && u.total === 0)) return []
     const { done, total, error } = u
     return [u.state === 'stopped'
-      ? { text: t('pools.updateStopped', { done, total }), help: error && vdiErrorText(t as any, error, machineOf({ type })) }
+      ? { text: t('pools.updateStopped', { done, total }), help: error && vdiErrorText(t, error, machineOf({ type })) }
       : { text: t('pools.updating', { done, total }) }]
   }
 
@@ -183,10 +183,10 @@ export default function PoolsTable({ pools, options, onEdit, onDelete, onForget 
       {pager}
       {pools.filter(p => p.lastError && (PREP_ERRORS.includes(p.lastError) || p.lastError === 'rdp_name_pattern')).map(p => (
         <Alert key={p.id} severity='warning' sx={{ mt: 1.5 }} data-testid={`vdi-pool-held-${p.id}`}>
-          <Typography variant='body2' sx={{ fontWeight: 600 }}>{t(`pools.${heldWords(p)}${p.lastError === 'rdp_name_pattern' ? 'Names' : ''}`, { name: p.name, error: vdiErrorText(t as any, p.lastError, machineOf(p)) })}</Typography>
+          <Typography variant='body2' sx={{ fontWeight: 600 }}>{t(`pools.${heldWords(p)}${p.lastError === 'rdp_name_pattern' ? 'Names' : ''}`, { name: p.name, error: vdiErrorText(t, p.lastError, machineOf(p)) })}</Typography>
           <Typography variant='body2'>
             {[
-              vdiRemedyText(t as any, p.lastError!, machineOf(p)),
+              vdiRemedyText(t, p.lastError!, machineOf(p)),
               // A wrong template cannot be fixed in its pool; the other causes can.
               TEMPLATE_ERRORS.includes(p.lastError!) ? t(`pools.${heldWords(p)}Pool`) : PREP_ERRORS.includes(p.lastError!) && t(`pools.${heldWords(p)}Fix`),
             ].filter(Boolean).join(' ')}

@@ -306,9 +306,8 @@ export default function VdcGpuQuotaEditor({ vdcId, ref, onInvalidChange }: Props
     <Tooltip title={text} arrow>
       <Typography
         variant="caption"
-        color={color}
         data-testid={testId}
-        sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}
+        sx={{ color, display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}
       >
         {icon && <i className={icon} style={{ fontSize: 16, flexShrink: 0 }} />}
         <Box component="span" sx={ELLIPSIS_SX}>{text}</Box>
@@ -383,17 +382,17 @@ export default function VdcGpuQuotaEditor({ vdcId, ref, onInvalidChange }: Props
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
                       <Typography variant="body2" sx={ELLIPSIS_SX}>{labelOf(o)}</Typography>
                       {noCuda(o) && (
-                        <Typography variant="caption" color="warning.main" sx={{ display: 'block', flexShrink: 0 }}>
+                        <Typography variant="caption" sx={{ color: 'warning.main', display: 'block', flexShrink: 0 }}>
                           {t('vdc.gpuQuota.noCuda')}
                         </Typography>
                       )}
                       {og !== null && (
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', flexShrink: 0 }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', flexShrink: 0 }}>
                           {t('vdc.gpuQuota.memory', { gb: og })}
                         </Typography>
                       )}
                       {o.freeNow !== null && (
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', flexShrink: 0 }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', flexShrink: 0 }}>
                           {t('vdc.gpuQuota.free', { count: o.freeNow })}
                         </Typography>
                       )}
@@ -403,7 +402,7 @@ export default function VdcGpuQuotaEditor({ vdcId, ref, onInvalidChange }: Props
               })}
             </Select>
             <Box sx={{ width: QUOTA_TRAIL_WIDTH, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-              <Stack direction="row" alignItems="center" justifyContent="flex-end" spacing={1} sx={{ flex: 1, minWidth: 0 }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'flex-end', flex: 1, minWidth: 0 }}>
                 {i === 0 && !readable && oneLine(t('vdc.gpuQuota.unreadable'), 'text.secondary')}
                 {over && (
                   <Tooltip title={t('vdc.gpuQuota.overCommitted')} arrow>
@@ -421,8 +420,7 @@ export default function VdcGpuQuotaEditor({ vdcId, ref, onInvalidChange }: Props
                   <Typography
                     variant="caption"
                     data-over={over ? 'true' : 'false'}
-                    color={over ? 'error' : 'text.secondary'}
-                    sx={{ display: 'block', flexShrink: 0, whiteSpace: 'nowrap', fontWeight: over ? 600 : 400 }}
+                    sx={{ color: over ? 'error.main' : 'text.secondary', display: 'block', flexShrink: 0, whiteSpace: 'nowrap', fontWeight: over ? 600 : 400 }}
                   >
                     {t('vdc.gpuQuota.held', { count: held })}
                     {gib !== null && ` · ${t('vdc.gpuQuota.memory', { gb: gib })}`}

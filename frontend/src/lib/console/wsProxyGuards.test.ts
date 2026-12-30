@@ -1,7 +1,7 @@
 /**
- * Guards of the console WebSocket proxy (frontend/ws-proxy.js): frame size
+ * Guards of the console WebSocket proxy (frontend/ws-proxy.mts): frame size
  * cap, bounded pre-auth SPICE queue, and credential redaction in the error
- * log. The proxy is plain CommonJS run under node, so it is required natively
+ * log. The proxy runs under node outside the Next bundle, so Node loads it here
  * rather than spun up as a server.
  */
 import { readFileSync } from 'node:fs'
@@ -12,9 +12,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 const nodeRequire = createRequire(import.meta.url)
 const ROOT = path.resolve(__dirname, '..', '..', '..')
-const WS_PROXY = path.join(ROOT, 'ws-proxy.js')
+const WS_PROXY = path.join(ROOT, 'ws-proxy.mts')
 
-// ws-proxy.js loads the frontend .env at require time (it runs under bare
+// ws-proxy.mts loads the frontend .env at require time (it runs under bare
 // node in production). Keep whatever it adds out of the other test files.
 const ENV_BEFORE = { ...process.env }
 let proxy: any
@@ -43,10 +43,10 @@ describe('frame size cap', () => {
     expect(proxy.SPICE_PREAUTH_BUFFER_MAX_BYTES).toBeLessThan(proxy.WS_MAX_PAYLOAD_BYTES)
   })
 
-  it('exports the cap start.js hands to its WebSocketServer', () => {
-    const startJs = readFileSync(path.join(ROOT, 'start.js'), 'utf8')
+  it('exports the cap start.mts hands to its WebSocketServer', () => {
+    const startJs = readFileSync(path.join(ROOT, 'start.mts'), 'utf8')
     expect(startJs).toContain('maxPayload: WS_MAX_PAYLOAD_BYTES')
-    expect(startJs).toMatch(/const \{ handleWsConnection, WS_MAX_PAYLOAD_BYTES \} = require\('\.\/ws-proxy'\)/)
+    expect(startJs).toMatch(/const \{ handleWsConnection, refuseForeignWsOrigin, WS_MAX_PAYLOAD_BYTES \} = await import\('\.\/ws-proxy\.mts'\)/)
   })
 })
 

@@ -7,8 +7,9 @@ import es from './es.json'
 import fr from './fr.json'
 import ko from './ko.json'
 import zhCN from './zh-CN.json'
+import zhTW from './zh-TW.json'
 
-const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN }
+const locales: Record<string, any> = { en, fr, de, es, ko, 'zh-CN': zhCN, 'zh-TW': zhTW }
 
 // Connection strings the License tab still reads outside settings.licenseTab,
 // and the navbar bell items.
@@ -38,11 +39,11 @@ function placeholders(value: string): string[] {
 
 // How each locale names the reseller partner in the pairing hint, shown
 // before the instance knows whether it has one.
-const PARTNER_WORD: Record<string, string> = { en: 'reseller partner', fr: 'partenaire revendeur', de: 'Vertriebspartner', es: 'socio distribuidor', ko: '리셀러 파트너', 'zh-CN': '经销合作伙伴' }
+const PARTNER_WORD: Record<string, string> = { en: 'reseller partner', fr: 'partenaire revendeur', de: 'Vertriebspartner', es: 'socio distribuidor', ko: '리셀러 파트너', 'zh-CN': '经销合作伙伴', 'zh-TW': '經銷合作夥伴' }
 
 const tabKeys = leaves(en.settings.licenseTab, 'settings.licenseTab')
 
-describe('license tab i18n parity across the 6 served locales', () => {
+describe('license tab i18n parity across the 7 served locales', () => {
   for (const [locale, messages] of Object.entries(locales)) {
     it(`${locale} declares every key, non-empty, with the same placeholders as en`, () => {
       for (const key of [...requiredKeys, ...tabKeys]) {
@@ -81,7 +82,7 @@ describe('license tab i18n parity across the 6 served locales', () => {
 // Every message is formatted with 0, 1 and 2 for the counts it takes.
 describe('license tab messages format in every locale', () => {
   const sample = (n: number) => ({
-    days: n, count: n, failures: n, over: n, used: 10, max: 8, minutes: 6,
+    days: n, count: n, failures: n, over: n, used: 10, max: 8, minutes: 6, licensed: n,
     date: '30/09/2027', since: '28/09/2026 14:30', next: '30/09/2026 14:30', until: '28/10/2026',
     label: 'Enterprise', licenseId: 'lic-1', name: 'Lab A', ago: '3 min', host: 'proxcenter.io', partner: 'Partner SAS', reason: 'expired', haveKey: 'I have a license key',
   })

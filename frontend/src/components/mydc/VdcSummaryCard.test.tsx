@@ -51,7 +51,8 @@ describe('VdcSummaryCard', () => {
     const meters = screen.getAllByRole('meter')
     expect(meters.map(m => m.getAttribute('aria-valuenow'))).toEqual(['9', '5504', '71684', '5'])
     expect(meters[2].parentElement?.textContent).toContain('70.0 / 50.0 GB')
-    expect(screen.getByText('myVdc.grid.nodes:3')).toBeTruthy()
+    // The hosts of the provider are not the tenant's business (cloud model).
+    expect(screen.queryByText(/myVdc\.grid\.nodes/)).toBeNull()
     expect(screen.getByText('myVdc.grid.networks:3')).toBeTruthy()
     expect(screen.getByText('myVdc.grid.backups:1')).toBeTruthy()
     expect(screen.queryByText('myVdc.currentContext')).toBeNull()
@@ -66,6 +67,15 @@ describe('VdcSummaryCard', () => {
     const ram = screen.getAllByRole('meter')[1]
     expect(ram.getAttribute('aria-valuemax')).toBeNull()
     expect(ram.parentElement?.textContent).toContain('5.4 GB · vdc.quotaUnlimited')
+  })
+
+  it('counts the storages of the storage policies with the others, each storage once', () => {
+    render(<VdcSummaryCard vdc={vdc({
+      storages: ['lvm-main'],
+      storagePolicies: [{ storageId: 'lvm-gold' }, { storageId: 'lvm-main' }],
+    })} isContext={false} onOpen={() => {}} />)
+
+    expect(screen.getByText('myVdc.grid.storages:2')).toBeTruthy()
   })
 
   it('opens the vDC on click', async () => {

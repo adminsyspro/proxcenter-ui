@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { useTranslations } from 'next-intl'
 import { useToast } from '@/contexts/ToastContext'
 
 /**
@@ -10,8 +11,15 @@ import { useToast } from '@/contexts/ToastContext'
  */
 export default function DemoInterceptor() {
   const toast = useToast()
+  const t = useTranslations('demoMode')
+  // Read at toast time: the interceptor is installed once, the toast and the
+  // language can change after it.
   const toastRef = useRef(toast)
-  toastRef.current = toast
+  const disabledRef = useRef('')
+  useEffect(() => {
+    toastRef.current = toast
+    disabledRef.current = t('actionDisabled')
+  }, [toast, t])
 
   useEffect(() => {
     if (process.env.NEXT_PUBLIC_DEMO_MODE !== 'true') return
@@ -36,7 +44,7 @@ export default function DemoInterceptor() {
         try {
           const body = await clone.json()
           if (body?.demo === true) {
-            toastRef.current.warning('This action is disabled in demo mode')
+            toastRef.current.warning(disabledRef.current)
           }
         } catch {
           // ignore parse errors

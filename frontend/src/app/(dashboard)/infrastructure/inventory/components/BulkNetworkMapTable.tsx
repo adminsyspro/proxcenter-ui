@@ -167,7 +167,7 @@ export default function BulkNetworkMapTable(p: BulkNetworkMapTableProps) {
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
                     <i className="ri-git-branch-line" style={{ fontSize: 14, opacity: 0.6 }} />
                     <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>{row.source}</Typography>
-                    <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap', ml: 0.25 }}>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', whiteSpace: 'nowrap', ml: 0.25 }}>
                       · {t('inventoryPage.esxiMigration.bulkNetworkVmCount', { count: row.vmCount })}
                     </Typography>
                   </Box>
@@ -199,7 +199,7 @@ export default function BulkNetworkMapTable(p: BulkNetworkMapTableProps) {
                     onChange={e => setRow(row.source, { vlanTag: e.target.value.replaceAll(/[^0-9]/g, '') })}
                     error={rowTagInvalid(row)}
                     sx={{ width: 76 }}
-                    inputProps={{ inputMode: 'numeric', maxLength: 4, 'data-testid': `bulk-network-row-${row.source}-vlan` }}
+                    slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 4, 'data-testid': `bulk-network-row-${row.source}-vlan` } }}
                   />
                 </TableCell>
               </TableRow>
@@ -208,7 +208,7 @@ export default function BulkNetworkMapTable(p: BulkNetworkMapTableProps) {
         </Table>
       )}
       {!loading && !error && p.rows.length === 0 && p.vmids.length > 0 && (
-        <Typography variant="caption" color="text.secondary">{t('inventoryPage.esxiMigration.bulkNetworkNone')}</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{t('inventoryPage.esxiMigration.bulkNetworkNone')}</Typography>
       )}
     </Box>
   )

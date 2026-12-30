@@ -1,4 +1,4 @@
-import { execFileSync, spawn, type ChildProcess } from "node:child_process"
+import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -8,10 +8,10 @@ import { shellEscape } from "@/lib/ssh/exec"
 import {
   authorizedKeysDeployCommand, authorizedKeysRevokeCommand, backgroundBashCommand, curlConfigQuoted, ddCopyScript,
   ddReadCommand, detachedProcessGroupCommand, stopProcessGroupCommand, esxiKeyLoginProbeCommand, esxiSshCommand, fileExistsCommand, fileSizeCommand, listDirCommand,
-  parseBackgroundPid, qemuImgConvertScript, qemuImgInfoCommand, qemuImgSshProbeCommand, qemuNbdServeCommand,
+  parseBackgroundPid, qemuImgConvertScript, qemuImgInfoCommand, qemuNbdServeCommand,
   qemuOptionValue, readlinkCommand, sshfsMountCommand, sshpassEsxiCommand, esxiPasswordStdin, vmfsPath, vmkfstoolsCloneCommand,
   vmkfstoolsDeleteCommand, writeScriptCommand, detachedScriptCommand, esxiCloneNamePrefix, esxiStopCloneWorkersCommand,
-  pvesmFreeVerifiedCommand,
+  pvesmFreeVerifiedCommand, appendArgsLineCommand, pveArgsWord, removeEmptyJobDirCommand,
 } from "./remote-commands"
 
 /**
@@ -179,7 +179,7 @@ describe("node-side file and image builders", () => {
     const remotePath = `/vmfs/volumes/${hostileDs}`
     const mountPath = join(dir, "mnt $(touch pwned)")
     const spec = { mountPath, options: "allow_other,reconnect,ssh_command=/tmp/w.sh", user: "root", host: "esx", remotePath }
-    const [argv] = argvOf(["sshfs"], sshfsMountCommand(spec))
+    const [argv] = argvOf(["sshfs"], `mount() { :; }; findmnt() { echo nosymfollow; }; ${sshfsMountCommand(spec)}`)
     expect(argv).toEqual(["-o", spec.options, `root@esx:${remotePath}`, mountPath])
     expect(existsSync(mountPath)).toBe(true)
 
@@ -188,29 +188,31 @@ describe("node-side file and image builders", () => {
     const password = `p'w$(touch ${canary})`
     const withPassword = sshfsMountCommand({ ...spec, options: `password_stdin,${spec.options}` })
     expect(withPassword).not.toContain("p'w")
-    const out = execFileSync("bash", ["-c", `sshfs() { IFS= read -r pw; printf '%s${SEP}' "$pw" "$@"; }\n${withPassword}`], { encoding: "utf8", env: ENV, input: password })
+    const out = execFileSync("bash", ["-c", `mount() { :; }; findmnt() { echo nosymfollow; }; sshfs() { IFS= read -r pw; printf '%s${SEP}' "$pw" "$@"; }\n${withPassword}`], { encoding: "utf8", env: ENV, input: password })
     expect(out.split(SEP).slice(0, -1)).toEqual([password, "-o", `password_stdin,${spec.options}`, `root@esx:${remotePath}`, mountPath])
     noCanary()
   })
 
-  it("qemuImgSshProbeCommand gives qemu-img one json: argument carrying the raw path and the confirmed key", () => {
-    const path = vmfsPath(hostileDs, hostileRel)
-    const hostKeyCheck = { "file.host-key-check.mode": "hash", "file.host-key-check.type": "sha256", "file.host-key-check.hash": "ab12" }
-    const cmd = qemuImgSshProbeCommand({ host: "esx", port: 22, path, user: "root", identityFile: `${dir}/key`, hostKeyCheck })
-    const [argv] = argvOf(["qemu-img"], cmd, "bash", ["timeout"])
-    expect(argv[0]).toBe("info")
-    expect(JSON.parse(argv[1].slice("json:".length))).toEqual({
-      "file.driver": "ssh", "file.host": "esx", "file.port": 22, "file.path": path, "file.user": "root",
-      "file.host-key-check.mode": "hash", "file.host-key-check.type": "sha256", "file.host-key-check.hash": "ab12",
-      "file.identity-file": `${dir}/key`,
-    })
-    noCanary()
+  it("sshfsMountCommand keeps the datastore mounted only when the node follows none of its symbolic links", () => {
+    const mountPath = join(dir, "mnt2")
+    const run = (flags: string) => {
+      const stubs = `sshfs() { :; }; mount() { printf 'mount %s\n' "$*"; }; findmnt() { echo ${flags}; }; fusermount() { printf 'fusermount %s\n' "$*"; }`
+      const r = spawnSync("bash", ["-c", `${stubs}\n${sshfsMountCommand({ mountPath, options: "reconnect", user: "root", host: "esx", remotePath: "/vmfs/volumes/x" })}`], { encoding: "utf8", env: ENV })
+
+      return { status: r.status, out: r.stdout }
+    }
+    const kept = run("rw,nosuid,nodev,relatime,nosymfollow")
+    expect(kept).toEqual({ status: 0, out: `mount -o remount,bind,nosuid,nodev,nosymfollow ${mountPath}\n` })
+    const refused = run("rw,nosuid,nodev,relatime")
+    expect(refused.status).not.toBe(0)
+    expect(refused.out).toContain(`fusermount -uz ${mountPath}`)
+    expect(refused.out).toContain("nosymfollow")
   })
 
   it("qemuImgInfoCommand and qemuNbdServeCommand quote the image path", () => {
     const image = join(dir, hostileRel)
     expect(argvOf(["qemu-img"], qemuImgInfoCommand(image, "vmdk"), "bash", ["timeout"])).toEqual([["info", "-f", "vmdk", image]])
-    expect(argvOf(["qemu-img"], qemuImgInfoCommand(image), "bash", ["timeout"])).toEqual([["info", image]])
+    expect(argvOf(["qemu-img"], qemuImgInfoCommand(image, "raw"), "bash", ["timeout"])).toEqual([["info", "-f", "raw", image]])
     const sock = `${dir}/nbd $(touch pwned).sock`
     expect(argvOf(["qemu-nbd"], qemuNbdServeCommand(sock, "raw", image))).toEqual([
       [`--fork`, `--persistent`, `--socket=${sock}`, `--format=raw`, `--cache=writeback`, `--aio=threads`, image],
@@ -237,6 +239,11 @@ describe("node-side file and image builders", () => {
     noCanary()
   })
 
+  it("writeScriptCommand keeps the form the orchestrator admits, and quotes any other path", () => {
+    expect(writeScriptCommand("/tmp/x-1.sh", "echo a")).toBe("cat > \"/tmp/x-1.sh\" << 'PCEOF'\necho a\nPCEOF")
+    expect(writeScriptCommand("/tmp/$(id) x", "echo a")).toMatch(/^cat > '\/tmp\/\$\(id\) x' << /)
+  })
+
   it("writeScriptCommand refuses a body that would end its own heredoc", () => {
     expect(() => writeScriptCommand("/tmp/x.sh", "echo a\nPCEOF\necho b")).toThrow(/heredoc/)
   })
@@ -246,6 +253,78 @@ describe("node-side file and image builders", () => {
     const [argv] = argvOf(["nohup"], `${backgroundBashCommand(inner).replace(/ > \/dev\/null 2>&1 & echo \$!$/, "")}`)
     expect(argv).toEqual(["bash", "-c", inner])
     noCanary()
+  })
+})
+
+describe("job scratch directory", () => {
+  it("removes the job directory and its parent only when they are empty", () => {
+    const root = mkdtempSync(join(tmpdir(), "pxc-jobdir-"))
+    try {
+      const parent = join(root, "proxcenter-xcpng-migration $(touch pwned)")
+      const first = join(parent, "9709")
+      const second = join(parent, "9710")
+      execFileSync("mkdir", ["-p", first, second])
+      writeFileSync(join(second, "proxcenter-mig-other-disk0.vhd"), "x")
+
+      execFileSync("bash", ["-c", removeEmptyJobDirCommand(first)], { env: ENV, cwd: root })
+      expect(existsSync(first)).toBe(false)
+      expect(existsSync(second)).toBe(true)
+
+      rmSync(join(second, "proxcenter-mig-other-disk0.vhd"))
+      execFileSync("bash", ["-c", removeEmptyJobDirCommand(second)], { env: ENV, cwd: root })
+      expect(existsSync(parent)).toBe(false)
+      expect(existsSync(join(root, "pwned"))).toBe(false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe("VM args line", () => {
+  // The line as Proxmox reads it: PVE::Tools::split_args is Perl's
+  // Text::ParseWords::shellwords, run here as it is on the node.
+  const writeAndSplit = (words: string[]) => {
+    const dir = mkdtempSync(join(tmpdir(), "pxc-args-"))
+    const conf = join(dir, "9707.conf")
+    try {
+      writeFileSync(conf, "boot: order=scsi0\n")
+      execFileSync("bash", ["-c", appendArgsLineCommand(conf, words)], { env: ENV })
+      const lines = readFileSync(conf, "utf8").split("\n").filter(Boolean)
+      const argsLine = lines.find(l => l.startsWith("args: "))!.slice("args: ".length)
+      const split = execFileSync("perl", ["-MText::ParseWords", "-e", String.raw`print join("\0", shellwords($ARGV[0]))`, "--", argsLine], { encoding: "utf8", env: ENV })
+
+      return { lines, words: split.split("\0") }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  it("keeps a source path with a space and a quote as one QEMU argument", () => {
+    const drive = "file=/tmp/proxcenter-sshfs-j/s117a O'Brien/s117a O'Brien-flat.vmdk,format=raw,if=none,id=sshfs-disk0"
+    const words = ["-device", "virtio-scsi-pci,id=scsihw0", "-drive", drive, "-device", "scsi-hd,drive=sshfs-disk0"]
+
+    const out = writeAndSplit(words)
+
+    expect(out.words).toEqual(words)
+    expect(out.lines).toHaveLength(2)
+  })
+
+  it("keeps backslashes, quotes and shell characters as they are", () => {
+    const drive = String.raw`file=/tmp/m/a\b c'd\'e "f" $(id) #;&|/é ü-flat.vmdk,format=raw`
+
+    expect(writeAndSplit(["-drive", drive]).words).toEqual(["-drive", drive])
+  })
+
+  it("cannot add a QEMU option through a folder name", () => {
+    const drive = "file=/tmp/m/pxc -name injected/disk-flat.vmdk,format=raw"
+
+    expect(writeAndSplit(["-drive", drive]).words).toEqual(["-drive", drive])
+  })
+
+  it("leaves plain words as they are and refuses a line break", () => {
+    expect(pveArgsWord("file.driver=nbd,file.path=/tmp/proxcenter-nbd-j-0.sock,format=raw")).toBe("file.driver=nbd,file.path=/tmp/proxcenter-nbd-j-0.sock,format=raw")
+    expect(() => pveArgsWord("file=/tmp/a\nhookscript: local:snippets/x.sh")).toThrow(/control character/)
+    expect(() => appendArgsLineCommand("/etc/pve/qemu-server/1.conf", ["-drive", "a\rb"])).toThrow(/control character/)
   })
 })
 

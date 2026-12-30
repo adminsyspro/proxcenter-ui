@@ -5,7 +5,7 @@
 
 import 'reflect-metadata'
 
-import { createHash, createHmac, createPublicKey, verify, type JsonWebKey } from 'node:crypto'
+import { createHash, createHmac, createPublicKey, verify } from 'node:crypto'
 
 import * as x509 from '@peculiar/x509'
 

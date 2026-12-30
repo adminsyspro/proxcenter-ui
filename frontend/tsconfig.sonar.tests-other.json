@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "next-env.d.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/__tests__/**/*.ts",
+    "src/**/__tests__/**/*.tsx",
+    "src/**/*TestKit.ts",
+    "src/**/*TestKit.tsx",
+    "src/**/*TestMock.tsx",
+    "src/**/testHelpers.ts",
+    "src/**/testUtils.tsx",
+    "src/**/fixtures.ts",
+    "src/**/*.test-helpers.ts"
+  ],
+  "exclude": ["node_modules", "src/app/**/*.test.ts", "src/app/**/*.test.tsx", "src/lib/**/*.test.ts", "src/lib/**/*.test.tsx"]
+}

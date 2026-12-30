@@ -65,6 +65,10 @@ vi.mock("./hold-wait", async importOriginal => {
   const actual = await importOriginal<typeof import("./hold-wait")>()
   return { ...actual, awaitNextHoldPass: vi.fn(async (_j: string, _c: unknown, _p: unknown, test?: { run: () => Promise<void> }) => { await test?.run(); return false }) }
 })
+vi.mock("./hold-slot", async importOriginal => {
+  const real = await importOriginal<typeof import("./hold-slot")>()
+  return { ...real, holdBetweenPasses: vi.fn(real.holdBetweenPasses) }
+})
 vi.mock("./migration-test", () => ({ runMigrationTest: vi.fn(async () => {}) }))
 vi.mock("@/lib/vmware/soap", async importOriginal => {
   const actual = await importOriginal<typeof import("@/lib/vmware/soap")>()
@@ -87,6 +91,7 @@ vi.mock("@/lib/vmware/datastore-headroom", async importOriginal => {
   return { ...actual, parseVmDatastoreMors: vi.fn(() => []), soapGetDatastoreHeadroom: vi.fn(async () => []) }
 })
 
+import { NODE_BOOT_CMD } from "./node-boot"
 import { executeSSH, type SSHExecOpts } from "@/lib/ssh/exec"
 import { pveFetch } from "@/lib/proxmox/client"
 import { getConnectionById } from "@/lib/connections/getConnection"
@@ -100,10 +105,14 @@ import { checkNfcReachability } from "./nfc-reachability"
 import { startVddkReader } from "./vddk-reader"
 import { applyExtentsWithProgress } from "./apply"
 import { attachDisksAndBoot, verifyWarmDiskIntegrity } from "./finish"
-import { soapLogin, parseVmConfig, soapCreateSnapshot, soapGetGuestStaticIpv4, type EsxiVmConfig } from "@/lib/vmware/soap"
-import { queryAllChangedAreas, soapGetSnapshotChangeIds } from "@/lib/vmware/cbt"
+import { soapLogin, parseVmConfig, soapCreateSnapshot, soapRemoveSnapshot, soapGetGuestStaticIpv4, type ParsedEsxiVmConfig } from "@/lib/vmware/soap"
+import { cbtEligibility, queryAllChangedAreas, soapGetSnapshotChangeIds } from "@/lib/vmware/cbt"
+import { detectChangedExtentsByChecksum } from "./checksum-detector"
+import { cleanShutdownAndConfirm } from "./power-off"
 import { ZERO_MODE_OFFLOAD_MARKER } from "./target-provision"
 import type { WarmMigrationConfig } from "./types"
+import type { NodeSshEndpoint } from "@/lib/ssh/node-endpoint-core"
+import { holdBetweenPasses } from "./hold-slot"
 import { runWarmMigration } from "./warm-pipeline"
 import { runMigrationTest } from "./migration-test"
 import { openCopyRateGovernor } from "./copy-rate-governor"
@@ -112,7 +121,7 @@ import { openCopyRateGovernor } from "./copy-rate-governor"
 
 const GiB = 1024 ** 3
 const MiB = 1024 * 1024
-const NODE = "10.0.0.5"
+const NODE: NodeSshEndpoint = { host: "10.0.0.5", port: 22, source: "proxmox" }
 const ZERO_SCRIPT_PREFIX = "sz=$(blockdev --getsize64"
 /** Three SCSI disks of a Linux guest; the second one is the candidate for exclusion. */
 const DISKS = [
@@ -121,7 +130,7 @@ const DISKS = [
   { label: "Hard disk 3", fileName: "[ds1] web01/web01_2.vmdk", capacityBytes: 20 * GiB, deviceKey: 2002 },
 ]
 
-function makeVmConfig(): EsxiVmConfig {
+function makeVmConfig(): ParsedEsxiVmConfig {
   return {
     name: "web01", guestOS: "Debian GNU/Linux 12 (64-bit)", guestId: "debian12_64Guest",
     numCPU: 2, numCoresPerSocket: 2, sockets: 1, memoryMB: 4096, firmware: "bios", uuid: "4221aa55-0001",
@@ -154,6 +163,7 @@ let snapCounter: number
 async function sshRouter(_c: string, _h: unknown, command: string, _t?: number, opts?: SSHExecOpts) {
   sshCommands.push(command)
   if (command.includes("openssl s_client")) return { success: true, output: "SHA1 Fingerprint=46:8C:45:3B:1E:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88" }
+  if (command === NODE_BOOT_CMD) return { success: true, output: "0f3c1a52-6d1e-4b7a-9c55-1f2e3d4c5b6a\n" }
   // Thick zero script: the array accepts the offload, nothing else to report.
   if (command.startsWith(ZERO_SCRIPT_PREFIX)) opts?.onData?.(`${ZERO_MODE_OFFLOAD_MARKER}\n`)
   // blkdiscard, reader sweep, pvesm free: plain success
@@ -284,6 +294,14 @@ describe("runWarmMigration per-disk choices (#317 lot 2)", () => {
     expect(prisma.row.totalBytes).toBe(BigInt(60 * GiB))
   })
 
+  it("fails a stored job that names an unknown VDDK directory, before the node or the source is reached", async () => {
+    const err = await runToEnd("warm-libdir", makeConfig({ vddkLibdir: "/opt/vddk" }))
+
+    expect(err?.message).toContain("vddkLibdir")
+    expect(prisma.row.status).toBe("failed")
+    expect(sshCommands).toEqual([])
+  })
+
   it("refuses a plan that sends a disk to a file-based storage, naming the storage and the disk, before anything is created", async () => {
     const err = await runToEnd("warm-disks-2", makeConfig({ disks: [{ index: 2, targetStorage: "nfs-vm" }] }))
 
@@ -350,9 +368,9 @@ describe("runWarmMigration guest conversion at cutover (#1000)", () => {
     vi.mocked(executeSSH).mockImplementation(async (c: string, h: any, command: string, t?: number, opts?: SSHExecOpts) => {
       if (command.startsWith("test -x /usr/bin/virt-v2v-in-place")) { sshCommands.push(command); return { success: true, output: prereqs } }
       if (command.startsWith("nohup bash")) { sshCommands.push(command); return { success: true, output: "777\n" } }
-      if (command.startsWith("cat '/tmp/proxcenter-convert-") && command.includes("/commit-exit")) return { success: true, output: "ok\n" }
-      if (command.startsWith("cat '/tmp/proxcenter-convert-") && command.includes("/exit")) return { success: true, output: "0\n" }
-      if (command.startsWith("cat '/tmp/proxcenter-convert-")) return { success: true, output: v2vLog(drivers) }
+      if (command.startsWith("cat '/var/tmp/proxcenter-convert-") && command.includes("/commit-exit")) return { success: true, output: "ok\n" }
+      if (command.startsWith("cat '/var/tmp/proxcenter-convert-") && command.includes("/exit")) return { success: true, output: "0\n" }
+      if (command.startsWith("cat '/var/tmp/proxcenter-convert-")) return { success: true, output: v2vLog(drivers) }
       return sshRouter(c, h, command, t, opts)
     })
   }
@@ -372,7 +390,7 @@ describe("runWarmMigration guest conversion at cutover (#1000)", () => {
     expect(netpin).toContain("NICS='00:50:56:00:00:09 ens192'")
     // overlays on the three copied volumes, committed once the drivers are in
     const commit = sshCommands.find(c => c.startsWith("nohup bash") && c.includes("qemu-img commit"))!
-    expect(commit).toContain("/tmp/proxcenter-convert-warm-conv-1")
+    expect(commit).toContain("/var/tmp/proxcenter-convert-warm-conv-1")
     expect(commit.match(/qemu-img commit -q "\$D\/disk\d\.qcow2"/g)).toHaveLength(3)
     expect(messages().some(m => /^Guest converted in \d+s \(Rocky Linux 9\.8 \(Blue Onyx\)\)/.test(m))).toBe(true)
     expect(attach()).toMatchObject({ diskSlots: ["scsi0", "scsi1", "scsi2"], bootDiskSlot: "scsi0", nets: { net0: "virtio,bridge=vmbr0,macaddr=00:50:56:00:00:09" } })
@@ -391,6 +409,57 @@ describe("runWarmMigration guest conversion at cutover (#1000)", () => {
     expect(messages()).toContain("Guest conversion not applied: virt-v2v could not install the VirtIO drivers in this guest. The copied disks are unchanged and the guest keeps the hardware it boots on without new drivers (SATA disks and e1000 NICs for Windows, a SATA boot disk for UEFI guests)")
     expect(attach().bootDiskSlot).toBe("sata0")
     expect(attach()).not.toHaveProperty("nets")
+  })
+
+  it("keeps the source on when the node has no room for the conversion, then converts once it has", async () => {
+    vi.mocked(parseVmConfig).mockImplementation(() => efiVm() as any)
+    conversionNode(true)
+    const answered = vi.mocked(executeSSH).getMockImplementation()!
+    const free = [0, 0, 9 * GiB]
+    vi.mocked(executeSSH).mockImplementation(async (...a) => String(a[2]).startsWith("for d in /var/tmp /tmp")
+      ? { success: true, output: `v2v-space=/var/tmp,${free.length > 1 ? free.shift() : free[0]},/\nv2v-space=/tmp,${GiB},/tmp\n` }
+      : answered(...a))
+
+    expect(await runToEnd("warm-conv-space", makeConfig({ cutoverMode: "manual" }))).toBeNull()
+
+    const refused = messages().findIndex(m => m.startsWith("Cutover not started: /var/tmp on the target node has 0 MB free"))
+    expect(refused).toBeGreaterThan(-1)
+    expect(messages().slice(refused).some(m => m.startsWith("Delta pass 2:") || m.startsWith("Delta pass 1:"))).toBe(true)
+    expect(cleanShutdownAndConfirm).toHaveBeenCalledTimes(1)
+    expect(messages().some(m => m.startsWith("Guest converted in"))).toBe(true)
+  })
+
+  it("numbers the passes run while an automatic cutover is on hold", async () => {
+    vi.mocked(parseVmConfig).mockImplementation(() => efiVm() as any)
+    conversionNode(true)
+    const answered = vi.mocked(executeSSH).getMockImplementation()!
+    const free = [0, 0, 0, 9 * GiB]
+    vi.mocked(executeSSH).mockImplementation(async (...a) => String(a[2]).startsWith("for d in /var/tmp /tmp")
+      ? { success: true, output: `v2v-space=/var/tmp,${free.length > 1 ? free.shift() : free[0]},/\nv2v-space=/tmp,${GiB},/tmp\n` }
+      : answered(...a))
+
+    vi.mocked(holdBetweenPasses).mockResolvedValueOnce("pass").mockResolvedValueOnce("pass")
+
+    expect(await runToEnd("warm-conv-space-auto", makeConfig({ cutoverMode: "auto" }))).toBeNull()
+
+    expect(messages().filter(m => m.startsWith("Cutover on hold:"))).toHaveLength(1)
+    const passes = messages().map(m => /^Delta pass (\d+):/.exec(m)?.[1]).filter(Boolean)
+    expect(passes).toEqual(["1", "2", "3"])
+    expect(cleanShutdownAndConfirm).toHaveBeenCalledTimes(1)
+  })
+
+  it("never stops the source of a checksum copy the node could not convert", async () => {
+    vi.mocked(parseVmConfig).mockImplementation(() => efiVm() as any)
+    vi.mocked(cbtEligibility).mockReturnValueOnce({ eligible: false, reason: "test" } as any)
+    conversionNode(true)
+    const answered = vi.mocked(executeSSH).getMockImplementation()!
+    vi.mocked(executeSSH).mockImplementation(async (...a) => String(a[2]).startsWith("for d in /var/tmp /tmp")
+      ? { success: true, output: `v2v-space=/var/tmp,0,/\nv2v-space=/tmp,${GiB},/tmp\n` } : answered(...a))
+
+    const err = await runToEnd("warm-conv-space-checksum", makeConfig())
+
+    expect(err?.message).toMatch(/^\/var\/tmp on the target node has 0 MB free and the guest conversion needs 5\.0 GB\. The source VM was not stopped/)
+    expect(cleanShutdownAndConfirm).not.toHaveBeenCalled()
   })
 
   it("follows the choice made in the cutover dialog over the launch value", async () => {
@@ -506,6 +575,30 @@ describe("runWarmMigration EL10 CPU level (#1000)", () => {
   })
 })
 
+describe("runWarmMigration free space inside the guest (discussion 1657)", () => {
+  const full = () => vi.mocked(parseVmConfig).mockImplementation(() => ({ ...makeVmConfig(), guestDisks: [{ path: "C:\\", freeBytes: 20 * 1048576 }] }) as any)
+  const said = () => messages().filter(m => m.startsWith("According to VMware Tools, the drive C: inside the source VM is nearly full: 20.0 MB free"))
+
+  it("warns at planning, while the drive can still be freed before the cutover", async () => {
+    full()
+    expect(await runToEnd("warm-space-1", makeConfig())).toBeNull()
+    expect(said()).toHaveLength(1)
+  })
+
+  it("is less sure on Linux", async () => {
+    vi.mocked(parseVmConfig).mockImplementation(() => ({ ...makeVmConfig(), guestDisks: [{ path: "/", freeBytes: 5 * 1048576 }] }) as any)
+    expect(await runToEnd("warm-space-3", makeConfig())).toBeNull()
+    expect(messages().some(m => m.startsWith("According to VMware Tools, 5.0 MB are available on / inside the source VM"))).toBe(true)
+    expect(said()).toHaveLength(0)
+  })
+
+  it("stays quiet without a conversion", async () => {
+    full()
+    expect(await runToEnd("warm-space-2", makeConfig({ convertGuest: false }))).toBeNull()
+    expect(said()).toHaveLength(0)
+  })
+})
+
 describe("runWarmMigration on a vCenter source the node cannot reach (roadmap#175)", () => {
   const VC = "vcenter.corp.local"
   beforeEach(() => {
@@ -543,6 +636,61 @@ describe("runWarmMigration on a vCenter source the node cannot reach (roadmap#17
       : sshRouter(c, h, command, t, o)) as any)
     const err = await runToEnd("warm-vc-4", makeConfig())
     expect(err?.message).toBe(`Could not read the TLS certificate of ${VC} from the Proxmox node pve1: Command timed out`)
+  })
+})
+
+describe("runWarmMigration network cut during the full copy (roadmap#315)", () => {
+  const MSG = "block apply failed on disk 1: dd: error reading '/dev/nbd0': Input/output error"
+  /** Runs to the end with the waits between attempts skipped. */
+  async function runFast(jobId: string, config: WarmMigrationConfig) {
+    vi.useFakeTimers()
+    try {
+      let done = false
+      const run = runToEnd(jobId, config).finally(() => { done = true })
+      for (let i = 0; i < 900 && !done; i++) await vi.advanceTimersByTimeAsync(1000)
+      return await run
+    } finally { vi.useRealTimers() }
+  }
+  const cutOnce = () => vi.mocked(applyExtentsWithProgress).mockImplementationOnce(async a => {
+    a.cursor!.remaining = [{ offset: 4 * GiB, length: 36 * GiB }]
+    throw new Error(MSG)
+  })
+
+  it("keeps the snapshot, starts a new reader and copies what is left", async () => {
+    cutOnce()
+    const err = await runFast("warm-cut-1", makeConfig())
+
+    expect(err).toBeNull()
+    const names = vi.mocked(soapCreateSnapshot).mock.calls.map(c => c[2])
+    expect(names.filter(n => String(n).endsWith("-full"))).toHaveLength(1)
+    const readers = vi.mocked(startVddkReader).mock.calls.filter(c => c[2].diskPath === DISKS[0].fileName)
+    expect(readers.slice(0, 2).map(c => c[2].snapshot)).toEqual(["snapshot-1", "snapshot-1"])
+    const applies = vi.mocked(applyExtentsWithProgress).mock.calls.filter(c => c[0].diskIndex === 0)
+    expect(applies[1][0].cursor).toBe(applies[0][0].cursor)
+    expect(messages().some(m => m.startsWith(`Disk 1: full copy interrupted (attempt 1 of 5): ${MSG}. The 4.0 GB already copied are kept`))).toBe(true)
+  })
+
+  it("also resumes when the new reader cannot open the disk yet", async () => {
+    vi.mocked(startVddkReader).mockRejectedValueOnce(new Error("nbdkit could not open the source disk: i/o timeout"))
+    expect(await runFast("warm-cut-2", makeConfig())).toBeNull()
+    expect(messages().some(m => m.includes("nbdkit could not open the source disk"))).toBe(true)
+  })
+
+  it("gives up after five failures in a row and removes its snapshot", async () => {
+    vi.mocked(startVddkReader).mockRejectedValue(new Error("i/o timeout"))
+    const err = await runFast("warm-cut-3", makeConfig())
+    expect(err?.message).toBe("Disk 1: full copy failed 5 times in a row, last error: i/o timeout")
+    expect(prisma.row.status).toBe("failed")
+    expect(vi.mocked(soapRemoveSnapshot).mock.calls.map(c => c[1])).toContain("snapshot-1")
+  })
+
+  it("resumes the checksum fallback, whose source is off, without scanning again", async () => {
+    vi.mocked(cbtEligibility).mockReturnValueOnce({ eligible: false, reason: "test" } as any)
+    vi.mocked(detectChangedExtentsByChecksum).mockImplementation(async (_c, _ip, _s, _d, _b, len) => [{ offset: 0, length: len }])
+    cutOnce()
+    expect(await runFast("warm-cut-4", makeConfig())).toBeNull()
+    expect(detectChangedExtentsByChecksum).toHaveBeenCalledTimes(DISKS.length)
+    expect(vi.mocked(applyExtentsWithProgress).mock.calls.filter(c => c[0].diskIndex === 0)).toHaveLength(2)
   })
 })
 
@@ -584,9 +732,17 @@ describe("runWarmMigration copy rate cap", () => {
     vi.mocked(openCopyRateGovernor).mockImplementation(async a => a.capped ? { initialMbps: 10, start: vi.fn(), stop } : null)
     vi.mocked(startVddkReader).mockRejectedValue(new Error("nbdkit-vddk socket never appeared"))
 
-    const err = await runToEnd("warm-rate-2", makeConfig())
+    vi.useFakeTimers()
+    let err: Error | null = null
+    try {
+      let done = false
+      const run = runToEnd("warm-rate-2", makeConfig()).finally(() => { done = true })
+      for (let i = 0; i < 400 && !done; i++) await vi.advanceTimersByTimeAsync(1000)
+      err = await run
+    } finally { vi.useRealTimers() }
 
     expect(err?.message).toContain("nbdkit-vddk socket never appeared")
-    expect(stop).toHaveBeenCalledTimes(1)
+    // one governor per attempt of the full copy, none left running
+    expect(stop).toHaveBeenCalledTimes(5)
   })
 })

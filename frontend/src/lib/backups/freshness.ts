@@ -28,6 +28,8 @@ export type GuestBackupFreshness = {
 export type FleetBackupFreshness = {
   guests: GuestBackupFreshness[]
   warnings: string[]
+  /** Only with `nonBlocking`: a PBS cache was cold, its backups are being read and are missing from this answer. */
+  pending?: boolean
 }
 
 /** PBS backup-type for a PVE guest type. */
@@ -140,11 +142,13 @@ export async function buildFleetBackupFreshness(opts: {
 
   // best = the most recent point per (group, provenance) across every visible PBS server.
   const best = new Map<string, Map<string, Attributed>>()
+  let pending = false
 
   for (const pbs of pbsConnections) {
     try {
       const conn = await getPbsConnectionByIdUnscoped(pbs.id)
       const result = await getAllBackups(pbs.id, conn, opts.tenantId, undefined, opts.nonBlocking)
+      if (opts.nonBlocking && !result.fromCache) pending = true
       for (const warning of result.warnings) warnings.push(`[${pbs.name}] ${warning}`)
       for (const snapshot of result.data) {
         const groupKey = `${snapshot.backupType}/${snapshot.backupId}`
@@ -210,5 +214,5 @@ export async function buildFleetBackupFreshness(opts: {
     }
   })
 
-  return { guests, warnings }
+  return pending ? { guests, warnings, pending } : { guests, warnings }
 }

@@ -12,6 +12,8 @@ const { findUniqueMock, updateMock, guardMock, tenant } = vi.hoisted(() => ({
   tenant: { id: 'default' },
 }))
 
+// Whose client is picked is covered by lib/connections/ownerPrisma.routes.db.test.ts.
+vi.mock('@/lib/connections/ownerPrisma', async () => ({ getConnectionOwnerPrisma: (await import('@/lib/tenant')).getSessionPrisma }))
 vi.mock('@/lib/tenant', () => ({
   getSessionPrisma: async () => ({ connection: { findUnique: findUniqueMock, update: updateMock } }),
   getCurrentTenantId: async () => tenant.id,
@@ -62,7 +64,7 @@ describe('PATCH /api/v1/connections/[id] base URL guard', () => {
   it('lets a customer tenant save an address the guard accepts', async () => {
     tenant.id = 'acme'
 
-    const res = await patch({ baseUrl: 'https://10.0.0.9:8006' })
+    const res = await patch({ baseUrl: 'https://10.0.0.9:8006', vmwarePassword: 'typed' })
 
     expect(res.status).toBe(200)
     expect(guardMock).toHaveBeenCalledWith('https://10.0.0.9:8006')
@@ -70,7 +72,7 @@ describe('PATCH /api/v1/connections/[id] base URL guard', () => {
   })
 
   it('never consults the guard for the provider tenant, nor when baseUrl is not part of the update', async () => {
-    expect((await patch({ baseUrl: 'https://127.0.0.1:8006' })).status).toBe(200)
+    expect((await patch({ baseUrl: 'https://127.0.0.1:8006', vmwarePassword: 'typed' })).status).toBe(200)
     tenant.id = 'acme'
     expect((await patch({ name: 'renamed' })).status).toBe(200)
     expect(guardMock).not.toHaveBeenCalled()

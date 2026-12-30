@@ -5,6 +5,8 @@
 // `hint` code into a sentence from `settings.connectionCheck.hints` with
 // `params` interpolated, so nothing here is user-facing text.
 
+import type { TlsTrust } from '@/lib/proxmox/tlsTrust'
+
 export type CheckStatus = 'ok' | 'warn' | 'fail' | 'skip'
 
 export type CheckProbe = 'api' | 'tls' | 'privileges' | 'version' | 'clock' | 'quorum' | 'ssh'
@@ -61,7 +63,7 @@ export interface SshSettings {
 export interface CheckContext {
   connectionId: string
   /** The client options the rest of the app uses (`pveFetch`). */
-  conn: { id: string; baseUrl: string; apiToken: string; insecureDev: boolean; behindProxy: boolean }
+  conn: { id: string; baseUrl: string; apiToken: string; insecureDev: boolean; behindProxy: boolean; tls?: TlsTrust | null }
   fallbackHosts: FallbackHost[]
   /** SHA256 fingerprint pinned on the connection (`AA:BB:...`), if any. */
   pinnedFingerprint: string | null
@@ -81,6 +83,8 @@ export interface CertificateInfo {
   /** Whether Node's trust store accepted the chain. */
   authorized: boolean
   authorizationError?: string
+  /** The presented certificate, PEM: judged against the connection's confirmed anchor (roadmap#226). */
+  pem?: string
 }
 
 export interface DirectGetResult {

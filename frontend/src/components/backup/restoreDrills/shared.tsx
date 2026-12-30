@@ -27,7 +27,7 @@ export function eventColor(level: string): string {
 export function DetailField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <Typography variant='body2' color='text.secondary'>{label}</Typography>
+      <Typography variant='body2' sx={{ color: 'text.secondary' }}>{label}</Typography>
       <Typography variant='body2' component='div' sx={{ overflowWrap: 'anywhere' }}>{children}</Typography>
     </>
   )

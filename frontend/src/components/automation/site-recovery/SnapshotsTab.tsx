@@ -247,20 +247,20 @@ export default function SnapshotsTab({ connections, vmNamesByConn }: Props) {
       <Box sx={{ display: 'flex', gap: 2, mb: 2, flexWrap: 'wrap' }}>
         <Card variant='outlined' sx={{ flex: 1, minWidth: 140 }}>
           <CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 } }}>
-            <Typography variant='caption' color='text.secondary'>{t('siteRecovery.snapshots.totalSnaps')}</Typography>
-            <Typography variant='h5' fontWeight={700}>{totals.all}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('siteRecovery.snapshots.totalSnaps')}</Typography>
+            <Typography variant='h5' sx={{ fontWeight: 700 }}>{totals.all}</Typography>
           </CardContent>
         </Card>
         <Card variant='outlined' sx={{ flex: 1, minWidth: 140, borderColor: totals.orphans > 0 ? 'warning.main' : 'divider' }}>
           <CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 } }}>
-            <Typography variant='caption' color='text.secondary'>{t('siteRecovery.snapshots.orphans')}</Typography>
-            <Typography variant='h5' fontWeight={700} color={totals.orphans > 0 ? 'warning.main' : 'text.primary'}>{totals.orphans}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('siteRecovery.snapshots.orphans')}</Typography>
+            <Typography variant='h5' sx={{ fontWeight: 700, color: totals.orphans > 0 ? 'warning.main' : 'text.primary' }}>{totals.orphans}</Typography>
           </CardContent>
         </Card>
         <Card variant='outlined' sx={{ flex: 1, minWidth: 140 }}>
           <CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 } }}>
-            <Typography variant='caption' color='text.secondary'>{t('siteRecovery.snapshots.clusters')}</Typography>
-            <Typography variant='h5' fontWeight={700}>{totals.clusters}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('siteRecovery.snapshots.clusters')}</Typography>
+            <Typography variant='h5' sx={{ fontWeight: 700 }}>{totals.clusters}</Typography>
           </CardContent>
         </Card>
       </Box>
@@ -275,7 +275,7 @@ export default function SnapshotsTab({ connections, vmNamesByConn }: Props) {
               placeholder={t('siteRecovery.snapshots.searchPlaceholder')}
               size='small'
               sx={{ flex: 1, minWidth: 220 }}
-              InputProps={{ startAdornment: <InputAdornment position='start'><i className='ri-search-line' style={{ opacity: 0.5 }} /></InputAdornment> }}
+              slotProps={{ input: { startAdornment: <InputAdornment position='start'><i className='ri-search-line' style={{ opacity: 0.5 }} /></InputAdornment> } }}
             />
             <Select value={clusterFilter} onChange={e => setClusterFilter(e.target.value)} size='small' sx={{ minWidth: 160 }}>
               <MenuItem value='all'>{t('siteRecovery.snapshots.allClusters')}</MenuItem>
@@ -452,13 +452,13 @@ export default function SnapshotsTab({ connections, vmNamesByConn }: Props) {
       </Card>
 
       {/* Detail drawer */}
-      <Drawer anchor='right' open={!!detail} onClose={() => setDetail(null)} PaperProps={{ sx: { width: { xs: '100%', sm: 420 } } }}>
+      <Drawer anchor='right' open={!!detail} onClose={() => setDetail(null)} slotProps={{ paper: { sx: { width: { xs: '100%', sm: 420 } } } }}>
         {detail && (
           <Box sx={{ p: 2.5 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
               <Box>
-                <Typography variant='overline' color='text.secondary'>{t('siteRecovery.snapshots.title')}</Typography>
-                <Typography variant='h6' fontWeight={700} sx={{ fontFamily: 'monospace', fontSize: '0.95rem' }}>{detail.snapshot}</Typography>
+                <Typography variant='overline' sx={{ color: 'text.secondary' }}>{t('siteRecovery.snapshots.title')}</Typography>
+                <Typography variant='h6' sx={{ fontWeight: 700, fontFamily: 'monospace', fontSize: '0.95rem' }}>{detail.snapshot}</Typography>
               </Box>
               <IconButton size='small' onClick={() => setDetail(null)}><i className='ri-close-line' /></IconButton>
             </Box>
@@ -470,21 +470,21 @@ export default function SnapshotsTab({ connections, vmNamesByConn }: Props) {
                 {detail.storage_engine === 'zfs' && <Typography variant='body2'>{t('siteRecovery.snapshots.node')}: {detail.node}</Typography>}
               </Box>
               <Box>
-                <Typography variant='caption' color='text.secondary'>{t('siteRecovery.snapshots.cluster')}</Typography>
-                <Typography variant='body2' fontWeight={600}>{detail.cluster_name || connName(detail.cluster_id)}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('siteRecovery.snapshots.cluster')}</Typography>
+                <Typography variant='body2' sx={{ fontWeight: 600 }}>{detail.cluster_name || connName(detail.cluster_id)}</Typography>
               </Box>
               <Box>
-                <Typography variant='caption' color='text.secondary'>{t('siteRecovery.snapshots.image')}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('siteRecovery.snapshots.image')}</Typography>
                 <Typography variant='body2' sx={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>{detail.pool}/{detail.image}</Typography>
               </Box>
               {!!detail.vmid && (
                 <Box>
-                  <Typography variant='caption' color='text.secondary'>{t('siteRecovery.snapshots.vm')}</Typography>
+                  <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('siteRecovery.snapshots.vm')}</Typography>
                   <Typography variant='body2'>{detail.vmid}{vmNamesByConn?.[detail.cluster_id]?.[detail.vmid] ? ` · ${vmNamesByConn[detail.cluster_id][detail.vmid]}` : ''}</Typography>
                 </Box>
               )}
               <Box>
-                <Typography variant='caption' color='text.secondary'>{t('siteRecovery.snapshots.created')}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('siteRecovery.snapshots.created')}</Typography>
                 <Typography variant='body2' sx={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>
                   {detail.created_ts ? `${new Date(detail.created_ts * 1000).toLocaleString()} (${formatAge(detail.created_ts)})` : '—'}
                 </Typography>
@@ -493,28 +493,28 @@ export default function SnapshotsTab({ connections, vmNamesByConn }: Props) {
               <Divider />
 
               <Box>
-                <Typography variant='caption' color='text.secondary'>{t('siteRecovery.snapshots.imageSize')}</Typography>
-                <Typography variant='body2' fontWeight={600}>{formatBytes(detail.provisioned_bytes)}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('siteRecovery.snapshots.imageSize')}</Typography>
+                <Typography variant='body2' sx={{ fontWeight: 600 }}>{formatBytes(detail.provisioned_bytes)}</Typography>
               </Box>
 
               <Box>
-                <Typography variant='caption' color='text.secondary'>{t('siteRecovery.snapshots.cowUsed')}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('siteRecovery.snapshots.cowUsed')}</Typography>
                 {detailLoading ? (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <CircularProgress size={14} />
-                    <Typography variant='caption' color='text.secondary'>{t('siteRecovery.snapshots.computing')}</Typography>
+                    <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('siteRecovery.snapshots.computing')}</Typography>
                   </Box>
                 ) : detailUsage ? (
-                  <Typography variant='body2' fontWeight={600} color='primary.main'>{formatBytes(detailUsage.used_bytes)}</Typography>
+                  <Typography variant='body2' sx={{ fontWeight: 600, color: 'primary.main' }}>{formatBytes(detailUsage.used_bytes)}</Typography>
                 ) : (
-                  <Typography variant='body2' color='text.secondary'>—</Typography>
+                  <Typography variant='body2' sx={{ color: 'text.secondary' }}>—</Typography>
                 )}
               </Box>
 
               <Divider />
 
               <Box>
-                <Typography variant='caption' color='text.secondary'>{t('siteRecovery.snapshots.status')}</Typography>
+                <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('siteRecovery.snapshots.status')}</Typography>
                 <Box sx={{ mt: 0.5 }}>
                   {detail.is_orphan ? (
                     <Chip label={t(detail.orphan_reason === 'source_missing' ? 'siteRecovery.snapshots.sourceMissing' : 'siteRecovery.snapshots.orphan')} size='small' color='warning' />
@@ -564,12 +564,12 @@ export default function SnapshotsTab({ connections, vmNamesByConn }: Props) {
             {deleting && deleteProgress.total > 0 && (
               <Box>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mb: 0.5, gap: 2 }}>
-                  <Typography variant='caption' color='text.secondary' noWrap sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography variant='caption' noWrap sx={{ color: 'text.secondary', flex: 1, minWidth: 0 }}>
                     {deleteProgress.current
                       ? t('siteRecovery.snapshots.deletingItem', { name: deleteProgress.current })
                       : t('common.deleting')}
                   </Typography>
-                  <Typography variant='caption' color='text.secondary' sx={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
+                  <Typography variant='caption' sx={{ color: 'text.secondary', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
                     {deleteProgress.done}/{deleteProgress.total}
                   </Typography>
                 </Box>

@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server"
+import { secureNotesAllowed, secureNotesDenied } from "@/lib/secureNotes/access"
+import { splitSecureBlock } from "@/lib/secureNotes/block"
+import { descriptionProblem, keepSecureBlock } from "@/lib/secureNotes/configBody"
+import { keyChangedResponse, sealedWithCurrentKey } from "@/lib/secureNotes/currentKey"
 import { licenseExcludedResponse } from "@/lib/api/response"
 
 import { pveFetch } from "@/lib/proxmox/client"
 import { invalidateGuestDiskTotal } from "@/lib/inventory/guestDiskTotals"
 import { writeGuestConfig, type GuestConfigWriteResult } from "@/lib/proxmox/guestConfigWrite"
 import { mergeMemoryProperty } from "@/lib/proxmox/memoryProperty"
+import { mergeTagChange, splitTags } from "@/lib/proxmox/tagAccess"
 import { enforceGuestTagAccess } from "@/lib/proxmox/tagAccessServer"
+import { zoneTagsBusy, zoneTagsHeld } from "@/lib/microseg/zoneTags"
 import { isVmConfigNotFoundError, locateVmOrMissing, type GuestType } from "@/lib/proxmox/locateVm"
 import { getConnectionById } from "@/lib/connections/getConnection"
 import { checkPermission, checkPermissions, buildVmResourceId, PERMISSIONS } from "@/lib/rbac"
@@ -13,7 +19,8 @@ import { sensitiveNicPermissions, hasNicMutation, hasNicRevert, NicConfigError }
 import { classifyConfigBody } from "@/lib/rbac/configClassifier"
 import { isOpticalDrive } from "@/lib/proxmox/cdrom"
 import { getCurrentTenantId } from "@/lib/tenant"
-import { resolveVdcForTenant, checkVdcQuota } from "@/lib/vdc/quota"
+import { resolveVdcForTenant, checkAndReserveVdcQuota } from "@/lib/vdc/quota"
+import { releaseWhenTaskStops } from "@/lib/gpu/vdcPending"
 import { hostpciEntries } from "@/lib/gpu/quota"
 import { gpuAddRefusal, heldHostpci, tenantAddsGpu } from "@/lib/gpu/vdcGuard"
 import { checkTenantGuestScope } from "@/lib/vdc/guestScope"
@@ -23,9 +30,14 @@ import { validateCpuAgainstPolicy, parseCpuProperty, loadCpuCapabilitiesIfNeeded
 import { enforceTenantDrives, meterImportRefs, DriveScopeError } from "@/lib/vdc/driveGuard"
 import { cicustomRefusal, foreignVolumeRefusal } from "@/lib/proxmox/volumeOwnership"
 import { getAllowedNetworksForTenant, validateNetAgainstScope } from "@/lib/vdc/vnets"
+import { NicFirewallLockedError, pinVdcNicFirewall } from "@/lib/vdc/nicFirewall"
+import { comparableNics, limitWrittenNics, nativeVlanChanges, readBridgeFacts } from "@/lib/vdc/nativeVlan"
+import { normalizeConfigIdLists } from "@/lib/proxmox/configIdList"
 import { syncIpamForVmConfig, IpamHintUnavailableError, IpamExhaustedError } from "@/lib/vdc/ipamSync"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
+import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
+import { computeDemand, GuestDemandError } from "@/lib/vdc/guestDemand"
 
 export const runtime = "nodejs"
 
@@ -70,6 +82,9 @@ const ALLOWED_QEMU_FIELDS = new Set([
   // Revert pending changes (comma-separated config keys to undo)
   'revert',
 ])
+
+/** The keys that size a guest's CPU and RAM. */
+const SIZING_KEYS = ['cores', 'sockets', 'vcpus', 'memory']
 
 // Champs autorisés pour LXC
 const ALLOWED_LXC_FIELDS = new Set([
@@ -174,6 +189,21 @@ async function getHandler(
       { method: "GET" }
     ).catch(() => null)
 
+    // Secure notes (#1596): the encrypted block of the description goes only
+    // to a session holding vm.notes.secure on the guest, as on the notes
+    // route. Asked only when the guest has a block.
+    const configs = [configEffective, configCurrent].filter(c => typeof c?.description === 'string')
+    if (
+      configs.some(c => splitSecureBlock(c.description).block !== null) &&
+      !(await secureNotesAllowed(buildVmResourceId(id, resolvedNode, type, vmid)))
+    ) {
+      for (const config of configs) {
+        const { content } = splitSecureBlock(config.description)
+        if (content) config.description = content
+        else delete config.description
+      }
+    }
+
     // Calculer les pending changes (différence entre effective et current)
     // = changements qui nécessitent un reboot pour prendre effet
     const pending: Record<string, any> = {}
@@ -209,6 +239,9 @@ async function putHandler(
   req: Request,
   ctx: { params: Promise<{ id: string; type: string; node: string; vmid: string }> }
 ) {
+  // What this change draws on the vDC quota, held until PVE has written it.
+  const reserved: Array<() => void> = []
+  let releaseQuota = () => reserved.forEach(release => release())
   try {
     const { id, type, node, vmid } = await ctx.params
 
@@ -231,10 +264,14 @@ async function putHandler(
     }
 
     const requestedDigest = body.digest
+    const baseTags = body.baseTags
     const conn = await getConnectionById(id)
     const tenantId = await getCurrentTenantId()
     const scopeDenied = await checkTenantGuestScope(tenantId, conn, id, type, node, vmid)
     if (scopeDenied) return scopeDenied
+
+    // Asked before the tags are read: they may be those of a rollback in progress.
+    const tagsBusy = zoneTagsHeld(id, vmid)
 
     // Fetch current config once — reused by the classifier (NIC link-only
     // detection), the quota check (CPU/RAM deltas) and the IPAM sync.
@@ -249,22 +286,62 @@ async function putHandler(
     for (const key of Object.keys(body)) {
       if (!isForwardedConfigKey(key, type as 'qemu' | 'lxc')) delete body[key]
     }
+    // delete/revert in the one spelling every check below reads (#1539).
+    const listError = normalizeConfigIdLists(body)
+    if (listError) return NextResponse.json({ error: listError }, { status: 400 })
+    // Tags sent with the list the editor was showing: apply what the user
+    // changed to the tags the guest has now, not the whole list (#1630).
+    let mergedTags: string[] | undefined
+    if (baseTags !== undefined) {
+      const deleted = typeof body.delete === 'string' ? body.delete.split(',') : []
+      if (typeof baseTags !== 'string' || typeof body.tags !== 'string' || deleted.includes('tags')) {
+        return NextResponse.json({ error: 'baseTags must be a tag list sent with tags' }, { status: 400 })
+      }
+      mergedTags = mergeTagChange(currentConfig?.tags, baseTags, body.tags)
+      if (mergedTags.length > 0) {
+        body.tags = mergedTags.join(';')
+      } else {
+        // PVE ignores an empty string: the last tag goes by deleting the key.
+        delete body.tags
+        body.delete = [...deleted, 'tags'].join(',')
+      }
+    }
+    // Secure notes (#1596): the description checked below is the one written.
+    const descriptionError = descriptionProblem(body)
+    if (descriptionError) return NextResponse.json({ error: descriptionError }, { status: 400 })
+
+    // Secure notes (#1596): a description written without the guest's
+    // encrypted block keeps it; bringing another block takes vm.notes.secure,
+    // in a session (an API token has no passphrase), and a block sealed with
+    // the tenant's current key.
+    if (keepSecureBlock(body, typeof currentConfig?.description === 'string' ? currentConfig.description : '').changesBlock) {
+      if (!(await secureNotesAllowed(resourceId))) return secureNotesDenied()
+      if (!(await sealedWithCurrentKey(splitSecureBlock(body.description).block ?? ''))) return keyChangedResponse()
+    }
 
     // ── Fine-grained RBAC ──
     // Classify every body key into its sub-right (vm.config.media, .nic,
     // .nic.link, .hardware, .boot) and check the union. Tenant MAC and VLAN
     // changes add explicit rights that broad vm.config / vm.config.nic cannot grant.
     let runningConfig: Record<string, unknown> | undefined
-    if (tenantId !== 'default' && hasNicRevert(body)) {
+    if (tenantId !== 'default' && typeof body.revert === 'string' && body.revert) {
       runningConfig = await pveFetch<Record<string, unknown>>(conn,
         `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/config?current=1`)
       if (currentConfig.digest && runningConfig.digest !== currentConfig.digest) {
         return NextResponse.json({ error: 'VM configuration changed; reload before saving' }, { status: 409 })
       }
     }
+    // The networks of the vDC and what the node says of their bridges, read
+    // when a NIC is written: ProxCenter's own native VLAN tag is no VLAN change.
+    const writesNic = hasNicRevert(body) || Object.keys(body).some(key => /^net\d+$/.test(key))
+    const allowedNetworks = writesNic ? await getAllowedNetworksForTenant(tenantId, id) : null
+    const bridgeFacts = await readBridgeFacts(conn, node, [body, currentConfig ?? {}, runningConfig ?? {}], allowedNetworks)
+    const comparable = (config: Record<string, unknown>) =>
+      allowedNetworks ? comparableNics(config, allowedNetworks, bridgeFacts) : config
     const requiredPerms = classifyConfigBody(body, currentConfig)
     if (tenantId !== 'default') {
-      for (const permission of sensitiveNicPermissions(body, currentConfig, runningConfig)) requiredPerms.add(permission)
+      const nicPerms = sensitiveNicPermissions(comparable(body), comparable(currentConfig), runningConfig && comparable(runningConfig))
+      for (const permission of nicPerms) requiredPerms.add(permission)
     }
     let denied = requiredPerms.size > 0
       ? await checkPermissions([...requiredPerms], "vm", resourceId)
@@ -284,10 +361,17 @@ async function putHandler(
     // them to the connection's own credentials, so they are checked here.
     const deletesTags = typeof body.delete === 'string' && body.delete.split(',').some((k: string) => k.trim() === 'tags')
     if (body.tags !== undefined || deletesTags) {
+      if (tagsBusy || zoneTagsHeld(id, vmid)) return zoneTagsBusy()
       const tagDenied = await enforceGuestTagAccess({
         connId: id, conn, oldTags: currentConfig?.tags, newTags: deletesTags ? '' : body.tags,
       })
       if (tagDenied) return tagDenied
+    }
+    // A tag change that changes nothing here (a tag added to several guests,
+    // some of which have it): no write, so Proxmox is left alone (#1630).
+    const onlyTags = Object.keys(body).every(key => key === 'tags' || (key === 'delete' && body.delete === 'tags'))
+    if (mergedTags && onlyTags && mergedTags.join(';') === splitTags(currentConfig?.tags).join(';')) {
+      return NextResponse.json({ data: null, success: true, tags: mergedTags })
     }
 
     // Only a slot that carries, or would carry, an optical drive is bound to
@@ -310,6 +394,8 @@ async function putHandler(
 
     // ── vDC Quota Check (CPU/RAM increases) ──
     let vdcInfo: Awaited<ReturnType<typeof resolveVdcForTenant>> = null
+    // The size was counted from the config read above: PVE writes on that one only.
+    let sized = false
     try {
       vdcInfo = await resolveVdcForTenant(tenantId, id, node)
 
@@ -327,32 +413,28 @@ async function putHandler(
         if (verdict.ok === false) return NextResponse.json({ error: verdict.error }, { status: 400 })
       }
 
-      if (vdcInfo && (body.cores || body.sockets || body.memory)) {
-        const currentVcpus = (currentConfig?.cores || 1) * (currentConfig?.sockets || 1)
-        const newCores = body.cores ? Number.parseInt(String(body.cores)) : (currentConfig?.cores || 1)
-        const newSockets = body.sockets ? Number.parseInt(String(body.sockets)) : (currentConfig?.sockets || 1)
-        const newVcpus = newCores * newSockets
-        const vcpuDelta = newVcpus - currentVcpus
-
-        const currentRamMb = currentConfig?.memory || 512
-        const newRamMb = body.memory ? Number.parseInt(String(body.memory)) : currentRamMb
-        const ramDelta = newRamMb - currentRamMb
-
-        // Only enforce quota when resources are INCREASING (decreases are always allowed)
-        if (vcpuDelta > 0 || ramDelta > 0) {
-          const quotaCheck = await checkVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, {
-            type: 'config',
-            addVcpus: Math.max(0, vcpuDelta),
-            addRamMb: Math.max(0, ramDelta),
-            addVms: 0,
-          })
-
-          if (!quotaCheck.allowed) {
-            return NextResponse.json({
-              error: 'Quota exceeded',
-              violations: quotaCheck.violations,
-            }, { status: 409 })
-          }
+      const keysOf = (list: unknown) => new Set(typeof list === 'string' ? list.split(',').map(k => k.trim()) : [])
+      const removed = keysOf(body.delete)
+      const reverted = keysOf(body.revert)
+      if (vdcInfo && SIZING_KEYS.some(key => body[key] != null || removed.has(key) || reverted.has(key))) {
+        sized = true
+        const guestType = type as 'qemu' | 'lxc'
+        const next = { ...currentConfig }
+        for (const key of SIZING_KEYS) {
+          if (body[key] != null) next[key] = body[key]
+          else if (removed.has(key)) delete next[key]
+          else if (reverted.has(key)) next[key] = runningConfig?.[key]
+        }
+        const wanted = computeDemand(guestType, next)
+        if (removed.has('cores') && wanted.vcpus === null && vdcInfo.quota?.maxVcpus != null) {
+          return NextResponse.json({ error: 'A container keeps a CPU count (cores) in a vDC that limits its vCPUs.' }, { status: 400 })
+        }
+        // The growth is worked out from what the guest holds, a change still
+        // pending included. A decrease draws nothing.
+        const quotaCheck = await checkAndReserveVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, { type: 'config', target: wanted }, undefined, node, vmid)
+        reserved.push(quotaCheck.release)
+        if (!quotaCheck.allowed) {
+          return NextResponse.json({ error: 'Quota exceeded', violations: quotaCheck.violations }, { status: 409 })
         }
       }
 
@@ -375,18 +457,38 @@ async function putHandler(
         }
       }
     } catch (e: any) {
+      if (e instanceof GuestDemandError) return NextResponse.json({ error: e.message }, { status: 400 })
+      const unverifiable = quotaUnverifiableResponse(e)
+      if (unverifiable) return unverifiable
       if (e?.message === 'NODE_NOT_AUTHORIZED') {
         return NextResponse.json({ error: 'This node is not authorized for your vDC' }, { status: 403 })
       }
       throw e
     }
 
+    // The NIC firewall flag of a vDC guest is the provider's (#1539): the
+    // tenant sees none of the rules it turns on or off.
+    if (vdcInfo) {
+      try {
+        pinVdcNicFirewall(body, currentConfig ?? {}, runningConfig)
+      } catch (e) {
+        if (e instanceof NicFirewallLockedError) return NextResponse.json({ error: e.message }, { status: 403 })
+        throw e
+      }
+    }
+
     // Phase 4b: enforce the network allow-list (bridge name + VLAN tag/trunks)
-    const allowedNetworks = await getAllowedNetworksForTenant(tenantId, id)
     const networkChanges = { ...body }
     if (runningConfig && typeof body.revert === 'string') {
       for (const key of body.revert.split(',').map((k: string) => k.trim())) {
-        if (/^net\d+$/.test(key) && runningConfig[key]) networkChanges[key] = runningConfig[key]
+        if (!/^net\d+$/.test(key) || !runningConfig[key]) continue
+        networkChanges[key] = runningConfig[key]
+        // Reverting a pending correction would open the NIC to every VLAN again.
+        const opens = (config: Record<string, unknown>) =>
+          allowedNetworks !== null && key in nativeVlanChanges({ [key]: config[key] }, allowedNetworks, bridgeFacts)
+        if (opens(runningConfig) && !opens(currentConfig ?? {})) {
+          return NextResponse.json({ error: `Interface ${key} is limited to the native VLAN of its bridge: this change cannot be reverted` }, { status: 403 })
+        }
       }
     }
     if (allowedNetworks !== null) {
@@ -395,12 +497,16 @@ async function putHandler(
         const verdict = validateNetAgainstScope(String(networkChanges[key] || ""), allowedNetworks)
         if (verdict.ok === false) return NextResponse.json({ error: verdict.error }, { status: 403 })
       }
+      const nicError = limitWrittenNics(body, allowedNetworks, bridgeFacts)
+      if (nicError) return NextResponse.json({ error: nicError }, { status: 403 })
     }
 
     // Disk storage allow-list + storage-policy QoS stamping + quota metering
     // (pre-existing hole: disk keys used to flow verbatim to PVE).
     try {
-      const drives = await enforceTenantDrives({ tenantId, connectionId: id, type: type as 'qemu' | 'lxc', body, targetVmid: vmid })
+      const drives = await enforceTenantDrives({ tenantId, connectionId: id, conn, node, type: type as 'qemu' | 'lxc', body, targetVmid: vmid, currentConfig, runningConfig })
+      // The size of a disk is the one read next to this config, as a counted size.
+      if (drives?.bindDigest) sized = true
       if (drives && vdcInfo) {
         // Import-from metering (Finding I2): PVE allocates a full-size
         // volume for scsiN: "gold:0,import-from=gold:vm-100-disk-0", so meter
@@ -413,19 +519,22 @@ async function putHandler(
           drives.totalAddMb += imported.totalAddMb
         }
         if (drives.totalAddMb > 0) {
-          const quotaCheck = await checkVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, {
+          const quotaCheck = await checkAndReserveVdcQuota(id, vdcInfo.poolName, vdcInfo.quota, {
             type: 'config',
             addStorageMb: drives.totalAddMb,
             addStorageMbByStorage: drives.addStorageMbByStorage,
-          }, vdcInfo.storagePolicies, node)
+          }, vdcInfo.storagePolicies, node, vmid)
+          reserved.push(quotaCheck.release)
           if (!quotaCheck.allowed) {
             return NextResponse.json({ error: 'Quota exceeded', violations: quotaCheck.violations }, { status: 409 })
           }
         }
       }
     } catch (e: any) {
+      const unverifiable = quotaUnverifiableResponse(e)
+      if (unverifiable) return unverifiable
       if (e instanceof DriveScopeError) {
-        return NextResponse.json({ error: e.message }, { status: 403 })
+        return NextResponse.json({ error: e.message }, { status: e.status })
       }
       throw e
     }
@@ -448,7 +557,7 @@ async function putHandler(
     // Construire les données à envoyer à Proxmox
     const formData = new URLSearchParams()
     // Bind the authorization comparison to the exact PVE config generation.
-    if (hasNicMutation(body) && currentConfig.digest) formData.set('digest', String(currentConfig.digest))
+    if ((hasNicMutation(body) || mergedTags || sized) && currentConfig?.digest) formData.set('digest', String(currentConfig.digest))
     
     for (const [key, value] of Object.entries(body)) {
       // body was already prefiltered to isForwardedConfigKey above; this
@@ -530,6 +639,11 @@ async function putHandler(
       if (ipamRollback) {
         try { await ipamRollback() } catch { /* tolerate */ }
       }
+      // The config moved between our read and the write (the digest sent):
+      // nothing was written, the caller can try again.
+      if (formData.has('digest') && /checksum miss?match|detected modified configuration/i.test(err instanceof Error ? err.message : String(err))) {
+        return NextResponse.json({ error: 'VM configuration changed; reload before saving' }, { status: 409 })
+      }
       throw err
     }
 
@@ -551,13 +665,16 @@ async function putHandler(
     // The task outlived the budget we may hold the request for. Hand the caller
     // the UPID so it keeps following it instead of reporting a failed save.
     if (write.state === "running") {
+      const { upid, node: taskNode } = write
+      const release = releaseQuota
+      releaseQuota = () => void releaseWhenTaskStops(conn, upid, taskNode, release).catch(() => undefined)
       return NextResponse.json(
-        { data: write.upid, success: true, pending: true, upid: write.upid, node: write.node },
+        { data: write.upid, success: true, pending: true, upid: write.upid, node: write.node, tags: mergedTags },
         { status: 202 },
       )
     }
 
-    return NextResponse.json({ data: write.upid, success: true })
+    return NextResponse.json({ data: write.upid, success: true, tags: mergedTags })
   } catch (e: any) {
     if (e instanceof NicConfigError) return NextResponse.json({ error: e.message }, { status: 400 })
     const excluded = licenseExcludedResponse(e)
@@ -565,6 +682,8 @@ async function putHandler(
     console.error("[PUT config] Error:", e)
 
 return NextResponse.json({ error: e?.message || String(e) }, { status: 500 })
+  } finally {
+    releaseQuota()
   }
 }
 

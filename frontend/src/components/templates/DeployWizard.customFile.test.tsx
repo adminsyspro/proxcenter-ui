@@ -29,6 +29,8 @@ function seed(snippets: () => Response = () => HttpResponse.json({ data: [
     http.get('*/api/v1/connections', () => HttpResponse.json({ data: [{ id: 'conn-a', name: 'PVE-A' }] })),
     http.get('*/api/v1/vdcs', () => HttpResponse.json({ data: [vdc] })),
     http.get('*/api/v1/connections/:id/nodes', () => HttpResponse.json({ data: [{ node: 'pve1', status: 'online', cpu: 0.1, maxcpu: 4, mem: 1, maxmem: 10 }] })),
+    // A vDC tenant does not pick its host: the wizard asks for the placement.
+    http.get('*/api/v1/connections/:id/vdc-placement', () => HttpResponse.json({ data: { node: 'pve1' } })),
     http.get('*/api/v1/connections/:id/cluster/nextid', () => HttpResponse.json({ data: 101 })),
     http.get('*/api/v1/connections/:id/network-choices', () => HttpResponse.json({ data: [{ name: 'tenant-net', kind: 'vnet', displayName: 'Tenant network' }] })),
     http.get('*/api/v1/connections/:id/nodes/:node/storages', ({ request }) => {

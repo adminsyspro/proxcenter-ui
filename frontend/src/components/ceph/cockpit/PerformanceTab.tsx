@@ -74,7 +74,7 @@ function SeriesKey({ s, size }: { s: ChartSeries; size: number }) {
   const width = s.width ?? LINE_WIDTH
 
   return (
-    <Box component='svg' aria-hidden data-testid='series-key' data-series={s.key} width={size} height={8} viewBox={`0 0 ${size} 8`} sx={{ flex: 'none', overflow: 'visible' }}>
+    <Box component='svg' aria-hidden data-testid='series-key' data-series={s.key} viewBox={`0 0 ${size} 8`} sx={{ width: size, height: 8, flex: 'none', overflow: 'visible' }}>
       <line x1={1} x2={size - 1} y1={4} y2={4} stroke={s.color} strokeWidth={width} strokeDasharray={s.dashed ? (s.dash ?? '4 3') : undefined} strokeLinecap='round' />
     </Box>
   )
@@ -84,7 +84,7 @@ function LegendKeys({ series }: { series: ChartSeries[] }) {
   return (
     <Box component='span' sx={{ display: 'inline-flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
       {series.map(s => (
-        <Typography key={s.key} component='span' variant='caption' color='text.secondary' sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+        <Typography key={s.key} component='span' variant='caption' sx={{ color: 'text.secondary', display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
           <SeriesKey s={s} size={KEY_WIDTH} />
           {s.label}
         </Typography>
@@ -118,12 +118,12 @@ export function PerfTooltip({ active, label, payload, series, time }: TipProps) 
 
   return (
     <Box data-testid='perf-tooltip' sx={{ px: 1.25, py: 1, borderRadius: 1, border: '1px solid', borderColor: 'divider', boxShadow: 3, minWidth: 150 }} style={{ background: c.surface }}>
-      <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 0.5 }}>{time(label)}</Typography>
+      <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}>{time(label)}</Typography>
       {rows.map(({ s, v }) => (
         <Box key={s.key} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
           <SeriesKey s={s} size={KEY_WIDTH} />
           <Typography component='span' sx={{ ...TABULAR, fontSize: 13, fontWeight: 700 }}>{s.value(v)}</Typography>
-          <Typography component='span' variant='caption' color='text.secondary'>{s.label}</Typography>
+          <Typography component='span' variant='caption' sx={{ color: 'text.secondary' }}>{s.label}</Typography>
         </Box>
       ))}
     </Box>
@@ -312,7 +312,7 @@ function SlowestCard({ source, history, osds, inventory, onOpen, onAll, t }: {
   if (source.state === 'loading' || source.state === 'unavailable') {
     body = <TrendSlot state={source.state} enough={false} period={source.period} t={t} height={CHART_HEIGHT}>{null}</TrendSlot>
   } else if (rows.length === 0) {
-    body = <Typography data-testid='slowest-empty' variant='body2' color='text.secondary'>{t('perf.slowest.empty')}</Typography>
+    body = <Typography data-testid='slowest-empty' variant='body2' sx={{ color: 'text.secondary' }}>{t('perf.slowest.empty')}</Typography>
   } else {
     body = (
       <Box sx={{ display: 'flex', flexDirection: 'column', mx: -1 }}>
@@ -376,7 +376,7 @@ function SlowestCard({ source, history, osds, inventory, onOpen, onAll, t }: {
             </ButtonBase>
           )
         })}
-        <Typography variant='caption' color='text.secondary' sx={{ ...TABULAR, display: 'block', mt: 1, px: 1 }}>
+        <Typography variant='caption' sx={{ color: 'text.secondary', ...TABULAR, display: 'block', mt: 1, px: 1 }}>
           {clusterMean !== null && `${t('perf.slowest.mean', { ms: ms(clusterMean) })}${t('ui.separator')}`}
           <Link component='button' type='button' underline='hover' onClick={onAll} sx={{ fontSize: 'inherit', fontWeight: 600, verticalAlign: 'baseline' }}>
             {osds.length > 0 ? t('perf.slowest.all', { count: osds.length }) : t('perf.slowest.allPlain')}

@@ -215,10 +215,13 @@ preflight_checks() {
 validate_token() {
     step 1 "Validating installation token"
 
+    # GHCR answers a raw token sent as a Bearer on its API with 403, whatever
+    # the token: the check trades it for a pull token of the private
+    # orchestrator image, which only a token with read:packages on it gets.
+    # The token goes through curl's stdin config, never its command line.
     local http_code
-    http_code=$(curl -s -o /dev/null -w "%{http_code}" \
-        -H "Authorization: Bearer $GHCR_TOKEN" \
-        "https://ghcr.io/v2/adminsyspro/proxcenter-frontend/tags/list" 2>/dev/null || echo "000")
+    http_code=$(printf 'user = "token:%s"\n' "$GHCR_TOKEN" | curl -s -o /dev/null -w "%{http_code}" -K - \
+        "https://ghcr.io/token?scope=repository:adminsyspro/proxcenter-orchestrator:pull" 2>/dev/null || echo "000")
 
     if [ "$http_code" = "200" ]; then
         log_success "Token validated"
@@ -335,7 +338,10 @@ setup_proxcenter() {
     fi
     HOST_IPS=$(host_ips)
 
-    # Create .env file
+    # Create .env file, under a private umask before any secret is written
+    # to it: a chmod after the fact would leave it readable for an instant.
+    ( umask 077; : > "$INSTALL_DIR/.env" )
+    chmod 600 "$INSTALL_DIR/.env"
     cat > "$INSTALL_DIR/.env" << EOF
 # ProxCenter Enterprise Edition
 # Generated on $(date -Iseconds)
@@ -386,32 +392,27 @@ POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 PROXCENTER_HOST_IPS=$HOST_IPS
 EOF
 
-    # Create orchestrator config. The compose file injects
-    # PROXCENTER_DATABASE_DRIVER + PROXCENTER_DATABASE_DSN as env vars,
-    # which override these defaults — they're only here so an operator
-    # editing the file by hand sees a coherent, Postgres-shaped baseline.
-    cat > "$INSTALL_DIR/config/orchestrator.yaml" << EOF
+    # Create orchestrator config. It holds no secret: the compose file passes
+    # APP_SECRET, LICENSE_KEY and the Postgres DSN to the orchestrator from
+    # .env, which only root can read. The orchestrator runs as a non-root
+    # user inside its container, so this file has to stay readable (644).
+    cat > "$INSTALL_DIR/config/orchestrator.yaml" << 'EOF'
 # ProxCenter Orchestrator Configuration
+#
+# Every user of this host can read this file: never write a secret in it.
+# APP_SECRET, the licence key and the database DSN (with its password) live
+# in .env and reach the orchestrator through docker-compose.yml.
 api:
   address: ":8080"
   read_timeout: 30s
   write_timeout: 30s
 
 database:
-  # Postgres-only since step 3 of the SQLite → Postgres migration. The
-  # compose file overrides these via env vars; values are shown here as
-  # documentation.
   driver: postgres
-  dsn: "postgres://proxcenter:\${POSTGRES_PASSWORD}@postgres:5432/proxcenter?sslmode=disable"
 
 proxmox:
-  # Must match APP_SECRET from .env
-  app_secret: "$APP_SECRET"
   # Frontend volume mounted read-only for white-label branding logos.
   shared_data_path: /app/shared_data
-
-license:
-  key: "${LICENSE_KEY:-}"
 
 logging:
   level: info
@@ -419,7 +420,7 @@ logging:
 EOF
 
     chmod 600 "$INSTALL_DIR/.env"
-    chmod 600 "$INSTALL_DIR/config/orchestrator.yaml"
+    chmod 644 "$INSTALL_DIR/config/orchestrator.yaml"
 
     log_success "Secrets generated and configuration saved"
 }
@@ -469,6 +470,31 @@ host_ips() {
     filter_host_ips "$(hostname -I 2>/dev/null)" "$(docker_bridge_ips)"
 }
 
+# scrub_orchestrator_config FILE ENVFILE: an earlier installer wrote APP_SECRET
+# and the Postgres password into orchestrator.yaml, a file every user of the
+# host can read (the orchestrator runs as a non-root user, so it cannot be
+# 600). The compose file passes both from .env, so the copies are dropped.
+# An app_secret that differs from .env is left alone and reported: the
+# orchestrator is then running on it.
+scrub_orchestrator_config() {
+    local file=$1 envf=$2 yaml_secret env_secret
+    [ -f "$file" ] || return 0
+    yaml_secret=$(sed -n -E 's/^[[:space:]]*app_secret:[[:space:]]*"?([^"#[:space:]]*)"?.*$/\1/p' "$file" | head -1)
+    if [ -n "$yaml_secret" ]; then
+        env_secret=$(grep '^APP_SECRET=' "$envf" 2>/dev/null | head -1 | cut -d= -f2-)
+        if [ "$yaml_secret" = "$env_secret" ]; then
+            sed -i -E '/^[[:space:]]*app_secret:/d; /^[[:space:]]*# Must match APP_SECRET from \.env/d' "$file"
+            log_info "Removed APP_SECRET from config/orchestrator.yaml (it stays in .env)"
+        else
+            log_warning "config/orchestrator.yaml holds an app_secret that differs from APP_SECRET in .env: left as is. This file is readable by every user of this host, move the value to .env."
+        fi
+    fi
+    if grep -q -E '^[[:space:]]*dsn:.*://[^:/@]+:[^@]+@' "$file"; then
+        sed -i -E '/^[[:space:]]*dsn:/d' "$file"
+        log_info "Removed the database DSN from config/orchestrator.yaml (the compose file passes it from .env)"
+    fi
+}
+
 # ============================================
 # Step 4 (upgrade): Refresh compose file
 # ============================================
@@ -503,6 +529,8 @@ refresh_compose() {
         rm -f docker-compose.yml.new
         log_success "Compose already up-to-date"
     fi
+
+    scrub_orchestrator_config "$INSTALL_DIR/config/orchestrator.yaml" "$INSTALL_DIR/.env"
 
     # Backfill any required env vars introduced by newer compose revisions.
     # The SQLite → Postgres release made POSTGRES_PASSWORD mandatory; legacy
@@ -755,12 +783,29 @@ print_summary() {
 # Main
 # ============================================
 
+# Docker Compose 2.24 or later: the compose file reads the optional kek.env
+# (roadmap#311) through env_file with required: false, which an older Compose
+# refuses to parse. Checked before any compose file is fetched or written.
+require_compose_2_24() {
+    local version
+    version=$(docker compose version --short 2>/dev/null | sed 's/^v//')
+    if [ -z "$version" ]; then
+        log_error "The Docker Compose plugin (docker compose) is missing: install docker-compose-plugin, then run this again."
+        exit 1
+    fi
+    if [ "$(printf '%s\n%s\n' 2.24.0 "${version%%-*}" | sort -V | head -1)" != "2.24.0" ]; then
+        log_error "Docker Compose $version is too old: ProxCenter needs 2.24 or later. Update docker-compose-plugin, then run this again."
+        exit 1
+    fi
+}
+
 main() {
     print_banner
     preflight_checks
 
     validate_token
     install_docker
+    require_compose_2_24
     authenticate_registry
     if [ "$UPGRADE_MODE" = "true" ]; then
         refresh_compose

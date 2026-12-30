@@ -145,3 +145,13 @@ describe('extractLiveAddresses', () => {
     expect(extractLiveAddresses({ result: null })).toEqual({ ips: [], macs: [] })
   })
 })
+
+describe('the description of a guest with secure notes', () => {
+  const BLOCK = '<!-- pxc-secure:v1:0123456789abcdef:AAAAAAAAAAAAAAAAAAAAAA:600000:BBBBBBBBBBBBBBBB:Q2lwaGVy-dGV4dF9oZXJl -->'
+
+  it('keeps the public notes only', () => {
+    expect(parseGuestNetIdentity({ description: `Public notes\n\n${BLOCK}` }, 'qemu').description).toBe('Public notes')
+    expect(parseGuestNetIdentity({ description: BLOCK }, 'lxc').description).toBeNull()
+    expect(parseGuestNetIdentity({ description: '  \n' }, 'qemu').description).toBeNull()
+  })
+})

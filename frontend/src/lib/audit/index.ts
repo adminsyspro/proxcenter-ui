@@ -39,6 +39,7 @@ export type AuditCategory =
   | "automation"     // DRS, rolling updates, host drains
   | "replication"    // Replication jobs and site recovery
   | "alerts"         // Alerts, notifications, reports
+  | "k8s"            // Kubernetes cluster actions
   | "vdi"            // VDI pools, desktops, entitlements and sessions (roadmap#285)
 
 export type AuditAction =
@@ -74,13 +75,26 @@ export type AuditAction =
 
   // Interactive console opened (noVNC on a QEMU VM or an LXC container)
   | "console.open"
+  // Interactive console closed (a pod terminal, with its duration)
+  | "console.close"
 
   // Other
   | "export"
   | "import"
   | "test"
+  | "health"
+  | "logs"
   | "enable"
   | "disable"
+  | "provision"
+  | "cordon"
+  | "drain"
+  | "scale"
+  | "rollback"
+  | "workers"
+
+  // SSH command catalog (roadmap#107)
+  | "ssh_command_refused"
 
   // RBAC
   | "rbac_role_created"
@@ -116,6 +130,13 @@ export type AuditAction =
   | "dr.guest_failback_cutover"
   | "dr.guest_failback_cancel"
 
+  // Encryption keys of the stored secrets (roadmap#311)
+  | "encryption.rotate_dek"
+  | "encryption.retire_dek"
+  | "encryption.change_kek"
+  | "encryption.set_kek"
+  | "encryption.recovery_key"
+
   // Proxmox resource pools
   | "pool.create"
   | "pool.update"
@@ -128,9 +149,22 @@ export type AuditAction =
   // audit vocabulary may never lose a term it has already published.
   | "apitoken.delete"
   | "apitoken.rotate"
+  | "apitoken.update"
   | "apitoken.revoke"
   | "apitoken.denied"
   | "apitoken.write"
+  // One tool run by an external AI assistant (roadmap#284): read only.
+  | "apitoken.mcp_call"
+
+  // kubectl through ProxCenter's relay: written by the orchestrator, one row
+  // per pod shell, attach, port-forward or proxy (the other writes are
+  // create, update and delete; reads of Secrets and refusals are read).
+  // kubectl.refused: a relay token ProxCenter did not accept.
+  | "kubectl.exec"
+  | "kubectl.attach"
+  | "kubectl.port_forward"
+  | "kubectl.proxy"
+  | "kubectl.refused"
 
   // TLS
   | "tls.issue"

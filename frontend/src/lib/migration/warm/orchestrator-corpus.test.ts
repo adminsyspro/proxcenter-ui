@@ -32,11 +32,13 @@ import { executeSSH, shellEscape as q } from "@/lib/ssh/exec"
 import manifest from "@/lib/ssh/ssh-call-sites.json"
 
 import { buildFaultInjectCmd, buildQemuImgCheckCmd, buildQemuImgInfoCmd, buildRegionHashScript, verifyDiskIntegrity } from "../integrity"
+import { conversionSweepCommand } from "../conversion-sweep"
 import { buildApplyScripts } from "./block-applier"
-import { buildStopCopyCmd } from "./cancel-watch"
+import { buildEndCopyCmd, buildStopCopyCmd } from "./cancel-watch"
 import { detectChangedExtentsByChecksum, scanBlockChecksums } from "./checksum-detector"
 import { buildOverlayScript, convertGuestAtCutover, convertGuestForTest, virtV2vSupportCommand } from "./guest-conversion"
 import { checkGuestConversionNode } from "./guest-conversion-node"
+import { probeConversionSpace } from "./conversion-space"
 import { checkNfcReachability } from "./nfc-reachability"
 import { sweepOrphanReaders } from "./orphan-readers"
 import { buildRateFileWriteCmd } from "./rate-file"
@@ -45,6 +47,7 @@ import { buildThumbprintCmd } from "./thumbprint"
 import { checkVddkPreflight } from "./vddk-preflight"
 import { buildOpenVddkInstallScript } from "./vddk-provision"
 import { buildJobReaderSweepCmd, startVddkReader, stopVddkReader, withReaderLog } from "./vddk-reader"
+import { NODE_BOOT_CMD } from "./node-boot"
 import type { VddkOpts } from "./vddk-cmd"
 import { readAllocatedExtents, startXapiReader, stopXapiReader } from "./xapi-reader"
 import { checkNbdNodePreflight } from "./xcpng-node-preflight"
@@ -128,8 +131,8 @@ const V2V_OK = [
 ].join("\n")
 
 /** The node of a conversion that goes well, as guest-conversion.test.ts answers it. */
-function conversionNode(o: { prereqs?: string; commit?: string } = {}): Answer {
-  const exits = ["RUNNING", "0"]
+function conversionNode(o: { prereqs?: string; commit?: string; exit?: string; log?: string } = {}): Answer {
+  const exits = ["RUNNING", o.exit ?? "0"]
 
   return cmd => {
     if (cmd.startsWith("test -x")) return ok(o.prereqs ?? "v2v-in-place\nvirtio-win\nsrvany\nnbd-chain\nv2v-version=2.6.0\nv2v-probed\nv2v-knows=2k25\n")
@@ -137,8 +140,9 @@ function conversionNode(o: { prereqs?: string; commit?: string } = {}): Answer {
     if (cmd.startsWith("cat ") && cmd.includes("/exit")) return ok(exits.length > 1 ? exits.shift() : exits[0])
     if (cmd.startsWith("cat ") && cmd.includes("/commit-exit")) return ok(o.commit ?? "ok")
     if (cmd.startsWith("cat ") && cmd.includes("/nbd-fallback")) return ok("RUNNING")
-    if (cmd.startsWith("cat ") && cmd.includes("v2v.log")) return ok(V2V_OK)
+    if (cmd.startsWith("cat ") && cmd.includes("v2v.log")) return ok(o.log ?? V2V_OK)
     if (cmd.startsWith("cat ") && cmd.includes("online-disks.exit")) return ok("0\n\n")
+    if (cmd.startsWith("cat ") && cmd.includes("inspect-probe.txt")) return ok("fs /dev/sda1\nend\n")
 
     return undefined
   }
@@ -158,6 +162,7 @@ async function build() {
   // ── Preflight of the node and of the copy path ──
   await record("vddk-preflight", `${WARM}vddk-preflight.ts`, () => checkVddkPreflight("c1", NODE, "/opt/openvddk"))
   await record("conversion-preflight", `${WARM}guest-conversion-node.ts`, () => checkGuestConversionNode("c1", "pve1"))
+  await record("conversion-space", `${WARM}conversion-space.ts`, () => probeConversionSpace("c1", NODE))
   inline("v2v-support-probe", "lib/migration/v2v-preflight.ts", "probe(`${virtV2vSupportCommand()}; true`)", `${virtV2vSupportCommand()}; true`)
   inline("openvddk-install", `${WARM}vddk-provision.ts`, "`bash -c ${shellEscape(buildOpenVddkInstallScript({ libdir, proxy }))}`", `bash -c ${q(buildOpenVddkInstallScript({}))}`)
   // ui#1486: the same script on a cluster that declares an HTTP proxy.
@@ -214,9 +219,14 @@ async function build() {
   add("copy-rate-unlimited", `${WARM}copy-rate-governor.ts`, buildRateFileWriteCmd(SOCK, 0))
 
   // ── Copy ──
-  inline("apply", `${WARM}apply.ts`, "executeSSH(connectionId, nodeIp, script, applyTimeoutMs(bytes), { inactivityMs: APPLY_INACTIVITY_MS, onData })",
+  inline("apply", `${WARM}apply.ts`, "executeSSH(connectionId, nodeIp, script, applyTimeoutMs(bytes), {",
     buildApplyScripts(NBD, VOL, [{ offset: 0, length: 4194304 }, { offset: 1073741824, length: 1048576 }], 10737418240)[0], true)
   inline("apply-stop", `${WARM}apply.ts`, "buildStopCopyCmd([nbdDev])", buildStopCopyCmd([NBD]))
+  inline("apply-end", `${WARM}apply.ts`, "buildEndCopyCmd(dev)", buildEndCopyCmd(VOL))
+  add("apply-end-zvol", `${WARM}apply.ts`, buildEndCopyCmd(VOL2))
+  add("apply-end-rbd", `${WARM}apply.ts`, buildEndCopyCmd("/dev/rbd3"))
+  add("apply-end-plus", `${WARM}apply.ts`, buildEndCopyCmd("/dev/vg+a/vm-105-disk-0"))
+  add("node-boot", `${WARM}node-boot.ts`, NODE_BOOT_CMD)
   await record("checksum-scan", `${WARM}checksum-detector.ts`, () => detectChangedExtentsByChecksum("c1", NODE, NBD, VOL, 4194304, 8388608, { inactivityMs: 60_000 }))
   inline("checksum-stop", `${WARM}checksum-detector.ts`, "buildStopCopyCmd([srcDevice, dstDevice])", buildStopCopyCmd([NBD, VOL]))
   await record("checksum-first-block-source", `${WARM}checksum-detector.ts`, () => scanBlockChecksums("c1", NODE, NBD, 268435456, 1))
@@ -231,16 +241,22 @@ async function build() {
   } as Parameters<typeof verifyDiskIntegrity>[0]))
   add("integrity-zvol", "lib/migration/integrity.ts", buildRegionHashScript({ kind: "raw", path: VOL2 }, [REGION]))
   add("integrity-qcow2-check", "lib/migration/integrity.ts", buildQemuImgCheckCmd("/var/lib/vz/images/105/vm-105-disk-0.qcow2"))
-  add("integrity-qcow2-info", "lib/migration/integrity.ts", buildQemuImgInfoCmd("/var/lib/vz/images/105/vm-105-disk-0.qcow2"))
+  add("integrity-qcow2-info", "lib/migration/integrity.ts", buildQemuImgInfoCmd("/var/lib/vz/images/105/vm-105-disk-0.qcow2", "qcow2"))
   add("integrity-fault-hook", "lib/migration/integrity.ts", buildFaultInjectCmd({ kind: "raw", path: VOL }, REGION)!)
 
   // ── Guest conversion at cutover ──
   await record("conversion", `${WARM}guest-conversion.ts`, () => convertGuestAtCutover({ ...conversion, nics: [{ mac: "BC:24:11:00:00:01", names: ["ens192"] }] }), conversionNode())
   await record("conversion-windows", `${WARM}guest-conversion.ts`, () => convertGuestAtCutover({ ...conversion, isWindows: true, guestOs: "Microsoft Windows Server 2022 (64-bit)", devices: [VOL, VOL2] }), conversionNode())
   await record("conversion-commit-failed", `${WARM}guest-conversion.ts`, () => convertGuestAtCutover(conversion), conversionNode({ commit: "failed 0" }))
+  // No operating system found: the report of the read-only probe is read back (#1602).
+  await record("conversion-no-root", `${WARM}guest-conversion.ts`, () => convertGuestAtCutover({ ...conversion, isWindows: true }),
+    conversionNode({ exit: "1", log: msg("error", "inspection could not detect the source guest (or physical machine). No root device found in this operating system image.") }))
   let polls = 0
 
   await record("conversion-cancelled", `${WARM}guest-conversion.ts`, () => convertGuestAtCutover({ ...conversion, isCancelled: () => ++polls > 1 }), conversionNode())
+
+  // Cold virt-v2v runs leave the same helper behind: one shape for both engines.
+  inline("v2v-conversion-sweep", "lib/migration/v2v-pipeline.ts", "conversionSweepCommand(outputDir), undefined", conversionSweepCommand(`/tmp/v2v-${JOB}`))
 
   // ── Migration test (boots a copy on overlays) ──
   const overlays = ["/var/lib/vz/images/105/vm-105-test-0.qcow2", "/var/lib/vz/images/105/vm-105-test-1.qcow2"]
@@ -280,10 +296,10 @@ describe("warm commands offered to the orchestrator", () => {
     // A call site added to a warm file changes its count in the manifest: say
     // here which scenario records its command, or why it sends none of its own.
     const covered: Record<string, number> = {
-      "apply.ts": 2, "checksum-detector.ts": 2, "copy-rate-governor.ts": 1, "finish.ts": 2, "guest-conversion-node.ts": 1,
-      "guest-conversion.ts": 1, "migration-test.ts": 3, "nfc-reachability.ts": 1, "orphan-cleanup.ts": 2, "orphan-readers.ts": 2,
+      "apply.ts": 3, "checksum-detector.ts": 2, "conversion-space.ts": 1, "copy-rate-governor.ts": 1, "finish.ts": 2, "guest-conversion-node.ts": 1,
+      "guest-conversion.ts": 1, "migration-test.ts": 3, "nfc-reachability.ts": 1, "node-boot.ts": 1, "orphan-cleanup.ts": 2, "orphan-readers.ts": 2,
       "target-provision.ts": 2, "vddk-preflight.ts": 1, "vddk-provision.ts": 1, "vddk-reader.ts": 7, "warm-pipeline.ts": 2,
-      "xapi-reader.ts": 7, "xcpng-node-preflight.ts": 1,
+      "xapi-reader.ts": 6, "xcpng-node-preflight.ts": 1,
     }
     const actual = Object.fromEntries(Object.entries(manifest.files).filter(([f]) => f.startsWith(WARM)).map(([f, n]) => [f.slice(WARM.length), n]))
 

@@ -3,6 +3,7 @@ import type { SshTarget } from "@/lib/ssh/node-endpoint-core"
 import { pveFetch, type ProxmoxClientOptions } from "@/lib/proxmox/client"
 import { nextFreeDiskName, type AllocatedVolume } from "./pvesm-alloc"
 import { pveSetVmConfig } from "./pve-vm-config"
+import { diskCopyTimeoutMs } from "./disk-copy-timeout"
 
 /**
  * Turning an already-converted image into a PVE volume WITHOUT re-copying it (#292).
@@ -100,7 +101,7 @@ export async function adoptFileVolume(args: AdoptFileVolumeArgs): Promise<Adopte
     `[ ! -e ${shellEscape(volumePath)} ] && ` +
     `mv -n ${shellEscape(sourcePath)} ${shellEscape(volumePath)} && echo ADOPT_OK`
 
-  const moved = await executeSSH(connectionId, nodeIp, `${cmd} 2>&1`, ADOPT_TIMEOUT_MS)
+  const moved = await executeSSH(connectionId, nodeIp, `${cmd} 2>&1`, ADOPT_TIMEOUT_MS, { op: 'migration.common' })
 
   if (!moved.success || !(moved.output || "").includes("ADOPT_OK")) {
     const reason = (moved.output || moved.error || "no output").trim()
@@ -116,13 +117,6 @@ export async function adoptFileVolume(args: AdoptFileVolumeArgs): Promise<Adopte
   return { volumeId, volumePath, volumeName }
 }
 
-/**
- * Timeout for the `qm disk import` fallback. The command streams the whole disk
- * into PVE storage and routinely runs 5 to 30 minutes on multi-GB disks, so the
- * 30 s executeSSH default would cut the channel mid-import.
- */
-const IMPORT_TIMEOUT_MS = 14_400_000
-
 /** The two shapes `qm disk import` uses to report the volume it created. */
 const IMPORT_VOLID_PATTERNS = [
   /Successfully imported disk as '(?:unused\d+:)?(.+?)'/,
@@ -130,6 +124,8 @@ const IMPORT_VOLID_PATTERNS = [
 ]
 
 export interface ImportOrAdoptArgs extends AdoptFileVolumeArgs {
+  /** Size of the disk, for the time an import may take. */
+  sizeBytes?: number
   /**
    * Last-resort volid resolution when `qm disk import` succeeds but its output
    * cannot be parsed: read the VM config and hand back its highest `unusedN`.
@@ -154,15 +150,27 @@ export interface ImportedFileVolume {
  * the two happened.
  */
 export async function importOrAdoptFileVolume(args: ImportOrAdoptArgs): Promise<ImportedFileVolume> {
-  const { connectionId, nodeIp, sourcePath, targetStorage, targetVmid, format } = args
+  const { connectionId, nodeIp, targetStorage, targetVmid, format } = args
+  let sourcePath = args.sourcePath
 
   const adopted = await adoptFileVolume(args)
   if (adopted) return { volumeId: adopted.volumeId, adopted: true }
 
+  // PVE takes the format of the file from its extension, and looks at the
+  // content when there is none. The content of a raw image belongs to the
+  // guest, so a raw file always carries its extension.
+  if ((args.sourceFormat ?? format) === "raw" && !sourcePath.endsWith(".raw")) {
+    const named = `${sourcePath}.raw`
+    const renamed = await executeSSH(connectionId, nodeIp, `mv -f ${shellEscape(sourcePath)} ${shellEscape(named)} 2>&1`, ADOPT_TIMEOUT_MS, { op: 'migration.common' })
+    if (!renamed.success) throw new Error(`Disk import failed for ${sourcePath}: ${(renamed.output || renamed.error || "no output").trim()}`)
+    sourcePath = named
+  }
+
   const imported = await executeSSH(
     connectionId, nodeIp,
     `qm disk import ${targetVmid} ${shellEscape(sourcePath)} ${shellEscape(targetStorage)} --format ${format} 2>&1`,
-    IMPORT_TIMEOUT_MS,
+    // Streams the whole disk into PVE storage: the 30 s default would cut it.
+    diskCopyTimeoutMs(args.sizeBytes), { op: 'migration.common' },
   )
 
   if (!imported.success) {
@@ -176,7 +184,7 @@ export async function importOrAdoptFileVolume(args: ImportOrAdoptArgs): Promise<
 
   // The image is inside the storage now, so the staging copy is dead weight: on a
   // file-based target it is sitting on the very storage the VM will run from.
-  await executeSSH(connectionId, nodeIp, `rm -f ${shellEscape(sourcePath)}`)
+  await executeSSH(connectionId, nodeIp, `rm -f ${shellEscape(sourcePath)}`, undefined, { op: 'migration.common' })
 
   const output = imported.output || ""
   for (const pattern of IMPORT_VOLID_PATTERNS) {
@@ -217,6 +225,8 @@ export interface AdoptImportAttachArgs {
   format: "qcow2" | "raw"
   /** Real format of `sourcePath` when it differs from `format` (a rename cannot convert). */
   sourceFormat?: "qcow2" | "raw"
+  /** Size of the disk, for the time an import may take. */
+  sizeBytes?: number
   /** VM disk slot to attach to, e.g. `scsi0`, `sata0`, `virtio1`. */
   slot: string
   /** Extra drive options appended to the volid, e.g. `,discard=on` on a file target. */
@@ -264,6 +274,7 @@ export async function adoptImportAndAttachFileVolume(
     targetVmid,
     format,
     ...(sourceFormat ? { sourceFormat } : {}),
+    sizeBytes: args.sizeBytes,
     vmConf,
     taken,
     onLog: (m) => onLog(m),

@@ -27,6 +27,7 @@ import {
 import type { ThemeOptions } from '@mui/material/styles'
 import { DataGrid, GridColDef } from '@mui/x-data-grid'
 
+import { useIsVdcTenant } from '@/hooks/useIsVdcTenant'
 import { useTaskEvents } from '@/hooks/useTaskEvents'
 import { SettingsContext } from '@core/contexts/settingsContext'
 import { getThemeTokens } from '@configs/globalThemeTokens'
@@ -136,6 +137,7 @@ const TASK_TYPE_KEYS: Record<string, string> = {
   spiceshell: 'tasks.types.spiceshell',
   imgcopy: 'tasks.types.imgcopy',
   download: 'tasks.types.download',
+  ociregistrypull: 'tasks.types.ociregistrypull',
   aptupdate: 'tasks.types.aptupdate',
   startall: 'tasks.types.startall',
   stopall: 'tasks.types.stopall',
@@ -233,6 +235,7 @@ export default function TasksFooter({
   const globalThemeId = useContext(SettingsContext)?.settings.globalTheme
   const t = useTranslations()
   const locale = useLocale()
+  const isVdcTenant = useIsVdcTenant()
   const dateLocale = getDateLocale(locale)
 
   // Helper functions that use translations
@@ -447,12 +450,12 @@ export default function TasksFooter({
     () =>
       query
         ? sortedTasks.filter(task =>
-          [task.description, formatTaskType(task.type), task.type, task.node, task.user, task.entity, task.entityName, task.status, task.connectionName]
+          [task.description, formatTaskType(task.type), task.type, isVdcTenant ? null : task.node, task.user, task.entity, task.entityName, task.status, task.connectionName]
             .some(v => v?.toLowerCase().includes(query)))
         : sortedTasks,
     // formatTaskType only depends on the locale's messages, carried by t.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sortedTasks, query, t]
+    [sortedTasks, query, t, isVdcTenant]
   )
 
   const filteredPcTasks: MergedPCTask[] = useMemo(
@@ -796,7 +799,8 @@ export default function TasksFooter({
         </Typography>
       )
     },
-    {
+    // A vDC tenant neither chooses nor reads its hosts: no host column.
+    ...(isVdcTenant ? [] : [{
       field: 'node',
       headerName: t('tasks.columns.node'),
       // Node names are uppercase hostnames, which are wider than the average
@@ -812,7 +816,7 @@ export default function TasksFooter({
           </Typography>
         </Box>
       )
-    },
+    } as GridColDef]),
     {
       field: 'entity',
       headerName: t('tasks.columns.target'),

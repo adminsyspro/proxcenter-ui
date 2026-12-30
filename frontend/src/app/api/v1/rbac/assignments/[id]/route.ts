@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic"
 // src/app/api/v1/rbac/assignments/[id]/route.ts
 import { NextResponse } from "next/server"
 
-import { authorizeAdminRead, authorizeAdminWrite, ownRolesError } from "@/lib/auth/actingUser"
+import { authorizeAdminRead, authorizeAdminWrite, authorizeRoleChange, ownRolesError } from "@/lib/auth/actingUser"
 import { prisma } from "@/lib/db/prisma"
 import { audit } from "@/lib/audit"
 import { isUserSuperAdmin, isUserProtected, PERMISSIONS, PROTECTED_ROLE_IDS } from "@/lib/rbac"
@@ -10,7 +10,8 @@ import { guardRoleAssignment } from "@/lib/rbac/assignmentGuards"
 import { canReadRoleAssignments } from "@/lib/rbac/assignmentReadAccess"
 import { isServiceDeskManaged } from "@/lib/rbac/serviceDesk"
 import { roleHasSensitiveNicPermissions } from "@/lib/rbac/nicPermissions"
-import { scopeIncludes, validateAssignmentScope } from "@/lib/rbac/scope-validation"
+import { kubernetesClusterTargetError, scopeIncludes, validateAssignmentScope } from "@/lib/rbac/scope-validation"
+import { userRightsChanged } from "@/lib/k8s/userAccess/hooks"
 import { DEFAULT_TENANT_ID, getCurrentTenantId } from "@/lib/tenant"
 import { demoResponse } from "@/lib/demo/demo-api"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -168,6 +169,8 @@ async function handleDelete(req: Request, context: RouteContext) {
 
     // Supprimer l'assignation
     await prisma.rbacUserRole.deleteMany({ where: buildAssignmentWhere(id, tenantId) })
+    // A right taken back is taken out of the user's personal kubectl accesses at once.
+    await userRightsChanged(assignment.userId)
 
     // Audit
     await audit({
@@ -277,6 +280,8 @@ async function handlePatch(req: Request, context: RouteContext) {
         return NextResponse.json({ error: check.error }, { status: 400 })
       }
       nextScope = { scopeType: check.scopeType!, scopeTarget: check.scopeTarget ?? null }
+      const clusterError = await kubernetesClusterTargetError(nextScope.scopeType, nextScope.scopeTarget, assignment.tenantId)
+      if (clusterError) return NextResponse.json({ error: clusterError }, { status: 400 })
     }
     const scopeMoves = nextScope !== null
       && (nextScope.scopeType !== current.scopeType || nextScope.scopeTarget !== current.scopeTarget)
@@ -309,7 +314,21 @@ async function handlePatch(req: Request, context: RouteContext) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 })
     }
 
+    // A token that may only assign roles must not take one back through an
+    // update: another role, a scope that no longer holds the current one or a
+    // nearer end removes a right, which is what rbac:revoke is for.
+    if (writer.isToken) {
+      const nextExpiry = data.expiresAt as Date | null | undefined
+      const endsSooner = !!nextExpiry && !(assignment.expiresAt && nextExpiry >= assignment.expiresAt)
+      const takesAway = endsSooner
+        || (role_id !== undefined && role_id !== assignment.roleId)
+        || (scopeMoves && !scopeIncludes(nextScope!, current))
+      const revokeDenied = takesAway ? await authorizeRoleChange("revoke") : null
+      if (revokeDenied) return revokeDenied
+    }
+
     await prisma.rbacUserRole.updateMany({ where: buildAssignmentWhere(id, tenantId), data })
+    await userRightsChanged(assignment.userId)
 
     // Récupérer l'assignation mise à jour
     const updated = await prisma.rbacUserRole.findFirst({

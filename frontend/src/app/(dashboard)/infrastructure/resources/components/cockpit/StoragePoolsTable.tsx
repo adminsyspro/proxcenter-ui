@@ -43,15 +43,15 @@ export default function StoragePoolsTable({ pools, nodes, thresholds, showCluste
                   {rows.map(pool => (
                     <TableRow key={`${pool.key}:${focus?.key === pool.key ? focus.nonce : 0}`} hover sx={focusRowSx(focus?.key === pool.key)}>
                       <TableCell sx={{ pl: 2.5, whiteSpace: 'nowrap' }}>
-                        <Stack direction="row" alignItems="center" spacing={1}>
+                        <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
                           <i className={pool.shared ? 'ri-share-line' : 'ri-hard-drive-2-line'} style={{ fontSize: 15, opacity: 0.7 }} />
-                          <Typography variant="body2" fontWeight={600} noWrap>{pool.name}</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{pool.name}</Typography>
                         </Stack>
                       </TableCell>
                       {showClusters && <TableCell sx={{ whiteSpace: 'nowrap' }}>{pool.connectionName}</TableCell>}
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
                         {pool.node ? (
-                          <Stack direction="row" alignItems="center" spacing={1}>
+                          <Stack direction="row" sx={{ alignItems: 'center' }} spacing={1}>
                             <NodeIcon status={nodeOnline(pool) === false ? 'offline' : 'online'} size={14} />
                             <Typography variant="body2" noWrap>{pool.node}</Typography>
                           </Stack>

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { pveFetchMock, upsertMock, historyMock, getSettingMock } = vi.hoisted(() => ({
+const { pveFetchMock, upsertMock, historyMock, getSettingMock, readNodesPowerMock } = vi.hoisted(() => ({
+  readNodesPowerMock: vi.fn(),
   pveFetchMock: vi.fn(),
   upsertMock: vi.fn(),
   historyMock: vi.fn(),
@@ -12,6 +13,7 @@ vi.mock('@/lib/connections/getConnection', () => ({ getConnectionById: async (id
 vi.mock('@/lib/db/prisma', () => ({
   prisma: { healthScoreHistory: { upsert: (...a: unknown[]) => upsertMock(...a), findMany: (...a: unknown[]) => historyMock(...a) } },
 }))
+vi.mock('@/lib/green/nodePower', () => ({ readNodesPower: (...a: unknown[]) => readNodesPowerMock(...a) }))
 vi.mock('@/lib/db/settings', () => ({ getSetting: (...a: unknown[]) => getSettingMock(...a) }))
 vi.mock('@/lib/db/datacenters', () => ({
   ensureDefaultDatacenter: async () => ({
@@ -19,6 +21,8 @@ vi.mock('@/lib/db/datacenters', () => ({
     tdpPerCoreW: 10, wattsPerGbRam: 0.4, overheadPerNodeW: 50,
   }),
 }))
+
+import { deriveRbacInfraScope } from '@/lib/rbac/infraScope'
 
 import { getResourcesOverview, type OverviewRequest } from './overviewBuilder'
 
@@ -90,7 +94,7 @@ const request = (overrides: Partial<OverviewRequest> = {}): OverviewRequest => (
   prisma: { connection: { findMany: async () => [{ id: 'prod', name: 'PVE-PROD' }, { id: 'dr', name: 'PVE-DR' }] } },
   // A tenant per test: the overview cache lives at module level.
   tenantId: `tenant-${++tenant}`,
-  dateLocale: 'en-US',
+  dateLocale: 'en-US', rbacScope: null,
   ...overrides,
 })
 
@@ -102,6 +106,7 @@ beforeEach(() => {
   upsertMock.mockReset().mockResolvedValue({})
   historyMock.mockReset().mockResolvedValue([{ date: '2026-10-30_prod', score: 80, cpuPct: 10, ramPct: 50, storagePct: 40 }])
   getSettingMock.mockReset().mockResolvedValue(null)
+  readNodesPowerMock.mockReset().mockResolvedValue(new Map())
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
@@ -185,5 +190,77 @@ describe('getResourcesOverview', () => {
 
     expect(upsertMock).toHaveBeenCalled()
     expect(data.clusters).toHaveLength(2)
+  })
+
+  // Default datacentre of the mock: TDP 10 W per core, 0.4 W per GiB, 50 W overhead, PUE 1.5.
+  // CPU 10 × (0.2×16 + 0.1×16 + 0.05×8) = 52 W, RAM 0.4 × 160 GiB = 64 W, one estimated server.
+  it('keeps the estimate when no node could be measured, and says how many were tried', async () => {
+    const { data } = await getResourcesOverview(request())
+
+    expect(data.green.power.current).toBe(Math.round((52 + 64 + 50) * 1.5))
+    expect(data.green.power).toMatchObject({ measuredNodes: 0, totalNodes: 3 })
+    // Online nodes only, with the connection the SSH read resolves addresses from.
+    expect(readNodesPowerMock).toHaveBeenCalledWith({ id: 'prod' }, ['pve1', 'pve2'])
+    expect(readNodesPowerMock).toHaveBeenCalledWith({ id: 'dr' }, ['pve1'])
+  })
+
+  it('replaces the CPU and RAM estimate of a measured node by its RAPL reading (ui#1607)', async () => {
+    readNodesPowerMock.mockImplementation(async (conn: { id: string }) => conn.id === 'prod'
+      ? new Map([['pve1', { available: true, packageW: 25, dramW: 5, watts: 30 }], ['pve2', { available: false, reason: 'no-rapl' }]])
+      : new Map())
+
+    const { data } = await getResourcesOverview(request())
+
+    // prod:pve1 was priced 10 × 0.2 × 16 + 0.4 × 64 = 57.6 W and reads 30 W.
+    expect(data.green.power.current).toBe(Math.round((52 + 64 - 57.6 + 30 + 50) * 1.5))
+    expect(data.green.power).toMatchObject({ measuredNodes: 1, totalNodes: 3 })
+    // The ceiling stays the TDP estimate, which the measured fleet does not exceed.
+    expect(data.green.power.max).toBe(Math.round((10 * 40 + 64 + 50) * 1.5))
+  })
+
+  it('raises the ceiling to a measured draw above the TDP estimate', async () => {
+    readNodesPowerMock.mockImplementation(async (conn: { id: string }) => conn.id === 'dr'
+      ? new Map([['pve1', { available: true, packageW: 900, dramW: 100, watts: 1000 }]])
+      : new Map())
+
+    const { data } = await getResourcesOverview(request())
+
+    expect(data.green.power.max).toBe(data.green.power.current)
+  })
+})
+
+describe('getResourcesOverview for a scoped caller', () => {
+  const scoped = (scopeType: string, scopeTarget: string) => deriveRbacInfraScope({ superAdmin: false, byScope: [{ scopeType, scopeTarget }] })
+  const names = (value: unknown) => ['web', 'db', 'old-erp', 'small', 'replica', 'PVE-PROD', 'PVE-DR', 'pve2'].filter(name => JSON.stringify(value).includes(`"${name}"`))
+
+  it('covers the clusters granted whole, and keeps their history', async () => {
+    const { data } = await getResourcesOverview(request({ rbacScope: scoped('connection', 'dr') }))
+    expect(names(data)).toEqual(['replica', 'PVE-DR'])
+    expect(data.kpis.vms.total).toBe(1)
+    // The day's point of the granted cluster, never one of the whole estate.
+    expect(upsertMock.mock.calls.map(([call]) => call.create.connectionId)).toEqual(['dr'])
+    expect(data.healthScoreHistory).toEqual([])
+  })
+
+  it('covers the granted node of a cluster: its guests, its storages, no history', async () => {
+    const { data } = await getResourcesOverview(request({ rbacScope: scoped('node', 'prod:pve1'), filterConnectionId: 'prod' }))
+    expect(names(data)).toEqual(['web', 'small', 'PVE-PROD'])
+    expect(data.nodes.map((n: { node: string }) => n.node)).toEqual(['pve1'])
+    expect(upsertMock).not.toHaveBeenCalled()
+    expect(historyMock).not.toHaveBeenCalled()
+  })
+
+  it('gives nothing to someone who only holds guests, and reads nothing from Proxmox', async () => {
+    const { data } = await getResourcesOverview(request({ rbacScope: scoped('vm', 'prod:pve1:qemu:101') }))
+    expect(names(data)).toEqual([])
+    expect(data.connections).toEqual([])
+    expect(pveFetchMock).not.toHaveBeenCalled()
+  })
+
+  it('never serves the cached answer of a wider caller', async () => {
+    const tenantId = 'tenant-shared-cache'
+    await getResourcesOverview(request({ tenantId }))
+    const { data } = await getResourcesOverview(request({ tenantId, rbacScope: scoped('connection', 'dr') }))
+    expect(names(data)).toEqual(['replica', 'PVE-DR'])
   })
 })

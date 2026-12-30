@@ -72,7 +72,7 @@ export default function CopyRateDialog({ target, onClose, onDone }: Readonly<{
           </Typography>
         )}
         {target.perHostMbps !== null && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+          <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
             {t('copyRate.perHostNote', { rate: rateText(target.perHostMbps) })}
           </Typography>
         )}

@@ -1336,13 +1336,13 @@ return () => clearTimeout(timer)
                   placeholder={t('common.search')}
                   value={searchInput}
                   onChange={e => setSearchInput(e.target.value)}
-                  InputProps={{
+                  slotProps={{ input: {
                     startAdornment: (
                       <InputAdornment position='start'>
                         <i className='ri-search-line' />
                       </InputAdornment>
                     )
-                  }}
+                  } }}
                   sx={{ width: 200 }}
                 />
 
@@ -1549,8 +1549,7 @@ return () => clearTimeout(timer)
                         <ListItemText
                           primary={file.name}
                           secondary={secondary}
-                          primaryTypographyProps={{ variant: 'body2' }}
-                          secondaryTypographyProps={{ variant: 'caption' }}
+                          slotProps={{ primary: { variant: 'body2' }, secondary: { variant: 'caption' } }}
                         />
                         {file.sizeFormatted && file.sizeFormatted !== '-' && (
                           <Typography
@@ -1612,7 +1611,7 @@ return () => clearTimeout(timer)
                     <ListItemIcon sx={{ minWidth: 36 }}>
                       <i className='ri-arrow-up-line' style={{ fontSize: 20 }} />
                     </ListItemIcon>
-                    <ListItemText primary='..' primaryTypographyProps={{ variant: 'body2' }} />
+                    <ListItemText primary='..' slotProps={{ primary: { variant: 'body2' } }} />
                   </ListItemButton>
                 )}
 
@@ -1675,8 +1674,7 @@ return () => clearTimeout(timer)
                         <ListItemText
                           primary={file.name}
                           secondary={isNavigable ? null : file.sizeFormatted}
-                          primaryTypographyProps={{ variant: 'body2', noWrap: true }}
-                          secondaryTypographyProps={{ variant: 'caption' }}
+                          slotProps={{ primary: { variant: 'body2', noWrap: true }, secondary: { variant: 'caption' } }}
                         />
                         {isNavigable && (
                           <i className='ri-arrow-right-s-line' style={{ opacity: 0.5 }} />

@@ -42,7 +42,7 @@ function BannerLine({ icon, color, text, testId, children }: Readonly<{ icon: st
     <Box role='listitem' data-testid={testId} sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 32, minWidth: 0 }}>
       <Box component='i' aria-hidden className={icon} sx={{ color, fontSize: 18, flexShrink: 0 }} />
       <Tooltip title={text}>
-        <Typography variant='body2' color='text.secondary' noWrap sx={{ flex: '1 1 0', minWidth: 0 }}>{text}</Typography>
+        <Typography variant='body2' noWrap sx={{ color: 'text.secondary', flex: '1 1 0', minWidth: 0 }}>{text}</Typography>
       </Tooltip>
       {children}
     </Box>

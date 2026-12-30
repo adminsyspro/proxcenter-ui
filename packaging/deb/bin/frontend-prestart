@@ -14,6 +14,7 @@ if [ -z "$DATABASE_URL" ]; then
   echo "proxcenter: DATABASE_URL is not set in /etc/proxcenter/proxcenter.env" >&2
   exit 1
 fi
+/usr/lib/proxcenter/frontend/bin/database-guard DATABASE_URL
 
 for var in NEXTAUTH_SECRET APP_SECRET; do
   eval value="\$$var"
@@ -25,5 +26,5 @@ for var in NEXTAUTH_SECRET APP_SECRET; do
   esac
 done
 
-/usr/lib/proxcenter/node/bin/node scripts/migrate-with-lock.js
+/usr/lib/proxcenter/node/bin/node scripts/migrate-with-lock.mts
 /usr/lib/proxcenter/node/bin/node prisma/seed.js

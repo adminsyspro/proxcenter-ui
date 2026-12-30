@@ -143,7 +143,7 @@ export default function HostGroupExitDialog({ connId, nodes, onClose, onStarted,
         {t('hostGroup.exitTitle', { nodes: nodes.join(', ') })}
       </DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, '&&': { pt: 1.5 } }}>
-        <Typography variant="body2" color="text.secondary">{t('hostGroup.exitIntro')}</Typography>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('hostGroup.exitIntro')}</Typography>
         {guests === null ? (
           <CircularProgress size={18} />
         ) : (

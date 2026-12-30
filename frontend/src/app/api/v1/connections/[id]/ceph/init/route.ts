@@ -5,7 +5,8 @@ import { parseInitBody } from '@/lib/ceph/initForm'
 import { cephConnection, checkCephWrite, isClusterNode, provisionError } from '@/lib/ceph/provisionRoute'
 import { denyIaasTenantCeph } from '@/lib/ceph/tenantGuard'
 import { pveFetch } from '@/lib/proxmox/client'
-import { getSessionPrisma } from '@/lib/tenant'
+import { getConnectionOwnerPrisma } from '@/lib/connections/ownerPrisma'
+import { PERMISSIONS } from '@/lib/rbac'
 
 export const runtime = 'nodejs'
 
@@ -63,7 +64,7 @@ async function handlePost(req: Request, ctx: Ctx) {
     const base = `/nodes/${encodeURIComponent(node)}/ceph`
     await pveFetch(gate.conn, `${base}/init`, { method: 'POST', body: new URLSearchParams(fields) })
 
-    const prisma = await getSessionPrisma()
+    const prisma = await getConnectionOwnerPrisma(id, PERMISSIONS.STORAGE_ADMIN)
     await prisma.connection.update({ where: { id }, data: { hasCeph: true } })
 
     const upid = await createFirstMonitor(gate.conn, base, node)

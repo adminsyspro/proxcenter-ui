@@ -128,8 +128,12 @@ export async function loadVdcSampleIdentity(vdcId: string): Promise<VdcSampleIde
   }
 }
 
-/** Write one history row from a usage reading, stamped with the cache row's own time. */
-export async function recordVdcUsageSample(vdc: VdcSampleIdentity, usage: VdcUsage, now: Date): Promise<void> {
+/**
+ * Write one history row from a usage reading, stamped with the cache row's
+ * own time and with the sampling interval in force (what the row stands for
+ * in the showback, whatever the interval is set to later).
+ */
+export async function recordVdcUsageSample(vdc: VdcSampleIdentity, usage: VdcUsage, now: Date, intervalMinutes: number | null = null): Promise<void> {
   const byStorage = usage.usedStorageByStorage
 
   await prisma.vdcUsageSample.create({
@@ -149,6 +153,7 @@ export async function recordVdcUsageSample(vdc: VdcSampleIdentity, usage: VdcUsa
       usedSnapshots: usage.usedSnapshots,
       usedBackups: usage.usedBackups,
       usedStorageByStorage: byStorage && Object.keys(byStorage).length > 0 ? byStorage : Prisma.DbNull,
+      intervalMinutes,
     },
   })
 }
@@ -214,7 +219,7 @@ export async function runVdcUsageSamplerPass(deps: Required<VdcUsageSamplerDeps>
       const identity = await loadVdcSampleIdentity(vdcId)
 
       if (!identity) throw new Error('deleted during the pass')
-      await recordVdcUsageSample(identity, usage, deps.now())
+      await recordVdcUsageSample(identity, usage, deps.now(), settings.intervalMinutes)
       report.sampled++
     } catch (e: any) {
       // Unreachable cluster, vDC deleted mid-pass: a gap, retried next tick.

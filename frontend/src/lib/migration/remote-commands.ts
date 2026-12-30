@@ -130,38 +130,26 @@ export interface SshfsMountSpec {
   // options, sshfs reads it from the stdin executeSSH feeds (`stdin`).
 }
 
+/**
+ * Mount a datastore, with its symbolic links off: the ESXi host names the
+ * files, and a link it serves is resolved by the kernel of the node, among the
+ * node's own files. The kernel itself refuses them (`nosymfollow`), so a file
+ * that turns into a link later is refused too. An older mount ignores the
+ * option without a word: the flag is read back, and without it nothing stays
+ * mounted.
+ */
 export function sshfsMountCommand(spec: SshfsMountSpec): string {
-  return `mkdir -p ${q(spec.mountPath)} && sshfs -o ${q(spec.options)} ${q(`${spec.user}@${spec.host}:${spec.remotePath}`)} ${q(spec.mountPath)} 2>&1`
-}
+  const m = q(spec.mountPath)
 
-export interface QemuSshProbeSpec {
-  host: string
-  port: number | string
-  path: string
-  user: string
-  identityFile: string
-  /** `file.host-key-check.*` options (qemuHostKeyCheck): the confirmed key. */
-  hostKeyCheck: Record<string, string>
-}
-
-/** `qemu-img info` through QEMU's ssh block driver; the JSON is one argument. */
-export function qemuImgSshProbeCommand(spec: QemuSshProbeSpec): string {
-  const json = JSON.stringify({
-    "file.driver": "ssh",
-    "file.host": spec.host,
-    "file.port": tcpPort(spec.port),
-    "file.path": spec.path,
-    "file.user": spec.user,
-    ...spec.hostKeyCheck,
-    "file.identity-file": spec.identityFile,
-  })
-  return `timeout 15 qemu-img info ${q(`json:${json}`)} 2>&1`
+  return `mkdir -p ${m} && sshfs -o ${q(spec.options)} ${q(`${spec.user}@${spec.host}:${spec.remotePath}`)} ${m} 2>&1`
+    + ` && { mount -o remount,bind,nosuid,nodev,nosymfollow ${m} 2>&1 && findmnt -n -o VFS-OPTIONS -M ${m} | grep -qw nosymfollow`
+    + ` || { fusermount -uz ${m}; echo 'this node cannot mount the datastore without following its symbolic links (mount option nosymfollow)'; false; }; }`
 }
 
 export type ImageFormat = "raw" | "vmdk" | "qcow2"
 
-export function qemuImgInfoCommand(path: string, format?: ImageFormat): string {
-  return `timeout 10 qemu-img info ${format ? `-f ${format} ` : ""}${q(path)} 2>&1`
+export function qemuImgInfoCommand(path: string, format: ImageFormat): string {
+  return `timeout 10 qemu-img info -f ${format} ${q(path)} 2>&1`
 }
 
 export function qemuNbdServeCommand(socketPath: string, format: ImageFormat, imagePath: string): string {
@@ -201,7 +189,10 @@ export function ddCopyScript(spec: DdCopyScriptSpec): string {
  */
 export function writeScriptCommand(scriptPath: string, body: string, delimiter = "PCEOF"): string {
   if (body.split("\n").includes(delimiter)) throw new Error("script body contains the heredoc delimiter")
-  return `cat > ${q(scriptPath)} << '${delimiter}'\n${body}\n${delimiter}`
+  // The orchestrator admits `cat > "` by prefix: a plain path keeps that form.
+  const target = /^[A-Za-z0-9_./-]+$/.test(scriptPath) ? `"${scriptPath}"` : q(scriptPath)
+
+  return `cat > ${target} << '${delimiter}'\n${body}\n${delimiter}`
 }
 
 /** Detach `inner` with nohup and print its pid. `inner` is one argument to bash. */
@@ -297,6 +288,39 @@ export function pvesmFreeVerifiedCommand(volumeId: string, vmid: number, waitSec
  */
 export function qemuOptionValue(value: string): string {
   return value.replaceAll(",", ",,")
+}
+
+/**
+ * One word of a VM's `args:` line. Proxmox splits that line with Perl's
+ * Text::ParseWords::shellwords (PVE::Tools::split_args), so a word holding a
+ * path from the source inventory ("s117a O'Brien/...") is quoted to stay one
+ * QEMU argument. Double quotes, where shellwords drops the backslash before
+ * any character: single quotes cannot hold a quote there. A control character
+ * is refused: a line break would start another line of the VM config.
+ */
+export function pveArgsWord(word: string): string {
+  if (/[\u0000-\u001f\u007f]/.test(word)) throw new Error("A QEMU argument cannot contain a control character")
+  if (/^[\w.,:=/@+%-]+$/.test(word)) return word
+
+  const escaped = word.replace(/[\\"]/g, String.raw`\$&`)
+
+  return '"' + escaped + '"'
+}
+
+/**
+ * Removes a job's scratch directory and its parent once both are empty.
+ * rmdir leaves a directory that still holds anything, so a file the job did
+ * not create, or another job's directory, stays.
+ */
+export function removeEmptyJobDirCommand(dir: string): string {
+  return `rmdir ${q(dir)} ${q(dir.slice(0, dir.lastIndexOf("/")))} 2>/dev/null; true`
+}
+
+/** Appends the `args:` line made of these QEMU arguments to a VM config file. */
+export function appendArgsLineCommand(confPath: string, words: readonly string[]): string {
+  const line = "args: " + words.map(pveArgsWord).join(" ")
+
+  return String.raw`printf '%s\n' ` + `${q(line)} >> ${q(confPath)}`
 }
 
 /**

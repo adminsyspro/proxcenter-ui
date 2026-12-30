@@ -58,7 +58,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
           cache: 'npm'
@@ -110,7 +110,7 @@ jobs:
           fi
 
       - name: SonarCloud scan
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
@@ -127,6 +127,9 @@ jobs:
           # every push to main since 2026-06-14 so the main coverage/rating
           # never refreshed. The runner has ~16 GB, so 8 GB leaves room for the
           # JVM scanner. PR analysis (changed files only) stayed under the limit.
+          # At ~420k LOC 8 GB no longer held one program for the whole frontend:
+          # sonar-project.properties now splits it into one program per slice
+          # (sonar.typescript.tsconfigPaths), analyzed one after the other.
           args: >
             -Dsonar.qualitygate.wait=${{ github.event_name == 'pull_request' }}
             -Dsonar.javascript.node.maxspace=8192
@@ -141,4 +144,4 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_PROJECT_KEY: adminsyspro_proxcenter-ui
           SONAR_BRANCH: main
-        run: node scripts/coverage-ratchet.mjs
+        run: node scripts/coverage-ratchet.mts

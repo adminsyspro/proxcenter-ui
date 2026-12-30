@@ -5,6 +5,7 @@ import type { RrdRangeMeta, RrdWindow } from '@/lib/metrics/rrdRange'
 import { RRD_BATCH_MAX_PATHS } from '@/lib/metrics/rrdBatchLimit'
 
 import type { InventorySelection, DetailsPayload, SeriesPoint, RrdTimeframe, Status } from './types'
+import { splitSecureBlock } from '@/lib/secureNotes/block'
 
 /* ------------------------------------------------------------------ */
 /* Tag colors (stable "random")                                       */
@@ -179,7 +180,11 @@ export function passthroughLabel(kind: 'USB' | 'PCI', value: string): string {
  * clearing every toggle of a container is expressed by deleting the key,
  * as the PVE UI does (#566).
  */
-export function optionSaveBody(key: string, value: unknown): Record<string, unknown> {
+export function optionSaveBody(key: string, value: unknown, initial?: unknown): Record<string, unknown> {
+  // The list the dialog opened on goes along, so the route applies the edit to
+  // the tags the guest has now (#1630).
+  if (key === 'tags') return { tags: value ?? '', baseTags: initial ?? '' }
+
   // An emptied value clears the key: PVE then falls back to its default.
   if ((key === 'features' || key === 'vmstatestorage') && !value) return { delete: key }
 
@@ -238,14 +243,14 @@ return TAG_PALETTE[idx]
  * Proxmox accepts tags matching `[A-Za-z0-9_][A-Za-z0-9_+.-]*`, so we keep
  * '.' and '+' (alongside '-' and '_'). That lets users store values such as
  * IP addresses (e.g. "192.168.1.50") as tags, matching what PDM allows.
- * We lowercase because PVE's default tag-style is case-insensitive.
+ * We lowercase because PVE's default tag-style is case-insensitive;
+ * `keepCase` is for a datacenter whose tag-style is case-sensitive.
  */
-export function sanitizeTag(raw: string): string {
-  const cleaned = raw
+export function sanitizeTag(raw: string, keepCase = false): string {
+  const cleaned = (keepCase ? raw : raw.toLowerCase())
     .trim()
-    .toLowerCase()
     .replace(/\s+/g, '-')
-    .replace(/[^a-z0-9_+.-]/g, '')
+    .replace(/[^A-Za-z0-9_+.-]/g, '')
     .replace(/-{2,}/g, '-')
 
   // Trim leading/trailing '.' and '-' so the tag starts/ends on an
@@ -267,8 +272,8 @@ export function sanitizeTag(raw: string): string {
  * it keeps whitespace (hyphenated only on save) but rejects characters that
  * are not valid in a Proxmox tag.
  */
-export function filterTagInput(raw: string): string {
-  return raw.toLowerCase().replace(/[^a-z0-9_+.\s-]/g, '')
+export function filterTagInput(raw: string, keepCase = false): string {
+  return (keepCase ? raw : raw.toLowerCase()).replace(/[^A-Za-z0-9_+.\s-]/g, '')
 }
 
 /* ------------------------------------------------------------------ */
@@ -622,7 +627,7 @@ return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${
 /**
  * Lightweight Markdown-to-HTML converter.
  * Existing HTML tags (e.g. <img>, <a> from Proxmox) pass through untouched.
- * IMPORTANT: the output MUST be sanitized with DOMPurify at every call site.
+ * IMPORTANT: the output MUST go through sanitizeNoteHtml (lib/html/sanitizeNotes) at every call site.
  */
 export function parseMarkdown(md: string): string {
   if (!md) return ''
@@ -1050,7 +1055,7 @@ export function parseGuestNic(id: string, netStr: unknown): Record<string, any> 
  */
 export async function fetchDetails(sel: InventorySelection, signal?: AbortSignal): Promise<DetailsPayload | null> {
   // Root / section selections don't have details — skip fetching
-  if (sel.type === 'root' || sel.type === 'storage-root' || sel.type === 'network-root' || sel.type === 'backup-root' || sel.type === 'migration-root' || sel.type === 'net-conn' || sel.type === 'net-node' || sel.type === 'net-vlan' || sel.type === 'net-bridge' || sel.type === 'tvnet' || sel.type === 'storage-cluster' || sel.type === 'storage-node') return null
+  if (sel.type === 'root' || sel.type === 'storage-root' || sel.type === 'network-root' || sel.type === 'backup-root' || sel.type === 'migration-root' || sel.type === 'kubernetes-root' || sel.type === 'kubernetes-cluster' || sel.type === 'net-conn' || sel.type === 'net-node' || sel.type === 'net-vlan' || sel.type === 'net-bridge' || sel.type === 'tvnet' || sel.type === 'storage-cluster' || sel.type === 'storage-node') return null
 
   const lastUpdated = new Date().toLocaleString()
 
@@ -1542,7 +1547,8 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
 
         // A container has no `name`: PVE keeps its display name in `hostname` (#566).
         name = config.name || config.hostname || name
-        description = config.description || ''
+        // #1596: the secure notes block is the Notes tab's; the config route keeps it on save.
+        description = splitSecureBlock(config.description || '').content
 
         const pending = config.pending || {}
         pendingKeys = Object.keys(pending).filter(k => k !== 'delete')

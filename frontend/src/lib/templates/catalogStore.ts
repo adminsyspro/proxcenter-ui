@@ -15,6 +15,7 @@ import { isOfflineMode } from '@/lib/offline'
 import { DEFAULT_TENANT_ID } from '@/lib/tenant/constants'
 
 import { readCatalogBuilds } from './catalogBuilds'
+import { restrictToTrustedHosts } from './catalogTrust'
 import {
   diffCatalogs,
   findImageBySlug,
@@ -28,6 +29,7 @@ import { CLOUD_IMAGES, EMBEDDED_CATALOG, type CatalogVendor, type CloudImage } f
 
 export const CATALOG_REMOTE_SETTING_KEY = 'templates.catalog.remote'
 export const CATALOG_STATUS_SETTING_KEY = 'templates.catalog.status'
+export const CATALOG_NODE_TLS_SETTING_KEY = 'templates.catalog.nodeTlsVerify'
 export const DEFAULT_CATALOG_URL =
   'https://raw.githubusercontent.com/adminsyspro/proxcenter-ui/main/frontend/src/data/cloudImages.json'
 export const CATALOG_FETCH_TIMEOUT_MS = 15_000
@@ -55,6 +57,21 @@ export interface EffectiveCatalog {
 export interface RefreshOutcome extends CatalogDiff {
   result: CatalogRefreshResult
   error: string | null
+  /** Slugs of the remote entries set aside by the trusted-host bound. */
+  rejected?: string[]
+}
+
+/**
+ * A catalog is taken as is only when it comes from the mirror the operator
+ * configured on this host (TEMPLATE_CATALOG_URL). The default source is a
+ * file on a public branch: it is bound to the hosts the build already names
+ * (catalogTrust). `fetchedFrom` is the URL the payload was read from.
+ */
+function boundCatalog(catalog: CloudImageCatalog, fetchedFrom: string, env: EnvLike = process.env): { catalog: CloudImageCatalog; rejected: string[] } {
+  const configured = resolveCatalogUrl(env)
+  if (configured !== DEFAULT_CATALOG_URL && fetchedFrom === configured) return { catalog, rejected: [] }
+
+  return restrictToTrustedHosts(catalog, EMBEDDED_CATALOG)
 }
 
 /** process.env or a plain object standing in for it in tests. */
@@ -86,12 +103,32 @@ async function readStoredRemote(): Promise<StoredRemoteCatalog | null> {
   if (!stored || typeof stored !== 'object') return null
   const parsed = parseCatalogPayload(stored.catalog)
   if (!parsed.ok) return null
+  const url = typeof stored.url === 'string' ? stored.url : DEFAULT_CATALOG_URL
   return {
-    url: typeof stored.url === 'string' ? stored.url : DEFAULT_CATALOG_URL,
+    url,
     etag: typeof stored.etag === 'string' ? stored.etag : null,
     fetchedAt: typeof stored.fetchedAt === 'string' ? stored.fetchedAt : '',
-    catalog: parsed.catalog,
+    // Bound again on every read: the row may predate the bound, or have been
+    // written by hand.
+    catalog: boundCatalog(parsed.catalog, url).catalog,
   }
+}
+
+/**
+ * Whether the Proxmox nodes verify the certificate of the server a catalog
+ * image comes from. On unless the provider turned it off: a site whose nodes
+ * sit behind a proxy that re-signs TLS, without its authority in their trust
+ * store, cannot download anything otherwise. The checksum the vendor
+ * publishes is enforced either way.
+ */
+export async function getCatalogNodeTlsVerify(): Promise<boolean> {
+  const stored = await getSetting<{ verify?: unknown }>(CATALOG_NODE_TLS_SETTING_KEY, DEFAULT_TENANT_ID)
+
+  return !(stored && typeof stored === 'object' && stored.verify === false)
+}
+
+export async function setCatalogNodeTlsVerify(verify: boolean): Promise<void> {
+  await setSetting(CATALOG_NODE_TLS_SETTING_KEY, DEFAULT_TENANT_ID, { verify })
 }
 
 async function readStatus(): Promise<StoredCatalogStatus | null> {
@@ -100,7 +137,7 @@ async function readStatus(): Promise<StoredCatalogStatus | null> {
 }
 
 export async function getEffectiveCatalog(): Promise<EffectiveCatalog> {
-  const [remote, status, builds] = await Promise.all([readStoredRemote(), readStatus(), readCatalogBuilds()])
+  const [remote, status, builds, nodeTlsVerify] = await Promise.all([readStoredRemote(), readStatus(), readCatalogBuilds(), getCatalogNodeTlsVerify()])
   const source: CatalogMeta['source'] = remote ? 'remote' : 'embedded'
   const catalog = remote?.catalog ?? EMBEDDED_CATALOG
 
@@ -125,6 +162,7 @@ export async function getEffectiveCatalog(): Promise<EffectiveCatalog> {
       lastError: status?.lastError ?? null,
       url: resolveCatalogUrl(),
       autoUpdate: isCatalogAutoUpdateEnabled(),
+      nodeTlsVerify,
     },
   }
 }
@@ -222,21 +260,25 @@ export async function refreshRemoteCatalog(opts: RefreshOptions = {}): Promise<R
       return { result: 'unchanged', ...empty, error: null }
     }
 
-    const diff = diffCatalogs(previous?.catalog ?? EMBEDDED_CATALOG, fetched.catalog)
+    const bound = boundCatalog(fetched.catalog, url, opts.env ?? process.env)
+    if (bound.rejected.length > 0) {
+      console.warn(`[catalog] ${bound.rejected.length} remote image(s) set aside, their download host is not one this version ships with: ${bound.rejected.join(', ')}`)
+    }
+    const diff = diffCatalogs(previous?.catalog ?? EMBEDDED_CATALOG, bound.catalog)
     const changed = diff.added.length + diff.updated.length + diff.removed.length > 0
-      || previous?.catalog.updatedAt !== fetched.catalog.updatedAt
+      || previous?.catalog.updatedAt !== bound.catalog.updatedAt
       || !previous
 
     const stored: StoredRemoteCatalog = {
       url,
       etag: fetched.etag,
       fetchedAt: changed ? checkedAt : previous!.fetchedAt,
-      catalog: fetched.catalog,
+      catalog: bound.catalog,
     }
     await setSetting(CATALOG_REMOTE_SETTING_KEY, DEFAULT_TENANT_ID, stored)
     const result: CatalogRefreshResult = changed ? 'updated' : 'unchanged'
     await writeStatus(result, null)
-    return { result, ...diff, error: null }
+    return { result, ...diff, error: null, rejected: bound.rejected }
   } catch (err) {
     const message = describeError(err)
     try {

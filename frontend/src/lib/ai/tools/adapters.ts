@@ -1,17 +1,27 @@
 /**
- * Provider adapters: one tool definition, three wire formats.
+ * Provider adapters: one tool definition, four wire formats.
  *
- * Ollama and OpenAI share the `{ type: 'function', function: {...} }` envelope
- * with a JSON Schema `parameters`; Anthropic uses a flat `{ name, description,
- * input_schema }`. The difference that actually bites is in the *responses*:
- * OpenAI serialises tool arguments as a JSON **string**, Ollama hands back a
- * parsed **object**, and Anthropic puts them in `input` on a `tool_use`
- * content block. `parseToolCalls` normalises all three.
+ * Ollama and OpenAI Chat Completions share the `{ type: 'function',
+ * function: {...} }` envelope with a JSON Schema `parameters`; Anthropic uses
+ * a flat `{ name, description, input_schema }`, and OpenAI's Responses API a
+ * flat `{ type: 'function', name, parameters }`. The difference that actually
+ * bites is in the *responses*: OpenAI serialises tool arguments as a JSON
+ * **string**, Ollama hands back a parsed **object**, Anthropic puts them in
+ * `input` on a `tool_use` content block, and the Responses API in a
+ * `function_call` output item. `parseToolCalls` normalises all four.
  */
 
+import { responsesOutputText } from '@/lib/ai/providerModels'
 import type { CatalogTool } from '@/lib/tools/types'
 
 export type AiProvider = 'ollama' | 'openai' | 'anthropic'
+
+/**
+ * How a turn travels: the provider, except that OpenAI's own platform speaks
+ * the Responses API and an OpenAI-compatible server Chat Completions
+ * (lib/ai/providerModels: openAiUsesResponses).
+ */
+export type ToolWire = AiProvider | 'openai-responses'
 
 /** A tool invocation the model asked for, normalised across providers. */
 export type ToolCallRequest = {
@@ -40,8 +50,23 @@ export function toAnthropicTools(tools: CatalogTool[]) {
   }))
 }
 
-export function toolsForProvider(provider: AiProvider, tools: CatalogTool[]) {
-  return provider === 'anthropic' ? toAnthropicTools(tools) : toOpenAiStyleTools(tools)
+export function toResponsesTools(tools: CatalogTool[]) {
+  return tools.map(t => ({
+    type: 'function',
+    name: t.name,
+    description: t.description,
+    parameters: t.parameters,
+    // The catalog schemas are not written for strict mode (optional fields,
+    // no additionalProperties: false); the arguments are validated on our side.
+    strict: false,
+  }))
+}
+
+export function toolsForProvider(wire: ToolWire, tools: CatalogTool[]) {
+  if (wire === 'anthropic') return toAnthropicTools(tools)
+  if (wire === 'openai-responses') return toResponsesTools(tools)
+
+  return toOpenAiStyleTools(tools)
 }
 
 /**
@@ -155,7 +180,15 @@ function matchingBrace(text: string, start: number): number {
 }
 
 /** Tool calls carried by one non-streaming provider response. */
-export function parseToolCalls(provider: AiProvider, json: any): ToolCallRequest[] {
+export function parseToolCalls(provider: ToolWire, json: any): ToolCallRequest[] {
+  if (provider === 'openai-responses') {
+    const items = Array.isArray(json?.output) ? json.output : []
+
+    return items
+      .filter((item: any) => item?.type === 'function_call' && item?.name)
+      .map((item: any) => ({ id: item.call_id, name: String(item.name), args: coerceToolArgs(item.arguments) }))
+  }
+
   if (provider === 'anthropic') {
     const blocks = Array.isArray(json?.content) ? json.content : []
 
@@ -177,7 +210,9 @@ export function parseToolCalls(provider: AiProvider, json: any): ToolCallRequest
 }
 
 /** The assistant's plain text in one non-streaming provider response. */
-export function parseAssistantText(provider: AiProvider, json: any): string {
+export function parseAssistantText(provider: ToolWire, json: any): string {
+  if (provider === 'openai-responses') return responsesOutputText(json)
+
   if (provider === 'anthropic') {
     const blocks = Array.isArray(json?.content) ? json.content : []
 
@@ -212,15 +247,37 @@ export function assistantTurnFor(provider: AiProvider, json: any): any {
 }
 
 /**
+ * The turn(s) to append before the tool results, echoed back as produced.
+ *
+ * The Responses API returns a list of output items (reasoning, function
+ * calls, messages) and, with `store: false`, takes every one of them back as
+ * input: the reasoning items carry the encrypted reasoning the model resumes
+ * from, and each function_call must precede its function_call_output.
+ */
+export function assistantTurnsFor(wire: ToolWire, json: any): any[] {
+  if (wire === 'openai-responses') return Array.isArray(json?.output) ? json.output : []
+
+  return [assistantTurnFor(wire, json)]
+}
+
+/**
  * The message(s) carrying tool results back to the model.
  *
  * Anthropic wants a single user turn holding every `tool_result` block; the
  * other two want one `tool` message per call.
  */
 export function toolResultTurns(
-  provider: AiProvider,
+  provider: ToolWire,
   results: Array<{ call: ToolCallRequest; content: string }>
 ): any[] {
+  if (provider === 'openai-responses') {
+    return results.map(r => ({
+      type: 'function_call_output',
+      call_id: r.call.id,
+      output: r.content,
+    }))
+  }
+
   if (provider === 'anthropic') {
     return [{
       role: 'user',

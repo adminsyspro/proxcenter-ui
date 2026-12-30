@@ -219,10 +219,13 @@ describe('POST /api/v1/connections - guards', () => {
 
 describe('POST /api/v1/connections - PVE path', () => {
   it('validates PVE credentials via /version before persisting, detects Ceph, and returns 201', async () => {
-    pveFetchMock
-      .mockResolvedValueOnce({ version: '8.1' })  // /version
-      .mockResolvedValueOnce([{ node: 'pve1', status: 'online' }])  // /nodes
-      .mockResolvedValueOnce({ health: { status: 'HEALTH_OK' } })  // /nodes/.../ceph/status
+    pveFetchMock.mockImplementation(async (_conn: unknown, path: string) => {
+      if (path === '/version') return { version: '8.1' }
+      if (path === '/nodes') return [{ node: 'pve1', status: 'online' }]
+      if (path === '/cluster/ceph/metadata?scope=versions') return { node: { pve1: {} } }
+      if (path === '/nodes/pve1/ceph/status') return { health: { status: 'HEALTH_OK' } }
+      return {}
+    })
 
     const POST = await importPOST()
     const res = await callRoute(POST, { body: basePveBody })
@@ -232,6 +235,38 @@ describe('POST /api/v1/connections - PVE path', () => {
     const created = connectionCreateMock.mock.calls[0][0].data
     expect(created.hasCeph).toBe(true)
     expect(created.apiTokenEnc).toBe('enc:root@pam!t=secret')
+  })
+
+  it('detects Ceph on a node with ceph-mon, not on the Ceph client node listed first (ui#1617)', async () => {
+    pveFetchMock.mockImplementation(async (_conn: unknown, path: string) => {
+      if (path === '/version') return { version: '9.2' }
+      if (path === '/nodes') return [{ node: 'edge01', status: 'online' }, { node: 'pve1', status: 'online' }]
+      if (path === '/cluster/ceph/metadata?scope=versions') return { node: { pve1: {} } }
+      if (path === '/nodes/edge01/ceph/status') throw new Error('PVE 500 /nodes/edge01/ceph/status: binary not installed: /usr/bin/ceph-mon')
+      if (path === '/nodes/pve1/ceph/status') return { health: { status: 'HEALTH_OK' } }
+      return {}
+    })
+
+    const POST = await importPOST()
+    const res = await callRoute(POST, { body: basePveBody })
+
+    expect(res.status).toBe(201)
+    expect(connectionCreateMock.mock.calls[0][0].data.hasCeph).toBe(true)
+    expect(pveFetchMock.mock.calls.map(([, p]) => p)).not.toContain('/nodes/edge01/ceph/status')
+  })
+
+  it('records no Ceph when the nodes cannot be listed, or when the cluster has no node', async () => {
+    pveFetchMock.mockImplementation(async (_conn: unknown, path: string) => {
+      if (path === '/version') return { version: '9.2' }
+      throw new Error('fetch failed')
+    })
+    const POST = await importPOST()
+    await callRoute(POST, { body: basePveBody })
+    expect(connectionCreateMock.mock.calls[0][0].data.hasCeph).toBe(false)
+
+    pveFetchMock.mockImplementation(async (_conn: unknown, path: string) => (path === '/nodes' ? [] : { version: '9.2' }))
+    await callRoute(POST, { body: basePveBody })
+    expect(connectionCreateMock.mock.calls[1][0].data.hasCeph).toBe(false)
   })
 
   it('returns 400 with a "PVE authentication failed" message when /version fails', async () => {

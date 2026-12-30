@@ -12,6 +12,7 @@ import { NextResponse } from "next/server"
 import { SENSITIVE_NIC_PERMISSIONS } from './nicPermissions'
 import { PROTECTED_ROLE_IDS, PROVIDER_ONLY_ROLE_IDS } from './roleIds'
 import { isRoleAvailableInTenant } from './rolePublication'
+import { K8S_CLUSTER_SCOPE, K8S_PROJECT_SCOPE } from './k8sScopes'
 
 /**
  * Prisma `select` fragment carrying what isRoleAvailableInTenant reads, with
@@ -42,6 +43,9 @@ import {
   hasInfraGrant,
   hasStorageGrant,
   isStorageVisible,
+  isNodeGranted,
+  isWholeConnectionGranted,
+  infraScopeKey,
   filterStorageDataForRbac,
   tokenInfraScope,
   emptyDenyInfraScope,
@@ -60,6 +64,9 @@ export {
   hasInfraGrant,
   hasStorageGrant,
   isStorageVisible,
+  isNodeGranted,
+  isWholeConnectionGranted,
+  infraScopeKey,
   filterStorageDataForRbac,
   type RbacInfraScope,
   type ScopePermissionFilter,
@@ -70,9 +77,13 @@ export {
  * `connectionId:storageId` (buildStorageResourceId, issue #921): a global or
  * connection grant covers it like any other resource of the cluster, a
  * `storage` scope covers exactly that pair, and node / vm / tag / pool grants
- * never reach it.
+ * never reach it. "k8sCluster" carries a Kubernetes cluster id (or
+ * `clusterId:...` for something inside it): a global grant or a `k8s_cluster`
+ * scope on that cluster covers it, nothing else. "k8sTenant" is a Kubernetes
+ * right over the whole tenant (settings, registries, provisioning): a global
+ * grant only.
  */
-export type RbacResourceType = "connection" | "node" | "vm" | "global" | "pbs" | "storage"
+export type RbacResourceType = "connection" | "node" | "vm" | "global" | "pbs" | "storage" | "k8sCluster" | "k8sTenant"
 
 export interface PermissionCheck {
   userId: string
@@ -217,7 +228,33 @@ async function loadUserGrants(userId: string, tenantId: string): Promise<LoadedG
     upsert(d.scopeType, d.scopeTarget).permissions.add(d.permission.name)
   }
 
+  for (const entry of map.values()) confineKubernetes(entry)
   return { superAdmin: false, byScope: Array.from(map.values()) }
+}
+
+export { K8S_CLUSTER_SCOPE, K8S_PROJECT_SCOPE }
+
+const isKubernetesScope = (scopeType: string) => scopeType === K8S_CLUSTER_SCOPE || scopeType === K8S_PROJECT_SCOPE
+
+const isKubernetesPermission = (name: string) => name.startsWith("k8s.")
+
+/**
+ * Kubernetes rights live on three scopes only: global, a cluster
+ * (`k8s_cluster`) and a project (`k8s_project`). A Kubernetes scope carries nothing but Kubernetes rights, and
+ * a Proxmox scope (connection, node, guest, tag, pool, storage) carries none:
+ * a role with k8s.manage scoped to a node never opens a cluster, and a role
+ * with vm.* scoped to a cluster never opens a guest. Applied where grants are
+ * loaded, so every check and every perimeter reads the same thing.
+ */
+export function confineKubernetes(entry: { scopeType: string; permissions: Set<string> }): void {
+  for (const name of [...entry.permissions]) {
+    if (!kubernetesScopeAllows(entry.scopeType, name)) entry.permissions.delete(name)
+  }
+}
+
+/** Whether a grant on `scopeType` may carry `permission` (see confineKubernetes). */
+export function kubernetesScopeAllows(scopeType: string, permission: string): boolean {
+  return scopeType === "global" || isKubernetesPermission(permission) === isKubernetesScope(scopeType)
 }
 
 /**
@@ -304,8 +341,11 @@ export function checkGrants(
  * role_super_admin is a global, cross-tenant privilege: a single assignment
  * (typically on the provider tenant) grants full access to all tenants.
  */
-export async function isUserSuperAdmin(userId: string): Promise<boolean> {
-  const row = await prisma.rbacUserRole.findFirst({
+export async function isUserSuperAdmin(userId: string, db: Pick<typeof prisma, 'rbacUserRole'> = prisma): Promise<boolean> {
+  // Prisma drops an undefined filter: without this, no user id would match any super admin.
+  if (!userId) return false
+
+  const row = await db.rbacUserRole.findFirst({
     where: { userId, roleId: "role_super_admin", ...activeGrantFilter() },
     select: { id: true },
   })
@@ -320,8 +360,8 @@ export { PROTECTED_ROLE_IDS, PROVIDER_ONLY_ROLE_IDS }
  * accounts — a provider_admin has equivalent blast radius and deserves the
  * same hiding from tenant operators.
  */
-export async function isUserProtected(userId: string): Promise<boolean> {
-  const row = await prisma.rbacUserRole.findFirst({
+export async function isUserProtected(userId: string, db: Pick<typeof prisma, 'rbacUserRole'> = prisma): Promise<boolean> {
+  const row = await db.rbacUserRole.findFirst({
     where: {
       userId,
       roleId: { in: [...PROTECTED_ROLE_IDS] },
@@ -410,6 +450,110 @@ export async function getEffectivePermissions(
   return Array.from(permissions)
 }
 
+/** The Kubernetes clusters a caller holds a permission on: every one, or these. */
+export type KubernetesClusterPerimeter = { all: true; clusters?: undefined } | { all: false; clusters: Set<string> }
+
+/**
+ * The clusters on which the caller holds `permission`: all of the tenant's for
+ * a super admin, a global grant or an API token (its scopes are tenant-wide),
+ * else the targets of its `k8s_cluster` grants. With `projects`, also the
+ * clusters of its `k8s_project` grants: only for a list that names clusters,
+ * never for one that reads across a whole cluster (fleet views, alerts).
+ */
+export async function kubernetesClusterPerimeter(
+  principalOrUserId: string | Principal,
+  permission: string,
+  tenantId?: string,
+  opts: { projects?: boolean } = {},
+): Promise<KubernetesClusterPerimeter> {
+  const token = asTokenPrincipal(principalOrUserId)
+  if (token) {
+    return grantsPermission(new Set(token.permissions ?? []), permission) ? { all: true } : { all: false, clusters: new Set() }
+  }
+  const grantTenantId = resolveGrantTenantId(principalOrUserId, tenantId)
+  const grants = await loadUserGrants(toUserId(principalOrUserId), grantTenantId)
+  if (grants.superAdmin) return { all: true }
+  const clusters = new Set<string>()
+  const projectIds: string[] = []
+  for (const g of grants.byScope) {
+    if (!grantsPermission(g.permissions, permission)) continue
+    if (g.scopeType === "global") return { all: true }
+    if (g.scopeType === K8S_CLUSTER_SCOPE && g.scopeTarget) clusters.add(g.scopeTarget)
+    if (opts.projects && g.scopeType === K8S_PROJECT_SCOPE && g.scopeTarget) projectIds.push(g.scopeTarget)
+  }
+  if (projectIds.length > 0) {
+    const projects = await prisma.kubernetesProject.findMany({
+      where: { id: { in: projectIds }, tenantId: grantTenantId },
+      select: { clusterId: true },
+    })
+    for (const p of projects) clusters.add(p.clusterId)
+  }
+  return { all: false, clusters }
+}
+
+/**
+ * The namespaces of one cluster a caller holds `permission` in: every one for
+ * a super admin, a global grant, an API token or a grant on the whole cluster
+ * (`k8s_cluster`); else the namespaces of the projects of that cluster its
+ * `k8s_project` grants name, which may be none. `projects` names those
+ * projects, the explorer shows them.
+ */
+export type KubernetesNamespaceScope =
+  | { all: true; namespaces?: undefined; projects?: undefined }
+  | { all: false; namespaces: Set<string>; projects: { id: string; name: string }[] }
+
+export async function kubernetesNamespaceScope(
+  principalOrUserId: string | Principal,
+  permission: string,
+  clusterId: string,
+  tenantId?: string,
+): Promise<KubernetesNamespaceScope> {
+  const token = asTokenPrincipal(principalOrUserId)
+  if (token) {
+    return grantsPermission(new Set(token.permissions ?? []), permission)
+      ? { all: true }
+      : { all: false, namespaces: new Set(), projects: [] }
+  }
+  const grantTenantId = resolveGrantTenantId(principalOrUserId, tenantId)
+  const grants = await loadUserGrants(toUserId(principalOrUserId), grantTenantId)
+  if (grants.superAdmin) return { all: true }
+  const projectIds: string[] = []
+  for (const g of grants.byScope) {
+    if (!grantsPermission(g.permissions, permission)) continue
+    if (g.scopeType === "global") return { all: true }
+    if (g.scopeType === K8S_CLUSTER_SCOPE && g.scopeTarget === clusterId) return { all: true }
+    if (g.scopeType === K8S_PROJECT_SCOPE && g.scopeTarget) projectIds.push(g.scopeTarget)
+  }
+  if (projectIds.length === 0) return { all: false, namespaces: new Set(), projects: [] }
+  const projects = await prisma.kubernetesProject.findMany({
+    where: { id: { in: projectIds }, tenantId: grantTenantId, clusterId },
+    select: { id: true, name: true, namespaces: { select: { namespace: true } } },
+    orderBy: { name: "asc" },
+  })
+  const namespaces = new Set<string>()
+  for (const p of projects) for (const n of p.namespaces) namespaces.add(n.namespace)
+  return { all: false, namespaces, projects: projects.map(p => ({ id: p.id, name: p.name })) }
+}
+
+/**
+ * The two passes of checkPermission's session path, for a user named by id
+ * rather than read from the request: a check made outside any browser request
+ * (the rights behind an open console, roadmap#298). Pass 1 the standard
+ * scopes, pass 2 the tag and pool scopes of a VM.
+ */
+export async function userHoldsPermission(
+  userId: string,
+  tenantId: string,
+  permission: string,
+  resourceType?: RbacResourceType,
+  resourceId?: string,
+): Promise<boolean> {
+  if (await hasPermission({ userId, permission, resourceType, resourceId, tenantId })) return true
+  if (resourceType !== "vm" || !resourceId || !(await hasTagOrPoolScopes(userId, tenantId))) return false
+  const meta = resolveVmMeta(resourceId, tenantId)
+  return !!meta && (await hasPermission({ userId, permission, resourceType, resourceId, resourceMeta: meta, tenantId }))
+}
+
 /**
  * Check if multiple permissions are granted
  */
@@ -473,6 +617,14 @@ function scopeMatches(
   // Global scope matches everything
   if (scopeType === "global") {
     return true
+  }
+
+  // A Kubernetes right over the whole tenant: a global grant only.
+  if (resourceType === "k8sTenant") return false
+  // A Kubernetes cluster: only a scope on that cluster, never a Proxmox one.
+  if (resourceType === "k8sCluster") {
+    return scopeType === K8S_CLUSTER_SCOPE && !!scopeTarget && !!resourceId &&
+      (resourceId === scopeTarget || resourceId.startsWith(scopeTarget + ":"))
   }
 
   // If no resource filter, include all scoped permissions
@@ -547,6 +699,7 @@ export const PERMISSIONS = {
   VM_CONFIG_NIC_VLAN: "vm.config.nic.vlan",
   VM_CONFIG_HARDWARE: "vm.config.hardware",
   VM_CONFIG_BOOT: "vm.config.boot",
+  VM_NOTES_SECURE: "vm.notes.secure",
   VM_DELETE: "vm.delete",
   VM_CREATE: "vm.create",
 
@@ -595,6 +748,14 @@ export const PERMISSIONS = {
   // Storage Admin
   STORAGE_ADMIN: "storage.admin",
 
+  // Kubernetes
+  K8S_VIEW: "k8s.view",
+  K8S_MANAGE: "k8s.manage",
+  K8S_PROVISION: "k8s.provision",
+  // A shell and the files inside a pod's containers: as much as the imported credential can do there.
+  K8S_EXEC: "k8s.exec",
+  K8S_NAMESPACES: "k8s.namespaces",
+
   // Admin
   ADMIN_USERS: "admin.users",
   ADMIN_RBAC: "admin.rbac",
@@ -627,7 +788,6 @@ export const PERMISSIONS = {
   SDN_VNET_CREATE: "sdn.vnet.create",
   SDN_VNET_EDIT: "sdn.vnet.edit",
   SDN_VNET_DELETE: "sdn.vnet.delete",
-  SDN_VNET_FIREWALL: "sdn.vnet.firewall",
 } as const
 
 export type Permission = typeof PERMISSIONS[keyof typeof PERMISSIONS]
@@ -668,7 +828,7 @@ export async function getRBACContext(): Promise<{
   userId?: string
   isAdmin: boolean
   tenantId: string
-  principal?: Principal
+  principal: Principal
 } | null> {
   const result = await getPrincipal()
   if (!result.ok || !result.principal) return null
@@ -725,8 +885,10 @@ async function checkTokenPermission(
   }
   // Connection perimeter: only RESOURCE-BEARING checks are constrained.
   // Global and resource-less checks pass — aggregated routes rely on them
-  // and filter downstream through the enumeration helpers instead.
-  if (!resourceType || resourceType === "global" || !resourceId) return null
+  // and filter downstream through the enumeration helpers instead. A
+  // Kubernetes cluster is no connection: a token reaches its tenant's
+  // clusters, the route having looked the cluster up in the tenant.
+  if (!resourceType || resourceType === "global" || resourceType === "k8sCluster" || resourceType === "k8sTenant" || !resourceId) return null
   const confineToTenant = principal.tenantId !== DEFAULT_TENANT_ID
   if (!principal.connectionIds && !confineToTenant) return null
   const connId = resolveTokenConnectionId(resourceType, resourceId)
@@ -770,7 +932,25 @@ export async function holdsBroadPermission(
   permission: string,
   connectionIds: string[] | null,
 ): Promise<boolean> {
-  const grants = await loadUserGrants(userId, tenantId)
+  return holdsBroadly(await loadUserGrants(userId, tenantId), permission, connectionIds)
+}
+
+/** holdsBroadPermission for many permissions of a few users at once: the grants of each are read once. */
+export function broadPermissionChecker(): typeof holdsBroadPermission {
+  const loaded = new Map<string, ReturnType<typeof loadUserGrants>>()
+  return async (userId, tenantId, permission, connectionIds) => {
+    const key = JSON.stringify([userId, tenantId])
+    const grants = loaded.get(key) ?? loadUserGrants(userId, tenantId)
+    loaded.set(key, grants)
+    return holdsBroadly(await grants, permission, connectionIds)
+  }
+}
+
+function holdsBroadly(
+  grants: Awaited<ReturnType<typeof loadUserGrants>>,
+  permission: string,
+  connectionIds: string[] | null,
+): boolean {
   if (grants.superAdmin) return true
   const holding = grants.byScope.filter(g => grantsPermission(g.permissions, permission))
   if (holding.some(g => g.scopeType === "global")) return true
@@ -1238,8 +1418,8 @@ function scanVisibleGuests(
   tenantId: string,
   isVisible: GuestVisibilityCheck,
   onlyConnId?: string,
-): Map<string, { nodes: Set<string>; pools: Set<string> }> {
-  const byConnection = new Map<string, { nodes: Set<string>; pools: Set<string> }>()
+): Map<string, { nodes: Set<string>; pools: Set<string>; vmids: Set<string> }> {
+  const byConnection = new Map<string, { nodes: Set<string>; pools: Set<string>; vmids: Set<string> }>()
 
   for (const inventory of getTenantInventoriesFromCache(tenantId)) {
     for (const cluster of (inventory.clusters ?? []) as any[]) {
@@ -1262,10 +1442,11 @@ function scanVisibleGuests(
           }
           let entry = byConnection.get(connId)
           if (!entry) {
-            entry = { nodes: new Set<string>(), pools: new Set<string>() }
+            entry = { nodes: new Set<string>(), pools: new Set<string>(), vmids: new Set<string>() }
             byConnection.set(connId, entry)
           }
           if (node.node) entry.nodes.add(node.node)
+          entry.vmids.add(String(guest.vmid))
           if (guest.pool) entry.pools.add(guest.pool)
         }
       }
@@ -1273,6 +1454,32 @@ function scanVisibleGuests(
   }
 
   return byConnection
+}
+
+/**
+ * Whether the caller may see a stored row about ONE guest (a deployment, a
+ * move): a row that names a connection, a node and a VMID and says nothing of
+ * the guest's tags. Granted by the infrastructure (connection, node), by the
+ * guest itself, or, for a tag or pool scope, by the guest being one the caller
+ * sees in the inventory.
+ *
+ * The grants and the inventory are read once: filter a whole list with it.
+ */
+export async function getCurrentGuestRowCheck(
+  permission: string = PERMISSIONS.VM_VIEW,
+): Promise<(row: { connId: string; node?: string | null; vmid: string | number }) => boolean> {
+  const scope = await getCurrentRbacInfraScope(permission)
+  if (scope === null) return () => true
+  const strict: RbacInfraScope = { ...scope, guestDerived: false }
+  if (!scope.guestDerived) return row => isFlatRecordVisible(strict, row)
+
+  const ctx = await getRBACContext()
+  if (!ctx) return () => false
+  const isVisible = await loadGuestVisibilityCheck(ctx.principal, permission, ctx.tenantId)
+  const seen = scanVisibleGuests(ctx.tenantId, isVisible)
+  return row =>
+    isFlatRecordVisible(strict, row) ||
+    (seen.get(row.connId)?.vmids.has(String(row.vmid)) ?? false)
 }
 
 /**

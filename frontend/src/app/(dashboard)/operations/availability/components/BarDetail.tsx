@@ -74,7 +74,7 @@ export default function BarDetail({ result, bar, to, onClose }: Readonly<Props>)
       <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography variant='subtitle2'>{t('timeline.bar', { from: dateTime(bar.start), to: dateTime(bar.end) })}</Typography>
-          <Typography variant='body2' color='text.secondary'>
+          <Typography variant='body2' sx={{ color: 'text.secondary' }}>
             {bar.availability === null ? t(`states.${bar.state}`) : t('timeline.barRate', { availability: rate(bar.availability) })}
           </Typography>
         </Box>
@@ -95,15 +95,15 @@ export default function BarDetail({ result, bar, to, onClose }: Readonly<Props>)
           {SPENT.filter(s => spent.get(s)).map(s => (
             <Box key={s} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <Box sx={mark(s)} />
-              <Typography variant='caption' color='text.secondary'>{t('timeline.detail.spent', { state: t(`states.${s}`), duration: span(spent.get(s) ?? 0) })}</Typography>
+              <Typography variant='caption' sx={{ color: 'text.secondary' }}>{t('timeline.detail.spent', { state: t(`states.${s}`), duration: span(spent.get(s) ?? 0) })}</Typography>
             </Box>
           ))}
         </Box>
       </Box>
 
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <Typography variant='overline' color='text.secondary' sx={{ lineHeight: 1.5 }}>{t('timeline.detail.events')}</Typography>
-        {events.length === 0 && <Typography variant='body2' color='text.secondary'>{t('timeline.detail.none')}</Typography>}
+        <Typography variant='overline' sx={{ color: 'text.secondary', lineHeight: 1.5 }}>{t('timeline.detail.events')}</Typography>
+        {events.length === 0 && <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('timeline.detail.none')}</Typography>}
         {events.map(run => {
           const match = run.state === 'down' ? matches?.[downs.indexOf(run)] : undefined
 
@@ -112,11 +112,11 @@ export default function BarDetail({ result, bar, to, onClose }: Readonly<Props>)
               <Box sx={mark(run.state)} />
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant='body2' sx={{ fontWeight: 500 }}>{t(`states.${run.state}`)} · {duration(run.start, run.end)}</Typography>
-                <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>
                   {t('timeline.bar', { from: dateTime(run.start), to: dateTime(run.end) })}
                 </Typography>
                 {match?.incident && (
-                  <Typography variant='caption' color='text.secondary' noWrap sx={{ display: 'block' }}>{match.incident.title}</Typography>
+                  <Typography variant='caption' noWrap sx={{ color: 'text.secondary', display: 'block' }}>{match.incident.title}</Typography>
                 )}
               </Box>
               {incidentsEnabled && match?.incident && (

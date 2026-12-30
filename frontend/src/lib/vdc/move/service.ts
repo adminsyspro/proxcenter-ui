@@ -11,13 +11,18 @@
 import { nanoid } from 'nanoid'
 
 import { prisma } from '@/lib/db/prisma'
+import { guestUnusedVolumes, volumeSizeReader } from '@/lib/inventory/guestDiskTotals'
 import { pveFetch } from '@/lib/proxmox/client'
 import { captureReplicationJobs, findSiteRecoveryJobsForGuest } from '@/lib/migration/ccm-prereqs'
 import { buildRemoteMigrateEndpoint } from '@/lib/migration/remoteMigrateEndpoint'
+import { pendingChangesFromPve } from '@/lib/migration/pendingChanges'
 import { checkMigrationTunnel } from '@/lib/migration/tunnelVersion'
 import { resolveInstanceId } from '@/lib/migration/orphan-sweep'
 import { PVE_DEFAULT_CPU_MODEL, validateCpuAgainstPolicy } from '@/lib/vdc/computePolicy'
+import { openBridgeOf, readBridgeFacts } from '@/lib/vdc/nativeVlan'
 import { checkVdcQuota, getVdcStorageUsedMb } from '@/lib/vdc/quota'
+import { QuotaUnverifiableError } from '@/lib/vdc/quotaErrors'
+import type { AllowedNetwork } from '@/lib/vdc/vnets'
 import {
   diskStoragesOf,
   findVdcByPool,
@@ -62,6 +67,8 @@ export type MoveBlockerCode =
   | 'QUOTA_EXCEEDED'
   | 'TARGET_QEMU_TOO_OLD'
   | 'TARGET_TUNNEL_TOO_OLD'
+  | 'UNTAGGED_NIC_LIVE'
+  | 'PENDING_NIC_CHANGES'
 
 export interface MoveBlocker {
   code: MoveBlockerCode
@@ -93,6 +100,36 @@ export interface MoveSource {
   vdc: MoveVdc
   config: Record<string, unknown>
   inspected: InspectedGuest
+  /** The guest once the changes waiting for its next start are applied: part of `inspected`. */
+  settled: InspectedGuest
+}
+
+/**
+ * The guest as PVE would copy it: its configuration, the one it runs with when
+ * changes wait for its next start, and the size of its detached volumes.
+ * `settled` is what is left once those changes are applied.
+ */
+async function readGuest(conn: any, node: string, vmid: number): Promise<{ config: Record<string, unknown>; inspected: InspectedGuest; settled: InspectedGuest }> {
+  const path = `/nodes/${encodeURIComponent(node)}/qemu/${vmid}/config`
+  const [read, running] = await Promise.all([
+    pveFetch<Record<string, unknown>>(conn, path),
+    pveFetch<Record<string, unknown>>(conn, `${path}?current=1`),
+  ])
+  const config = read ?? {}
+  const sizeOf = volumeSizeReader(conn)
+  const volumeBytes = new Map(await Promise.all(guestUnusedVolumes(config).map(async (volid) => {
+    const bytes = await sizeOf(node, volid).catch((err: any) => {
+      console.warn(`[vdc-move] size of detached ${volid} unreadable (${err?.message || err})`)
+      return 0
+    })
+    return [volid, bytes] as const
+  })))
+
+  return {
+    config,
+    inspected: inspectGuestConfig(config, { running: running ?? {}, volumeBytes }),
+    settled: inspectGuestConfig(config, { volumeBytes }),
+  }
 }
 
 /**
@@ -117,8 +154,8 @@ export async function resolveMoveSource(actor: MoveActor, connectionId: string, 
   const base = `/nodes/${encodeURIComponent(node)}/qemu/${vmid}`
   // /cluster/resources lags a few seconds behind a start: the guest's own
   // status decides whether an offline move has to stop it first.
-  const [config, current] = await Promise.all([
-    pveFetch<Record<string, unknown>>(conn, `${base}/config`),
+  const [guest, current] = await Promise.all([
+    readGuest(conn, node, vmid),
     pveFetch<{ status?: string }>(conn, `${base}/status/current`).catch(() => null),
   ])
 
@@ -127,11 +164,10 @@ export async function resolveMoveSource(actor: MoveActor, connectionId: string, 
     connectionId,
     node,
     vmid,
-    name: String(entry.name ?? config?.name ?? ''),
+    name: String(entry.name ?? guest.config.name ?? ''),
     running: (current?.status ?? entry.status) === 'running',
     vdc,
-    config: config ?? {},
-    inspected: inspectGuestConfig(config ?? {}),
+    ...guest,
   }
 }
 
@@ -316,6 +352,36 @@ export interface MovePlan {
   settings: VdcMoveSettings
 }
 
+/** A live copy starts the target with the NICs the VM runs, the checks read the ones it will have. */
+async function nicsWaitForRestart(source: MoveSource): Promise<boolean> {
+  try {
+    const rows = await pveFetch<unknown>(source.conn, `/nodes/${encodeURIComponent(source.node)}/qemu/${source.vmid}/pending`)
+    return pendingChangesFromPve(rows).some((change) => /^net\d+$/.test(change.key))
+  } catch {
+    return true
+  }
+}
+
+/**
+ * The shared bridge a NIC without a VLAN would land on open to every VLAN: a
+ * live copy resumes the VM on the target before its NICs can be limited there
+ * (a stopped one is limited before the tenant gets it). A bridge that cannot be
+ * read, or that the node does not report, counts as such.
+ */
+async function openBridgeAfterLiveCopy(
+  source: MoveSource, target: MoveVdc, mapping: MoveMapping, conn: any, targetNode: string,
+): Promise<string | null> {
+  const networks = new Map<string, AllowedNetwork>(target.networks.map((n) => [n.bridge, n.kind === 'shared' ? { kind: 'shared', vlanRanges: [] } : { kind: 'vnet', vlanRanges: [] }]))
+  const landed = Object.fromEntries(Object.entries(source.config)
+    .filter(([key]) => /^net\d+$/.test(key))
+    .map(([key, raw]) => [key, String(raw).replace(/((?:^|,)bridge=)([^,]+)/, (all, option, bridge) => (mapping.bridgeMap[bridge] ? `${option}${mapping.bridgeMap[bridge]}` : all))]))
+  const open = Object.values(landed).map((raw) => openBridgeOf(raw, networks)).filter((bridge) => bridge !== null)
+  if (open.length === 0) return null
+  const facts = await readBridgeFacts(conn, targetNode, [landed], networks).catch(() => null)
+
+  return open.find((bridge) => !facts?.known.has(bridge) || facts.vlanAware.has(bridge)) ?? null
+}
+
 /** Target-side checks: mapping inside the vDC, compute policy, VMID, a node with room, quotas. */
 async function targetBlockers(source: MoveSource, target: MoveVdc, mapping: MoveMapping, online: boolean): Promise<{ blockers: MoveBlocker[]; targetNode: string | null }> {
   const blockers: MoveBlocker[] = []
@@ -352,6 +418,9 @@ async function targetBlockers(source: MoveSource, target: MoveVdc, mapping: Move
       pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(targetNode)}/capabilities/qemu/machines`).catch(() => null),
     ])
     if (!targetRunsMachine(status?.['running-machine'], machines)) blockers.push({ code: 'TARGET_QEMU_TOO_OLD' })
+    if (await nicsWaitForRestart(source)) blockers.push({ code: 'PENDING_NIC_CHANGES' })
+    const bridge = await openBridgeAfterLiveCopy(source, target, mapping, conn, targetNode)
+    if (bridge) blockers.push({ code: 'UNTAGGED_NIC_LIVE', context: { bridge } })
   }
 
   // A Proxmox VE 9.3 source refuses a target that is not on 9.3 yet.
@@ -381,7 +450,10 @@ async function targetBlockers(source: MoveSource, target: MoveVdc, mapping: Move
       addStorageMb: source.inspected.totalDiskMb,
       addVms: 1,
       addStorageMbByStorage: byStorage,
-    }, quotaPoliciesOf(target), targetNode)
+    }, quotaPoliciesOf(target), targetNode).catch((e: unknown) => {
+      if (e instanceof QuotaUnverifiableError) throw new MoveRequestError(503, e.code, e.message)
+      throw e
+    })
     if (!quota.allowed) blockers.push({ code: 'QUOTA_EXCEEDED', details: quota.violations })
   }
 
@@ -480,8 +552,9 @@ async function launchCopy(moveId: string, plan: MovePlan, actor: MoveActor, stop
     // checks (the shutdown above can take minutes) would reach the target
     // unchecked, PVE keeping the same storage or bridge name for anything
     // missing from the mapping.
-    const current = await pveFetch<Record<string, unknown>>(source.conn, `/nodes/${encodeURIComponent(source.node)}/qemu/${source.vmid}/config`)
-    if (!sameGuestShape(source.inspected, inspectGuestConfig(current ?? {}))) {
+    // The shutdown applies the changes that were pending, already checked.
+    const { inspected: current } = await readGuest(source.conn, source.node, source.vmid)
+    if (!sameGuestShape(source.inspected, current) && !sameGuestShape(source.settled, current)) {
       throw new Error(GUEST_CHANGED_MESSAGE)
     }
 

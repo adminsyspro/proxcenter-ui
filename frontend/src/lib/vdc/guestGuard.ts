@@ -30,10 +30,12 @@ export type GuestType = "qemu" | "lxc"
 /** A guest named by its URL, or by the composite key connId:type:node:vmid. */
 export type GuestTarget = { type: GuestType; node: string; vmid: string }
 
-// FLAT on purpose (repo constraint): tsconfig strict:false breaks
-// discriminated-union narrowing, so callers test `ok` and read `response`
-// or the fields without the compiler having to narrow a union.
-export type ParsedGuest<T> = { ok: boolean; response?: NextResponse } & T
+// Each side names the fields of the other as absent, so callers that test `ok`
+// then read `response` or the fields compile with strict null checks (the union
+// narrows) and without them (it does not, but every field exists on both sides).
+export type ParsedGuest<T> =
+  | ({ ok: true; response?: undefined } & T)
+  | ({ ok: false; response: NextResponse } & { [K in keyof T]?: undefined })
 
 // A refusal carries no target fields; callers return `response` before reading any.
 const refuse = <T,>(response: NextResponse) => ({ ok: false, response }) as ParsedGuest<T>
@@ -168,6 +170,10 @@ export async function guardSessionGuest(input: SessionGuestGuardInput): Promise<
   }
 }
 
+export type SessionGuestVisibility =
+  | { ok: true; visibility: GuestVisibility; response?: undefined }
+  | { ok: false; visibility?: undefined; response: NextResponse }
+
 /**
  * Which guests of the connection the session may see, for the routes that
  * list per-guest rows cluster-wide (snapshots, HA, replication, local VMs).
@@ -180,7 +186,7 @@ export async function sessionGuestVisibility(input: {
   conn: PveConn | (() => Promise<PveConn>)
   /** A /cluster/resources listing the route already holds, so none is read again. */
   resources?: unknown
-}): Promise<{ ok: boolean; visibility?: GuestVisibility; response?: NextResponse }> {
+}): Promise<SessionGuestVisibility> {
   const scope = await sessionScope()
   if (!scope) return { ok: false, response: unverifiable() }
   if (scope.infra.kind !== "iaas") return { ok: true, visibility: EVERY_GUEST }

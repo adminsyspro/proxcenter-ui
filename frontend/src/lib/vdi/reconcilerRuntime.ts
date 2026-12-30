@@ -145,7 +145,7 @@ async function cloneDesktop(pool: VdiPool, vmid: number, name: string): Promise<
   })
 }
 
-async function cloneIsOurs(conn: any, pool: VdiPool, vmid: number, name: string): Promise<boolean> {
+async function cloneIsOurs(conn: Parameters<typeof pveFetch>[0], pool: VdiPool, vmid: number, name: string): Promise<boolean> {
   const config = await pveFetch<{ name?: string }>(conn, `/nodes/${encodeURIComponent(pool.templateNode)}/qemu/${vmid}/config`).catch(() => null)
   return config?.name === name
 }

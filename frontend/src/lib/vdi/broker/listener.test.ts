@@ -15,8 +15,8 @@ import { generateSelfSigned } from '@/lib/tls/selfSigned'
 const require = createRequire(import.meta.url)
 // ws ships no types and @types/ws is not a dependency: load it untyped.
 const { WebSocket } = require('ws')
-const { createBrokerListener, createLogMemory, internalApi } = require('../../../../broker-listener.js')
-const { BrokerConfigError } = require('../../../../broker/verify.js')
+const { createBrokerListener, createLogMemory, internalApi } = require('../../../../broker-listener.mts')
+const { BrokerConfigError } = require('../../../../broker-verify.mts')
 
 const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64url')
 const KP = generateKeyPairSync('ed25519')

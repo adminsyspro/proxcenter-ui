@@ -102,7 +102,7 @@ export async function runV2vPreflight(
   // Every check here only reads (which, test -f, df, find), so it still runs
   // on a cluster outside the license; the migration itself is refused there
   // (roadmap#58). Installing or downloading anything stays a write.
-  const probe = (command: string) => executeSSH(targetConnectionId, nodeIp, command, undefined, { readOnly: true })
+  const probe = (command: string) => executeSSH(targetConnectionId, nodeIp, command, undefined, { op: 'migration.v2v', readOnly: true })
 
   // 1. Check SSH connectivity
   const sshCheck = await probe("echo ok")
@@ -362,7 +362,7 @@ export async function installV2vPackages(
 
   // shellEscape wraps in single quotes — critical here so the remote shell
   // doesn't expand $(mktemp -d) / $TMPDIR before bash -c receives the script.
-  return executeSSH(targetConnectionId, nodeIp, `bash -c ${shellEscape(script)}`, INSTALL_V2V_PACKAGES_TIMEOUT_MS)
+  return executeSSH(targetConnectionId, nodeIp, `bash -c ${shellEscape(script)}`, INSTALL_V2V_PACKAGES_TIMEOUT_MS, { op: 'migration.v2v' })
 }
 
 /** One package download and install; executeSSH's 30 s default is too short on a slow mirror. */
@@ -378,7 +378,7 @@ export async function installVirtV2vBackport(targetConnectionId: string, targetN
   const conn = await getConnectionById(targetConnectionId)
   const nodeIp = await resolveNodeSshEndpoint(conn, targetNode)
   const proxy = await readNodeDownloadProxy(targetConnectionId)
-  return executeSSH(targetConnectionId, nodeIp, `bash -c ${shellEscape(downloadProxyPrefix(proxy) + virtV2vBackportInstallCommand())}`, VIRT_V2V_BACKPORT_TIMEOUT_MS)
+  return executeSSH(targetConnectionId, nodeIp, `bash -c ${shellEscape(downloadProxyPrefix(proxy) + virtV2vBackportInstallCommand())}`, VIRT_V2V_BACKPORT_TIMEOUT_MS, { op: 'migration.v2v' })
 }
 
 const VIRTIO_WIN_EXIT = "/tmp/.virtio-win-download.exit"
@@ -406,7 +406,7 @@ export async function startVirtioWinDownload(
     targetConnectionId,
     nodeIp,
     `rm -f ${VIRTIO_WIN_EXIT} ${VIRTIO_WIN_PATH} && mkdir -p /usr/share/virtio-win && ` +
-    `nohup bash -c "${downloadProxyPrefix(proxy)}curl -fL -o ${VIRTIO_WIN_PATH} ${VIRTIO_WIN_ISO.url}; rc=\\$?; [ \\$rc -eq 0 ] || rm -f ${VIRTIO_WIN_PATH}; echo \\$rc > ${VIRTIO_WIN_EXIT}" > /dev/null 2>&1 & echo $!`,
+    `nohup bash -c "${downloadProxyPrefix(proxy)}curl -fL -o ${VIRTIO_WIN_PATH} ${VIRTIO_WIN_ISO.url}; rc=\\$?; [ \\$rc -eq 0 ] || rm -f ${VIRTIO_WIN_PATH}; echo \\$rc > ${VIRTIO_WIN_EXIT}" > /dev/null 2>&1 & echo $!`, undefined, { op: 'migration.v2v' },
   )
 }
 
@@ -422,11 +422,11 @@ export async function checkVirtioWinProgress(
   const nodeIp = await resolveNodeSshEndpoint(conn, targetNode)
 
   // Check if the exit marker exists (means curl finished)
-  const exitCheck = await executeSSH(targetConnectionId, nodeIp, `cat ${VIRTIO_WIN_EXIT} 2>/dev/null || echo RUNNING`)
+  const exitCheck = await executeSSH(targetConnectionId, nodeIp, `cat ${VIRTIO_WIN_EXIT} 2>/dev/null || echo RUNNING`, undefined, { op: 'migration.v2v' })
   const exitOut = exitCheck.output?.trim() || "RUNNING"
 
   // Check current file size
-  const statCheck = await executeSSH(targetConnectionId, nodeIp, `stat -c '%s' ${VIRTIO_WIN_PATH} 2>/dev/null || echo 0`)
+  const statCheck = await executeSSH(targetConnectionId, nodeIp, `stat -c '%s' ${VIRTIO_WIN_PATH} 2>/dev/null || echo 0`, undefined, { op: 'migration.v2v' })
   const sizeBytes = Number.parseInt(statCheck.output?.trim() || "0", 10) || 0
   const percent = Math.min(99, Math.round((sizeBytes / VIRTIO_WIN_EXPECTED_BYTES) * 100))
 
@@ -436,7 +436,7 @@ export async function checkVirtioWinProgress(
 
   const exitCode = Number.parseInt(exitOut, 10)
   // Clean up exit marker
-  await executeSSH(targetConnectionId, nodeIp, `rm -f ${VIRTIO_WIN_EXIT}`).catch(() => {})
+  await executeSSH(targetConnectionId, nodeIp, `rm -f ${VIRTIO_WIN_EXIT}`, undefined, { op: 'migration.v2v' }).catch(() => {})
 
   if (exitCode === 0 && sizeBytes > 0) {
     return { downloading: false, sizeBytes, expectedBytes: VIRTIO_WIN_EXPECTED_BYTES, percent: 100, done: true }

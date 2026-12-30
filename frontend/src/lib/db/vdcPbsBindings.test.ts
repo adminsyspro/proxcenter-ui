@@ -525,3 +525,9 @@ describe('DB trigger: connection_pbs_binding_check (race-proof direction B)', ()
     expect(updated.tenantId).toBe('msp-1')
   })
 })
+
+describe('isEncryptedPbsTokenSecret on the data-key format (roadmap#311)', () => {
+  it('recognises a v2 value, so it is never read as a clear secret', () => {
+    expect(isEncryptedPbsTokenSecret('v2:0a1b2c3d:AwMDAwMDAwMDAwMD.D9ejYK2h00dZPz8yFU03TQ==.JF33dFrTFeVHSRQLXNwyKcmY8elF')).toBe(true)
+  })
+})

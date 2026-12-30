@@ -172,6 +172,15 @@ describe('PUT /api/v1/settings/alerts/thresholds', () => {
     expect(setSettingMock).toHaveBeenCalledWith('alert_thresholds', 'default', expect.objectContaining({ ceph_noout_max_hours: 4, ceph_noout_orphan_minutes: 0 }))
   })
 
+  it('ships the stretch cluster alert on, and stores it off (ui#1679)', async () => {
+    expect((await (await callRoute(GET as any)).json()).ceph_stretch_alerts).toBe(1)
+
+    const res = await callRoute(PUT as any, { method: 'PUT', body: { ceph_stretch_alerts: 0 } })
+
+    expect((await res.json()).ceph_stretch_alerts).toBe(0)
+    expect(updateThresholdsMock).toHaveBeenCalledWith(expect.objectContaining({ ceph_stretch_alerts: 0 }))
+  })
+
   it('keeps the metrics retention within 1 to 365 whole days (#1129)', async () => {
     for (const [sent, kept] of [[0, 1], [-5, 1], [30.7, 30], [9999, 365]]) {
       updateThresholdsMock.mockClear()

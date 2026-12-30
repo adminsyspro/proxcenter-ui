@@ -47,7 +47,7 @@ function Legend({ tone, dashed, label }: { tone: IoTone; dashed?: boolean; label
       <Box component='svg' aria-hidden viewBox='0 0 16 4' sx={{ width: 16, height: 4, flexShrink: 0 }}>
         <line x1='0' y1='2' x2='16' y2='2' strokeWidth={2} strokeDasharray={dashed ? '4 3' : undefined} style={{ stroke: toneColor(theme, tone) }} />
       </Box>
-      <Typography component='span' variant='caption' color='text.secondary' noWrap>{label}</Typography>
+      <Typography component='span' variant='caption' sx={{ color: 'text.secondary' }} noWrap>{label}</Typography>
     </Box>
   )
 }
@@ -90,7 +90,7 @@ export default function OsdActivity({ conn, node, host, inventory, osd, enterpri
     body = (
       <Box data-testid='osd-activity-nonode' sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75 }}>
         <HostGlyph host={host} inventory={inventory} />
-        <Typography variant='body2' color='text.secondary'>{t('osd.activity.noNode', { host })}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('osd.activity.noNode', { host })}</Typography>
       </Box>
     )
   } else if (down) {
@@ -113,7 +113,7 @@ export default function OsdActivity({ conn, node, host, inventory, osd, enterpri
               {t(showSteps ? 'osd.activity.hideSteps' : 'osd.activity.showSteps')}
             </Button>
             <Collapse in={showSteps} unmountOnExit>
-              <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 1 }}>{t('osd.activity.stepsIntro')}</Typography>
+              <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>{t('osd.activity.stepsIntro')}</Typography>
               <Box
                 component='pre'
                 data-testid='osd-activity-steps'
@@ -133,7 +133,7 @@ export default function OsdActivity({ conn, node, host, inventory, osd, enterpri
     body = (
       <Box data-testid='osd-activity-not-exported' sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75 }}>
         <HostGlyph host={node} inventory={inventory} />
-        <Typography variant='body2' color='text.secondary'>{t('osd.activity.notExported', { node, id: osd })}</Typography>
+        <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('osd.activity.notExported', { node, id: osd })}</Typography>
       </Box>
     )
   } else {
@@ -144,7 +144,7 @@ export default function OsdActivity({ conn, node, host, inventory, osd, enterpri
 
       return (
         <Box sx={{ minWidth: 0 }} data-testid={`osd-activity-${pick}`}>
-          <Typography variant='caption' color='text.secondary' sx={{ display: 'block', fontWeight: 600 }}>{title}</Typography>
+          <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block', fontWeight: 600 }}>{title}</Typography>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1, alignItems: 'center', mt: 0.5 }}>
             <Legend tone='read' label={t('osd.activity.read')} />
             <Typography component='span' variant='body2' sx={{ ...TABULAR, fontWeight: 600, textAlign: 'right' }}>{measuring ? '-' : fmt(read)}</Typography>
@@ -155,7 +155,7 @@ export default function OsdActivity({ conn, node, host, inventory, osd, enterpri
             {/* Same frame for both charts (tint + zero line), the "measuring" notice included: the two panels line up whatever their values. */}
             <Box data-testid='osd-activity-chart' sx={{ height: CHART_HEIGHT + 4, pt: '2px', px: 0.5, borderRadius: 1, bgcolor: 'action.hover', borderBottom: '1px solid', borderColor: 'divider', boxSizing: 'border-box' }}>
               {chartState === 'live' && !enough && live.status !== 'error' ? (
-                <Typography data-testid='osd-activity-measuring' variant='caption' color='text.disabled' sx={{ display: 'flex', alignItems: 'center', height: CHART_HEIGHT }}>{t('osd.activity.measuring')}</Typography>
+                <Typography data-testid='osd-activity-measuring' variant='caption' sx={{ color: 'text.disabled', display: 'flex', alignItems: 'center', height: CHART_HEIGHT }}>{t('osd.activity.measuring')}</Typography>
               ) : (
                 <TrendSlot state={chartState} enough={enough} period={period} t={t} height={CHART_HEIGHT}>
                   <SparkLines
@@ -180,8 +180,8 @@ export default function OsdActivity({ conn, node, host, inventory, osd, enterpri
           {panel(t('osd.activity.iops'), current?.readOps, current?.writeOps, num, 'ops')}
           {panel(t('osd.activity.throughput'), current?.readBytes, current?.writeBytes, rate, 'bytes')}
         </Box>
-        {live.status === 'error' && <Typography data-testid='osd-activity-unavailable' variant='caption' color='text.disabled' sx={{ display: 'block', mt: 1 }}>{t('osd.activity.unavailable')}</Typography>}
-        {caption && <Typography variant='caption' color='text.disabled' sx={{ display: 'block', mt: 1 }}>{caption}</Typography>}
+        {live.status === 'error' && <Typography data-testid='osd-activity-unavailable' variant='caption' sx={{ color: 'text.disabled', display: 'block', mt: 1 }}>{t('osd.activity.unavailable')}</Typography>}
+        {caption && <Typography variant='caption' sx={{ color: 'text.disabled', display: 'block', mt: 1 }}>{caption}</Typography>}
       </>
     )
   }

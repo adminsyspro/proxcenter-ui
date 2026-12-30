@@ -39,6 +39,13 @@ describe('getCurrentTenantId', () => {
     expect(tenantFindUniqueMock).not.toHaveBeenCalled()
   })
 
+  it('throws TenantAccessError when the session of the request has ended', async () => {
+    getPrincipalMock.mockResolvedValue({ ok: true, sessionEnded: true })
+
+    await expect(getCurrentTenantId()).rejects.toBeInstanceOf(TenantAccessError)
+    expect(tenantFindUniqueMock).not.toHaveBeenCalled()
+  })
+
   it('throws TenantAccessError when the session tenant is missing', async () => {
     getPrincipalMock.mockResolvedValue(session('missing'))
     tenantFindUniqueMock.mockResolvedValue(null)

@@ -42,7 +42,7 @@ function Rate({ label, value }: Readonly<{ label: string; value: number | null }
   return (
     <Box>
       {value === null
-        ? <Typography variant='h5' color='text.secondary'>{t('connection.notMeasured')}</Typography>
+        ? <Typography variant='h5' sx={{ color: 'text.secondary' }}>{t('connection.notMeasured')}</Typography>
         : <Typography variant='h5'>{rate(value)}</Typography>}
       <Typography variant='body2' sx={{ display: 'block' }}>{label}</Typography>
       <LinearProgress
@@ -82,13 +82,13 @@ function ConnectionAvailabilityCard({ connection, to, status, collectedAt, live 
           <i className='ri-server-line' aria-hidden='true' />
           <Typography variant='h6' noWrap>{connection.name}</Typography>
           {status && <Chip size='small' color={color} variant='outlined' label={t(`states.${status}`)} />}
-          <Typography variant='caption' color='text.secondary' noWrap sx={{ marginInlineStart: 'auto' }}>
+          <Typography variant='caption' noWrap sx={{ color: 'text.secondary', marginInlineStart: 'auto' }}>
             {collectedAt ? t('connection.lastCollected', { time: dateTime(collectedAt) }) : t('connection.neverCollected')}
           </Typography>
           <i className={expanded ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'} aria-hidden='true' style={{ fontSize: '1.25rem' }} />
         </ButtonBase>
         {!expanded && (rows.length === 0
-          ? <Typography variant='body2' color='text.secondary'>{t('connection.noNodes')}</Typography>
+          ? <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('connection.noNodes')}</Typography>
           : <TimelineRowItem row={summary} to={to} live={live} onExpand={toggle} />)}
         {expanded && (
           <Box id={hostsId} sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
@@ -101,7 +101,7 @@ function ConnectionAvailabilityCard({ connection, to, status, collectedAt, live 
             <Box>
               <Typography variant='subtitle2' sx={{ mb: 1 }}>{t('connection.perHost')}</Typography>
               {rows.length === 0
-                ? <Typography variant='body2' color='text.secondary'>{t('connection.noNodes')}</Typography>
+                ? <Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('connection.noNodes')}</Typography>
                 : <AvailabilityTimeline rows={rows} to={to} live={live} />}
             </Box>
           </Box>

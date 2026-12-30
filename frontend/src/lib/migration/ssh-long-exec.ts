@@ -8,6 +8,9 @@
  */
 import { decryptSecret } from "@/lib/crypto/secret"
 import { buildConnectConfig } from "@/lib/ssh/exec"
+import { isRefusal, judgeNodeCommand, recordRefusal, refusalResult } from "@/lib/ssh/barrier"
+import type { SshOp } from "@/lib/ssh/catalog/ops"
+import { exitFailureText } from "@/lib/ssh/exit-status"
 import { hostKeyAlgorithms } from "@/lib/ssh/host-key-store"
 import { resolveSshTargetPort, sshTargetHost, type SshTarget } from "@/lib/ssh/node-endpoint-core"
 
@@ -15,6 +18,8 @@ export interface LongSshResult {
   success: boolean
   output?: string
   error?: string
+  /** SSH_COMMAND_REFUSED when the SSH command catalog refused the command. */
+  code?: string
 }
 
 type ConnectionSshRow = {
@@ -38,7 +43,16 @@ export async function executeSSHWithTimeout(
   target: SshTarget,
   command: string,
   timeoutMs: number,
+  op: SshOp,
 ): Promise<LongSshResult> {
+  // The same barrier as every other path (lib/ssh/barrier).
+  const verdict = judgeNodeCommand(op, command)
+  if (isRefusal(verdict)) {
+    await recordRefusal(verdict, { connectionId, host: sshTargetHost(target) })
+    return refusalResult(verdict)
+  }
+  const line = verdict.line
+
   const connection: ConnectionSshRow | null = await db.connection.findUnique({
     where: { id: connectionId },
     select: {
@@ -70,7 +84,7 @@ export async function executeSSHWithTimeout(
     password = decryptSecret(connection.sshPassEnc)
   }
 
-  const finalCommand = connection.sshUseSudo ? `sudo ${command}` : command
+  const finalCommand = connection.sshUseSudo ? `sudo ${line}` : line
   const host = sshTargetHost(target)
   const algorithms = await hostKeyAlgorithms(host, port)
 
@@ -90,13 +104,13 @@ export async function executeSSHWithTimeout(
         let stderr = ""
         stream.on("data", (data: Buffer) => { stdout += data.toString() })
         stream.stderr.on("data", (data: Buffer) => { stderr += data.toString() })
-        stream.on("close", (code: number) => {
+        stream.on("close", (code: number | null | undefined, signal?: string) => {
           clearTimeout(timeout)
           conn.end()
-          if (code === 0 || code === null) {
+          if (code === 0) {
             resolve({ success: true, output: stdout.trim() })
           } else {
-            resolve({ success: false, error: stderr.trim() || `Exit code ${code}` })
+            resolve({ success: false, error: stderr.trim() || exitFailureText(code, signal) })
           }
         })
       })

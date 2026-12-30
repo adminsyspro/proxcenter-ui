@@ -7,9 +7,9 @@
 import { orchestratorFetch } from "@/lib/orchestrator"
 import { executeSSH } from "@/lib/ssh/exec"
 import type { NodeSshEndpoint } from "@/lib/ssh/node-endpoint-core"
-import { asRoot } from "@/lib/ssh/sudo"
 import { DEFAULT_TENANT_ID } from "@/lib/tenant/constants"
 import { GUEST_MACS_COMMAND, parseGuestMACs } from "@/lib/sflow/guestMacs"
+import { IP_LINK_LIST, OVS_LIST_BRIDGES, OVS_SFLOW_SETTINGS, OVS_VERSION, OVS_WHICH_AND_LIST } from "@/lib/sflow/probeCommands"
 
 export interface NodeSFlowStatus {
   node: string
@@ -43,7 +43,7 @@ const READ_ONLY = { readOnly: true }
 
 export async function collectGuestMACs(connId: string, ips: NodeSshEndpoint[]): Promise<Record<string, number>> {
   for (const ip of ips) {
-    const result = await executeSSH(connId, ip, GUEST_MACS_COMMAND, undefined, READ_ONLY)
+    const result = await executeSSH(connId, ip, GUEST_MACS_COMMAND, undefined, { ...READ_ONLY, op: "guest.macs" })
     if (!result.success) continue
 
     const macs = parseGuestMACs(result.output ?? "")
@@ -99,12 +99,12 @@ export async function probeHost(
   }
 
   try {
-    const bridgesResult = await executeSSH(connId, ssh, `${asRoot("ovs-vsctl list-br")} 2>/dev/null || true`, undefined, READ_ONLY)
+    const bridgesResult = await executeSSH(connId, ssh, OVS_LIST_BRIDGES, undefined, { ...READ_ONLY, op: "sflow.probe" })
     let hasBridges = bridgesResult.success && !!bridgesResult.output?.trim()
 
     if (!hasBridges) {
       // Fallback: ovs-vsctl may not be in PATH, probe with which
-      const whichResult = await executeSSH(connId, ssh, `which ovs-vsctl 2>/dev/null && ${asRoot("ovs-vsctl list-br")}`, undefined, READ_ONLY)
+      const whichResult = await executeSSH(connId, ssh, OVS_WHICH_AND_LIST, undefined, { ...READ_ONLY, op: "sflow.probe" })
       if (whichResult.success && whichResult.output?.trim()) {
         const lines = whichResult.output.trim().split("\n").filter(Boolean)
         if (lines.length > 0 && lines[0].includes("ovs-vsctl")) {
@@ -123,9 +123,9 @@ export async function probeHost(
 
       // Run the three remaining probes concurrently since they're independent
       const [versionResult, sflowResult, ipLinkResult] = await Promise.all([
-        executeSSH(connId, ssh, `${asRoot("ovs-vsctl --version")} 2>/dev/null | head -1 || true`, undefined, READ_ONLY),
-        executeSSH(connId, ssh, `${asRoot("ovs-vsctl list sflow")} 2>/dev/null | grep -E 'targets|agent|sampling|polling' || true`, undefined, READ_ONLY),
-        executeSSH(connId, ssh, "ip -o link 2>/dev/null", undefined, { ...READ_ONLY, asAccount: true }),
+        executeSSH(connId, ssh, OVS_VERSION, undefined, { ...READ_ONLY, op: "sflow.probe" }),
+        executeSSH(connId, ssh, OVS_SFLOW_SETTINGS, undefined, { ...READ_ONLY, op: "sflow.probe" }),
+        executeSSH(connId, ssh, IP_LINK_LIST, undefined, { op: "sflow.probe", ...READ_ONLY, asAccount: true }),
       ])
 
       if (versionResult.success && versionResult.output?.trim()) {

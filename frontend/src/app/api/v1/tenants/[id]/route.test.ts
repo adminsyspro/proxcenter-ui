@@ -4,12 +4,16 @@ import { callRoute } from '@/__tests__/setup/route-test'
 
 const {
   updateTenantMock,
+  deleteTenantMock,
+  tenantClosedMock,
   requireProviderTenantMock,
   checkPermissionMock,
   tenantFindUniqueMock,
   findVmidRangeConflictMock,
 } = vi.hoisted(() => ({
   updateTenantMock: vi.fn(),
+  deleteTenantMock: vi.fn(),
+  tenantClosedMock: vi.fn(),
   requireProviderTenantMock: vi.fn(),
   checkPermissionMock: vi.fn(),
   tenantFindUniqueMock: vi.fn(),
@@ -22,7 +26,7 @@ vi.mock("@/lib/api-tokens/routeGuard", () => ({ withPublicApiGuard: (_entryId: s
 vi.mock("@/lib/auth/actingUser", async () => (await import("@/__tests__/fixtures/actingUserFromNextAuth")).actingUserFromNextAuth())
 vi.mock('@/lib/tenant', () => ({
   updateTenant: (...a: any[]) => updateTenantMock(...a),
-  deleteTenant: vi.fn(),
+  deleteTenant: (...a: any[]) => deleteTenantMock(...a),
   DEFAULT_TENANT_ID: 'default',
   requireProviderTenant: () => requireProviderTenantMock(),
 }))
@@ -31,7 +35,7 @@ vi.mock('@/lib/tenant/vmidRange', async (io) => {
   return { ...actual, findVmidRangeConflict: (...a: any[]) => findVmidRangeConflictMock(...a) }
 })
 vi.mock('@/lib/db/prisma', () => ({
-  prisma: { tenant: { findUnique: (...a: any[]) => tenantFindUniqueMock(...a) } },
+  prisma: { vdc: { count: async () => 0 }, vdiPool: { findMany: async () => [] }, tenant: { findUnique: (...a: any[]) => tenantFindUniqueMock(...a) } },
 }))
 vi.mock('@/lib/rbac', () => ({
   checkPermission: () => checkPermissionMock(),
@@ -39,14 +43,42 @@ vi.mock('@/lib/rbac', () => ({
 }))
 vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { id: 'u1', email: 'u@x' } }) }))
 vi.mock('@/lib/auth/config', () => ({ authOptions: {} }))
+vi.mock('@/lib/k8s/userAccess/hooks', () => ({ tenantClosed: (...a: unknown[]) => tenantClosedMock(...a) }))
 vi.mock('@/lib/audit', () => ({ audit: vi.fn() }))
 
 beforeEach(() => {
   requireProviderTenantMock.mockReset().mockResolvedValue(null)
   checkPermissionMock.mockReset().mockResolvedValue(null)
   updateTenantMock.mockReset().mockResolvedValue({ id: 't1', name: 'Acme' })
+  deleteTenantMock.mockReset().mockResolvedValue(true)
+  tenantClosedMock.mockReset().mockResolvedValue({ checked: 0, failed: 0 })
   tenantFindUniqueMock.mockReset().mockResolvedValue({ operatingModel: 'msp' })
   findVmidRangeConflictMock.mockReset().mockResolvedValue(null)
+})
+
+describe('the kubectl accesses of a tenant', () => {
+  const put = async (body: Record<string, unknown>) => callRoute((await import('./route')).PUT, { method: 'PUT', params: { id: 't1' }, body })
+  const remove = async () => callRoute((await import('./route')).DELETE, { method: 'DELETE', params: { id: 't1' } })
+
+  it('are taken back once it is suspended, and only then', async () => {
+    await put({ name: 'Other' })
+    await put({ enabled: true })
+    expect(tenantClosedMock).not.toHaveBeenCalled()
+
+    tenantClosedMock.mockImplementation(async () => { expect(updateTenantMock).toHaveBeenLastCalledWith('t1', { enabled: false }) })
+    expect((await put({ enabled: false })).status).toBe(200)
+    expect(tenantClosedMock).toHaveBeenCalledExactlyOnceWith('t1', 'tenant suspended')
+  })
+
+  it('are taken back once it is deleted', async () => {
+    deleteTenantMock.mockResolvedValue(false)
+    expect((await remove()).status).toBe(404)
+    expect(tenantClosedMock).not.toHaveBeenCalled()
+
+    deleteTenantMock.mockResolvedValue(true)
+    expect((await remove()).status).toBe(200)
+    expect(tenantClosedMock).toHaveBeenCalledExactlyOnceWith('t1', 'tenant deleted')
+  })
 })
 
 describe('PUT /api/v1/tenants/[id] vmidRange', () => {

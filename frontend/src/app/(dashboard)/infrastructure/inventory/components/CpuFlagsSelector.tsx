@@ -50,7 +50,7 @@ export default function CpuFlagsSelector({ flags, onChange, disabled, sx }: {
       >
         {/* component="div": body2 would render a <p>, and the Chip
             below renders a <div> — invalid nesting, hydration error. */}
-        <Typography variant="body2" component="div" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography variant="body2" component="div" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
           <i className="ri-flag-line" style={{ fontSize: 16 }} />
           {t('inventory.cpuFlags')}
           {activeCount > 0 && (

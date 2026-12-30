@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { requireInternalCaller } from './internal-auth'
 
 const PROXY_CALLER = 'proxcenter-ws-proxy'
@@ -93,5 +93,47 @@ describe('requireInternalCaller', () => {
     const res = requireInternalCaller(req)
     expect(res).not.toBeNull()
     expect(res!.status).toBe(500)
+  })
+})
+
+// roadmap#311: start.js draws the internal secret at each start; APP_SECRET
+// is no longer a network credential in production.
+describe('requireInternalCaller with the per-boot secret', () => {
+  const ok = (secret: string) => makeReq({ 'x-internal-caller': PROXY_CALLER, 'x-internal-secret': secret })
+  // start.js types the global as a string; a test also needs it unset.
+  const setBootSecret = (value: string | undefined) => {
+    (globalThis as { __pxcInternalSecret?: string }).__pxcInternalSecret = value
+  }
+
+  beforeEach(() => {
+    vi.stubEnv('APP_SECRET', 'the-app-secret')
+    setBootSecret('per-boot-secret')
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    setBootSecret(undefined)
+  })
+
+  it('accepts the secret drawn at this start', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    expect(requireInternalCaller(ok('per-boot-secret'))).toBeNull()
+  })
+
+  it('refuses APP_SECRET in production', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    expect(requireInternalCaller(ok('the-app-secret'))!.status).toBe(403)
+  })
+
+  it('answers 500 in production when start.js drew no secret', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    setBootSecret(undefined)
+    expect(requireInternalCaller(ok('the-app-secret'))!.status).toBe(500)
+  })
+
+  it('falls back to APP_SECRET outside production, where ws-proxy may run alone', () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    setBootSecret(undefined)
+    expect(requireInternalCaller(ok('the-app-secret'))).toBeNull()
   })
 })

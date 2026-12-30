@@ -299,14 +299,14 @@ export default function PbsSyslogTab({ pbsId }: PbsSyslogTabProps) {
           bgcolor: 'background.paper',
         }}
       >
-        <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
           <TextField
             size="small"
             type="datetime-local"
             label={t('inventory.pbsSyslogSince')}
             value={since}
             onChange={e => setSince(e.target.value)}
-            InputLabelProps={{ shrink: true }}
+            slotProps={{ inputLabel: { shrink: true } }}
             sx={{ minWidth: 200 }}
           />
           <TextField
@@ -315,7 +315,7 @@ export default function PbsSyslogTab({ pbsId }: PbsSyslogTabProps) {
             label={t('inventory.pbsSyslogUntil')}
             value={until}
             onChange={e => setUntil(e.target.value)}
-            InputLabelProps={{ shrink: true }}
+            slotProps={{ inputLabel: { shrink: true } }}
             sx={{ minWidth: 200 }}
           />
           <FormControl size="small" sx={{ minWidth: 140 }}>
@@ -348,7 +348,7 @@ export default function PbsSyslogTab({ pbsId }: PbsSyslogTabProps) {
           />
         </Stack>
 
-        <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
           <Button
             variant="outlined"
             size="small"
@@ -358,7 +358,7 @@ export default function PbsSyslogTab({ pbsId }: PbsSyslogTabProps) {
           >
             {t('inventory.pbsSyslogRefresh')}
           </Button>
-          <Stack direction="row" alignItems="center" spacing={0.5}>
+          <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.5}>
             <Switch
               size="small"
               checked={liveTail}

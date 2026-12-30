@@ -9,7 +9,7 @@ import { Features, useLicense } from '@/contexts/LicenseContext'
 import { usePageTitle } from '@/contexts/PageTitleContext'
 import { useRBAC } from '@/contexts/RBACContext'
 import type { CloudImage } from '@/lib/templates/cloudImages'
-import { ImageCatalogTab, BlueprintsTab, DeploymentsTab, DeployWizard } from '@/components/templates'
+import { ImageCatalogTab, ProxmoxTemplatesTab, BlueprintsTab, DeploymentsTab, DeployWizard } from '@/components/templates'
 import { TableSkeleton } from '@/components/skeletons'
 import { TabActionsSlot } from '@/components/templates/catalogue/TabActions'
 import TemplatesTab, { useTemplates } from '@/components/vdi/TemplatesTab'
@@ -31,7 +31,7 @@ async function resolveImage(slug: string): Promise<CloudImage | null> {
   return getImageBySlug(slug) || null
 }
 
-type TabId = 'catalog' | 'blueprints' | 'deployments' | 'vdi'
+type TabId = 'catalog' | 'proxmox' | 'blueprints' | 'deployments' | 'vdi'
 
 export default function TemplatesPage() {
   const t = useTranslations()
@@ -188,6 +188,13 @@ export default function TemplatesPage() {
               sx={{ minHeight: 48 }}
             />}
             {!onlyVdi && <Tab
+              value='proxmox'
+              label={t('templates.tabs.proxmox')}
+              icon={<i className="ri-file-copy-line" style={{ fontSize: 18 }} />}
+              iconPosition="start"
+              sx={{ minHeight: 48 }}
+            />}
+            {!onlyVdi && <Tab
               value='blueprints'
               label={t('templates.tabs.blueprints')}
               icon={<i className="ri-draft-line" style={{ fontSize: 18 }} />}
@@ -218,6 +225,7 @@ export default function TemplatesPage() {
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'auto' }}>
           <TabActionsSlot.Provider value={actionsSlot}>
           {tab === 'catalog' && <ImageCatalogTab onDeploy={canCreate ? handleDeployImage : undefined} />}
+          {tab === 'proxmox' && <ProxmoxTemplatesTab />}
           {tab === 'blueprints' && <BlueprintsTab onDeploy={canCreate ? handleDeployBlueprint : undefined} />}
           {tab === 'deployments' && <DeploymentsTab onRetry={handleRetryDeployment} />}
           {tab === 'vdi' && <TemplatesTab />}

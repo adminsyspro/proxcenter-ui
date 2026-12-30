@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { getServerSession } from "next-auth"
 import { nanoid } from "nanoid"
 
+import { handOverToProvider } from "@/lib/auth/accountHandover"
 import { authOptions } from "@/lib/auth/config"
 import { audit } from "@/lib/audit"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -89,8 +90,10 @@ async function handlePost(req: NextRequest) {
   })
   if (existing) return NextResponse.json({ error: "This user already holds this service desk role" }, { status: 409 })
 
+  // An account that only belonged to one customer tenant starts afresh before
+  // it reaches the others.
   const id = `sda_${nanoid(12)}`
-  await prisma.rbacServiceDeskAssignment.create({
+  const handover = await handOverToProvider(userId, tx => tx.rbacServiceDeskAssignment.create({
     data: {
       id,
       userId,
@@ -101,7 +104,9 @@ async function handlePost(req: NextRequest) {
       grantedAt: new Date(),
       expiresAt: expiry.value ?? null,
     },
-  })
+  }))
+  if (handover.refusal) return NextResponse.json(handover.refusal, { status: 409 })
+
   const sync = await syncServiceDeskAssignment(id)
 
   await audit({
@@ -112,13 +117,20 @@ async function handlePost(req: NextRequest) {
     resourceType: "rbac_service_desk_assignment",
     resourceId: id,
     resourceName: `${user.email} → ${role.name}`,
-    details: { role_id: roleId, user_id: userId, all_tenants: target.allTenants, tenant_ids: target.tenantIds, tenants: sync.added },
+    details: { role_id: roleId, user_id: userId, all_tenants: target.allTenants, tenant_ids: target.tenantIds, tenants: sync.added,
+      ...(handover.credentialsReset ? { credentials_reset: true } : {}) },
     status: "success",
   })
 
   const row = (await prisma.rbacServiceDeskAssignment.findUnique({ where: { id }, select: assignmentSelect })) as AssignmentRow
   const reached = await reachedTenants([id])
-  return NextResponse.json({ data: toWire(row, reached.get(id) ?? []) }, { status: 201 })
+  return NextResponse.json({
+    data: {
+      ...toWire(row, reached.get(id) ?? []),
+      credentials_reset: handover.credentialsReset,
+      password_required: handover.passwordRequired,
+    },
+  }, { status: 201 })
 }
 
 export const POST = withAudit({ category: "security", resourceType: "rbac_service_desk_assignment" }, handlePost)

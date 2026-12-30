@@ -3,6 +3,7 @@ const localeMap: Record<string, string> = {
   en: 'en-US',
   de: 'de-DE',
   'zh-CN': 'zh-CN',
+  'zh-TW': 'zh-TW',
   ko: 'ko-KR',
   es: 'es-ES',
 }

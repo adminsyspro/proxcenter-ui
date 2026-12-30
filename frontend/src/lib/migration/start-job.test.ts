@@ -88,15 +88,30 @@ describe("startMigrationJob", () => {
 
   it("sends a Windows guest of a direct-ESXi cold job through virt-v2v", async () => {
     h.connection.findUnique.mockResolvedValueOnce({ apiTokenEnc: "enc", baseUrl: "https://esxi1.lab/", insecureTLS: true, sshEnabled: true, sshKeyEnc: "k", sshPassEnc: null })
-    parse.mockReturnValueOnce({ guestOS: "Microsoft Windows Server 2022", guestId: "windows2019srv_64Guest", vmPathName: "[Datastore] win/win.vmx" } as any)
+    parse.mockReturnValueOnce({ guestOS: "Microsoft Windows Server 2022", guestId: "windows2019srv_64Guest", vmPathName: "[Datastore] win/win.vmx", guestDisks: [{ path: "C:\\", freeBytes: 1 }] } as any)
 
     await startMigrationJob(job({ ...base, migrationType: "cold", sourceType: "vmware", v2vRoot: "/dev/sda2", disks: [{ index: 1, exclude: true }] }), "t1")
 
     expect(v2v).toHaveBeenCalledWith("job-1", expect.objectContaining({
-      sourceType: "esxi-direct", vmxPath: "/vmfs/volumes/Datastore/win/win.vmx", esxiHost: "esxi1.lab", migrationType: "cold", v2vRoot: "/dev/sda2", sourceVmName: "web-1",
+      sourceType: "esxi-direct", vmxPath: "/vmfs/volumes/Datastore/win/win.vmx", esxiHost: "esxi1.lab", migrationType: "cold", v2vRoot: "/dev/sda2", sourceVmName: "web-1", guestDisks: [{ path: "C:\\", freeBytes: 1 }],
       disks: [{ index: 1, exclude: true }],
     }), "t1")
     expect(cold).not.toHaveBeenCalled()
+  })
+
+  it("keeps a Windows guest on the in-house pipeline when the guest conversion is off (#1575)", async () => {
+    await startMigrationJob(job({ ...base, migrationType: "cold", sourceType: "vmware", convertGuest: false }), "t1")
+
+    expect(cold).toHaveBeenCalledWith("job-1", expect.objectContaining({ migrationType: "cold" }), "t1")
+    expect(v2v).not.toHaveBeenCalled()
+    // the guest is not even looked up: nothing would route it to virt-v2v
+    expect(h.connection.findUnique).not.toHaveBeenCalled()
+  })
+
+  it("hands the conversion off to the virt-v2v pipeline of a vCenter cold job (#1575)", async () => {
+    await startMigrationJob(job({ ...base, migrationType: "cold", sourceType: "vcenter", convertGuest: false }), "t1")
+
+    expect(v2v).toHaveBeenCalledWith("job-1", expect.objectContaining({ sourceType: "vcenter", convertGuest: false }), "t1")
   })
 
   it("keeps a Linux guest of a direct-ESXi cold job on the in-house pipeline", async () => {

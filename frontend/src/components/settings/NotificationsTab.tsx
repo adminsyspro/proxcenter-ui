@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import type { ChangeEvent, ReactNode } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
 
+import { secretRetypeText } from '@/lib/crypto/secretRetypeText'
+
 import {
   Alert,
   Box,
@@ -154,7 +156,7 @@ export default function NotificationsTab() {
       })
       setMessage({ type: 'success', text: t('notifications.savedSuccess') })
     } catch (err) {
-      setMessage({ type: 'error', text: t('notifications.saveError') + ' ' + errorText(err) })
+      setMessage({ type: 'error', text: secretRetypeText((err as { body?: unknown })?.body, t) ?? `${t('notifications.saveError')} ${errorText(err)}` })
     } finally {
       setSaving(false)
     }
@@ -308,7 +310,7 @@ return
       <Card variant='outlined' sx={{ mb: 3 }}>
         <CardContent>
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-            <Typography variant='subtitle1' fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant='subtitle1' sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
               <i className='ri-mail-send-line' style={{ color: '#7c3aed' }} />
               {t('notifications.smtpConfig')}
             </Typography>
@@ -343,13 +345,13 @@ return
                 ...s,
                 email: { ...s?.email, smtp_host: e.target.value }
               }))}
-              InputProps={{
+              slotProps={{ input: {
                 startAdornment: (
                   <InputAdornment position='start'>
                     <i className='ri-server-line' style={{ opacity: 0.5 }} />
                   </InputAdornment>
                 )
-              }}
+              } }}
             />
 
             {/* ?? and not ||: with || a committed 0 is laundered back to 587 on
@@ -388,7 +390,7 @@ return
                 ...s,
                 email: { ...s?.email, smtp_password: e.target.value }
               }))}
-              InputProps={{
+              slotProps={{ input: {
                 endAdornment: (
                   <InputAdornment position='end'>
                     <IconButton size='small' onClick={() => setShowPassword(!showPassword)}>
@@ -396,7 +398,7 @@ return
                     </IconButton>
                   </InputAdornment>
                 )
-              }}
+              } }}
             />
 
             <TextField
@@ -424,7 +426,7 @@ return
 
           {/* Options TLS */}
           <Divider sx={{ my: 2 }} />
-          <Typography variant='body2' fontWeight={600} sx={{ mb: 1.5 }}>
+          <Typography variant='body2' sx={{ fontWeight: 600, mb: 1.5 }}>
             {t('notifications.smtp.connectionSecurity')}
           </Typography>
           <Box sx={{ 
@@ -519,7 +521,7 @@ return
       {/* Section Destinataires */}
       <Card variant='outlined' sx={{ mb: 3 }}>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-group-line' style={{ color: '#3b82f6' }} />
             {t('notifications.defaultRecipients')}
           </Typography>
@@ -582,7 +584,7 @@ return
       {/* Section Types de notifications */}
       <Card variant='outlined' sx={{ mb: 3 }}>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-notification-3-line' style={{ color: '#f59e0b' }} />
             {t('notifications.title')}
           </Typography>
@@ -686,7 +688,7 @@ return
       {/* Section Filtres */}
       <Card variant='outlined' sx={{ mb: 3 }}>
         <CardContent>
-          <Typography variant='subtitle1' fontWeight={700} sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant='subtitle1' sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
             <i className='ri-filter-3-line' style={{ color: '#6366f1' }} />
             {t('notifications.filtersAndLimits')}
           </Typography>
@@ -712,9 +714,9 @@ return
               value={settings.rate_limit_per_hour ?? 100}
               onChange={limit => setSettings(s => ({ ...s, rate_limit_per_hour: limit }))}
               fallback={100}
-              InputProps={{
+              slotProps={{ input: {
                 endAdornment: <InputAdornment position='end'>emails/h</InputAdornment>
-              }}
+              } }}
               helperText={t('notifications.rateLimitHelper')}
             />
 

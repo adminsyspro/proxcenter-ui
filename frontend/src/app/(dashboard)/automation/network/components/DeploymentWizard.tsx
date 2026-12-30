@@ -155,14 +155,14 @@ export default function DeploymentWizard({ open, onClose, selectedConnection, no
         {line('ri-server-line', '#3b82f6', t('analysisNodes', { count: nodesList.length }))}
         {line('ri-shield-cross-line', '#ef4444', t('analysisFirewallOff'))}
         {nodeFirewalls === null
-          ? <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pl: 0.5 }}><CircularProgress size={18} /><Typography variant='body2' color='text.secondary'>{t('analysisNodesReading')}</Typography></Box>
+          ? <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pl: 0.5 }}><CircularProgress size={18} /><Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('analysisNodesReading')}</Typography></Box>
           : line('ri-node-tree', following.length + unknown.length > 0 ? '#f59e0b' : '#22c55e',
             following.length + unknown.length > 0 ? t('analysisNodesFollow', { count: following.length, nodes: following.join(', ') }) : t('analysisNodesOff'), 'wizard-node-firewalls')}
       </Box>
       <Alert severity='info' sx={{ mb: 2 }}>{t('analysisInfo')}</Alert>
       {following.length > 0 && <Alert severity='warning' data-testid='wizard-nodes-follow' sx={{ mb: 2 }}>{t('analysisNodesWarning', { nodes: following.join(', ') })}</Alert>}
       {unknown.length > 0 && <Alert severity='warning' sx={{ mb: 2 }}>{t('analysisNodesUnknown', { nodes: unknown.join(', ') })}</Alert>}
-      {trafficCut === null && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pl: 0.5, mb: 2 }}><CircularProgress size={18} /><Typography variant='body2' color='text.secondary'>{t('trafficReading')}</Typography></Box>}
+      {trafficCut === null && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pl: 0.5, mb: 2 }}><CircularProgress size={18} /><Typography variant='body2' sx={{ color: 'text.secondary' }}>{t('trafficReading')}</Typography></Box>}
       {cutText !== '' && <Alert severity='error' data-testid='wizard-traffic-cut' sx={{ mb: 2 }}>{t('trafficCut')} {cutText}</Alert>}
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
         <Button variant='text' onClick={handleClose}>{t('cancel')}</Button>

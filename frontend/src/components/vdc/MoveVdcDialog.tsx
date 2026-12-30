@@ -215,8 +215,8 @@ export default function MoveVdcDialog({
                 <i className="ri-cloud-line" style={{ fontSize: 18 }} />
                 <Typography variant="body2" noWrap>{t('currentVdc')}</Typography>
               </Box>
-              <Typography variant="body2" fontWeight={600} noWrap>{options.sourceVdc.name}</Typography>
-              <Typography variant="caption" color="text.secondary" noWrap sx={{ ml: 'auto' }}>
+              <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>{options.sourceVdc.name}</Typography>
+              <Typography variant="caption" noWrap sx={{ color: 'text.secondary', ml: 'auto' }}>
                 {t('guestSummary', { vcpus: options.guest.vcpus, ram: formatMb(options.guest.memoryMb), disk: formatMb(options.guest.totalDiskMb) })}
               </Typography>
             </Box>
@@ -243,7 +243,7 @@ export default function MoveVdcDialog({
 
             {target && (
               <>
-                <Typography variant="overline" color="text.secondary" sx={{ pt: 1 }}>{t('storageSection')}</Typography>
+                <Typography variant="overline" sx={{ color: 'text.secondary', pt: 1 }}>{t('storageSection')}</Typography>
                 {options.guest.storages.map((g) => {
                   const label = `${g.storage} · ${g.disks.join(', ')} · ${formatMb(g.sizeMb)}`
                   return (
@@ -278,7 +278,7 @@ export default function MoveVdcDialog({
                 })}
 
                 {options.guest.bridges.length > 0 && (
-                  <Typography variant="overline" color="text.secondary" sx={{ pt: 1 }}>{t('networkSection')}</Typography>
+                  <Typography variant="overline" sx={{ color: 'text.secondary', pt: 1 }}>{t('networkSection')}</Typography>
                 )}
                 {options.guest.bridges.map((g) => {
                   const label = `${g.bridge} · ${g.nics.join(', ')}`
@@ -343,7 +343,7 @@ export default function MoveVdcDialog({
             )}
             {submitError && <Alert severity="error" sx={{ mt: 1 }}>{submitError}</Alert>}
             {target && blockers.length === 0 && (
-              <Typography variant="caption" color="text.secondary" noWrap sx={{ pt: 1 }} title={t('afterMoveHint')}>
+              <Typography variant="caption" noWrap sx={{ color: 'text.secondary', pt: 1 }} title={t('afterMoveHint')}>
                 {t('afterMoveHint')}
               </Typography>
             )}

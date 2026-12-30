@@ -28,9 +28,9 @@ const SAFE = {
 const UNSAFE = { ...SAFE, okToStop: { ok: false, osds: [2, 5], numOkPgs: 0, numNotOkPgs: 33, message: null } }
 const FLAGGED = { ...SAFE, noout: true, okToStop: undefined }
 
-const fetchMock = vi.fn()
+const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<unknown>>()
 const json = (data: unknown, status = 200) => ({ ok: status < 400, status, json: async () => data })
-const calls = () => fetchMock.mock.calls.map(([url, init]: [string, RequestInit | undefined]) => `${init?.method || 'GET'} ${url}${init?.body ? ` ${init.body}` : ''}`)
+const calls = () => fetchMock.mock.calls.map(([url, init]) => `${init?.method || 'GET'} ${url}${init?.body ? ` ${init.body}` : ''}`)
 
 beforeEach(() => {
   fetchMock.mockReset()

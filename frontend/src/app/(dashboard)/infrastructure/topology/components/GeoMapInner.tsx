@@ -216,7 +216,7 @@ export default function GeoMapInner({ connections, onSelectCluster }: GeoMapInne
     return (
       <Box sx={{ width: '100%', minHeight: 400, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 1, opacity: 0.6 }}>
         <i className="ri-map-2-line" style={{ fontSize: 32 }} />
-        <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', px: 2 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', textAlign: 'center', px: 2 }}>
           {MAP_UNAVAILABLE_OFFLINE}
         </Typography>
       </Box>

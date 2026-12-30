@@ -96,7 +96,7 @@ export default function EnterpriseGuard({
             sx={{ mb: 2, fontWeight: 700 }}
           />
 
-          <Typography variant='h5' fontWeight={700} sx={{ mb: 1 }}>
+          <Typography variant='h5' sx={{ fontWeight: 700, mb: 1 }}>
             {t('license.featureRestricted')}
           </Typography>
 

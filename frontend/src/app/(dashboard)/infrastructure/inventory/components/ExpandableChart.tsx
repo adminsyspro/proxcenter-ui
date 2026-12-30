@@ -20,7 +20,7 @@ export default function ExpandableChart({ title, height = 160, children, header,
     <>
       <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
-          {header || <Typography variant="caption" fontWeight={600}>{title}</Typography>}
+          {header || <Typography variant="caption" sx={{ fontWeight: 600 }}>{title}</Typography>}
           <IconButton size="small" onClick={() => setExpanded(true)} sx={{ opacity: 0.4, p: 0.25, '&:hover': { opacity: 1 }, flexShrink: 0 }}>
             <i className="ri-expand-diagonal-line" style={{ fontSize: 14 }} />
           </IconButton>
@@ -54,7 +54,7 @@ export default function ExpandableChart({ title, height = 160, children, header,
             }}
           >
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-              <Typography fontWeight={600}>{title}</Typography>
+              <Typography sx={{ fontWeight: 600 }}>{title}</Typography>
               <IconButton size="small" onClick={() => setExpanded(false)}>
                 <i className="ri-close-line" style={{ fontSize: 18 }} />
               </IconButton>

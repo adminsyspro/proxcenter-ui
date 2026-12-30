@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 
+import { REPLICATION_JOB_UPDATE } from "@/lib/orchestrator/bodyShapes"
 import { getOrchestratorClient, parseOrchestratorError } from "@/lib/orchestrator/client"
+import { readKnownFields } from "@/lib/orchestrator/requestBody"
 import { replicationErrorResponse } from "@/lib/orchestrator/replicationError"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -58,7 +60,9 @@ async function handlePut(request: NextRequest, { params }: { params: Promise<{ i
       return NextResponse.json({ error: "Not found" }, { status: 404 })
     }
 
-    const body = await request.json()
+    const read = readKnownFields(await request.json(), REPLICATION_JOB_UPDATE)
+    if ('response' in read) return read.response
+    const { body } = read
     const client = getOrchestratorClient()
     const response = await client.updateReplicationJob(id, body)
 

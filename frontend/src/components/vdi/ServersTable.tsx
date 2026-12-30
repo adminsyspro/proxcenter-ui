@@ -34,10 +34,10 @@ function serverNotes(t: ReturnType<typeof useTranslations<'vdi'>>, d: VdiDesktop
   const { info } = d.server
   const silent = silentFor(d)
   const trial = licensed ? null : info?.trialDays ?? null
-  const setting = (name: string) => (t.has(`servers.settings.${name}` as any) ? t(`servers.settings.${name}` as any) : name)
+  const setting = (name: string) => (t.has(`servers.settings.${name}`) ? t(`servers.settings.${name}`) : name)
 
   const notes: Array<CellNote | false> = [
-    silent !== null && { text: t('servers.silentSince', { ago: formatDuration(silent) }), help: vdiRemedyText(t as any, 'server_silent', 'server') },
+    silent !== null && { text: t('servers.silentSince', { ago: formatDuration(silent) }), help: vdiRemedyText(t, 'server_silent', 'server') },
     info?.roleInService === false && { text: t('servers.roleGone') },
     trial !== null && trial <= APPS_LIMITS.trialWarningDays && { text: t('servers.trial', { count: trial }) },
     !!info && info.overridden.length > 0 && { text: t('servers.overridden', { names: info.overridden.map(setting).join(', ') }) },
@@ -87,7 +87,7 @@ export default function ServersTable({ pool, servers, onMaintenance, onRemove, o
       <>
         {ready && <RowButton label={t('servers.people')} name={t('servers.peopleOf', { name })} icon='ri-group-line' onClick={open('people')} />}
         {ready && (maintenance
-          ? <RowButton label={t('servers.maintenanceOff')} name={t('servers.maintenanceOffOf', { name })} icon='ri-play-circle-line' blocked={!!d.server?.updating && vdiErrorText(t as any, 'server_updating', 'server')} busy={busy} onClick={() => void switchMaintenance(d, false)} />
+          ? <RowButton label={t('servers.maintenanceOff')} name={t('servers.maintenanceOffOf', { name })} icon='ri-play-circle-line' blocked={!!d.server?.updating && vdiErrorText(t, 'server_updating', 'server')} busy={busy} onClick={() => void switchMaintenance(d, false)} />
           : <RowButton label={t('servers.maintenanceOn')} name={t('servers.maintenanceOnOf', { name })} icon='ri-tools-line' busy={busy} onClick={() => void switchMaintenance(d, true)} />)}
         {(ready || d.state === 'error' || waitsForBoot(d)) && (
           <>

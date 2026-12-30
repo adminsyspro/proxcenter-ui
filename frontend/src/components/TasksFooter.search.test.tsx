@@ -8,7 +8,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import TasksFooter from './TasksFooter'
 
-const { permissions } = vi.hoisted(() => ({ permissions: new Set<string>() }))
+const { permissions, vdcTenant } = vi.hoisted(() => ({ permissions: new Set<string>(), vdcTenant: { value: false } }))
+
+vi.mock('@/hooks/useIsVdcTenant', () => ({ useIsVdcTenant: () => vdcTenant.value }))
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
@@ -41,7 +43,7 @@ vi.mock('@mui/x-data-grid', () => ({
     const duration = columns.find((c: any) => c.field === 'durationSec')
 
     return (
-      <ul data-testid='datagrid'>
+      <ul data-testid='datagrid' data-fields={columns.map((c: any) => c.field).join(',')}>
         {rows.map((r: any) => (
           <li key={r.id}>
             {r.description}
@@ -58,6 +60,7 @@ vi.mock('@/components/tasks/JobDetailDialog', () => ({ default: () => null }))
 afterEach(() => {
   cleanup()
   permissions.clear()
+  vdcTenant.value = false
   window.localStorage.clear()
 })
 
@@ -107,5 +110,30 @@ describe('TasksFooter search (#1225)', () => {
     permissions.add('events.view')
     render(<TasksFooter defaultExpanded />)
     expect(screen.getByLabelText('tasks.openArchive').getAttribute('href')).toBe('/operations/events?view=archive')
+  })
+})
+
+describe('TasksFooter for a vDC tenant: it neither chooses nor reads its hosts', () => {
+  const fields = () => screen.getByTestId('datagrid').dataset.fields?.split(',') ?? []
+
+  it('has no host column, and the search does not answer to a host name', () => {
+    vdcTenant.value = true
+    render(<TasksFooter defaultExpanded />)
+
+    expect(fields()).not.toContain('node')
+    expect(fields()).toContain('entity')
+
+    fireEvent.change(screen.getByLabelText('tasks.search'), { target: { value: 'pve1' } })
+    expect(gridText()).not.toContain('VM Migrate')
+  })
+
+  it('keeps the host column and the search on it for the provider', () => {
+    render(<TasksFooter defaultExpanded />)
+
+    expect(fields()).toContain('node')
+
+    fireEvent.change(screen.getByLabelText('tasks.search'), { target: { value: 'pve1' } })
+    expect(gridText()).toContain('VM Migrate')
+    expect(gridText()).not.toContain('Backup')
   })
 })

@@ -50,7 +50,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ sessionId: str
     if (Boolean(domain) === Boolean(windowsPasswordEnc)) throw new Error('the account of the desktop is not of the kind of its pool')
     account = domain
       ? { kind: 'domain', username, domain: domain.dnsName, netbios: domain.netbiosName }
-      : { kind: 'managed', username, password: decryptSecret(windowsPasswordEnc) }
+      : { kind: 'managed', username, password: decryptSecret(windowsPasswordEnc ?? '') }
   } catch (e: unknown) {
     logVdiFailure(`${desktopSystem(desktop.machineSid) === 'linux' ? 'Linux' : 'Windows'} account of desktop ${desktop.id} (VMID ${desktop.vmid}) unreadable`, e)
     return brokerError('windows_account_failed', 502)

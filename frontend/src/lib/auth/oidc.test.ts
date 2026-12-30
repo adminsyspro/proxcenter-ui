@@ -6,6 +6,8 @@ import { normalizeGroupGrantMapping } from './groupMapping'
 
 function makeConfig(mapping: Record<string, string>, defaultRole = 'role_default'): OidcConfig {
   return {
+    id: 'default',
+    tenantId: 'default',
     enabled: true,
     providerName: 'SSO',
     issuerUrl: 'https://idp.example.com',
@@ -25,6 +27,15 @@ function makeConfig(mapping: Record<string, string>, defaultRole = 'role_default
     groupMappingStrategy: 'first_match',
     showLocalLogin: true,
     forceSsoRedirect: false,
+    requireVerifiedEmail: false,
+    idpVerifiesEmail: false,
+    requireGroup: false,
+    proxyUrl: null,
+    proxyUsername: null,
+    proxyPassword: null,
+    proxyBypass: null,
+    allowedDomains: [],
+    strictUrls: false,
   }
 }
 

@@ -326,7 +326,7 @@ export default function VdiAdmin() {
               onAdd={async body => {
                 const r = await vdiSend(`/api/v1/vdi/pools/${p.id}/entitlements`, 'POST', body, SERVER_LIMIT_MS)
                 await entitlements.mutate()
-                return r.ok === false ? vdiErrorText(t as any, r.code) : null
+                return r.ok === false ? vdiErrorText(t, r.code) : null
               }}
               onRemove={async e => {
                 report(await vdiSend(`/api/v1/vdi/pools/${p.id}/entitlements?id=${encodeURIComponent(e.id)}`, 'DELETE'))

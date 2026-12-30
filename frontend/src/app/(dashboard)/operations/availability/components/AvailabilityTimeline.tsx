@@ -30,7 +30,7 @@ export default function AvailabilityTimeline({ rows, to, live = true }: Readonly
         {STATES.map(state => (
           <Box key={state} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
             <Box sx={dotSx(state)} />
-            <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{t(`states.${state}`)}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t(`states.${state}`)}</Typography>
           </Box>
         ))}
       </Box>

@@ -112,7 +112,7 @@ export default function VdcUsageHistorySettings() {
       <CardContent>
         <Box sx={{ mb: 2 }}>
           <Typography variant="h6">{t('title')}</Typography>
-          <Typography variant="body2" color="text.secondary">{t('subtitle')}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('subtitle')}</Typography>
         </Box>
 
         {error && (
@@ -161,7 +161,7 @@ export default function VdcUsageHistorySettings() {
               slotProps={{ htmlInput: { min: 1, max: 3650, step: 1 } }}
             />
             {status && (
-              <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: 'wrap', rowGap: 1 }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
                 <Chip
                   size="small"
                   variant="outlined"
@@ -169,7 +169,7 @@ export default function VdcUsageHistorySettings() {
                   icon={<i className={status.samplerActive ? 'ri-play-circle-line' : 'ri-pause-circle-line'} />}
                   label={status.samplerActive ? t('samplerActive') : t('samplerIdle')}
                 />
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {t('storedSamples', { count: status.samples })}
                   {' · '}
                   {status.lastSampledAt

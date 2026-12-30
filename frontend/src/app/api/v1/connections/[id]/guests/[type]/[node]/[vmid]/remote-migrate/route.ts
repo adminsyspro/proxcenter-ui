@@ -8,8 +8,11 @@ import { getTenantInfrastructureScope, canMigrateConnections } from "@/lib/tenan
 import { watchMigrationAndCleanup } from "@/lib/migration/cross-cluster-watcher"
 import { failMove, finalizeMove, heartbeatMove } from "@/lib/vdc/move/runner"
 import { recordProviderMigrationAsMove } from "@/lib/vdc/move/service"
+import { holdGuestNics } from "@/lib/vdc/nicHold"
 import { assertVmid, assertNodeName } from "@/lib/ssh/validate"
 import { buildRemoteMigrateEndpoint } from "@/lib/migration/remoteMigrateEndpoint"
+import { sshReady } from "@/lib/migration/sharedHandover/server"
+import { findVdcByPool } from "@/lib/vdc/move/context"
 
 import { captureReplicationJobs, type CcmRestorePlan } from '@/lib/migration/ccm-prereqs'
 import { checkMigrationTunnel, tunnelTooOldMessage } from "@/lib/migration/tunnelVersion"
@@ -59,20 +62,34 @@ function parseRestoreRequest(value: unknown): RestoreRequest | undefined {
   return { ...value, restoreHa: value.restoreHa === true, restoreReplication: value.restoreReplication === true } as RestoreRequest
 }
 
+/** The connections a restore plan may write to: the source on a failure, the target on a success. */
+function restoreWrites(restore: RestoreRequest | undefined, source: string, target: string): string[] {
+  if (!restore) return []
+  const { capture } = restore
+  const onSource = restore.rollbackOnFailure !== false && (!!capture.ha || capture.replication.length > 0)
+  const onTarget = (restore.restoreHa && !!capture.ha) || (restore.restoreReplication && !!restore.replicationTarget)
+
+  return [...(onSource ? [source] : []), ...(onTarget ? [target] : [])]
+}
+
 /**
  * POST /api/v1/connections/{id}/guests/{type}/{node}/{vmid}/remote-migrate
  *
- * Lance une migration cross-cluster (remote_migrate) d'une VM vers un autre cluster Proxmox.
- * Utilise l'API Proxmox: POST /nodes/{node}/qemu/{vmid}/remote_migrate
- * 
+ * Lance une migration cross-cluster (remote_migrate) d'une VM ou d'un conteneur
+ * vers un autre cluster Proxmox : POST /nodes/{node}/{qemu|lxc}/{vmid}/remote_migrate.
+ * Un conteneur ne migre pas à chaud : en marche, il est arrêté, copié puis
+ * redémarré sur la cible (`restart=1`).
+ *
  * Body params:
  * - targetConnectionId: string - ID de la connexion cible dans ProxCenter
  * - targetNode: string - Nom du nœud cible sur le cluster distant
  * - targetVmid?: number - VMID sur le cluster cible (optionnel, garde le même par défaut)
  * - targetStorage: string - Stockage cible sur le cluster distant
  * - targetBridge: string - Bridge réseau cible sur le cluster distant
- * - online?: boolean - Migration live si true (défaut: true si VM running)
- * - delete?: boolean - Supprimer la VM source après migration réussie (défaut: false)
+ * - online?: boolean - VM : migration live ; conteneur : migration avec redémarrage (défaut: true)
+ * - delete?: boolean - Supprimer la source après migration réussie (défaut: false). Avec SSH
+ *   sur la connexion source, le watcher la déverrouille puis la supprime avec purge ; sans
+ *   SSH, la tâche Proxmox la supprime (`delete=1`) et le watcher retire ce qu'elle laisse.
  * - bwlimit?: number - Limite de bande passante en KiB/s (optionnel)
  */
 async function handler(
@@ -82,16 +99,13 @@ async function handler(
   try {
     const { id, type, node, vmid } = await ctx.params
 
-    // Vérifier que c'est bien une VM QEMU (remote_migrate n'est pas supporté pour LXC actuellement)
-    if (type !== 'qemu') {
-      return NextResponse.json(
-        { error: "Cross-cluster migration is currently only supported for QEMU VMs, not LXC containers" },
-        { status: 400 }
-      )
+    if (type !== 'qemu' && type !== 'lxc') {
+      return NextResponse.json({ error: "Unsupported guest type" }, { status: 400 })
     }
+    const kind: 'qemu' | 'lxc' = type
 
     // Constrain the node name and VMID before either can reach a shell command
-    // on the node: the fire-and-forget cleanup watcher runs `qm unlock ${vmid}`
+    // on the node: the fire-and-forget cleanup watcher runs `qm/pct unlock ${vmid}`
     // over SSH, and getNodeIp() may fall back to the raw node name as the SSH
     // host. Both are re-derived here so no attacker-controlled characters flow
     // through (command injection / log injection in the SSH layer).
@@ -156,6 +170,19 @@ async function handler(
         { status: 403 },
       )
     }
+    // Deleting the source destroys a guest: the caller needs vm.delete on it,
+    // as for a plain DELETE, and not only vm.migrate.
+    if (deleteSource) {
+      const deleteDenied = await checkPermission(PERMISSIONS.VM_DELETE, "vm", resourceId)
+      if (deleteDenied) return deleteDenied
+    }
+    // The restore plan writes HA resources and replication jobs, cluster
+    // objects: node.manage on each cluster written to, as in ./prepare and the
+    // HA and replication routes.
+    for (const connectionId of restoreWrites(restore, id, targetConnectionId)) {
+      const manageDenied = await checkPermission(PERMISSIONS.NODE_MANAGE, "connection", connectionId)
+      if (manageDenied) return manageDenied
+    }
     if (!targetNode) {
       return NextResponse.json({ error: "targetNode is required" }, { status: 400 })
     }
@@ -212,7 +239,7 @@ async function handler(
 
     // A Proxmox VE 9.3 source refuses an older target inside the task: said
     // here, before PVE locks the guest and opens the tunnel.
-    const tunnel = await checkMigrationTunnel('qemu', { conn: sourceConn, node: safeNode }, { conn: targetConn, node: safeTargetNode })
+    const tunnel = await checkMigrationTunnel(kind, { conn: sourceConn, node: safeNode }, { conn: targetConn, node: safeTargetNode })
     if (tunnel) {
       return NextResponse.json(
         { error: tunnelTooOldMessage(tunnel), code: 'TARGET_TUNNEL_TOO_OLD', context: tunnel },
@@ -233,6 +260,27 @@ async function handler(
     const targetHost = endpoint.host
     const targetEndpoint = endpoint.endpoint
 
+    // The pool the guest is in, read now: PVE no longer lists it once the
+    // guest is gone. A container of a vDC is refused: only VMs join the
+    // tenant's vDC on the target (#1335), and a container would land outside it.
+    const sourceResources = await pveFetch<any[]>(sourceConn, '/cluster/resources?type=vm').catch(() => [])
+    const sourceEntry = (Array.isArray(sourceResources) ? sourceResources : []).find((r: any) => String(r?.vmid) === safeVmid)
+    const sourcePool = sourceEntry?.pool ? String(sourceEntry.pool) : null
+    if (kind === 'lxc' && sourcePool && await findVdcByPool(id, sourcePool)) {
+      return NextResponse.json(
+        { error: 'A container of a vDC cannot move to another cluster yet: only virtual machines join the vDC on the target', code: 'CONTAINER_IN_VDC' },
+        { status: 409 },
+      )
+    }
+
+    // Source deletion: over SSH (unlock, then DELETE with purge) when the
+    // source connection has it, by the migration task itself otherwise. The
+    // watcher then removes what the task leaves behind.
+    const nativeDelete = !!deleteSource && !(await sshReady(id))
+    // Who deletes the source, for the audit and the answer: null when it stays.
+    let deletedBy: 'ssh' | 'task' | null = null
+    if (deleteSource) deletedBy = nativeDelete ? 'task' : 'ssh'
+
     // Construire les paramètres de migration
     const migrateParams: Record<string, string> = {
       'target-endpoint': targetEndpoint,
@@ -245,15 +293,16 @@ async function handler(
       migrateParams['target-vmid'] = String(targetVmid)
     }
     
-    // Migration online/offline
+    // A VM moves live; a running container is stopped, copied and started
+    // on the target. PVE refuses `online` for a container.
     if (online) {
-      migrateParams['online'] = '1'
+      migrateParams[kind === 'lxc' ? 'restart' : 'online'] = '1'
     }
-    
-    // Note: Proxmox remote_migrate does NOT support the 'delete' parameter.
-    // Source VM deletion is handled by our task completion handler instead
-    // (see /api/v1/tasks/[connectionId]/[node]/[upid]/route.ts).
-    
+
+    if (nativeDelete) {
+      migrateParams['delete'] = '1'
+    }
+
     // Limite de bande passante
     if (bwlimit !== undefined && bwlimit !== null && bwlimit !== '') {
       migrateParams['bwlimit'] = String(bwlimit)
@@ -262,7 +311,7 @@ async function handler(
     // Appeler l'API Proxmox pour la migration cross-cluster
     const result = await pveFetch<string>(
       sourceConn,
-      `/nodes/${encodeURIComponent(node)}/qemu/${encodeURIComponent(vmid)}/remote_migrate`,
+      `/nodes/${encodeURIComponent(safeNode)}/${kind}/${encodeURIComponent(safeVmid)}/remote_migrate`,
       {
         method: 'POST',
         body: new URLSearchParams(
@@ -282,7 +331,7 @@ async function handler(
       category: 'vms',
       resourceType: type,
       resourceId: vmid,
-      details: { sourceNode: node, targetNode: safeTargetNode, targetCluster: targetConn.name, connectionId: id, online, restore: !!restore },
+      details: { sourceNode: node, targetNode: safeTargetNode, targetCluster: targetConn.name, connectionId: id, online, restore: !!restore, deleteSource: !!deleteSource, deletedBy },
     })
 
     // Fire-and-forget server-side watcher. Guarantees post-migration cleanup
@@ -296,7 +345,8 @@ async function handler(
         : safeVmid
       // #1335: a guest of a vDC joins the tenant's vDC on the target cluster
       // (pool, storage-policy caps, IPAM) instead of landing outside any vDC.
-      vdcLink = await recordProviderMigrationAsMove({
+      // Containers of a vDC were refused above.
+      vdcLink = kind === 'lxc' ? null : await recordProviderMigrationAsMove({
         sourceConnectionId: id,
         sourceNode: safeNode,
         vmid: Number(safeVmid),
@@ -313,6 +363,8 @@ async function handler(
         return null
       })
       const linkedMoveId = vdcLink?.moveId
+      // Auto-HA must not start the guest before it is limited to its vDC.
+      const endHold = linkedMoveId ? holdGuestNics(targetConnectionId, resolvedTargetVmid) : null
       let lastBeat = 0
 
       void watchMigrationAndCleanup({
@@ -328,6 +380,8 @@ async function handler(
         targetNode: safeTargetNode,
         targetVmid: resolvedTargetVmid,
         restore: restore && typeof restore === 'object' ? restore : undefined,
+        nativeDelete,
+        sourcePool,
         onPoll: linkedMoveId
           ? async () => {
               if (Date.now() - lastBeat < 30_000) return
@@ -337,9 +391,14 @@ async function handler(
           : undefined,
       }).then(async (outcome) => {
         if (!linkedMoveId) return
-        if (outcome.outcome === 'completed') await finalizeMove(linkedMoveId, !!deleteSource && outcome.sourceLeft)
-        else await failMove(linkedMoveId, 'The cross-cluster migration did not complete; the VM stays in its source vDC')
+        if (outcome.outcome === 'completed') {
+          endHold?.(await finalizeMove(linkedMoveId, !!deleteSource && outcome.sourceLeft))
+          return
+        }
+        endHold?.(outcome.outcome === 'timeout' ? 'the copy did not finish in time' : undefined)
+        await failMove(linkedMoveId, 'The cross-cluster migration did not complete; the VM stays in its source vDC')
       }).catch(err => {
+        endHold?.('the migration is no longer followed')
         console.warn('[remote-migrate] background watcher failed:', String(err?.message || err).replace(/[\r\n]/g, ''))
       })
     }
@@ -347,7 +406,7 @@ async function handler(
     return NextResponse.json({
       success: true,
       data: result, // UPID de la tâche
-      message: `Cross-cluster migration of VM ${vmid} to ${safeTargetNode}@${targetHost} started`,
+      message: `Cross-cluster migration of ${kind === 'lxc' ? 'container' : 'VM'} ${vmid} to ${safeTargetNode}@${targetHost} started`,
       details: {
         sourceCluster: sourceConn.name,
         targetCluster: targetConn.name,
@@ -356,6 +415,7 @@ async function handler(
         targetBridge,
         online,
         deleteSource,
+        deletedBy,
         targetVdc: vdcLink ? { moveId: vdcLink.moveId, name: vdcLink.targetVdcName } : null,
       }
     })

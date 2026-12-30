@@ -17,6 +17,20 @@ type PveConn = { baseUrl: string; apiToken: string; insecureDev: boolean; id: st
 export const MOVE_DISK_TIMEOUT_MS = 24 * 60 * 60 * 1000
 
 /**
+ * Waits between two tries of a move the storage lock refused. PVE takes that
+ * lock to allocate a volume and gives up after 10 s, which any other
+ * allocation, removal or clone on the same storage can outlast: several
+ * cutovers at once are enough. The VM already runs by then, so waiting about
+ * three minutes costs nothing, where giving up left the disks raw for good.
+ */
+const LOCK_RETRY_DELAYS_MS = [10_000, 20_000, 40_000, 60_000, 60_000] as const
+
+/** PVE could not get a storage lock in time: shared storages word it the first way, the others the second. */
+export function isStorageLockTimeout(message: string): boolean {
+  return /got lock request timeout/i.test(message) || /can't lock file .{1,300} - got timeout/i.test(message)
+}
+
+/**
  * Does this storage allocate qcow2 volumes by default?
  *
  * That is exactly one storage class today: PVE 9 LVM with
@@ -112,6 +126,8 @@ export interface ConvertDisksToQcow2Args {
   setPhase: (progress: number) => Promise<void> | void
   /** Override for tests; defaults to MOVE_DISK_TIMEOUT_MS. */
   moveTimeoutMs?: number
+  /** Override for tests; defaults to LOCK_RETRY_DELAYS_MS. */
+  lockRetryDelaysMs?: readonly number[]
 }
 
 /**
@@ -143,6 +159,40 @@ export async function convertDisksToQcow2(args: ConvertDisksToQcow2Args): Promis
     } catch {
       // Even a failing job-log write must not surface: swallowing it here is
       // what keeps the "cannot fail the migration" contract absolute.
+    }
+  }
+}
+
+/** One `move_disk` of a disk on its own storage, tried again while another operation holds the storage lock. */
+async function moveToQcow2(args: ConvertDisksToQcow2Args, disk: MigratedDataDisk & { storage: string }): Promise<void> {
+  const { conn, node, vmid, log } = args
+  const vmPath = `/nodes/${encodeURIComponent(node)}/qemu/${vmid}`
+  const delays = args.lockRetryDelaysMs ?? LOCK_RETRY_DELAYS_MS
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const upid = await pveFetch<string>(
+        conn, `${vmPath}/move_disk`,
+        {
+          method: "POST",
+          body: new URLSearchParams({ disk: disk.slot, storage: disk.storage, format: "qcow2", delete: "1" }),
+        },
+      )
+      if (!upid) throw new Error("move_disk returned no task id")
+      await waitForPveTask(conn, node, String(upid), args.moveTimeoutMs ?? MOVE_DISK_TIMEOUT_MS)
+      return
+    } catch (e: any) {
+      if (attempt >= delays.length || !isStorageLockTimeout(String(e?.message || e))) throw e
+      await log(
+        `Disk ${disk.slot}: storage "${disk.storage}" is locked by another operation, ` +
+        `trying again in ${Math.round(delays[attempt] / 1000)}s (try ${attempt + 1} of ${delays.length})`,
+      )
+      await new Promise(r => setTimeout(r, delays[attempt]))
+      // The lock is also taken to remove the raw volume, once the copy is
+      // attached: a slot that changed volume is converted, not to be moved again.
+      const conf = await pveFetch<Record<string, unknown>>(conn, `${vmPath}/config`)
+      const entry = conf?.[disk.slot]
+      const current = typeof entry === "string" ? entry.split(",")[0] : ""
+      if (current && current !== disk.volumeId) return
     }
   }
 }
@@ -218,17 +268,9 @@ async function runConversion(args: ConvertDisksToQcow2Args): Promise<void> {
   for (let i = 0; i < disks.length; i++) {
     const disk = disks[i]
     try {
-      const upid = await pveFetch<string>(
-        conn, `/nodes/${encodeURIComponent(node)}/qemu/${vmid}/move_disk`,
-        {
-          method: "POST",
-          body: new URLSearchParams({ disk: disk.slot, storage: disk.storage, format: "qcow2", delete: "1" }),
-        },
-      )
-      if (!upid) throw new Error("move_disk returned no task id")
-      await waitForPveTask(conn, node, String(upid), args.moveTimeoutMs ?? MOVE_DISK_TIMEOUT_MS)
+      await moveToQcow2(args, disk)
     } catch (e: any) {
-      // One refusal (feature/space/lock) very likely applies to the remaining
+      // One refusal (feature/space, or a lock still held after the retries) very likely applies to the remaining
       // disks too — do not hammer the storage for hours per disk. Re-throwing
       // hands the whole batch to the outer never-fails handler.
       throw new Error(`disk ${disk.slot} (${disk.volumeId}): ${e?.message || e}`)

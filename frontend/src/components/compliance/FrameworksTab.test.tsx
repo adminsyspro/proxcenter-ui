@@ -19,7 +19,7 @@ vi.mock('@/contexts/ToastContext', () => ({
 }))
 
 vi.mock('@/lib/compliance/frameworks', () => ({
-  getFramework: (id: string) => ({
+  findFramework: (id: string) => ({
     id,
     name: 'Test FW',
     version: 'Rev 5',
@@ -28,6 +28,13 @@ vi.mock('@/lib/compliance/frameworks', () => ({
     sourceUrl: 'https://example.com/framework',
   }),
 }))
+
+const license = vi.hoisted(() => ({ kubernetes: false }))
+vi.mock('@/contexts/LicenseContext', () => ({
+  Features: { KUBERNETES: 'kubernetes' },
+  useLicense: () => ({ hasFeature: () => license.kubernetes }),
+}))
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(license.kubernetes ? 'cluster=k8s-1' : '') }))
 
 vi.mock('@/hooks/useConnections', () => ({
   usePVEConnections: () => ({
@@ -261,5 +268,37 @@ describe('FrameworksTab report download (background job)', () => {
 
     expect(await screen.findByText('reportFailed')).toBeInTheDocument()
     expect(addTaskMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('FrameworksTab for a Kubernetes cluster', () => {
+  const fetchMock = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    license.kubernetes = true
+    vi.mocked(useFrameworkAssessmentsModule.useFrameworkAssessments).mockReturnValue({ ...TWO_NODES_RETURN, nodes: [] })
+    fetchMock.mockImplementation(async (url: string) => url === '/api/v1/compliance/kubernetes'
+      ? new Response(JSON.stringify({ clusters: [{ id: 'k8s-1', name: 'lab-k3s' }] }), { status: 200 })
+      : new Response(JSON.stringify({ data: { id: 'job-2', status: 'running' } }), { status: 202 }))
+    vi.stubGlobal('fetch', fetchMock)
+  })
+
+  afterEach(() => {
+    license.kubernetes = false
+    vi.unstubAllGlobals()
+  })
+
+  it('opens on the linked cluster, reads its frameworks and asks its report by cluster', async () => {
+    render(<FrameworksTab />)
+    await waitFor(() => expect(useFrameworkAssessmentsModule.useFrameworkAssessments).toHaveBeenLastCalledWith('k8s-1', 'k8s'), { timeout: 5000 })
+    // The Autocomplete fills its input in an effect, one render after the hook sees the cluster.
+    expect(await screen.findByDisplayValue('lab-k3s', {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(screen.queryByText('perNodeTitle')).toBeNull()
+    fireEvent.click(screen.getAllByRole('button', { name: /downloadReport/ })[0])
+    await waitFor(() => expect(addTaskMock).toHaveBeenCalledTimes(1), { timeout: 5000 })
+    const post = fetchMock.mock.calls.find(([u]) => u === '/api/v1/compliance/report-jobs')!
+    expect(JSON.parse(post[1].body)).toEqual({ frameworkId: 'nist-800-171-r3', clusterId: 'k8s-1' })
+    expect(addTaskMock.mock.calls[0][0]).toMatchObject({ detail: 'lab-k3s' })
   })
 })

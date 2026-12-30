@@ -8,6 +8,10 @@ import { Box, Tooltip } from '@mui/material'
 
 import ImagePreviewDialog from '@/components/ui/ImagePreviewDialog'
 
+import type { GuestType } from '@/lib/orchestrator/site-recovery.types'
+
+import { guestDisplayName } from './guestKind'
+
 export interface ScreenshotMeta {
   vm_id: number
   target_vmid: number
@@ -52,17 +56,19 @@ export function ScreenshotPreviewDialog({ executionId, shot, label, onClose }: {
 }
 
 /** Thumbnails row for one execution's boot screenshots (test failovers). */
-export default function ExecutionScreenshots({ executionId, vmNameMap }: {
+export default function ExecutionScreenshots({ executionId, vmNameMap, guestTypes }: Readonly<{
   executionId: string
   vmNameMap?: Record<number, string>
-}) {
+  /** vmid -> guest kind, so a nameless container reads as CT. */
+  guestTypes?: Record<number, GuestType>
+}>) {
   const t = useTranslations()
   const shots = useExecutionScreenshots(executionId)
   const [preview, setPreview] = useState<ScreenshotMeta | null>(null)
 
   if (shots.length === 0) return null
 
-  const label = (s: ScreenshotMeta) => vmNameMap?.[s.vm_id] || `VM ${s.vm_id}`
+  const label = (s: ScreenshotMeta) => guestDisplayName(vmNameMap?.[s.vm_id], guestTypes?.[s.vm_id], s.vm_id)
 
   return (
     <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 0.75 }}>

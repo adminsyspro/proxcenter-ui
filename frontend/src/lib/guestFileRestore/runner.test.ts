@@ -20,11 +20,12 @@ vi.mock('./writers/ssh', () => ({
   classifySshError: (err: unknown) => ({ errorClass: /ECONNREFUSED|EHOSTUNREACH/.test(String(err)) ? 'unreachable' : /auth/i.test(String(err)) ? 'auth_failed' : 'error', message: '' }),
 }))
 
-import { buildTarZst, readAll, streamOf } from './fixtures.test-helpers'
+import { buildTarZst, readAll, streamOf, trapUnheardErrors } from './fixtures.test-helpers'
 import { resetRegistry } from './registry'
 import { _impl, cancelGuestFileRestoreJob, runGuestFileRestoreJob, type RunContext } from './runner'
 import { SshWriter } from './writers/ssh'
 import { DEFAULT_GUEST_FILE_RESTORE_SETTINGS } from './settings'
+import { stallWatchdog } from './stream'
 import { _impl as spoolImpl } from './spool'
 import type { GuestOs, GuestRestoreItem } from './types'
 import type { SourceTreeEntry } from './walk'
@@ -310,6 +311,19 @@ describe('runGuestFileRestoreJob', () => {
     expect(auditMock.mock.calls[0][0]).toMatchObject({ status: 'warning' })
   })
 
+  it('does not count the bytes of a file whose write failed half way', async () => {
+    const write = writer.writeFile.bind(writer)
+    writer.writeFile = async (path, body, meta, onBytes, signal) => {
+      if (path !== '/etc/b') return write(path, body, meta, onBytes, signal)
+      for await (const c of body) onBytes(c.length)
+      throw new Error('EIO')
+    }
+    const dir = await buildTarZst([{ name: 'etc/a', content: 'aa' }, { name: 'etc/b', content: 'bbbbbbbb' }, { name: 'etc/c', content: 'ccc' }])
+    serve({ '/root.pxar.didx/etc': dir })
+    await runGuestFileRestoreJob('job-half', context({ items: [{ path: '/root.pxar.didx/etc', directory: true }] }))
+    expect(lastUpdate()).toMatchObject({ status: 'completed_with_errors', filesDone: 2, filesFailed: 1, bytesDone: BigInt(5) })
+  })
+
   it('fails the job on a fatal writer error and records the message', async () => {
     writer.failOn = () => new GuestWriterError('Agent transfer limit reached: use the SSH method', true)
     serve({ '/root.pxar.didx/etc/hosts': Buffer.from('x') })
@@ -354,6 +368,48 @@ describe('runGuestFileRestoreJob', () => {
     expect(writer.files.size).toBe(0)
     expect(lastUpdate()).toMatchObject({ status: 'cancelled', error: null })
     expect(cancelGuestFileRestoreJob('job10')).toBe(false)
+  })
+
+  /**
+   * A download as openSourceStream hands it over (socket piped into the stall
+   * watchdog), its first bytes arrived and the rest still on the wire.
+   */
+  function pendingDownload(): { body: Readable; unheard: Error[] } {
+    const raw = new PassThrough()
+    const body = stallWatchdog(60_000)
+    raw.on('error', err => body.destroy(err))
+    raw.pipe(body)
+    body.on('close', () => { if (!raw.readableEnded) raw.destroy() })
+    raw.write(Buffer.alloc(4096, 1))
+    return { body, unheard: trapUnheardErrors(body) }
+  }
+
+  // CI, 2026-12-10: a cancel that lands before the writer reads a file's
+  // download destroyed it with an error nobody listened to (uncaught JobCancelled).
+  it('leaves no unheard stream error when a cancel lands before the writer reads a file (SSH)', async () => {
+    const download = pendingDownload()
+    _impl.openSourceStream = async () => ({ body: download.body, tar: false })
+    writer.onWrite = async () => { cancelGuestFileRestoreJob('job-early-ssh') }
+    await runGuestFileRestoreJob('job-early-ssh', context({ items: [{ path: '/root.pxar.didx/etc/a', directory: false, size: 10_000 }] }))
+    await new Promise(r => setTimeout(r, 10))
+    expect(lastUpdate()).toMatchObject({ status: 'cancelled', error: null })
+    expect(download.body.destroyed).toBe(true)
+    expect(download.unheard).toEqual([])
+  })
+
+  it('leaves no unheard stream error when a cancel lands before a file is staged (agent)', async () => {
+    const download = pendingDownload()
+    _impl.openSourceStream = async () => ({ body: download.body, tar: false })
+    writer.mkdirp = async () => { cancelGuestFileRestoreJob('job-early-agent') }
+    await runGuestFileRestoreJob('job-early-agent', context({
+      method: 'agent',
+      settings: settingsWithSpool(),
+      items: [{ path: '/root.pxar.didx/etc/a', directory: false, size: 10_000 }],
+    }))
+    await new Promise(r => setTimeout(r, 10))
+    expect(lastUpdate()).toMatchObject({ status: 'cancelled', error: null })
+    expect(download.body.destroyed).toBe(true)
+    expect(download.unheard).toEqual([])
   })
 
   it('queues beyond maxConcurrentJobs and starts when a slot frees', async () => {
@@ -410,6 +466,34 @@ describe('runGuestFileRestoreJob', () => {
     await run
     expect([...writer.files.keys()].sort()).toEqual(['/etc/a', '/etc/b', '/etc/c'])
     expect(lastUpdate()).toMatchObject({ status: 'completed', filesDone: 3 })
+  })
+
+  // Lab, 2026-12-10: a cancel that landed once the last entry was read, with
+  // writes still in flight, ended the job as "completed" with files missing.
+  it('ends as cancelled when the operator aborts while pipelined writes are in flight', async () => {
+    writer.pipelineDepth = 4
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    writer.onWrite = async path => {
+      if (path === '/etc/a') await gate
+      if (path === '/etc/c') { cancelGuestFileRestoreJob('job-pipe-cancel'); release() }
+    }
+    const dir = await buildTarZst([{ name: 'etc/a', content: 'a' }, { name: 'etc/b', content: 'b' }, { name: 'etc/c', content: 'c' }])
+    serve({ '/root.pxar.didx/etc': dir })
+    await runGuestFileRestoreJob('job-pipe-cancel', context({ items: [{ path: '/root.pxar.didx/etc', directory: true }] }))
+    const final = lastUpdate()
+    expect(final).toMatchObject({ status: 'cancelled', error: null })
+    expect(final.filesDone).toBeLessThan(3)
+    expect(final.log.some((l: any) => l.msg === 'Cancelled by the operator')).toBe(true)
+  })
+
+  it('stays completed when the cancel comes after every write finished', async () => {
+    writer.pipelineDepth = 4
+    const dir = await buildTarZst([{ name: 'etc/a', content: 'a' }, { name: 'etc/b', content: 'b' }])
+    serve({ '/root.pxar.didx/etc': dir })
+    await runGuestFileRestoreJob('job-pipe-late', context({ items: [{ path: '/root.pxar.didx/etc', directory: true }] }))
+    expect(cancelGuestFileRestoreJob('job-pipe-late')).toBe(false)
+    expect(lastUpdate()).toMatchObject({ status: 'completed', filesDone: 2 })
   })
 
   it('stops the job on a fatal error of a pipelined write', async () => {

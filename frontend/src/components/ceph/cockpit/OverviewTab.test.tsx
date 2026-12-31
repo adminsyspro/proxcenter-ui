@@ -243,13 +243,6 @@ describe('OverviewTab', () => {
     expect(tile('latency')).toHaveTextContent(en.cephCockpit.ui.noData)
   })
 
-  it('leads to the CRUSH map', () => {
-    const { props } = renderTab(propsOf())
-
-    fireEvent.click(screen.getByRole('button', { name: en.cephCockpit.overview.hostMap.crush }))
-    expect(props.onNavigate).toHaveBeenCalledWith({ tab: 'crush' })
-  })
-
   it('opens the recovery chart of the Performance tab from the recovery banner', () => {
     const { props } = renderTab(propsOf({ live: liveOf({ recovery: { bytesPerSec: 1024, objectsPerSec: 0, degraded: 0, misplaced: 0 } }) }))
 

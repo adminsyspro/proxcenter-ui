@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, renderHook, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 import type { ReactNode } from 'react'
@@ -35,9 +35,12 @@ interface Options {
   /** Hosts per site, one OSD each. */
   sites?: Record<string, string[]>
   downHosts?: string[]
+  /** Hosts whose OSDs are stopped while the node runs. */
+  stoppedOsds?: string[]
   monsOut?: string[]
   stretch?: Partial<NonNullable<CephInventory['stretch']>> & { on?: boolean }
   corosync?: CephInventory['corosync']
+  ha?: CephInventory['ha']
   minSize?: number
   flat?: boolean
 }
@@ -46,7 +49,7 @@ const AZ = { 'az-a': ['n1'], 'az-b': ['n2'], 'az-c': ['n3'] }
 const TWO = { 'room-a': ['n1', 'n2'], 'room-b': ['n3', 'n4'] }
 
 /** The decompiled map and the inventory of one cluster. */
-function cluster({ sites = AZ, downHosts = [], monsOut = [], stretch = {}, corosync, minSize = 2, flat = false }: Options = {}) {
+function cluster({ sites = AZ, downHosts = [], stoppedOsds = [], monsOut = [], stretch = {}, corosync, ha, minSize = 2, flat = false }: Options = {}) {
   const hosts = Object.values(sites).flat()
   const type = stretch.on ? 'room' : 'datacenter'
   const text = [
@@ -61,7 +64,7 @@ function cluster({ sites = AZ, downHosts = [], monsOut = [], stretch = {}, coros
   const monHosts = [...(stretch.on ? hosts : hosts.slice(0, 3)), ...(stretch.on ? ['witness'] : [])]
   const siteOf = (h: string) => Object.entries(sites).find(([, hs]) => hs.includes(h))?.[0] ?? 'room-c'
   const list = hosts.map((host, id) => ({
-    id, name: `osd.${id}`, host, status: '', up: !downHosts.includes(host), in: true, deviceClass: 'ssd', totalBytes: 0, usedBytes: 0, availBytes: 0, usedPct: 60,
+    id, name: `osd.${id}`, host, status: '', up: !downHosts.includes(host) && !stoppedOsds.includes(host), in: true, deviceClass: 'ssd', totalBytes: 0, usedBytes: 0, availBytes: 0, usedPct: 60,
     commitLatencyMs: 1, applyLatencyMs: 1, version: null,
   }))
   const mons = monHosts.map((name, rank) => ({
@@ -70,7 +73,7 @@ function cluster({ sites = AZ, downHosts = [], monsOut = [], stretch = {}, coros
   }))
   const all = [...new Set([...hosts, ...monHosts])]
   const inventory = {
-    pveNodes: all, pveNodeStatus: Object.fromEntries(all.map(n => [n, 'online'])),
+    pveNodes: all, pveNodeStatus: Object.fromEntries(all.map(n => [n, downHosts.includes(n) ? 'offline' : 'online'])),
     pgs: { total: 1, states: [] },
     osds: { total: list.length, up: 0, in: 0, down: 0, out: 0, list },
     monitors: { total: mons.length, inQuorum: mons.filter(m => m.inQuorum).length, quorumNames: [], list: mons },
@@ -81,6 +84,7 @@ function cluster({ sites = AZ, downHosts = [], monsOut = [], stretch = {}, coros
       : Object.entries(sites).map(([s, hs], i) => ({ id: -50 - i, name: s, type, children: hs.map(h => ({ id: -10 - hosts.indexOf(h), name: h, type: 'host', children: [{ id: hosts.indexOf(h), name: '', type: 'osd' }] })) })) }],
     stretch: { enabled: stretch.on === true, tiebreaker: stretch.on ? 'witness' : null, degraded: stretch.degraded ?? false, recovering: stretch.recovering ?? false },
     corosync: corosync === undefined ? { nodes: all.map(name => ({ name, votes: 1, online: !downHosts.includes(name) })), qdevice: false } : corosync,
+    ha,
   } as unknown as CephInventory
 
   return { inventory, crush: parseCrushMap(text) }
@@ -127,6 +131,89 @@ describe('useSiteTolerance', () => {
     expect(stateOf(inventory, { recovery: { degraded: 3 }, pg: { byState: [] } } as unknown as CephLive).verdict?.level).toBe('rebuilding')
     inventory.pgs.states = [{ state_name: 'active+undersized+degraded', count: 2 }]
     expect(stateOf(inventory).verdict?.level).toBe('rebuilding')
+  })
+})
+
+const GiB = 1024 ** 3
+const haOf = (free: number[], guests: [string, string, number][], unmanaged = 0): CephInventory['ha'] => ({
+  nodes: free.map((f, i) => ({ name: `n${i + 1}`, free: f * GiB })),
+  guests: guests.map(([label, node, mem], i) => ({ id: `vm:${100 + i}`, label, node, mem: mem * GiB })),
+  together: [], apart: [], unmanaged,
+})
+
+describe('the HA memory of the strip', () => {
+  const details = () => {
+    fireEvent.click(within(fact('ha')).getByRole('button'))
+
+    return screen.getByRole('dialog', { name: 'If a site goes down, do its HA guests fit elsewhere?' })
+  }
+
+  it('says that the HA guests have room, and counts site by site', () => {
+    const el = strip({ ha: haOf([64, 64, 64], [['web', 'n1', 16], ['db', 'n2', 32]], 7) })
+
+    expect(el).toHaveAttribute('data-level', 'ok')
+    expect(el).toHaveTextContent('the HA guests have room to start again')
+    expect(fact('ha')).toHaveTextContent('enough')
+    const box = details()
+
+    expect(within(box).getByTestId('ha-loss-az-a')).toHaveTextContent('az-a116 GiB128 GiBfits')
+    expect(box).toHaveTextContent('7 running guests are not managed by HA')
+    expect(box).not.toHaveTextContent('none of these sites')
+  })
+
+  it('turns orange when the other sites lack memory, though the data is protected', () => {
+    const el = strip({ ha: haOf([64, 10, 10], [['web', 'n1', 16], ['db', 'n1', 32]]) })
+
+    expect(el).toHaveAttribute('data-level', 'noMemory')
+    expect(el).toHaveTextContent('Data protected, but some HA guests would not start again')
+    expect(el).not.toHaveTextContent('Without az-a')
+    expect(fact('pools')).toHaveTextContent('1 of 1 protected')
+    expect(fact('ha')).toHaveTextContent('28 GiB short')
+  })
+
+  it('names the guest that fits on no node', () => {
+    strip({ ha: haOf([64, 40, 40], [['erp-db', 'n1', 64]]) })
+
+    expect(fact('ha')).toHaveTextContent('erp-db does not fit')
+  })
+
+  it('blames the rule, not the memory, for a guest that has nowhere to go', () => {
+    const ha = haOf([64, 64, 64], [['web', 'n1', 16]])!
+
+    ha.guests[0].on = ['n1']
+    strip({ ha })
+
+    expect(fact('ha')).toHaveTextContent('web blocked by a rule')
+  })
+
+  it('stays green without HA, and says that nothing would start again', () => {
+    const el = strip({ ha: haOf([64, 64, 64], [], 3) })
+
+    expect(el).toHaveAttribute('data-level', 'ok')
+    expect(el).toHaveTextContent('No guest is managed by HA')
+    expect(fact('ha')).toHaveTextContent('no HA guest')
+  })
+
+  it('does not take a failed read for enough memory', () => {
+    const el = strip({ ha: null })
+
+    expect(el).toHaveAttribute('data-level', 'ok')
+    expect(el).not.toHaveTextContent('HA guests')
+    expect(fact('ha')).toHaveAttribute('data-state', 'unknown')
+    expect(details()).toHaveTextContent('could not be read')
+  })
+
+  it('does not call a site down while one of its nodes runs, and keeps its HA memory', () => {
+    const el = strip({ sites: { ...TWO, 'room-c': ['n5', 'n6'] }, downHosts: ['n1'], stoppedOsds: ['n2'], ha: haOf([0, 64, 64], [['web', 'n2', 16]]) })
+
+    expect(el).toHaveTextContent('Every OSD of room-a is down, but 1 of its 2 nodes still runs')
+    expect(el).not.toHaveTextContent('room-a is down: guests')
+    expect(fact('ha')).toHaveTextContent('enough')
+  })
+
+  it('leaves the memory out once a site is down', () => {
+    strip({ downHosts: ['n1'], ha: haOf([0, 1, 1], [['web', 'n2', 16]]) })
+    expect(screen.queryByTestId('site-fact-ha')).toBeNull()
   })
 })
 

@@ -196,6 +196,20 @@ export interface CephInventory {
    * or the node is not clustered; absent when it was not read.
    */
   corosync?: { nodes: { name: string; votes: number; online: boolean }[]; qdevice: boolean } | null
+  /**
+   * What HA would start again elsewhere if a node went, and the memory free on the online nodes. Read under the same
+   * conditions as the Corosync votes, null when PVE refused it.
+   */
+  ha?: {
+    nodes: { name: string; free: number }[]
+    /** `id` as HA names it ("vm:100"); `on`: the only nodes a strict rule leaves it. */
+    guests: { id: string; label: string; node: string; mem: number; on?: string[] }[]
+    /** Guests that affinity rules keep on one node, or on different ones. */
+    together: string[][]
+    apart: string[][]
+    /** Running guests HA does not manage. */
+    unmanaged: number
+  } | null
   crushTree: CephCrushNode[]
   crushRules: CephCrushRule[]
   managers: {

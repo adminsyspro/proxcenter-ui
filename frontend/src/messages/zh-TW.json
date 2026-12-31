@@ -14474,7 +14474,6 @@
         "problemOnly": "僅顯示有問題的主機",
         "hiddenHealthy": "{count, plural, one {# 台主機已隱藏，全部正常} other {# 台主機已隱藏，全部正常}}",
         "noProblemHost": "沒有主機有問題",
-        "crush": "CRUSH 對應表",
         "osdCount": "{count, plural, one {# 個 OSD} other {# 個 OSD}}",
         "mon": "mon",
         "monLeader": "Monitor 領導者",
@@ -14502,7 +14501,8 @@
         "view": {
           "label": "主機對應圖檢視",
           "compact": "精簡",
-          "dense": "密集"
+          "dense": "密集",
+          "servers": "伺服器"
         }
       },
       "trend": {
@@ -14516,13 +14516,17 @@
           "rebuilding": "正在重建副本",
           "notGuaranteed": "失去一個站點可能導致中斷",
           "lost": "無法再失去站點",
-          "unknown": "無法判斷是否可以失去一個站點"
+          "unknown": "無法判斷是否可以失去一個站點",
+          "noMemory": "資料受保護，但部分 HA 虛擬機器無法重新啟動"
         },
         "detail": {
           "ok": "失去任一站點後，每個儲存池仍有足夠的副本，投票仍保有多數。僅站點之間的鏈路中斷不在保障範圍內。",
           "rebuilding": "所有站點皆在運作，但在重建完成之前部分資料缺少副本。",
           "lost": "{count, plural, other {{sites} 已停機}}：虛擬機依賴其餘的副本。",
-          "noSpareVote": "Corosync 已沒有多餘的投票：再有一個節點停機，叢集就會失去仲裁。"
+          "noSpareVote": "Corosync 已沒有多餘的投票：再有一個節點停機，叢集就會失去仲裁。",
+          "okMemory": "失去任一站點後，每個儲存池仍有足夠的副本，投票仍保持多數，HA 虛擬機器也有空間重新啟動。僅站點之間的鏈路中斷不在保障範圍內。",
+          "okNoHa": "失去任一站點後，每個儲存池仍有足夠的副本，投票仍保持多數。沒有虛擬機器由 HA 管理：不會有任何虛擬機器自動重新啟動。",
+          "storageDown": "{site} 的所有 OSD 均已停止，但 {total} 個節點中仍有 {up} 個在執行：虛擬機依賴其餘的副本。"
         },
         "reason": {
           "crushUnread": "無法讀取 CRUSH 對應表。",
@@ -14544,7 +14548,8 @@
           "mons": "監視器",
           "corosync": "Corosync",
           "votes": "{count}/{total} 票",
-          "copiesMissing": "缺少副本"
+          "copiesMissing": "缺少副本",
+          "ha": "HA 記憶體"
         },
         "stretch": {
           "healthy": "健康",
@@ -14558,7 +14563,46 @@
         "none": "無站點",
         "tiebreaker": "仲裁節點",
         "inQuorum": "在仲裁中",
-        "outOfQuorum": "不在仲裁中"
+        "outOfQuorum": "不在仲裁中",
+        "ha": {
+          "question": "如果一個站點故障，其 HA 虛擬機器能放到其他站點嗎？",
+          "enough": "充足",
+          "noGuest": "無 HA 虛擬機器",
+          "fits": "可容納",
+          "missing": "缺少 {size}",
+          "noFit": "{guest}{count, plural, =0 {} other { +#}} 無法容納",
+          "unread": "無法讀取虛擬機器或 HA 規則。HA 規則需要 Proxmox VE 9。",
+          "basis": "所需記憶體為執行中的 HA 虛擬機器的設定記憶體，逐節點比較。",
+          "unmanaged": "{count, plural, other {# 個執行中的虛擬機器}}未由 HA 管理：不會自動重新啟動，也不計入。",
+          "outside": "{nodes}{count, plural, other {}} 不屬於這些站點：其記憶體不計入。",
+          "col": {
+            "site": "失去的站點",
+            "guests": "HA 虛擬機器",
+            "need": "所需記憶體",
+            "free": "其他站點可用",
+            "result": "結果"
+          },
+          "blocked": "{guest}{count, plural, =0 {} other { +#}} 被規則阻止"
+        },
+        "storageDown": "儲存已停止"
+      },
+      "servers": {
+        "unplaced": "無站點",
+        "up": "{up}/{total} 台伺服器",
+        "off": "已關機",
+        "noOsd": "無 OSD",
+        "osds": "{count} 個 OSD · 已用 {pct}",
+        "osdsDown": "{total} 個 OSD 中有 {down} 個停止",
+        "net": "{uses} 網路",
+        "public": "Ceph 公用",
+        "cluster": "Ceph 叢集",
+        "corosync": "Corosync",
+        "corosyncLink": "Corosync 連結 {n}",
+        "other": "其他",
+        "addressesUnread": "無法讀取其網路。",
+        "cephUnread": "無法讀取 Ceph 網路。",
+        "corosyncUnread": "無法讀取 Corosync 連結。",
+        "failed": "無法讀取網路。"
       }
     },
     "osd": {

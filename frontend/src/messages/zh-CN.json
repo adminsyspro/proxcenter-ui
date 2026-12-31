@@ -14474,7 +14474,6 @@
         "problemOnly": "仅显示有问题的主机",
         "hiddenHealthy": "{count, plural, other {已隐藏 # 台主机，均正常}}",
         "noProblemHost": "没有有问题的主机",
-        "crush": "CRUSH 图",
         "osdCount": "{count, plural, other {# 个 OSD}}",
         "mon": "mon",
         "monLeader": "主监视器",
@@ -14502,7 +14501,8 @@
         "view": {
           "label": "主机图视图",
           "compact": "紧凑",
-          "dense": "密集"
+          "dense": "密集",
+          "servers": "服务器"
         }
       },
       "trend": {
@@ -14516,13 +14516,17 @@
           "rebuilding": "正在重建副本",
           "notGuaranteed": "失去一个站点可能导致中断",
           "lost": "无法再失去站点",
-          "unknown": "无法判断是否可以失去一个站点"
+          "unknown": "无法判断是否可以失去一个站点",
+          "noMemory": "数据受保护，但部分 HA 虚拟机无法重新启动"
         },
         "detail": {
           "ok": "失去任意一个站点后，每个存储池仍有足够的副本，投票仍保持多数。仅站点之间的链路中断不在保障范围内。",
           "rebuilding": "所有站点均在运行，但在重建完成之前部分数据缺少副本。",
           "lost": "{count, plural, other {{sites} 已停机}}：虚拟机依赖其余的副本。",
-          "noSpareVote": "Corosync 已没有多余的投票：再有一个节点停机，集群就会失去仲裁。"
+          "noSpareVote": "Corosync 已没有多余的投票：再有一个节点停机，集群就会失去仲裁。",
+          "okMemory": "失去任意一个站点后，每个存储池仍有足够的副本，投票仍保持多数，HA 虚拟机也有空间重新启动。仅站点之间的链路中断不在保障范围内。",
+          "okNoHa": "失去任意一个站点后，每个存储池仍有足够的副本，投票仍保持多数。没有虚拟机由 HA 管理：不会有虚拟机自动重新启动。",
+          "storageDown": "{site} 的所有 OSD 均已停止，但 {total} 个节点中仍有 {up} 个在运行：虚拟机依赖其余的副本。"
         },
         "reason": {
           "crushUnread": "无法读取 CRUSH 映射。",
@@ -14544,7 +14548,8 @@
           "mons": "监视器",
           "corosync": "Corosync",
           "votes": "{count}/{total} 票",
-          "copiesMissing": "缺少副本"
+          "copiesMissing": "缺少副本",
+          "ha": "HA 内存"
         },
         "stretch": {
           "healthy": "健康",
@@ -14558,7 +14563,46 @@
         "none": "无站点",
         "tiebreaker": "仲裁节点",
         "inQuorum": "在仲裁中",
-        "outOfQuorum": "不在仲裁中"
+        "outOfQuorum": "不在仲裁中",
+        "ha": {
+          "question": "如果一个站点故障，其 HA 虚拟机能放到其他站点吗？",
+          "enough": "充足",
+          "noGuest": "无 HA 虚拟机",
+          "fits": "可容纳",
+          "missing": "缺少 {size}",
+          "noFit": "{guest}{count, plural, =0 {} other { +#}} 无法容纳",
+          "unread": "无法读取虚拟机或 HA 规则。HA 规则需要 Proxmox VE 9。",
+          "basis": "所需内存为正在运行的 HA 虚拟机的配置内存，逐节点比较。",
+          "unmanaged": "{count, plural, other {# 个正在运行的虚拟机}}未由 HA 管理：不会自动重新启动，也不计入。",
+          "outside": "{nodes}{count, plural, other {}} 不属于这些站点：其内存不计入。",
+          "col": {
+            "site": "失去的站点",
+            "guests": "HA 虚拟机",
+            "need": "所需内存",
+            "free": "其他站点可用",
+            "result": "结果"
+          },
+          "blocked": "{guest}{count, plural, =0 {} other { +#}} 被规则阻止"
+        },
+        "storageDown": "存储已停止"
+      },
+      "servers": {
+        "unplaced": "无站点",
+        "up": "{up}/{total} 台服务器",
+        "off": "已关机",
+        "noOsd": "无 OSD",
+        "osds": "{count} 个 OSD · 已用 {pct}",
+        "osdsDown": "{total} 个 OSD 中有 {down} 个停止",
+        "net": "{uses} 网络",
+        "public": "Ceph 公共",
+        "cluster": "Ceph 集群",
+        "corosync": "Corosync",
+        "corosyncLink": "Corosync 链路 {n}",
+        "other": "其他",
+        "addressesUnread": "无法读取其网络。",
+        "cephUnread": "无法读取 Ceph 网络。",
+        "corosyncUnread": "无法读取 Corosync 链路。",
+        "failed": "无法读取网络。"
       }
     },
     "osd": {

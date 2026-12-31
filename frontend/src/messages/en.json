@@ -14474,7 +14474,6 @@
         "problemOnly": "Problem hosts only",
         "hiddenHealthy": "{count, plural, one {# host hidden, all healthy} other {# hosts hidden, all healthy}}",
         "noProblemHost": "No problem host",
-        "crush": "CRUSH map",
         "osdCount": "{count, plural, one {# OSD} other {# OSDs}}",
         "mon": "mon",
         "monLeader": "Monitor leader",
@@ -14502,7 +14501,8 @@
         "view": {
           "label": "Host map view",
           "compact": "Compact",
-          "dense": "Dense"
+          "dense": "Dense",
+          "servers": "Servers"
         }
       },
       "trend": {
@@ -14516,13 +14516,17 @@
           "rebuilding": "Rebuilding copies",
           "notGuaranteed": "The loss of a site may cause an outage",
           "lost": "Cannot lose another site",
-          "unknown": "Cannot tell whether a site can be lost"
+          "unknown": "Cannot tell whether a site can be lost",
+          "noMemory": "Data protected, but some HA guests would not start again"
         },
         "detail": {
           "ok": "Without any one site, every pool keeps enough copies and the votes keep their majority. Losing only the link between sites is not covered.",
           "rebuilding": "Every site is up, but some data lacks a copy until the rebuild ends.",
           "lost": "{count, plural, one {{sites} is down} other {{sites} are down}}: guests rely on the copies left elsewhere.",
-          "noSpareVote": "Corosync has no vote to spare: one more node down and the cluster loses its quorum."
+          "noSpareVote": "Corosync has no vote to spare: one more node down and the cluster loses its quorum.",
+          "okMemory": "Without any one site, every pool keeps enough copies, the votes keep their majority and the HA guests have room to start again. Losing only the link between sites is not covered.",
+          "okNoHa": "Without any one site, every pool keeps enough copies and the votes keep their majority. No guest is managed by HA: nothing would start again by itself.",
+          "storageDown": "Every OSD of {site} is down, but {up} of its {total, plural, one {# node} other {# nodes}} still {up, plural, one {runs} other {run}}: guests rely on the copies left elsewhere."
         },
         "reason": {
           "crushUnread": "The CRUSH map could not be read.",
@@ -14544,7 +14548,8 @@
           "mons": "Monitors",
           "corosync": "Corosync",
           "votes": "{count}/{total} votes",
-          "copiesMissing": "copies missing"
+          "copiesMissing": "copies missing",
+          "ha": "HA memory"
         },
         "stretch": {
           "healthy": "healthy",
@@ -14558,7 +14563,46 @@
         "none": "No site",
         "tiebreaker": "Tie-breaker",
         "inQuorum": "in quorum",
-        "outOfQuorum": "out of quorum"
+        "outOfQuorum": "out of quorum",
+        "ha": {
+          "question": "If a site goes down, do its HA guests fit elsewhere?",
+          "enough": "enough",
+          "noGuest": "no HA guest",
+          "fits": "fits",
+          "missing": "{size} short",
+          "noFit": "{count, plural, =0 {{guest} does not fit} other {{guest} +# do not fit}}",
+          "unread": "The guests or the HA rules could not be read. HA rules need Proxmox VE 9.",
+          "basis": "Memory needed is the one configured on the running HA guests, compared node by node.",
+          "unmanaged": "{count, plural, one {# running guest is not managed by HA: it does not start again by itself and is not counted.} other {# running guests are not managed by HA: they do not start again by themselves and are not counted.}}",
+          "outside": "{count, plural, one {{nodes} is in none of these sites: its memory is not counted.} other {{nodes} are in none of these sites: their memory is not counted.}}",
+          "col": {
+            "site": "Site lost",
+            "guests": "HA guests",
+            "need": "Memory needed",
+            "free": "Free elsewhere",
+            "result": "Result"
+          },
+          "blocked": "{guest}{count, plural, =0 {} other { +#}} blocked by a rule"
+        },
+        "storageDown": "storage down"
+      },
+      "servers": {
+        "unplaced": "No site",
+        "up": "{up}/{total, plural, one {# server} other {# servers}}",
+        "off": "off",
+        "noOsd": "no OSD",
+        "osds": "{count, plural, one {# OSD} other {# OSDs}} · {pct} used",
+        "osdsDown": "{down, plural, one {# OSD down} other {# OSDs down}} out of {total}",
+        "net": "{uses} network",
+        "public": "Ceph public",
+        "cluster": "Ceph cluster",
+        "corosync": "Corosync",
+        "corosyncLink": "Corosync link {n}",
+        "other": "Other",
+        "addressesUnread": "Its network could not be read.",
+        "cephUnread": "The Ceph networks could not be read.",
+        "corosyncUnread": "The Corosync links could not be read.",
+        "failed": "The networks could not be read."
       }
     },
     "osd": {

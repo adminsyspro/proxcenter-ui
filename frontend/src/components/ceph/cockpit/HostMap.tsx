@@ -18,6 +18,9 @@ import type { CephHealthIssue, CephInventory, CephOsd } from '@/lib/ceph/types'
 
 import { TOGGLE_SX } from './CephHeader'
 import { useDomainLabel } from './CrushRules'
+import { HostTags, Tag } from './HostTags'
+import OsdSummary, { useLatencyLabel } from './OsdSummary'
+import ServerMap from './ServerMap'
 import type { HostMapView } from './hooks/useCockpitUrlState'
 import { CephOsdGlyph, fillCardLg, HostGlyph, SectionCard, TABULAR, softColor, usePercent, useStableByKey } from './ui'
 
@@ -37,14 +40,14 @@ export interface HostMapProps {
   osdFlags?: ScopedFlagMap
   /** Health checks: an OSD one of them points at is marked. */
   checks?: CephHealthIssue[]
-  /** Link at the right of the section header. */
-  action?: ReactNode
   /** Dense map of more than 40 hosts: show only the hosts with a problem (carried by the URL). */
   problemOnly?: boolean
   onProblemOnlyChange?: (on: boolean) => void
   /** Explicit view (compact cards or dense squares); null or absent: the automatic mode. */
   view?: HostMapView | null
   onViewChange?: (view: HostMapView) => void
+  /** Connection of the cluster: the server view reads its networks. Absent: that view is not offered. */
+  conn?: string
   /** Sites of the cluster: the hosts are then grouped by site. Null or absent: one map, as on a cluster in one place. */
   sites?: SiteLayout | null
 }
@@ -57,6 +60,7 @@ const EMPTY_CHECKS: CephHealthIssue[] = []
 const NO_FLAGS: string[] = []
 const NO_ISSUES: OsdIssue[] = []
 const CELL = 14
+const VIEWS: readonly HostMapView[] = ['compact', 'dense', 'servers']
 
 /** Palette as CSS variables when the app theme provides them, so the dark scheme follows. */
 const paletteOf = (theme: Theme) => (theme.vars?.palette ?? theme.palette) as Palette
@@ -130,50 +134,6 @@ function fillGauge(theme: Theme, ratio: number, tone: FillTone): { backgroundIma
   }
 }
 
-function Tag({ children, tone = 'neutral', title }: { children: ReactNode; tone?: 'neutral' | 'ok' | 'info' | 'warning' | 'error'; title?: string }) {
-  const theme = useTheme()
-  const color = tone === 'neutral' ? 'text.secondary' : tone === 'ok' ? 'success.main' : `${tone}.main`
-  const bg = tone === 'neutral' ? 'action.hover' : softColor(theme, tone === 'ok' ? 'success' : tone, 0.12)
-
-  return (
-    <Box
-      component='span'
-      title={title}
-      sx={{
-        display: 'inline-flex', alignItems: 'center', gap: 0.375, flex: 'none', fontSize: 10.5, fontWeight: 600, lineHeight: 1.7,
-        px: 0.75, borderRadius: 1, color, bgcolor: bg, whiteSpace: 'nowrap',
-      }}
-    >
-      {children}
-    </Box>
-  )
-}
-
-/** Monitor, manager, MDS and flags of a host, as small tags. */
-function HostTags({ host, flags, t }: { host: HostGroup; flags: string[]; t: Translate }) {
-  return (
-    <>
-      {host.mon && (
-        <Tag
-          tone={host.mon.inQuorum ? 'ok' : 'error'}
-          title={host.mon.inQuorum ? (host.mon.leader ? t('overview.hostMap.monLeader') : undefined) : t('overview.hostMap.monOutOfQuorum')}
-        >
-          {t('overview.hostMap.mon')}
-          {host.mon.leader && <i className='ri-star-fill' style={{ fontSize: 9 }} aria-label={t('overview.hostMap.monLeader')} />}
-        </Tag>
-      )}
-      {host.mgr && <Tag>{host.mgr === 'active' ? t('overview.hostMap.mgrActive') : t('overview.hostMap.mgrStandby')}</Tag>}
-      {host.mds > 0 && <Tag>{t('overview.hostMap.mds')}</Tag>}
-      {flags.map(f => (
-        <Tag key={f} tone='info'>
-          <i className='ri-flag-line' style={{ fontSize: 10 }} aria-hidden />
-          {f}
-        </Tag>
-      ))}
-    </>
-  )
-}
-
 /** Fill ring of a card: the theme colour below nearfull, then the warning and error states. */
 function FillRing({ ratio, down, ratios }: { ratio: number; down: boolean; ratios: Ratios }) {
   const theme = useTheme()
@@ -206,18 +166,6 @@ function FillRing({ ratio, down, ratios }: { ratio: number; down: boolean; ratio
       </Typography>
     </Box>
   )
-}
-
-/** Latency of an OSD for display: "2 ms", or "- ms" when it was not measured (never "0 ms" for a missing reading). */
-function useLatencyLabel() {
-  const t = useTranslations('cephCockpit')
-  const format = useFormatter()
-
-  return (osd: CephOsd) => {
-    const ms = osdLatencyMs(osd)
-
-    return t('overview.hostMap.latency', { ms: ms === null ? t('overview.missing') : format.number(ms, { maximumFractionDigits: 1 }) })
-  }
 }
 
 function OsdRow({ osd, ratios, ownFlags, issues, onOpen }: {
@@ -308,38 +256,6 @@ function CardsMap({ inventory, hosts, ratios, hostFlags, osdFlags, issues, onOpe
   )
 }
 
-/** Hover card of a dense cell. */
-function CellSummary({ osd, flags, issues }: { osd: CephOsd; flags: string[]; issues: OsdIssue[] }) {
-  const t = useTranslations('cephCockpit')
-  const percent = usePercent()
-  const latency = useLatencyLabel()
-  const cell = osdCell(osd, flags)
-  const sep = t('ui.separator')
-
-  return (
-    <Box sx={{ ...TABULAR, py: 0.25 }}>
-      <Box sx={{ fontWeight: 700 }}>
-        {osd.name || `osd.${osd.id}`}{sep}{osd.host}{osd.deviceClass && osd.deviceClass !== 'unknown' ? `${sep}${osd.deviceClass.toUpperCase()}` : ''}
-      </Box>
-      <Box>
-        {[
-          cell.down ? null : t('overview.hostMap.fill', { pct: percent(cell.fillRatio) }),
-          cell.down ? t('overview.hostMap.down') : t('overview.hostMap.up'),
-          cell.out ? t('overview.hostMap.out') : t('overview.hostMap.in'),
-        ].filter(Boolean).join(sep)}
-      </Box>
-      {!cell.down && (
-        <Box>
-          {latency(osd)}
-          {typeof osd.pgs === 'number' && <>{sep}{t('overview.hostMap.pgs', { count: osd.pgs })}</>}
-        </Box>
-      )}
-      {flags.length > 0 && <Box>{t('overview.hostMap.flags', { flags: flags.join(t('ui.listSeparator')) })}</Box>}
-      {issues.map(i => <Box key={i.code} sx={{ fontWeight: 600 }}>{i.code}</Box>)}
-    </Box>
-  )
-}
-
 /**
  * One square of the dense grid. Memoised on stable inputs (the OSD object of the inventory,
  * the thresholds as numbers, flag and issue lists that keep their identity between polls):
@@ -368,7 +284,7 @@ const DenseCell = memo(function DenseCell({ osd, nearfull, full, flags, issues, 
   ].filter(Boolean).join(t('ui.listSeparator'))
 
   return (
-    <Tooltip title={<CellSummary osd={osd} flags={flags} issues={issues} />} disableInteractive enterDelay={120} placement='top'>
+    <Tooltip title={<OsdSummary osd={osd} flags={flags} issues={issues} />} disableInteractive enterDelay={120} placement='top'>
       <Box
         component='button'
         type='button'
@@ -565,7 +481,7 @@ function SiteHeader({ group, layout, inventory, ratios }: Readonly<{ group: Site
       <Box component='i' className='ri-building-line' aria-hidden sx={{ fontSize: 17, color: site?.lost ? 'error.main' : 'text.secondary' }} />
       <Typography component='span' noWrap sx={{ fontSize: 14, fontWeight: 700, minWidth: 0 }}>{site?.name ?? t('overview.sites.none')}</Typography>
       {site && <Typography component='span' variant='caption' sx={{ color: 'text.secondary', flex: 'none' }}>{domain(layout.type, 1)}</Typography>}
-      {site?.lost && <Typography component='span' sx={{ fontSize: 12.5, fontWeight: 600, color: 'error.main', flex: 'none' }}>{t('overview.sites.down')}</Typography>}
+      {site?.lost && <Typography component='span' sx={{ fontSize: 12.5, fontWeight: 600, color: 'error.main', flex: 'none' }}>{t(site.nodesUp > 0 ? 'overview.sites.storageDown' : 'overview.sites.down')}</Typography>}
       <Typography component='span' variant='caption' noWrap sx={{ ml: 'auto', color: 'text.secondary', ...TABULAR }}>{figures.join(t('ui.separator'))}</Typography>
     </Box>
   )
@@ -622,17 +538,20 @@ function SitesMap({ layout, dense, ...body }: MapBodyProps & { layout: SiteLayou
 const checksKey = (checks: CephHealthIssue[]) =>
   checks.map(c => `${c.severity}\u0001${c.name}\u0001${c.detail.map(d => d.message).join('\u0002')}`).join('\u0000')
 
-export default function HostMap({ inventory, ratios, onOpenOsd, hostFlags = EMPTY_FLAGS, osdFlags = EMPTY_FLAGS, checks = EMPTY_CHECKS, action, problemOnly = false, onProblemOnlyChange, view = null, onViewChange, sites = null }: Readonly<HostMapProps>) {
+export default function HostMap({ inventory, ratios, onOpenOsd, hostFlags = EMPTY_FLAGS, osdFlags = EMPTY_FLAGS, checks = EMPTY_CHECKS, problemOnly = false, onProblemOnlyChange, view = null, onViewChange, conn, sites = null }: Readonly<HostMapProps>) {
   const t = useTranslations('cephCockpit')
   const allHosts = useMemo(() => hostGroups(inventory), [inventory])
   const stableChecks = useStableByKey(checks, checksKey(checks))
   const issues = useMemo(() => osdIssues(stableChecks), [stableChecks])
-  const mode = view ? (view === 'dense' ? 'dense' : 'cards') : hostMapMode(allHosts)
-  const canFilter = mode === 'dense' && allHosts.length > DENSE_PROBLEM_FILTER_MIN_HOSTS
+  const servers = view === 'servers' && conn !== undefined
+  const mode = view === 'dense' || (view !== 'compact' && hostMapMode(allHosts) === 'dense') ? 'dense' : 'cards'
+  const canFilter = !servers && mode === 'dense' && allHosts.length > DENSE_PROBLEM_FILTER_MIN_HOSTS
   const filtering = canFilter && problemOnly
   const hosts = useMemo(() => (filtering ? problemHosts(allHosts, { ratios, issues }) : allHosts), [filtering, allHosts, ratios, issues])
   const hidden = allHosts.length - hosts.length
   const body = { inventory, hosts, ratios, hostFlags, osdFlags, issues, onOpenOsd }
+
+  const compactOrDense = mode === 'dense' ? 'dense' : 'compact'
 
   const header = (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -640,12 +559,12 @@ export default function HostMap({ inventory, ratios, onOpenOsd, hostFlags = EMPT
         <ToggleButtonGroup
           size='small'
           exclusive
-          value={mode === 'dense' ? 'dense' : 'compact'}
+          value={servers ? 'servers' : compactOrDense}
           aria-label={t('overview.hostMap.view.label')}
           data-testid='host-map-view'
           sx={{ bgcolor: 'background.paper' }}
         >
-          {(['compact', 'dense'] as const).map(v => (
+          {VIEWS.filter(v => v !== 'servers' || conn !== undefined).map(v => (
             <ToggleButton key={v} value={v} sx={TOGGLE_SX} onClick={() => onViewChange(v)} data-testid={`host-map-view-${v}`}>{t(`overview.hostMap.view.${v}`)}</ToggleButton>
           ))}
         </ToggleButtonGroup>
@@ -657,16 +576,16 @@ export default function HostMap({ inventory, ratios, onOpenOsd, hostFlags = EMPT
           label={<Typography component='span' sx={{ fontSize: 12.5, fontWeight: 600 }}>{t('overview.hostMap.problemOnly')}</Typography>}
         />
       )}
-      {action}
     </Box>
   )
 
   let map = mode === 'cards' ? <CardsMap {...body} /> : <DenseMap {...body} />
 
   if (sites) map = <SitesMap {...body} layout={sites} dense={mode === 'dense'} />
+  if (servers) map = <ServerMap {...body} conn={conn} layout={sites} />
 
   return (
-    <Box data-testid='host-map' data-mode={mode} sx={fillCardLg}>
+    <Box data-testid='host-map' data-mode={servers ? 'servers' : mode} sx={fillCardLg}>
       <SectionCard
         icon='ri-server-line'
         title={t('overview.hostMap.title')}

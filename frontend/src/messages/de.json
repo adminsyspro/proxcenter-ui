@@ -14474,7 +14474,6 @@
         "problemOnly": "Nur Hosts mit Problemen",
         "hiddenHealthy": "{count, plural, one {# Host ausgeblendet, alle gesund} other {# Hosts ausgeblendet, alle gesund}}",
         "noProblemHost": "Kein Host mit Problemen",
-        "crush": "CRUSH-Map",
         "osdCount": "{count, plural, one {# OSD} other {# OSDs}}",
         "mon": "mon",
         "monLeader": "Leitender Monitor",
@@ -14502,7 +14501,8 @@
         "view": {
           "label": "Ansicht der Hostkarte",
           "compact": "Kompakt",
-          "dense": "Dicht"
+          "dense": "Dicht",
+          "servers": "Server"
         }
       },
       "trend": {
@@ -14516,13 +14516,17 @@
           "rebuilding": "Kopien werden wiederhergestellt",
           "notGuaranteed": "Der Ausfall eines Standorts kann zu einer Unterbrechung führen",
           "lost": "Kein weiterer Standort darf ausfallen",
-          "unknown": "Unklar, ob ein Standort ausfallen darf"
+          "unknown": "Unklar, ob ein Standort ausfallen darf",
+          "noMemory": "Daten geschützt, aber einige HA-Gäste würden nicht neu starten"
         },
         "detail": {
           "ok": "Fällt ein beliebiger Standort aus, behält jeder Pool genügend Kopien und die Stimmen behalten ihre Mehrheit. Ein Ausfall nur der Verbindung zwischen den Standorten ist nicht abgedeckt.",
           "rebuilding": "Alle Standorte sind aktiv, aber einigen Daten fehlt bis zum Ende der Wiederherstellung eine Kopie.",
           "lost": "{count, plural, one {{sites} ist ausgefallen} other {{sites} sind ausgefallen}}: Gäste nutzen die verbleibenden Kopien.",
-          "noSpareVote": "Corosync hat keine Stimme in Reserve: Fällt noch ein Knoten aus, verliert der Cluster sein Quorum."
+          "noSpareVote": "Corosync hat keine Stimme in Reserve: Fällt noch ein Knoten aus, verliert der Cluster sein Quorum.",
+          "okMemory": "Fällt ein beliebiger Standort aus, behält jeder Pool genügend Kopien, die Stimmen behalten ihre Mehrheit und die HA-Gäste haben Platz für den Neustart. Ein Ausfall nur der Verbindung zwischen den Standorten ist nicht abgedeckt.",
+          "okNoHa": "Fällt ein beliebiger Standort aus, behält jeder Pool genügend Kopien und die Stimmen behalten ihre Mehrheit. Kein Gast wird von HA verwaltet: Nichts würde von selbst neu starten.",
+          "storageDown": "Alle OSDs von {site} sind ausgefallen, aber {up} von {total, plural, one {# Knoten} other {# Knoten}} {up, plural, one {läuft} other {laufen}} noch: Gäste nutzen die verbleibenden Kopien."
         },
         "reason": {
           "crushUnread": "Die CRUSH-Map konnte nicht gelesen werden.",
@@ -14544,7 +14548,8 @@
           "mons": "Monitore",
           "corosync": "Corosync",
           "votes": "{count}/{total} Stimmen",
-          "copiesMissing": "Kopien fehlen"
+          "copiesMissing": "Kopien fehlen",
+          "ha": "HA-Speicher"
         },
         "stretch": {
           "healthy": "gesund",
@@ -14558,7 +14563,46 @@
         "none": "Kein Standort",
         "tiebreaker": "Tie-Breaker",
         "inQuorum": "im Quorum",
-        "outOfQuorum": "nicht im Quorum"
+        "outOfQuorum": "nicht im Quorum",
+        "ha": {
+          "question": "Wenn ein Standort ausfällt, passen seine HA-Gäste woanders hin?",
+          "enough": "ausreichend",
+          "noGuest": "kein HA-Gast",
+          "fits": "passt",
+          "missing": "{size} fehlen",
+          "noFit": "{count, plural, =0 {{guest} passt nicht} other {{guest} +# passen nicht}}",
+          "unread": "Die Gäste oder die HA-Regeln konnten nicht gelesen werden. HA-Regeln erfordern Proxmox VE 9.",
+          "basis": "Der benötigte Speicher ist der konfigurierte Speicher der laufenden HA-Gäste, Knoten für Knoten verglichen.",
+          "unmanaged": "{count, plural, one {# laufender Gast wird nicht von HA verwaltet: Er startet nicht von selbst neu und wird nicht gezählt.} other {# laufende Gäste werden nicht von HA verwaltet: Sie starten nicht von selbst neu und werden nicht gezählt.}}",
+          "outside": "{count, plural, one {{nodes} gehört zu keinem dieser Standorte: Sein Speicher wird nicht gezählt.} other {{nodes} gehören zu keinem dieser Standorte: Ihr Speicher wird nicht gezählt.}}",
+          "col": {
+            "site": "Verlorener Standort",
+            "guests": "HA-Gäste",
+            "need": "Benötigter Speicher",
+            "free": "Woanders frei",
+            "result": "Ergebnis"
+          },
+          "blocked": "{guest}{count, plural, =0 {} other { +#}} durch Regel blockiert"
+        },
+        "storageDown": "Speicher ausgefallen"
+      },
+      "servers": {
+        "unplaced": "Ohne Standort",
+        "up": "{up}/{total, plural, one {# Server} other {# Server}}",
+        "off": "aus",
+        "noOsd": "keine OSD",
+        "osds": "{count, plural, one {# OSD} other {# OSDs}} · {pct} belegt",
+        "osdsDown": "{down, plural, one {# OSD ausgefallen} other {# OSDs ausgefallen}} von {total}",
+        "net": "Netzwerk: {uses}",
+        "public": "Ceph öffentlich",
+        "cluster": "Ceph-Cluster",
+        "corosync": "Corosync",
+        "corosyncLink": "Corosync Link {n}",
+        "other": "Anderes",
+        "addressesUnread": "Sein Netzwerk konnte nicht gelesen werden.",
+        "cephUnread": "Die Ceph-Netzwerke konnten nicht gelesen werden.",
+        "corosyncUnread": "Die Corosync-Links konnten nicht gelesen werden.",
+        "failed": "Die Netzwerke konnten nicht gelesen werden."
       }
     },
     "osd": {

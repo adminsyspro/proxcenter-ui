@@ -5,9 +5,11 @@ import type { ReactNode } from 'react'
 import { Box, Card, Skeleton, Typography } from '@mui/material'
 import { useTranslations } from 'next-intl'
 
+import type { HaMemory } from '@/lib/ceph/siteHaMemory'
 import { corosyncMargin, type Check, type SiteVerdict } from '@/lib/ceph/siteTolerance'
 import type { CephInventory } from '@/lib/ceph/types'
 
+import HaMemoryFact from './HaMemoryFact'
 import type { SiteToleranceState } from './hooks/useSiteTolerance'
 import { StateDot, TABULAR } from './ui'
 
@@ -19,6 +21,7 @@ import { StateDot, TABULAR } from './ui'
 
 const LOOK: Record<SiteVerdict['level'], { icon: string; color: string }> = {
   ok: { icon: 'ri-shield-check-line', color: 'success.main' },
+  noMemory: { icon: 'ri-alert-line', color: 'warning.main' },
   rebuilding: { icon: 'ri-loop-right-line', color: 'warning.main' },
   notGuaranteed: { icon: 'ri-alert-line', color: 'warning.main' },
   lost: { icon: 'ri-alert-line', color: 'warning.main' },
@@ -68,6 +71,9 @@ function unknownReasons({ pools, mons, corosync }: SiteVerdict, inventory: CephI
   return out
 }
 
+/** What a green verdict says of the HA guests. */
+const okDetail = (ha: HaMemory | null): string => ({ ok: 'detail.okMemory', none: 'detail.okNoHa', fail: 'detail.ok', unknown: 'detail.ok' })[ha?.state ?? 'unknown']
+
 /** State of the stretch mode; a site down wins over the recovery. */
 function stretchStateOf(stretch: CephInventory['stretch']): 'degraded' | 'recovering' | 'healthy' {
   if (stretch?.degraded) return 'degraded'
@@ -104,6 +110,7 @@ function Facts({ inventory, verdict, stretched }: Readonly<{ inventory: CephInve
           ? k('fact.votes', { count: votes.nodes.reduce((n, v) => n + (v.online ? v.votes : 0), 0), total: votes.nodes.reduce((n, v) => n + v.votes, 0) })
           : t('overview.missing')}
       </Fact>
+      {verdict.ha && <HaMemoryFact ha={verdict.ha} />}
     </Box>
   )
 }
@@ -120,9 +127,17 @@ export default function SiteToleranceStrip({ inventory, state }: Readonly<{ inve
   const level = verdict?.level ?? 'unknown'
 
   const detail = (): string => {
-    if (level === 'ok' || level === 'rebuilding') return k(`detail.${level}`)
+    if (level === 'ok') return k(okDetail(verdict?.ha ?? null))
+    if (level === 'rebuilding') return k('detail.rebuilding')
+    // The figure on the right says what is missing, and its detail for which site.
+    if (level === 'noMemory') return ''
     if (level === 'lost') {
-      const lost = k('detail.lost', { sites: list(verdict?.lostSites ?? []), count: verdict?.lostSites.length ?? 0 })
+      const down = verdict?.downSites ?? []
+      const stopped = (layout?.sites ?? []).filter(s => s.lost && s.nodesUp > 0)
+      const lost = [
+        ...(down.length > 0 ? [k('detail.lost', { sites: list(down), count: down.length })] : []),
+        ...stopped.map(s => k('detail.storageDown', { site: s.name, up: s.nodesUp, total: s.nodes })),
+      ].join(' ')
 
       return corosyncMargin(inventory) === 0 ? `${lost} ${k('detail.noSpareVote')}` : lost
     }
@@ -132,6 +147,8 @@ export default function SiteToleranceStrip({ inventory, state }: Readonly<{ inve
 
     return [...new Set(reasons)].join(' ')
   }
+
+  const text = detail()
 
   return (
     <Card
@@ -143,7 +160,7 @@ export default function SiteToleranceStrip({ inventory, state }: Readonly<{ inve
       <Box component='i' className={LOOK[level].icon} aria-hidden sx={{ fontSize: 24, color: LOOK[level].color, flex: 'none' }} />
       <Box sx={{ flex: '1 1 320px', minWidth: 0 }}>
         <Typography sx={{ fontSize: 14, fontWeight: 700 }}>{k(`title.${level}`)}</Typography>
-        <Typography variant='body2' sx={{ color: 'text.secondary', fontSize: 12.5 }}>{detail()}</Typography>
+        {text && <Typography variant='body2' sx={{ color: 'text.secondary', fontSize: 12.5 }}>{text}</Typography>}
       </Box>
       {verdict && <Facts inventory={inventory} verdict={verdict} stretched={layout?.stretch === true} />}
     </Card>

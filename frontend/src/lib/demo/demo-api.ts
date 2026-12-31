@@ -18,7 +18,7 @@ import { ruleForecastReading, rulePlan } from '@/lib/resources/ruleReadings'
 import { buildClusterCapacity, buildNodeCapacities, buildStoragePools, computeStoppedAllocation, storageEntryKey, type ConnectionSnapshot } from '@/lib/resources/capacity'
 
 import { demoAvailabilityResponse, demoSettings } from './availabilityDemo'
-import { DEMO_STRETCH_RULE, DEMO_WITNESS, demoOverTwoSites, demoSiteOf, demoStretchReading, demoStretchReadingWithoutSsh, type SiteOf } from './cephSitesDemo'
+import { DEMO_STRETCH_RULE, DEMO_WITNESS, demoHaResources, demoOverTwoSites, demoSiteOf, demoCephNetworks, demoStretchReading, demoStretchReadingWithoutSsh, type SiteOf } from './cephSitesDemo'
 import { demoCephCrush, demoCephExporterFailures, demoCephLog, demoCephExporterNodes, demoCephExporterOsd, demoCephHistory, demoCephLive, demoCephOkToStop, demoCephStatus, demoCrushRules, demoCrushTree, parseDemoHistoryOsds } from './cephCockpitDemo'
 import { demoDrainPlan } from './hostDrainDemo'
 import mockDataJson from './mock-data.json'
@@ -3381,6 +3381,8 @@ export const EXTRA_MOCKS: MockDataMap = {
   },
   'GET:/api/v1/connections/demo-pve-cluster-001/ceph/crush': { data: demoCephCrush(DEMO_CEPH_PROD, demoSiteOf) },
   'GET:/api/v1/connections/demo-pve-dr-001/ceph/crush': { data: demoCephCrush(DEMO_CEPH_DR) },
+  'GET:/api/v1/connections/demo-pve-cluster-001/ceph/networks': { data: demoCephNetworks(DEMO_CEPH_PROD) },
+  'GET:/api/v1/connections/demo-pve-dr-001/ceph/networks': { data: demoCephNetworks(DEMO_CEPH_DR) },
   'GET:/api/v1/connections/demo-pve-cluster-001/ceph/stretch-readiness': { data: demoStretchReading(DEMO_CEPH_PROD) },
   'GET:/api/v1/connections/demo-pve-dr-001/ceph/stretch-readiness': { data: demoStretchReadingWithoutSsh(DEMO_CEPH_DR) },
   'GET:/api/v1/connections/demo-pve-cluster-001/ceph/flags': { data: { flags: [] } },
@@ -3408,7 +3410,7 @@ export const EXTRA_MOCKS: MockDataMap = {
 
   // --- HA ---
   'GET:/api/v1/connections/demo-pve-cluster-001/ha': {
-    data: { groups: [], resources: [], rules: [], majorVersion: 8 },
+    data: { groups: [], resources: demoHaResources(), rules: [], majorVersion: 8 },
   },
 
   // --- VMs networks (POST) ---

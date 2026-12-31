@@ -230,13 +230,8 @@ export default function OverviewTab({ conn, live, inventory, url, enterprise, ra
             onProblemOnlyChange={on => url.set({ hosts: on ? 'problem' : 'all' })}
             view={mapView.view}
             onViewChange={mapView.choose}
+            conn={conn}
             sites={sites.layout}
-            action={(
-              <Link component='button' type='button' underline='hover' onClick={() => onNavigate({ tab: 'crush' })} sx={{ fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-                {t('overview.hostMap.crush')}
-                <i className='ri-arrow-right-line' aria-hidden />
-              </Link>
-            )}
           />
         ) : (
           <Skeleton data-testid='host-map-loading' variant='rounded' height={180} />

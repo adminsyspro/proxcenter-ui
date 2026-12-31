@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 
 // Provider or MSP tenant: the IaaS Ceph gate lets the caller through (its own tests: lib/ceph/tenantGuard*.test.ts).
 vi.mock("@/lib/ceph/tenantGuard", () => ({ denyIaasTenantCeph: async () => null }))
+const readHaGuests = vi.fn()
+vi.mock("@/lib/ceph/haGuests", () => ({ readHaGuests: (...args: unknown[]) => readHaGuests(...args) }))
 vi.mock("@/lib/rbac", () => ({
   checkPermission: vi.fn(async () => null),
   PERMISSIONS: { CONNECTION_VIEW: "connection.view" },
@@ -455,9 +457,23 @@ describe("GET /api/v1/connections/[id]/ceph, clusters spread over sites (ui#1679
     expect(asked().filter(p => p.startsWith("/cluster/config/"))).toHaveLength(2)
   })
 
+  it("reads the HA guests with the memory of the nodes, and passes a refusal on", async () => {
+    mockSites({}, {}, {})
+    const ha = { nodes: [], guests: [], together: [], apart: [], unmanaged: 0 }
+
+    readHaGuests.mockReset().mockResolvedValueOnce(ha).mockResolvedValueOnce(null)
+    expect((await read()).ha).toEqual(ha)
+    expect(readHaGuests).toHaveBeenCalledWith("c1", expect.objectContaining({ id: "c1" }), expect.arrayContaining([expect.objectContaining({ node: "pve1" })]))
+    expect((await read()).ha).toBeNull()
+  })
+
   it("reads nothing more on a cluster without sites", async () => {
     mockSites({ osd: FLAT }, {}, {})
+    readHaGuests.mockReset()
     const inv = await read()
+
+    expect(inv.ha).toBeUndefined()
+    expect(readHaGuests).not.toHaveBeenCalled()
 
     expect(inv.corosync).toBeUndefined()
     expect(asked().filter(p => p.startsWith("/cluster/config/"))).toEqual([])

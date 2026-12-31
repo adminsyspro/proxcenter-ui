@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { cephNodeOrderOf, onCephNode } from '@/lib/ceph/cephNode'
+import { guestNames, type GuestRow } from '@/lib/ceph/haGuests'
 import { cephConnection, checkCephWrite, NO_ONLINE_NODE, provisionError } from '@/lib/ceph/provisionRoute'
 import { addressBesideMonitors, latencyTimeoutMs, monitorAddresses, parseSiteLatency, siteLatencyCommand } from '@/lib/ceph/siteLatency'
 import { readPoolDefaults } from '@/lib/ceph/poolDefaults'
@@ -9,7 +10,6 @@ import { denyIaasTenantCeph } from '@/lib/ceph/tenantGuard'
 import { corosyncAddresses, corosyncLinks, guestStoragesOn, resourcesAllowedOn, type NodeAffinityRule, type StorageRow } from '@/lib/ceph/tieBreaker'
 import type { PveConn } from '@/lib/connections/getConnection'
 import { pveFetch } from '@/lib/proxmox/client'
-import { filterVmsByPermission, getRBACContext, PERMISSIONS } from '@/lib/rbac'
 import { executeSSH } from '@/lib/ssh/exec'
 import { resolveNodeSshEndpoint } from '@/lib/ssh/node-endpoint'
 import { verifyNodeTarget } from '@/lib/ssh/verify-node-target'
@@ -28,7 +28,6 @@ export const dynamic = 'force-dynamic'
 
 type Ctx = { params: Promise<{ id: string }> }
 type StatusRow = { type?: string; name?: string; online?: number | boolean }
-type GuestRow = { node?: string; type?: string; vmid?: number; name?: string; tags?: string; pool?: string }
 type Peer = { node: string; address: string }
 type Answer = { pairs: LatencyPair[]; error: string | null }
 
@@ -102,15 +101,6 @@ async function measureTie(id: string, conn: PveConn, tie: string, sites: Peer[][
   if (asked.length === 0) return { pairs: [], error: 'no-address' }
 
   return gather(await Promise.all(asked.map(peers => ping(id, conn, tie, peers))))
-}
-
-/** The guests by name, or by number for those the user may not see: that one runs there matters more than which. */
-async function guestNames(id: string, guests: GuestRow[]): Promise<string[]> {
-  const rbac = guests.length > 0 ? await getRBACContext() : null
-  const rows = guests.map(g => ({ ...g, connId: id, vmid: String(g.vmid) }))
-  const seen = new Set((rbac ? await filterVmsByPermission(rbac.userId ?? rbac.principal, rows, PERMISSIONS.VM_VIEW, rbac.tenantId) : []).map(g => g.vmid))
-
-  return rows.map(g => (seen.has(g.vmid) && g.name) || g.vmid)
 }
 
 /** What runs on the tie-breaker, and what could. A PVE before 9 has no node affinity rules: its HA resources are then not judged. */

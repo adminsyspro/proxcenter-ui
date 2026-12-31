@@ -17,7 +17,15 @@ describe('the sites of the demo', () => {
     const layout = siteLayout(inv, crush)!
 
     expect(layout.sites.map(s => s.name)).toEqual(['lyon', 'paris'])
-    expect(siteTolerance(inv, 0, crush, layout)).toMatchObject({ level: 'ok', pools: { state: 'ok' }, mons: { state: 'ok' }, corosync: { state: 'ok' } })
+    expect(siteTolerance(inv, 0, crush, layout)).toMatchObject({ level: 'ok', pools: { state: 'ok' }, mons: { state: 'ok' }, corosync: { state: 'ok' }, ha: { state: 'ok', outside: ['pve-witness'] } })
+  })
+
+  it('has the same HA guests here as on the HA page', () => {
+    const { inv } = cluster(PROD)
+    const listed = (EXTRA_MOCKS[`GET:/api/v1/connections/${PROD}/ha`] as { data: { resources: { sid: string }[] } }).data.resources
+
+    expect(inv.ha?.guests.length).toBeGreaterThan(0)
+    expect(listed.map(r => r.sid)).toEqual(inv.ha?.guests.map(g => g.id))
   })
 
   it('places its nodes by itself, and only advises against its hard disks', () => {

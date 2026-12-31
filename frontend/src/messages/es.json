@@ -14474,7 +14474,6 @@
         "problemOnly": "Solo hosts con problemas",
         "hiddenHealthy": "{count, plural, one {# host oculto, todos sanos} other {# hosts ocultos, todos sanos}}",
         "noProblemHost": "Ningún host con problemas",
-        "crush": "Mapa CRUSH",
         "osdCount": "{count, plural, one {# OSD} other {# OSD}}",
         "mon": "mon",
         "monLeader": "Monitor líder",
@@ -14502,7 +14501,8 @@
         "view": {
           "label": "Vista del mapa de hosts",
           "compact": "Compacto",
-          "dense": "Denso"
+          "dense": "Denso",
+          "servers": "Servidores"
         }
       },
       "trend": {
@@ -14516,13 +14516,17 @@
           "rebuilding": "Reconstruyendo copias",
           "notGuaranteed": "La pérdida de un sitio puede causar una interrupción",
           "lost": "No puede perder otro sitio",
-          "unknown": "No se puede saber si se puede perder un sitio"
+          "unknown": "No se puede saber si se puede perder un sitio",
+          "noMemory": "Datos protegidos, pero algunos invitados HA no se reiniciarían"
         },
         "detail": {
           "ok": "Sin cualquiera de los sitios, cada pool conserva suficientes copias y los votos conservan su mayoría. La pérdida solo del enlace entre los sitios no está cubierta.",
           "rebuilding": "Todos los sitios están activos, pero a algunos datos les falta una copia hasta que termine la reconstrucción.",
           "lost": "{count, plural, one {{sites} está caído} other {{sites} están caídos}}: los invitados dependen de las copias restantes.",
-          "noSpareVote": "Corosync no tiene ningún voto de margen: si cae otro nodo, el clúster pierde el quórum."
+          "noSpareVote": "Corosync no tiene ningún voto de margen: si cae otro nodo, el clúster pierde el quórum.",
+          "okMemory": "Sin cualquiera de los sitios, cada pool conserva suficientes copias, los votos conservan su mayoría y los invitados HA tienen espacio para reiniciarse. La pérdida solo del enlace entre los sitios no está cubierta.",
+          "okNoHa": "Sin cualquiera de los sitios, cada pool conserva suficientes copias y los votos conservan su mayoría. Ningún invitado está gestionado por HA: nada se reiniciaría por sí solo.",
+          "storageDown": "Todos los OSD de {site} están caídos, pero {up, plural, one {# nodo} other {# nodos}} de {total} {up, plural, one {sigue} other {siguen}} en marcha: los invitados dependen de las copias restantes."
         },
         "reason": {
           "crushUnread": "No se pudo leer el mapa CRUSH.",
@@ -14544,7 +14548,8 @@
           "mons": "Monitores",
           "corosync": "Corosync",
           "votes": "{count}/{total} votos",
-          "copiesMissing": "faltan copias"
+          "copiesMissing": "faltan copias",
+          "ha": "Memoria HA"
         },
         "stretch": {
           "healthy": "sano",
@@ -14558,7 +14563,46 @@
         "none": "Sin sitio",
         "tiebreaker": "Tie-breaker",
         "inQuorum": "en quórum",
-        "outOfQuorum": "fuera de quórum"
+        "outOfQuorum": "fuera de quórum",
+        "ha": {
+          "question": "Si cae un sitio, ¿caben sus invitados HA en los demás?",
+          "enough": "suficiente",
+          "noGuest": "ningún invitado HA",
+          "fits": "cabe",
+          "missing": "faltan {size}",
+          "noFit": "{count, plural, =0 {{guest} no cabe} other {{guest} +# no caben}}",
+          "unread": "No se pudieron leer los invitados o las reglas HA. Las reglas HA requieren Proxmox VE 9.",
+          "basis": "La memoria necesaria es la configurada en los invitados HA en ejecución, comparada nodo por nodo.",
+          "unmanaged": "{count, plural, one {# invitado en ejecución no está gestionado por HA: no se reinicia solo y no se cuenta.} other {# invitados en ejecución no están gestionados por HA: no se reinician solos y no se cuentan.}}",
+          "outside": "{count, plural, one {{nodes} no está en ninguno de estos sitios: su memoria no se cuenta.} other {{nodes} no están en ninguno de estos sitios: su memoria no se cuenta.}}",
+          "col": {
+            "site": "Sitio perdido",
+            "guests": "Invitados HA",
+            "need": "Memoria necesaria",
+            "free": "Libre en los demás",
+            "result": "Resultado"
+          },
+          "blocked": "{count, plural, =0 {{guest} bloqueado} other {{guest} +# bloqueados}} por una regla"
+        },
+        "storageDown": "almacenamiento caído"
+      },
+      "servers": {
+        "unplaced": "Sin sitio",
+        "up": "{up}/{total, plural, one {# servidor} other {# servidores}}",
+        "off": "apagado",
+        "noOsd": "sin OSD",
+        "osds": "{count, plural, one {# OSD} other {# OSD}} · {pct} en uso",
+        "osdsDown": "{down, plural, one {# OSD caído} other {# OSD caídos}} de {total}",
+        "net": "Red {uses}",
+        "public": "pública de Ceph",
+        "cluster": "de clúster de Ceph",
+        "corosync": "Corosync",
+        "corosyncLink": "Corosync enlace {n}",
+        "other": "otra",
+        "addressesUnread": "No se pudo leer su red.",
+        "cephUnread": "No se pudieron leer las redes de Ceph.",
+        "corosyncUnread": "No se pudieron leer los enlaces de Corosync.",
+        "failed": "No se pudieron leer las redes."
       }
     },
     "osd": {

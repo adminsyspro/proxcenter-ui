@@ -19,11 +19,14 @@ export function guestStoragesOn(node: string, storages: StorageRow[]): string[] 
     .map(s => String(s.storage))
 }
 
-/** The HA resources no strict rule keeps away from a node. Nodes come with a priority: "pve1:2,pve2". */
+/** The nodes of a rule. They come with a priority: "pve1:2,pve2". */
+export const ruleNodes = (r: NodeAffinityRule) => listed(r.nodes).map(n => n.split(':')[0])
+
+/** The HA resources no strict rule keeps away from a node. */
 export function resourcesAllowedOn(node: string, resources: { sid?: string }[], rules: NodeAffinityRule[]): string[] {
   const kept = new Set(
     rules
-      .filter(r => r.type === 'node-affinity' && r.strict && !r.disable && !listed(r.nodes).map(n => n.split(':')[0]).includes(node))
+      .filter(r => r.type === 'node-affinity' && r.strict && !r.disable && !ruleNodes(r).includes(node))
       .flatMap(r => parseRuleResources(r.resources)),
   )
 

@@ -50,6 +50,9 @@ interface InvOptions {
   mons?: { name: string; host?: string; inQuorum?: boolean; crushLocation?: Record<string, string> | null }[]
   stretch?: CephInventory['stretch']
   corosync?: CephInventory['corosync']
+  ha?: CephInventory['ha']
+  /** Nodes powered off; those of the OSDs that are down when absent. */
+  offline?: string[]
   siteType?: string
 }
 
@@ -68,14 +71,18 @@ function invOf(topology: Topology, o: InvOptions = {}): CephInventory {
   }))
   const pools = o.pools ?? [{ name: 'vm', size: 3, minSize: 2, crushRule: 1 }]
 
+  const offline = o.offline ?? hosts.filter(([, ids]) => ids.length > 0 && ids.every(id => o.downOsds?.includes(id))).map(([h]) => h)
+
   return {
     pveNodes: hosts.map(([h]) => h),
+    pveNodeStatus: Object.fromEntries(hosts.map(([h]) => [h, offline.includes(h) ? 'offline' : 'online'])),
     osds: { total: osds.length, list: osds },
     monitors: { total: mons.length, inQuorum: mons.filter(m => m.inQuorum).length, quorumNames: [], list: mons },
     pools: { total: pools.length, list: pools },
     crushTree,
     stretch: o.stretch ?? { enabled: false, tiebreaker: null, degraded: false, recovering: false },
     corosync: o.corosync === undefined ? { nodes: hosts.map(([name]) => ({ name, votes: 1, online: true })), qdevice: false } : o.corosync,
+    ha: o.ha,
   } as unknown as CephInventory
 }
 
@@ -156,9 +163,9 @@ describe('siteLayout', () => {
 
     expect(l).toMatchObject({ type: 'datacenter', stretch: false, tiebreaker: null })
     expect(l?.sites).toEqual([
-      { name: 'a', hosts: ['n1'], osdIds: [0, 1], osdUp: 2, lost: false },
-      { name: 'b', hosts: ['n2'], osdIds: [2, 3], osdUp: 2, lost: false },
-      { name: 'c', hosts: ['n3'], osdIds: [4, 5], osdUp: 0, lost: true },
+      { name: 'a', hosts: ['n1'], osdIds: [0, 1], osdUp: 2, lost: false, nodes: 1, nodesUp: 1 },
+      { name: 'b', hosts: ['n2'], osdIds: [2, 3], osdUp: 2, lost: false, nodes: 1, nodesUp: 1 },
+      { name: 'c', hosts: ['n3'], osdIds: [4, 5], osdUp: 0, lost: true, nodes: 1, nodesUp: 0 },
     ])
   })
 
@@ -210,7 +217,7 @@ describe('copiesInSite', () => {
 
 describe('siteTolerance', () => {
   it('says that a healthy 3 AZ cluster can lose a site', () => {
-    expect(verdict(AZ3)).toEqual({
+    expect(verdict(AZ3)).toMatchObject({
       level: 'ok', lostSites: [],
       pools: { state: 'ok', site: null, names: [], unread: [] }, mons: { state: 'ok', site: null, names: [] }, corosync: { state: 'ok', site: null, names: [] },
     })
@@ -391,5 +398,47 @@ describe('corosyncMargin', () => {
 
   it('says nothing when a vote is not known', () => {
     expect([corosyncMargin({ corosync: null }), corosyncMargin({}), corosyncMargin(votes(0, 0)), corosyncMargin(votes(3, 3, true))]).toEqual([null, null, null, null])
+  })
+})
+
+describe('siteTolerance, HA memory', () => {
+  const ha = (free: Record<string, number>, node: string, mem: number): CephInventory['ha'] => ({
+    nodes: Object.entries(free).map(([name, f]) => ({ name, free: f })), guests: [{ id: 'vm:100', label: 'web', node, mem }], together: [], apart: [], unmanaged: 0,
+  })
+  const SHORT = ha({ n1: 9, n2: 2, n3: 2 }, 'n1', 5)
+
+  it('only lowers a verdict that is green', () => {
+    expect(verdict(AZ3, { ha: ha({ n1: 9, n2: 9, n3: 9 }, 'n1', 5) })).toMatchObject({ level: 'ok', ha: { state: 'ok' } })
+    expect(verdict(AZ3, { ha: SHORT })).toMatchObject({ level: 'noMemory', ha: { state: 'fail' } })
+    expect(verdict(AZ3, { ha: SHORT }, 12).level).toBe('rebuilding')
+    expect(verdict(AZ3, { ha: SHORT, corosync: null }).level).toBe('unknown')
+    expect(verdict(AZ3, { ha: null })).toMatchObject({ level: 'ok', ha: { state: 'unknown' } })
+  })
+
+  it('has nothing to foresee once a site is down', () => {
+    expect(verdict(AZ3, { ha: SHORT, downOsds: [0, 1], mons: [{ name: 'n1', inQuorum: false }, { name: 'n2' }, { name: 'n3' }] })).toMatchObject({ level: 'lost', ha: null })
+  })
+})
+
+describe('siteTolerance, one node of a site or the whole site', () => {
+  const SITES: Topology = { a: { n1: [0], n2: [1] }, b: { n3: [2], n4: [3] }, c: { n5: [4], n6: [5] } }
+  const ha: CephInventory['ha'] = { nodes: ['n1', 'n3', 'n4', 'n5', 'n6'].map(name => ({ name, free: 9 })), guests: [{ id: 'vm:100', label: 'web', node: 'n1', mem: 5 }], together: [], apart: [], unmanaged: 0 }
+  const corosync: CephInventory['corosync'] = { nodes: ['n1', 'n2', 'n3', 'n4', 'n5', 'n6'].map(name => ({ name, votes: 1, online: true })), qdevice: false }
+
+  it('does not take a site for lost when one of its nodes is off', () => {
+    expect(verdict(SITES, { downOsds: [1], ha, corosync })).toMatchObject({ level: 'ok', lostSites: [], downSites: [], ha: { state: 'ok' } })
+  })
+
+  it('tells stopped OSDs on running nodes from a site that is off, and still counts the HA memory', () => {
+    expect(verdict(SITES, { downOsds: [0, 1], offline: ['n2'], ha, corosync })).toMatchObject({ level: 'lost', lostSites: ['a'], downSites: [], ha: { state: 'ok' } })
+    expect(verdict(SITES, { downOsds: [0, 1], ha, corosync })).toMatchObject({ level: 'lost', lostSites: ['a'], downSites: ['a'], ha: null })
+  })
+
+  it('counts a node without OSD in the site of its monitor', () => {
+    const topology: Topology = { a: { n1: [0], n2: [] }, b: { n3: [2] }, c: { n5: [4] } }
+    const inv = invOf(topology, { downOsds: [0], mons: [{ name: 'n2', crushLocation: { datacenter: 'a' } }, { name: 'n3' }, { name: 'n5' }] })
+    const layout = siteLayout(inv, crushOf(topology, RULES))!
+
+    expect(layout.sites.find(s => s.name === 'a')).toMatchObject({ lost: true, nodes: 2, nodesUp: 1 })
   })
 })

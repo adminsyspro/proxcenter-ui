@@ -11,8 +11,8 @@ const TABS: CockpitTab[] = ['overview', 'osd', 'pools', 'crush', 'services', 'pe
 const FILTERS: OsdFilter[] = ['all', 'problem', 'down', 'out']
 export type HostsView = 'all' | 'problem'
 const HOSTS_VIEWS: HostsView[] = ['all', 'problem']
-export type HostMapView = 'compact' | 'dense'
-const MAP_VIEWS: HostMapView[] = ['compact', 'dense']
+export type HostMapView = 'compact' | 'dense' | 'servers'
+export const MAP_VIEWS: readonly HostMapView[] = ['compact', 'dense', 'servers']
 const RANGES: CephRange[] = ['live', '1h', '24h', '7d', '30d']
 
 export function parseItem(raw: string | null): CockpitItem | null {

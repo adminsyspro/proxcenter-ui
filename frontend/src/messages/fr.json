@@ -14474,7 +14474,6 @@
         "problemOnly": "Hôtes à problème seulement",
         "hiddenHealthy": "{count, plural, one {# hôte masqué, tous sains} other {# hôtes masqués, tous sains}}",
         "noProblemHost": "Aucun hôte à problème",
-        "crush": "Carte CRUSH",
         "osdCount": "{count, plural, one {# OSD} other {# OSD}}",
         "mon": "mon",
         "monLeader": "Moniteur leader",
@@ -14502,7 +14501,8 @@
         "view": {
           "label": "Affichage de la carte des hôtes",
           "compact": "Compact",
-          "dense": "Dense"
+          "dense": "Dense",
+          "servers": "Serveurs"
         }
       },
       "trend": {
@@ -14516,13 +14516,17 @@
           "rebuilding": "Reconstruction des copies en cours",
           "notGuaranteed": "La perte d’un site peut causer une coupure",
           "lost": "Ne peut plus perdre de site",
-          "unknown": "Impossible de dire si un site peut être perdu"
+          "unknown": "Impossible de dire si un site peut être perdu",
+          "noMemory": "Données protégées, mais des invités HA ne redémarreraient pas"
         },
         "detail": {
           "ok": "Sans l'un des sites, chaque pool garde assez de copies et les votes gardent leur majorité. La coupure du seul lien entre les sites n'est pas couverte.",
           "rebuilding": "Tous les sites sont actifs, mais il manque une copie à certaines données jusqu’à la fin de la reconstruction.",
           "lost": "{count, plural, one {{sites} est hors service} other {{sites} sont hors service}} : les invités reposent sur les copies restantes.",
-          "noSpareVote": "Corosync n'a plus de vote d'avance : un nœud de plus en panne et le cluster perd son quorum."
+          "noSpareVote": "Corosync n'a plus de vote d'avance : un nœud de plus en panne et le cluster perd son quorum.",
+          "okMemory": "Sans l'un des sites, chaque pool garde assez de copies, les votes gardent leur majorité et les invités HA ont la place de redémarrer. La coupure du seul lien entre les sites n'est pas couverte.",
+          "okNoHa": "Sans l'un des sites, chaque pool garde assez de copies et les votes gardent leur majorité. Aucun invité n'est géré par la HA : rien ne redémarrerait tout seul.",
+          "storageDown": "Tous les OSD de {site} sont arrêtés, mais {up, plural, one {# nœud} other {# nœuds}} sur {total} y {up, plural, one {tourne} other {tournent}} encore : les invités reposent sur les copies restantes."
         },
         "reason": {
           "crushUnread": "La carte CRUSH n’a pas pu être lue.",
@@ -14544,7 +14548,8 @@
           "mons": "Moniteurs",
           "corosync": "Corosync",
           "votes": "{count}/{total} votes",
-          "copiesMissing": "copies manquantes"
+          "copiesMissing": "copies manquantes",
+          "ha": "Mémoire HA"
         },
         "stretch": {
           "healthy": "sain",
@@ -14558,7 +14563,46 @@
         "none": "Sans site",
         "tiebreaker": "Tie-breaker",
         "inQuorum": "dans le quorum",
-        "outOfQuorum": "hors quorum"
+        "outOfQuorum": "hors quorum",
+        "ha": {
+          "question": "Si un site tombe, ses invités HA tiennent-ils ailleurs ?",
+          "enough": "suffisante",
+          "noGuest": "aucun invité HA",
+          "fits": "tient",
+          "missing": "manque {size}",
+          "noFit": "{count, plural, =0 {{guest} ne tient pas} other {{guest} +# ne tiennent pas}}",
+          "unread": "Les invités ou les règles HA n'ont pas pu être lus. Les règles HA demandent Proxmox VE 9.",
+          "basis": "La mémoire nécessaire est celle configurée sur les invités HA démarrés, comparée nœud par nœud.",
+          "unmanaged": "{count, plural, one {# invité démarré n'est pas géré par la HA : il ne redémarre pas seul et n'est pas compté.} other {# invités démarrés ne sont pas gérés par la HA : ils ne redémarrent pas seuls et ne sont pas comptés.}}",
+          "outside": "{count, plural, one {{nodes} n'est dans aucun de ces sites : sa mémoire n'est pas comptée.} other {{nodes} ne sont dans aucun de ces sites : leur mémoire n'est pas comptée.}}",
+          "col": {
+            "site": "Site perdu",
+            "guests": "Invités HA",
+            "need": "Mémoire nécessaire",
+            "free": "Libre ailleurs",
+            "result": "Résultat"
+          },
+          "blocked": "{count, plural, =0 {{guest} bloqué} other {{guest} +# bloqués}} par une règle"
+        },
+        "storageDown": "stockage arrêté"
+      },
+      "servers": {
+        "unplaced": "Hors site",
+        "up": "{up}/{total, plural, one {# serveur} other {# serveurs}}",
+        "off": "éteint",
+        "noOsd": "aucun OSD",
+        "osds": "{count, plural, one {# OSD} other {# OSD}} · {pct} utilisés",
+        "osdsDown": "{down, plural, one {# OSD arrêté} other {# OSD arrêtés}} sur {total}",
+        "net": "Réseau {uses}",
+        "public": "public Ceph",
+        "cluster": "cluster Ceph",
+        "corosync": "Corosync",
+        "corosyncLink": "Corosync lien {n}",
+        "other": "autre",
+        "addressesUnread": "Son réseau n'a pas pu être lu.",
+        "cephUnread": "Les réseaux Ceph n'ont pas pu être lus.",
+        "corosyncUnread": "Les liens Corosync n'ont pas pu être lus.",
+        "failed": "Les réseaux n'ont pas pu être lus."
       }
     },
     "osd": {

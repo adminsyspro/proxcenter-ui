@@ -2,7 +2,7 @@
 
 import { useCallback, useState, useSyncExternalStore } from 'react'
 
-import type { CockpitUrlState, HostMapView } from './useCockpitUrlState'
+import { MAP_VIEWS, type CockpitUrlState, type HostMapView } from './useCockpitUrlState'
 
 export const HOST_MAP_STORAGE_KEY = 'ceph-cockpit-host-map'
 
@@ -10,7 +10,7 @@ function readStored(): HostMapView | null {
   try {
     const raw = window.localStorage.getItem(HOST_MAP_STORAGE_KEY)
 
-    return raw === 'compact' || raw === 'dense' ? raw : null
+    return MAP_VIEWS.find(v => v === raw) ?? null
   } catch {
     return null
   }

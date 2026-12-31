@@ -8,6 +8,7 @@ import { getConnectionById } from "@/lib/connections/getConnection"
 import { formatBytes } from "@/utils/format"
 import { checkPermission, PERMISSIONS } from "@/lib/rbac"
 import { denyIaasTenantCeph } from "@/lib/ceph/tenantGuard"
+import { readHaGuests } from "@/lib/ceph/haGuests"
 import { isMultiSiteCandidate, parseCrushLocation } from "@/lib/ceph/siteTolerance"
 import type { CephInventory } from "@/lib/ceph/types"
 
@@ -460,8 +461,8 @@ return {
       }
     })
 
-    // Only a cluster spread over sites pays for the Corosync reads.
-    const corosync = isMultiSiteCandidate({ crushTree, stretch }) ? await readCorosync(conn, online) : undefined
+    // Only a cluster spread over sites pays for the Corosync and HA reads.
+    const [corosync, ha] = isMultiSiteCandidate({ crushTree, stretch }) ? await Promise.all([readCorosync(conn, online), readHaGuests(id, conn, nodes)]) : []
 
     // Construire la réponse
     const cephData = {
@@ -547,6 +548,7 @@ return {
 
       stretch,
       corosync,
+      ha,
       ...(unread.length > 0 && { unread }),
 
       // CRUSH topology

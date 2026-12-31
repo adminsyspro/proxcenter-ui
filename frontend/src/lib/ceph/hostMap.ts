@@ -64,12 +64,13 @@ export interface HostGroup {
 
 const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true })
 
-/** OSDs grouped by host, hosts and OSDs in natural order, with the services each host runs. */
-export function hostGroups(inv: Pick<CephInventory, 'osds' | 'monitors' | 'managers' | 'mds'>): HostGroup[] {
+/** OSDs grouped by host, hosts and OSDs in natural order, with the services each host runs. `bare`: hosts to list although they carry no OSD. */
+export function hostGroups(inv: Pick<CephInventory, 'osds' | 'monitors' | 'managers' | 'mds'>, bare: readonly string[] = []): HostGroup[] {
   const byHost = new Map<string, CephOsd[]>()
 
   // The ids are numbers already: useCephInventory reads them once (R20).
   for (const o of inv.osds?.list ?? []) byHost.set(o.host, [...(byHost.get(o.host) ?? []), o])
+  for (const name of bare) if (!byHost.has(name)) byHost.set(name, [])
 
   const mons = inv.monitors?.list ?? []
   const mgrs = inv.managers ?? { active: null, standbys: [] }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { Box, Checkbox, FormControlLabel, FormGroup, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material'
+import { Alert, Box, Checkbox, FormControlLabel, FormGroup, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow } from '@mui/material'
 
 import { NEW_POOL_REDIRECTIONS, redirectionsOf, WATERMARK, type Redirections, type WatermarkPart } from '@/lib/vdi/poolRules'
 
@@ -24,12 +24,14 @@ interface Props {
   type: VdiPoolType
   /** Linux desktops, which have no printer. Null while it is not known. */
   linux: boolean | null
+  /** The pool exists: it may have sessions open, which keep what they were opened with. */
+  existing: boolean
   value: SecurityRules
   onChange: (value: SecurityRules) => void
 }
 
 /** What may go in and out of the sessions of a pool, each way, and what is written over them. Files travel through the clipboard: they stop with it. */
-export default function SecurityRulesFields({ type, linux, value, onChange }: Props) {
+export default function SecurityRulesFields({ type, linux, existing, value, onChange }: Props) {
   const t = useTranslations('vdi')
   const heading = (way: 'in' | 'out') => t(`dialog.security.${type}.${way}`)
 
@@ -44,6 +46,7 @@ export default function SecurityRulesFields({ type, linux, value, onChange }: Pr
 
   return (
     <Stack spacing={2.5}>
+      {existing && <Alert severity='info'>{t('dialog.security.next')}</Alert>}
       <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, overflowX: 'auto' }}>
         <Table size='small' sx={{ '& td, & th': { whiteSpace: 'nowrap' }, '& tr:last-child td': { borderBottom: 0 } }}>
           <TableHead>
@@ -84,7 +87,6 @@ export default function SecurityRulesFields({ type, linux, value, onChange }: Pr
           </FormGroup>
         )}
       </Box>
-      <Typography variant='caption' color='text.secondary'>{t('dialog.security.next')}</Typography>
     </Stack>
   )
 }

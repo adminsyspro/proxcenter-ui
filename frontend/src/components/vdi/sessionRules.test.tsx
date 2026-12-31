@@ -94,6 +94,7 @@ describe('what goes in and out of the sessions of a pool, in its form', () => {
     const onSubmit = open(POOL)
     security()
     expect(state()).toEqual([true, true, true, true, true])
+    expect(screen.getByRole('alert').textContent).toBe('Applies the next time a session is opened')
     fireEvent.click(box('Copy and paste, Desktop to computer'))
     expect(state()).toEqual([true, false, true, false, true])
     expect(box('Files, Desktop to computer').disabled).toBe(true)
@@ -147,5 +148,7 @@ describe('what goes in and out of the sessions of a pool, in its form', () => {
     security()
     expect(['Copy and paste, Computer to application', 'Copy and paste, Application to computer', 'Files, Computer to application', 'Files, Application to computer', 'Allow printing'].map(l => box(l).checked))
       .toEqual([true, false, true, false, false])
+    // Nothing of it is open yet.
+    expect(screen.queryByText('Applies the next time a session is opened')).toBeNull()
   })
 })

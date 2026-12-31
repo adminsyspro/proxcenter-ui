@@ -48,6 +48,27 @@ beforeEach(async () => {
   await prismaTest.vdiPortalRealm.create({ data: { portalId: 'portal1', realmId: 'r1' } })
 })
 
+describe('requireBrokerCall: a browser session that was signed out', () => {
+  const as = (session?: unknown) => req({ 'x-pxc-broker-identity': identity({ usr: { realm: 'r1', sub: 'u1', session } }) })
+  beforeEach(() => prismaTest.vdiSignedOutSession.create({ data: { id: 'gone', vdiUserId: 'vu1', expiresAt: new Date(Date.now() + 60_000) } }))
+
+  it('is 401 not_resolved, and no other session of the same user is', async () => {
+    const res = await denied(as('gone'))
+    expect([res.status, await res.json()]).toEqual([401, { error: 'not_resolved' }])
+    expect((await granted(as('open'), opts)).call.usr).toEqual({ realm: 'r1', sub: 'u1', session: 'open' })
+    await granted(as(), opts)
+  })
+
+  it('may still end what it had, and be journaled', async () => {
+    await granted(as('gone'), { user: true, signedOut: true })
+    await granted(as('gone'), { user: false })
+  })
+
+  it('is refused under a name that is no string', async () => {
+    for (const session of [7, '', null]) expect((await denied(as(session))).status).toBe(401)
+  })
+})
+
 describe('requireBrokerCall: access', () => {
   it('answers 404 without the internal token, or with a wrong one', async () => {
     expect((await denied(req({ 'x-pxc-broker-token': '' }))).status).toBe(404)

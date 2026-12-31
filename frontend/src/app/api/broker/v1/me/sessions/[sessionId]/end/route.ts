@@ -13,7 +13,7 @@ import { endVdiSession } from '@/lib/vdi/sessions'
 export const runtime = 'nodejs'
 
 export async function POST(req: Request, ctx: { params: Promise<{ sessionId: string }> }) {
-  const res = await requireBrokerCall(req, { user: true })
+  const res = await requireBrokerCall(req, { user: true, signedOut: true })
   if (!isUserGranted(res)) return res.denied ?? brokerError('internal_error', 500)
   const { call, vdiUser } = res
 

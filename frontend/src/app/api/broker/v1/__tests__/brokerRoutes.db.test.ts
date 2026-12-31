@@ -58,6 +58,7 @@ const { _resetGuard } = await import('@/lib/vdi/broker/guard')
 const { _resetRateLimits } = await import('@/lib/vdi/broker/rateLimit')
 const status = await import('../status/route')
 const resolve = await import('../me/resolve/route')
+const signout = await import('../me/signout/route')
 const desktops = await import('../me/desktops/route')
 const connect = await import('../me/pools/[poolId]/connect/route')
 const power = await import('../me/desktops/[desktopId]/power/route')
@@ -75,7 +76,7 @@ function expectContract(def: string, body: unknown) {
   expect(r.success, `${def}: ${JSON.stringify(r.error?.issues)}`).toBe(true)
 }
 
-type Usr = { realm: string; sub: string } | null
+type Usr = { realm: string; sub: string; session?: string } | null
 type Opts = { params?: Record<string, string>; body?: any; method?: 'GET' | 'POST' | 'PUT'; usr?: Usr; portalId?: string; ip?: string; ua?: string }
 function brokerCall(handler: any, o: Opts = {}) {
   const identity = {
@@ -1211,6 +1212,33 @@ describe('me/preferences', () => {
   it('answers 401 not_resolved without usr', async () => {
     expect((await get({ usr: null })).status).toBe(401)
     expect((await put(good, { usr: null })).status).toBe(401)
+  })
+})
+
+describe('POST /broker/v1/me/signout', () => {
+  const usr = { realm: 'r-default', sub: 'alice', session: 'A'.repeat(43) }
+  const kept = async () => (await prismaTest.vdiSignedOutSession.findMany({ orderBy: { id: 'asc' } })).map(s => [s.id, s.vdiUserId])
+
+  it('refuses the session from then on, and it alone', async () => {
+    expect((await brokerCall(prefs.GET, { usr, method: 'GET' })).status).toBe(200)
+    for (let i = 0; i < 2; i++) expect((await brokerCall(signout.POST, { usr })).status).toBe(204)
+    expect(await kept()).toEqual([[usr.session, 'alice']])
+    const res = await brokerCall(prefs.GET, { usr, method: 'GET' })
+    expect([res.status, await res.json()]).toEqual([401, { error: 'not_resolved' }])
+    expect((await brokerCall(prefs.GET, { usr: { ...usr, session: 'B'.repeat(43) }, method: 'GET' })).status).toBe(200)
+  })
+
+  it('forgets those whose cookie cannot be used any more, and keeps this one longer than any session lasts', async () => {
+    await prismaTest.vdiSignedOutSession.create({ data: { id: 'old', vdiUserId: 'bob', expiresAt: new Date(Date.now() - 1000) } })
+    await brokerCall(signout.POST, { usr })
+    expect(await kept()).toEqual([[usr.session, 'alice']])
+    expect((await prismaTest.vdiSignedOutSession.findFirstOrThrow()).expiresAt.getTime()).toBeGreaterThan(Date.now() + 12 * 3600_000)
+  })
+
+  it('is 400 for a call that names no session, 401 without usr', async () => {
+    expect((await brokerCall(signout.POST, {})).status).toBe(400)
+    expect((await brokerCall(signout.POST, { usr: null })).status).toBe(401)
+    expect(await kept()).toEqual([])
   })
 })
 

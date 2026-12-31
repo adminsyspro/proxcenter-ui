@@ -7,7 +7,8 @@
  * closed (403 feature_required), portal rate, then for any call that names a
  * user: its realm (401 not_resolved) attached to the portal (403
  * realm_not_served), then for a route that acts for that user: realm and
- * VdiUser (401 not_resolved, 403 user_disabled), user rate.
+ * VdiUser (401 not_resolved, 403 user_disabled), browser session (401
+ * not_resolved once signed out), user rate.
  * Errors are bare codes. Rates are per process (see rateLimit.ts).
  */
 import { timingSafeEqual } from 'node:crypto'
@@ -23,7 +24,8 @@ import type { VdiPrincipal } from '@/lib/vdi/principal'
 import { brokerInternalToken } from './internalToken'
 import { refundToken, takeToken, type RateRule } from './rateLimit'
 
-export type BrokerUsr = { realm: string; sub: string }
+/** `session`: what the portal calls the browser session, once there is one. */
+export type BrokerUsr = { realm: string; sub: string; session?: string }
 export type BrokerCall = {
   portalId: string
   ip: string
@@ -43,11 +45,13 @@ export type BrokerGuardOptions =
   | {
       /** The route acts for the user of the usr claim. */
       user: true
+      /** It only ends something: a browser session that was signed out may still call it. */
+      signedOut?: boolean
       limit?: BrokerLimit
       allowUnlicensed?: never
     }
-  | { user: false; limit?: BrokerLimit; allowUnlicensed?: false }
-  | { user: false; allowUnlicensed: true; limit?: never }
+  | { user: false; signedOut?: never; limit?: BrokerLimit; allowUnlicensed?: false }
+  | { user: false; signedOut?: never; allowUnlicensed: true; limit?: never }
 
 export type BrokerGranted = {
   denied: null
@@ -135,7 +139,8 @@ function parseIdentity(header: string | null): BrokerCall | null {
     if (o.usr !== null && o.usr !== undefined) {
       const u = o.usr as Record<string, unknown>
       if (typeof u !== 'object' || typeof u.realm !== 'string' || typeof u.sub !== 'string' || !u.realm || !u.sub) return null
-      usr = { realm: u.realm, sub: u.sub }
+      if (u.session !== undefined && (typeof u.session !== 'string' || !u.session)) return null
+      usr = { realm: u.realm, sub: u.sub, ...(u.session ? { session: u.session as string } : {}) }
     }
     const version = typeof o.version === 'string' && o.version ? o.version.slice(0, 64) : null
     return { portalId: o.portalId, ip: o.ip, ua: o.ua, usr, version }
@@ -169,7 +174,7 @@ async function touchPortal(portalId: string, version: string | null): Promise<vo
 
 export async function requireBrokerCall(req: Request, options: BrokerGuardOptions): Promise<BrokerAccess> {
   // Loose view: the union already forbids the bad combinations at compile time.
-  const opts: { user: boolean; limit?: BrokerLimit; allowUnlicensed?: boolean } = options
+  const opts: { user: boolean; signedOut?: boolean; limit?: BrokerLimit; allowUnlicensed?: boolean } = options
   // Programming error caught at compile time; refused at run time too.
   if (opts.allowUnlicensed && (opts.user || opts.limit)) return { denied: code('internal_error', 500) }
 
@@ -201,6 +206,7 @@ export async function requireBrokerCall(req: Request, options: BrokerGuardOption
   const vdiUser = await prisma.vdiUser.findUnique({ where: { realmId_subject: { realmId: call.usr.realm, subject: call.usr.sub } } })
   if (!vdiUser) return { denied: code('not_resolved', 401) }
   if (vdiUser.disabled) return { denied: code('user_disabled', 403) }
+  if (call.usr.session && !opts.signedOut && (await prisma.vdiSignedOutSession.findUnique({ where: { id: call.usr.session }, select: { id: true } }))) return { denied: code('not_resolved', 401) }
 
   if (opts.limit) {
     const r = takeToken(`user:${vdiUser.id}:${opts.limit}`, USER_RULES[opts.limit])

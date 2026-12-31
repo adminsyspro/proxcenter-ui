@@ -26,7 +26,7 @@ export interface BrokerClaims {
   bh: string
   ip: string
   ua: string
-  usr?: { realm: string; sub: string }
+  usr?: { realm: string; sub: string; session?: string }
 }
 
 /** A portal as the verifier knows it. */
@@ -206,8 +206,9 @@ function checkClaims(c: unknown, kid: string): c is BrokerClaims {
   if (typeof c.ua !== 'string' || c.ua.length > MAX_UA) return false
   if (typeof c.aud !== 'string') return false
   if (c.usr !== undefined) {
-    if (!isObj(c.usr) || !onlyKeys(c.usr, ['realm', 'sub'])) return false
+    if (!isObj(c.usr) || !onlyKeys(c.usr, ['realm', 'sub', 'session'])) return false
     if (typeof c.usr.realm !== 'string' || !c.usr.realm || typeof c.usr.sub !== 'string' || !c.usr.sub) return false
+    if (c.usr.session !== undefined && (typeof c.usr.session !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(c.usr.session))) return false
   }
   return true
 }

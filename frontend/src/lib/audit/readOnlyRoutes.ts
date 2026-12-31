@@ -73,6 +73,7 @@ export const READ_ONLY_MUTATION_ROUTES: Readonly<Record<string, string>> = {
   'v1/orchestrator/sflow/health/check': 'sFlow health check, read-only',
   'broker/v1/audit': BROKER_AUDITED,
   'broker/v1/me/resolve': BROKER_AUDITED,
+  'broker/v1/me/signout': 'A browser session of a portal was signed out: the portal journals it through broker/v1/audit',
   'broker/v1/me/pools/[poolId]/connect': BROKER_AUDITED,
   'broker/v1/me/app-pools/[poolId]/connect': BROKER_AUDITED,
   'broker/v1/me/desktops/[desktopId]/power': BROKER_AUDITED,

@@ -21,6 +21,7 @@ const committed = JSON.parse(fs.readFileSync(COMMITTED, 'utf8'))
 const SERVED = [
   'GET /broker/v1/status',
   'POST /broker/v1/me/resolve',
+  'POST /broker/v1/me/signout',
   'GET /broker/v1/me/desktops',
   'POST /broker/v1/me/pools/{poolId}/connect',
   'POST /broker/v1/me/desktops/{desktopId}/power',

@@ -287,6 +287,7 @@ export const BROKER_DEFS = {
 export const BROKER_ROUTES = {
   'GET /broker/v1/status': { usr: 'absent', response: 'StatusResponse' },
   'POST /broker/v1/me/resolve': { usr: 'required', request: 'ResolveRequest', response: 'ResolveResponse' },
+  'POST /broker/v1/me/signout': { usr: 'required', response: '204 no content', description: 'Empty body. The browser session of the usr claim was signed out: from then on every call for it is 401 not_resolved, but this one and the end of a session. 204 also when it was signed out before, 400 invalid_input when the claim names no session.' },
   'GET /broker/v1/me/desktops': { usr: 'required', response: 'DesktopsResponse' },
   'POST /broker/v1/me/pools/{poolId}/connect': { usr: 'required', request: 'ConnectRequest', response: 'ConnectResponse' },
   'POST /broker/v1/me/desktops/{desktopId}/power': { usr: 'required', request: 'PowerRequest', response: 'PowerResponse' },

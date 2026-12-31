@@ -59,6 +59,7 @@ export const ROUTES_WITHOUT_PERMISSION_CHECK: Readonly<Record<string, string>> =
   'broker/v1/me/sessions/[sessionId]/heartbeat': BROKER,
   'broker/v1/me/sessions/[sessionId]/launch': BROKER,
   'broker/v1/me/resolve': BROKER,
+  'broker/v1/me/signout': BROKER,
   'broker/v1/status': BROKER,
   health: 'Public: readiness probe',
   'health/live': 'Public: liveness probe',

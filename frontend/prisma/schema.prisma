@@ -2524,10 +2524,24 @@ model VdiUser {
   appEntitlements VdiAppEntitlement[]
   serverAccounts  VdiServerAccountUser[]
   sessions        VdiSession[]
+  signedOut       VdiSignedOutSession[]
 
   @@unique([realmId, subject])
   @@index([tenantId])
   @@map("vdi_users")
+}
+
+// A browser session of a portal that was signed out, by the name the portal gives
+// it: refused for as long as a copy of its cookie could be used.
+model VdiSignedOutSession {
+  id        String   @id
+  vdiUserId String   @map("vdi_user_id")
+  vdiUser   VdiUser  @relation(fields: [vdiUserId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at")
+
+  @@index([vdiUserId])
+  @@index([expiresAt])
+  @@map("vdi_signed_out_sessions")
 }
 
 // A paired VDI portal: ProxCenter keeps only its Ed25519 public key.

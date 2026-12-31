@@ -150,7 +150,7 @@ describe('verifyBrokerRequest', () => {
   })
 
   it('rejects malformed claims', () => {
-    for (const c of [{ jti: 'x'.repeat(65) }, { jti: '' }, { ua: 'x'.repeat(513) }, { iat: 1.5 }, { htm: 'post' }, { usr: { realm: 'r' } }, { bh: 5 }]) {
+    for (const c of [{ jti: 'x'.repeat(65) }, { jti: '' }, { ua: 'x'.repeat(513) }, { iat: 1.5 }, { htm: 'post' }, { usr: { realm: 'r' } }, { usr: { realm: 'r', sub: 's', session: 'short' } }, { usr: { realm: 'r', sub: 's', other: 'x' } }, { bh: 5 }]) {
       expect(code(verifyBrokerRequest(input({}, token({ claims: c as any }))))).toBe('bad_token')
     }
   })

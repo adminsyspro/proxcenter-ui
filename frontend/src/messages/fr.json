@@ -18337,6 +18337,36 @@
         "files": "Fichiers : ils restent sur le serveur où ils sont enregistrés. Prévoyez un partage réseau.",
         "separation": "Séparation : les personnes d'un même serveur ne sont séparées que par Windows.",
         "updates": "Mises à jour : à faire serveur par serveur, en maintenance."
+      },
+      "tabs": {
+        "label": "Réglages du pool",
+        "general": "Général",
+        "sessions": "Sessions"
+      },
+      "summary": {
+        "desktops": "{max, plural, one {# poste} other {# postes}}, {spare} en réserve",
+        "allDesktops": "{max, plural, one {# poste} other {# postes}}",
+        "servers": "{servers, plural, one {# serveur} other {# serveurs}}, {sessions, plural, one {# session} other {# sessions}}",
+        "never": "Jamais fermées",
+        "now": "Fermées immédiatement",
+        "minutes": "Fermées après {count, plural, one {# minute} other {# minutes}}",
+        "hours": "Fermées après {count, plural, one {# heure} other {# heures}}"
+      },
+      "rules": {
+        "idle": "Déconnecter après inactivité",
+        "signOut": "Fermer la session après déconnexion",
+        "appsSignOut": "Fermer la session quand toutes les applications sont fermées",
+        "power": "Alimentation des postes",
+        "powerPolicies": {
+          "none": "Aucune action",
+          "always_on": "Toujours allumés",
+          "off_after_sign_out": "Éteindre après la fermeture de session"
+        },
+        "allowRestart": "Autoriser l'utilisateur à redémarrer son poste",
+        "never": "Jamais",
+        "now": "Immédiatement",
+        "minutes": "Après {count, plural, one {# minute} other {# minutes}}",
+        "hours": "Après {count, plural, one {# heure} other {# heures}}"
       }
     },
     "protocols": {
@@ -18383,7 +18413,12 @@
       "more": "Autres actions",
       "acceptCertificate": "Accepter le nouveau certificat",
       "thenRebuild": "Reconstruisez ensuite le poste.",
-      "domainAccount": "Compte du domaine : {account}"
+      "domainAccount": "Compte du domaine : {account}",
+      "ruleErrors": {
+        "agent_silent": "Le poste ne répond pas : les règles de session de son pool ne lui sont pas appliquées",
+        "not_signed_out": "La session de l'utilisateur n'a pas pu être fermée",
+        "not_shut_down": "Le poste ne s'éteint pas"
+      }
     },
     "servers": {
       "empty": "Aucun serveur dans ce pool",
@@ -18760,7 +18795,8 @@
       "template_delete_forbidden": "Vous n'avez pas le droit de supprimer cette machine",
       "update_too_few_open": "Trop peu de serveurs du pool sont ouverts pour en remplacer un autre",
       "licence_over": "La licence VDI est dépassée depuis trop longtemps : créer ou agrandir un pool est bloqué",
-      "licence_ended": "La licence VDI a expiré : créer ou agrandir un pool est bloqué"
+      "licence_ended": "La licence VDI a expiré : créer ou agrandir un pool est bloqué",
+      "node_memory_full": "Mémoire insuffisante sur le nœud : des postes qui doivent rester allumés sont éteints"
     },
     "portals": {
       "title": "Portails",

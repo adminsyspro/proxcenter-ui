@@ -147,11 +147,49 @@ describe('connect, protocol rdp', () => {
     const [id] = await openSessions()
     expect(body.data).toEqual({
       protocol: 'rdp', vdiSessionId: id, host: '10.42.0.230', port: 3389, remoteApp: null, certFingerprint: FP,
-      expiresAt: expect.any(Number), desktop: { id: 'd1', name: 'vdi-sales-1' }, app: null,
+      expiresAt: expect.any(Number), desktop: { id: 'd1', name: 'vdi-sales-1' }, app: null, idleMinutes: null,
     })
     expect(body.data.expiresAt).toBeGreaterThan(before)
     expect(await prismaTest.vdiSession.findUnique({ where: { id } })).toMatchObject({ protocol: 'rdp', portalId: 'portal-a', vdiUserId: 'alice' })
     expect((await d1()).windowsAccount).toBe('alice')
+  })
+
+  it('says after how long without any input the portal cuts the session', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { idleMinutes: 30 } })
+    const body = await (await go()).json()
+    expectContract('ConnectResponse', body)
+    expect(body.data.idleMinutes).toBe(30)
+  })
+
+  describe('while ProxCenter signs the last session out, or shuts the desktop down', () => {
+    const closing = (ago: number, more: Record<string, unknown> = {}) => prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { closingAt: new Date(Date.now() - ago), ...more } })
+
+    it('has the portal ask again, and touches nothing', async () => {
+      await closing(1_000)
+      const res = await go()
+      expect([res.status, await res.json()]).toEqual([409, { error: 'desktop_starting' }])
+      expect(await openSessions()).toEqual([])
+      expect(m.ensureAccount).not.toHaveBeenCalled()
+      expect((await d1()).closingAt).not.toBeNull()
+    })
+
+    it.each([
+      ['is off by now', { status: 'stopped' }, 1_000], ['was started since', { uptime: 5 }, 60_000], ['was left by a process that is gone', {}, 4 * 60_000],
+    ])('opens one that %s', async (_what, now, ago) => {
+      Object.assign(vm, now)
+      await closing(ago)
+      expect((await go()).status).toBe(200)
+      expect(await d1()).toMatchObject({ state: 'in_use', closingAt: null })
+    })
+
+    it.each([
+      ['begins', { closingAt: new Date() }], ['is over', { signedOutAt: new Date(), closingAt: null }],
+    ])('has the portal ask again when that %s while the desktop is made ready', async (_what, data) => {
+      m.ensureAccount.mockImplementationOnce(async () => { await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data }); return { ok: true, name: 'alice' } })
+      const res = await go()
+      expect([res.status, await res.json()]).toEqual([409, { error: 'desktop_starting' }])
+      expect(await openSessions()).toEqual([])
+    })
   })
 
   it('ends the session of another device once everything else is right', async () => {

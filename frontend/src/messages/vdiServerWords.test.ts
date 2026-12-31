@@ -37,9 +37,11 @@ const SOURCES = [
 ]
 /** Of a desktop that is given to a user or taken back: a server is asked neither (`not_a_desktop` before anything else). */
 const OF_ASSIGNMENT = ['already_assigned', 'desktop_not_prepared', 'not_ready', 'in_use', 'not_assigned']
+/** Of the desktops that a pool keeps on: a pool of applications has no such rule. */
+const OF_POWER = ['node_memory_full']
 
 const written = new Set(SOURCES.flatMap(f => [...readFileSync(f, 'utf8').matchAll(/["'`]([a-z][a-z0-9_]+)["'`]/g)].map(m => m[1])))
-const codes = Object.keys(en.vdi.errors).filter(c => written.has(c) && !OF_ASSIGNMENT.includes(c))
+const codes = Object.keys(en.vdi.errors).filter(c => written.has(c) && ![...OF_ASSIGNMENT, ...OF_POWER].includes(c))
 
 const translate = (messages: any) => {
   const find = (key: string) => key.split('.').reduce((node, k) => node?.[k], messages.vdi)

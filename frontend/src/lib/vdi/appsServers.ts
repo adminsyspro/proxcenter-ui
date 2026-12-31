@@ -6,7 +6,9 @@
  *   kept with its time; without one, what was known stays, and says since when it is
  *   old. In a paused pool and in maintenance too: an administrator waits there for
  *   people to leave;
- * - gives the licence server of the pool to those that have another, once. Only
+ * - signs out the people who left their session for longer than the pool allows, after a look
+ *   that found one. In a paused pool and in maintenance too: its delays hold there;
+ * - gives the licence server and the delay of the pool to those that have others, once. Only
  *   right after a look that found the role in service: `prepareAppsServer` would
  *   otherwise install it, and restart Windows under people. What the domain imposes
  *   afterwards wins, and is only shown;
@@ -34,14 +36,15 @@ import { freeUnused, settlePlaces } from "./appPlaces"
 import { enabledApps, publishDue, publishTo } from "./appPublish"
 import { isApps } from "./appsPool"
 import { databaseNow } from "./databaseClock"
+import { delayMs, writtenSettings, type WrittenSettings } from "./poolRules"
 import { located, locatedForWrite, nodeOf } from "./rdpSteps"
-import { holdsLease, isOurs, LeaseLost, message, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
+import { holdsLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
 import { askOnce, questionOpen, stepMemory, sweepSteps, type StepMemory } from "./stepLooks"
 import type { ServerInfo } from "./windowsGuest"
 
 /** Once a minute, less what the timer of the passes may be early by. */
 const LOOK_EVERY_MS = 60_000 - 5_000
-/** Before another try, of a start whatever became of it, or of a licence server, applications or accounts that were not written. */
+/** Before another try, of a start whatever became of it, or of settings, applications or accounts that were not written, or of sessions that were not closed. */
 const AGAIN_AFTER_MS = 5 * 60_000
 /** For the turn and the question in it, which has a limit of its own. */
 const TURN_LIMIT_MS = 5 * 60_000
@@ -52,17 +55,20 @@ export interface ServerMemory extends StepMemory {
   /** Why the last look taught nothing, when Windows said it. */
   why?: string
   startedAt?: number
-  /** When its licence server could not be written. */
+  /** When its settings could not be written. */
   notWrittenAt?: number
   /** When its applications could not be. */
   notPublishedAt?: number
+  /** When the sessions left there could not be closed, and those closed after the last look, by SID. */
+  notSignedOutAt?: number
+  signedOut?: string[]
   /** When its accounts could not be taken out, and when Windows refused some of them, by id. */
   notTakenOutAt?: number
   refusedAt?: Map<string, number>
 }
 
-/** `askedAt`: before the question, by the clock of the database. `at`: once it was answered. `licenseServer`: the one written after this look, if one was. */
-type Look = { info: ServerInfo; askedAt: Date; at: Date; licenseServer?: string | null }
+/** `askedAt`: before the question, by the clock of the database. `at`: once it was answered. `written`: the settings of the pool written after this look, if they were. */
+type Look = { info: ServerInfo; askedAt: Date; at: Date; written?: WrittenSettings }
 
 const readyServers = (pool: PoolRow) => (isApps(pool) ? pool.desktops.filter(d => d.state === "ready") : [])
 const memoryOf = (pass: Pass, d: VdiDesktop): ServerMemory => stepMemory(pass.memory.servers, d.id, "ready", pass.now.getTime())
@@ -83,17 +89,18 @@ async function look(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, me
   if (seen?.status !== "ok") return null
   const found: Look = { info: seen.info, askedAt: seen.askedAt, at: pass.deps.now() }
   if (seen.info.roleInService) {
-    if (d.licenseServer !== pool.licenseServer && since(pass, mem.notWrittenAt) >= AGAIN_AFTER_MS && (await writeLicenseServer(pass, pool, d, guests, mem))) {
-      found.licenseServer = pool.licenseServer
-    }
+    const settings = writtenSettings(pool)
+    const changed = d.licenseServer !== settings.licenseServer || d.sessionRules !== settings.sessionRules
+    if (changed && since(pass, mem.notWrittenAt) >= AGAIN_AFTER_MS && (await writeSettings(pass, pool, d, guests, mem))) found.written = settings
     await publish(pass, pool, d, guests, mem)
   }
+  await signOutCut(pass, pool, d, guests, mem, seen)
   await scheduleRemovals(pass, pool, d, guests, mem)
   return found
 }
 
 /** Whether it was written. A failure is said, and never loses the look before it. */
-async function writeLicenseServer(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, mem: ServerMemory): Promise<boolean> {
+async function writeSettings(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, mem: ServerMemory): Promise<boolean> {
   let why: string
   try {
     const done = await inTurn(d, async () => {
@@ -109,8 +116,47 @@ async function writeLicenseServer(pass: Pass, pool: VdiPool, d: VdiDesktop, gues
     why = message(e)
   }
   mem.notWrittenAt = pass.deps.now().getTime()
-  console.error(`[vdi-reconciler] licence server of ${nameOf(d)} not written:`, why)
+  console.error(`[vdi-reconciler] settings of ${nameOf(d)} not written: ${why}`)
   return false
+}
+
+/**
+ * Signs out the people who left their session for longer than the pool allows, but those
+ * ProxCenter has just given a place: they are on their way. A failure is said, and never
+ * loses the look before it. Windows takes its time to end a session: it is told once.
+ */
+async function signOutCut(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, mem: ServerMemory, { info, cutForMs }: { info: ServerInfo; cutForMs: number | null }): Promise<void> {
+  const { signOutMinutes } = pool
+  const told = mem.signedOut ?? []
+  mem.signedOut = []
+  if (signOutMinutes === null || cutForMs === null || cutForMs < delayMs(signOutMinutes) || since(pass, mem.notSignedOutAt) < AGAIN_AFTER_MS) return
+  let why: string
+  try {
+    const done = await inTurn(d, async () => {
+      const vm = await locatedForWrite(pass, pool, d, guests, { state: "ready", pool: { signOutMinutes, deletingAt: null } })
+      if (!vm) return null
+      const coming = await prisma.vdiServerAccount.findMany({ where: { desktopId: d.id, heldUntil: { gt: await databaseNow() } }, select: { sid: true } })
+      return pass.deps.signOutCutSessions(pool, vm, { afterMs: delayMs(signOutMinutes), except: coming.map(a => a.sid) })
+    })
+    // Deleted, or the rule changed, meanwhile.
+    if (!done) return
+    if (done.ok === true) {
+      mem.signedOut = done.closed
+      for (const sid of done.closed.filter(s => !told.includes(s))) {
+        await safeAudit(pass, {
+          action: "vdi.server.session_close", category: "vdi", resourceType: "vdi_desktop", resourceId: d.id, resourceName: d.name, tenantId: pool.tenantId,
+          details: { poolId: pool.id, vmid: d.vmid, sid, account: info.sessions.find(s => s.sid === sid)?.account ?? null, byRule: true },
+        })
+      }
+      return
+    }
+    why = done.detail
+  } catch (e) {
+    if (e instanceof LeaseLost) return
+    why = message(e)
+  }
+  mem.notSignedOutAt = pass.deps.now().getTime()
+  console.error(`[vdi-reconciler] sessions left on ${nameOf(d)} not closed: ${why}`)
 }
 
 /** The applications of the pool, when they are due. A failure is said, and never loses the look before it. */
@@ -165,8 +211,8 @@ async function scheduleRemovals(pass: Pass, pool: VdiPool, d: VdiDesktop, guests
  * Only while it is still ready: a deletion wins. Nor over a later look: this one may have waited
  * for a pass for as long as another ProxCenter had the lease. The places follow what was kept.
  */
-async function record(d: VdiDesktop, { info, askedAt, at, licenseServer }: Look) {
-  const data = { serverInfo: info as unknown as Prisma.InputJsonObject, serverSeenAt: at, ...(licenseServer !== undefined && { licenseServer }) }
+async function record(d: VdiDesktop, { info, askedAt, at, written }: Look) {
+  const data = { serverInfo: info as unknown as Prisma.InputJsonObject, serverSeenAt: at, ...written }
   const { count } = await prisma.vdiDesktop.updateMany({ where: { id: d.id, state: "ready", OR: [{ serverSeenAt: null }, { serverSeenAt: { lt: at } }] }, data })
   if (count === 1) await settlePlaces(d, info.sessions, askedAt).catch(e => console.error(`[vdi-reconciler] places of ${nameOf(d)} not settled:`, message(e)))
 }
@@ -223,7 +269,7 @@ export async function scheduleServerStarts(pass: Pass, pool: PoolRow, guests: Gu
         if (vm) await pass.deps.startDesktop(pool, vm)
       },
       done: async r => {
-        if (r.status === "rejected" && !(r.reason instanceof LeaseLost)) console.error(`[vdi-reconciler] ${nameOf(d)} found off and not started:`, message(r.reason))
+        if (r.status === "rejected" && !(r.reason instanceof LeaseLost)) console.error(`[vdi-reconciler] ${nameOf(d)} found off and not started: ${message(r.reason)}`)
       },
     })
   }

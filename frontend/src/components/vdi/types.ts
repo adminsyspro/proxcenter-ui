@@ -1,5 +1,6 @@
 // Shapes of the VDI API (roadmap#285) as the screens read them.
 import { LOOK_OLD_MS } from '@/lib/vdi/appsPool'
+import type { PowerPolicy } from '@/lib/vdi/poolRules'
 import type { VdiLicenceView } from '@/lib/vdi/licence'
 import type { ServerInfo } from '@/lib/vdi/windowsGuest'
 
@@ -45,6 +46,13 @@ export interface VdiPoolRow {
   /** Of a pool of applications. */
   sessionsPerServer?: number
   licenseServer?: string | null
+  /** What becomes of its sessions, in minutes: null is never, 0 at once. The last one is of applications. */
+  idleMinutes?: number | null
+  signOutMinutes?: number | null
+  appsSignOutMinutes?: number | null
+  /** Of desktops. */
+  powerPolicy?: PowerPolicy
+  allowRestart?: boolean
   /** Null for a pool of desktops. `extra`: those above the number asked for, which nobody deletes by itself. */
   servers?: { extra: number; maintenance: number } | null
   lastError: string | null
@@ -90,6 +98,8 @@ export interface VdiDesktopRow {
   domainAccount?: string | null
   lastSessionEndAt: string | null
   error: string | null
+  /** Why the session rules of its pool are not applied to it. */
+  ruleError?: string | null
   createdAt: string
   /** Where its preparation for RDP is: boot, configure, join, verify, then stop, or role for a server of applications; null outside of it. */
   prepStep?: string | null

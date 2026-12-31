@@ -9,13 +9,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => ({ exec: vi.fn<(...a: any[]) => Promise<any>>(), pveFetch: vi.fn<(...a: any[]) => Promise<any>>() }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
-vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: m.exec }))
+vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: (await import('./__tests__/fakeAgent')).repeatsAsk(m.exec) }))
 
 import { isAppAlias, isAppName, isProgramArgs, isProgramPath, PROGRAM_PATH } from './appFields'
 import { ROUTE_DEADLINE_MS } from './desktopAddress'
 import {
   AGENT_SILENT, allowDomainUser, changeServerMembers, CHANNEL_DOWN, closeServerSession, configureRdp, ensureAccount, joinDomain, prepareAppsServer, publishable, publishApps, readDomain, readIdentity, readPrograms, readServer, warnServerSessions,
-  readStartMenu, renewMachinePassword, serverOccupied, startSysprep, sysprepState, windowsState,
+  readStartMenu, renewMachinePassword, serverOccupied, signOutCutSessions, startSysprep, sysprepState, windowsState,
 } from './windowsGuest'
 import * as scripts from './windowsScripts'
 
@@ -32,7 +32,9 @@ const ALLOW = { domain: 'corp.test', sid: `${SID}-1104`, accountName: 'alice', p
 const MEMBER = { ok: true, computerName: 'VDI-1', joined: true, domain: 'corp.test', channel: true }
 const READY = { ok: true, ready: true, edition: 'ServerStandardEval', build: 26100, domainJoined: false, bitlocker: false }
 
-const LICENSE = { licenseServer: 'lic.corp.test' as string | null }
+const LICENSE = { licenseServer: 'lic.corp.test' as string | null, appsSignOutMinutes: 1 as number | null }
+/** What the script gets of it. */
+const DELAYS = { appsSignOutMs: 60_000 }
 const ALICE = { id: 2, sid: `${SID}-1104`, account: 'CORP\\alice', connected: true }
 const BOB = { id: 3, sid: `${SID}-1105`, account: 'CORP\\bob', connected: false }
 const SERVER = { sessions: [ALICE, BOB], trialDays: 119 as number | null, roleInService: true, overridden: [] as string[], welcomeMessage: false }
@@ -49,6 +51,9 @@ const CHANGE = { domain: 'corp.test', add: [{ sid: `${SID}-1104`, accountName: '
 const prints = (out: unknown, over = {}) => m.exec.mockResolvedValue({ exitcode: 0, out: `${typeof out === 'string' ? out : JSON.stringify(out)}\r\n`, err: '#< CLIXML noise', truncated: false, ...over })
 const breaks = (message: string) => m.exec.mockRejectedValue(new Error(message))
 
+/** What a script does once it has read its input, as they all do. */
+const ownPart = (script: string) => script.split('[Console]::In.ReadToEnd())\n')[1]
+
 /** Every function, called twice with values that differ. */
 const WARNING = { sessions: [{ id: 2, sid: ALICE.sid }], title: 'Maintenance', text: 'Save your work' }
 const CALLS: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = {
@@ -62,18 +67,19 @@ const CALLS: Record<string, [() => Promise<unknown>, () => Promise<unknown>]> = 
   renewMachinePassword: [() => renewMachinePassword(target, RENEW, signal), () => renewMachinePassword(target, { domain: 'other.test', controller: null }, signal)],
   allowDomainUser: [() => allowDomainUser(target, ALLOW, signal), () => allowDomainUser(target, { domain: 'other.test', sid: `${SID}-1105`, accountName: 'bob', previousSid: `${SID}-1104`, claimed: true }, signal)],
   sysprepState: [() => sysprepState(target, signal), () => sysprepState({ ...target, vmid: 28642 }, signal)],
-  prepareAppsServer: [() => prepareAppsServer(target, LICENSE, signal), () => prepareAppsServer(target, { licenseServer: null }, signal)],
-  readServer: [() => readServer(target, LICENSE, signal), () => readServer(target, { licenseServer: null }, signal)],
+  prepareAppsServer: [() => prepareAppsServer(target, LICENSE, signal), () => prepareAppsServer(target, { ...LICENSE, licenseServer: null }, signal)],
+  readServer: [() => readServer(target, LICENSE, signal), () => readServer(target, { ...LICENSE, licenseServer: null }, signal)],
   serverOccupied: [() => serverOccupied(target, signal), () => serverOccupied({ ...target, vmid: 28642 }, signal)],
   readStartMenu: [() => readStartMenu(target, signal), () => readStartMenu({ ...target, vmid: 28642 }, signal)],
   readPrograms: [() => readPrograms(target, { paths: [ERP.path] }, signal), () => readPrograms(target, { paths: [NOTES.path] }, signal)],
   publishApps: [() => publishApps(target, { apps: [ERP, NOTES], revision: REVISION }, signal), () => publishApps(target, { apps: [], revision: REVISION }, signal)],
   changeServerMembers: [() => changeServerMembers(target, CHANGE, signal), () => changeServerMembers(target, { domain: 'other.test', add: [], remove: [] }, signal)],
   closeServerSession: [() => closeServerSession(target, { id: 2, sid: ALICE.sid }, signal), () => closeServerSession(target, { id: 3, sid: BOB.sid }, signal)],
+  signOutCutSessions: [() => signOutCutSessions(target, { afterMs: 30_000, except: [] }, signal), () => signOutCutSessions(target, { afterMs: 60_000, except: [BOB.sid] }, signal)],
   warnServerSessions: [() => warnServerSessions(target, WARNING, signal), () => warnServerSessions(target, { sessions: [{ id: 3, sid: BOB.sid }], title: 'Other', text: 'Else' }, signal)],
 }
 /** The functions that change something and answer `{ ok }`. */
-const ACTIONS = ['configureRdp', 'ensureAccount', 'startSysprep', 'joinDomain', 'renewMachinePassword', 'allowDomainUser', 'prepareAppsServer', 'publishApps', 'changeServerMembers', 'closeServerSession', 'warnServerSessions'] as const
+const ACTIONS = ['configureRdp', 'ensureAccount', 'startSysprep', 'joinDomain', 'renewMachinePassword', 'allowDomainUser', 'prepareAppsServer', 'publishApps', 'changeServerMembers', 'closeServerSession', 'signOutCutSessions', 'warnServerSessions'] as const
 /** Those that are given a password. */
 const WITH_PASSWORD = ['ensureAccount', 'startSysprep', 'joinDomain'] as const
 
@@ -102,6 +108,17 @@ describe('the scripts', () => {
     for (const value of [PASSWORD, 'alice', 'vdi-1', ACCOUNT.marker, 'Alice', 'corp.test', SID, ERP.alias, 'erp.exe', 'Acme', 'notes']) expect(text).not.toContain(value)
   })
 
+  it('read the number of the question, and repeat it in every answer', () => {
+    const texts = Object.values(CALLS)
+    expect(texts.length).toBeGreaterThan(15)
+    for (const [name, text] of Object.entries(scripts).filter(([k, v]) => k.endsWith('_SCRIPT') && k !== 'INSTALL_ROLE_SCRIPT' && typeof v === 'string') as [string, string][]) {
+      expect(text, name).toContain("if ($in) { $o['ask'] = $in['ask'] }")
+      expect(text.match(/\[Console\]::In\.ReadToEnd\(\)/g), name).toHaveLength(1)
+      // The number is added to a hashtable: no answer is anything else.
+      for (const [, what] of text.matchAll(/^\s*Answer (\S+)/gm)) expect(['@{', '$answer'], name).toContain(what)
+    }
+  })
+
   it('ask for TLS 1.2 by name, and wait for the lock only while another run holds it', () => {
     expect(scripts.READ_IDENTITY_SCRIPT).toContain("AuthenticateAsClient('localhost', $null, 'Tls12', $false)")
     for (const s of [scripts.CONFIGURE_RDP_SCRIPT, scripts.ENSURE_ACCOUNT_SCRIPT, scripts.START_SYSPREP_SCRIPT]) expect(s).toContain('HResult -ne 0x80070020) { throw }')
@@ -114,7 +131,7 @@ describe('the scripts', () => {
 
   it('fit on a Windows command line', () => {
     const commands = Object.entries(scripts).filter(([k]) => k.endsWith('_COMMAND')).map(([, c]) => c as string[])
-    expect(commands).toHaveLength(19)
+    expect(commands).toHaveLength(22)
     // Windows stops at 32,767.
     for (const c of commands) expect(c.join(' ').length).toBeLessThan(30_000)
   })
@@ -770,13 +787,25 @@ describe('prepareAppsServer', () => {
   it('gives Windows the licence server, empty when there is none', async () => {
     prints({ ok: true, state: 'ready' })
     await prepareAppsServer(target, LICENSE, signal)
-    await prepareAppsServer(target, { licenseServer: null }, signal)
-    expect(m.exec.mock.calls.map(c => JSON.parse(c[2]))).toEqual([{ licenseServer: 'lic.corp.test' }, { licenseServer: '' }])
+    await prepareAppsServer(target, { ...LICENSE, licenseServer: null }, signal)
+    expect(m.exec.mock.calls.map(c => JSON.parse(c[2]))).toEqual([{ licenseServer: 'lic.corp.test', ...DELAYS }, { licenseServer: '', ...DELAYS }])
+  })
+
+  it('gives Windows the delay of the pool after the last application: 0 is at once, and never is no value at all', async () => {
+    prints({ ok: true, state: 'ready' })
+    for (const appsSignOutMinutes of [null, 0, 15]) await prepareAppsServer(target, { licenseServer: null, appsSignOutMinutes }, signal)
+    expect(m.exec.mock.calls.map(c => JSON.parse(c[2]))).toEqual([
+      { licenseServer: '', appsSignOutMs: '' },
+      { licenseServer: '', appsSignOutMs: 0 },
+      { licenseServer: '', appsSignOutMs: 900_000 },
+    ])
+    // A number becomes a REG_DWORD, and an empty text takes the value away.
+    expect(script).toContain("if ($s[2] -isnot [string])")
   })
 
   it('runs nothing for what is no licence server', async () => {
     for (const licenseServer of ['', 'lic corp', 'lic.corp.test,evil', "lic'; exit"]) {
-      expect(await prepareAppsServer(target, { licenseServer }, signal), licenseServer).toEqual({ ok: false, detail: 'invalid_input' })
+      expect(await prepareAppsServer(target, { ...LICENSE, licenseServer }, signal), licenseServer).toEqual({ ok: false, detail: 'invalid_input' })
     }
     expect(m.exec).not.toHaveBeenCalled()
   })
@@ -865,8 +894,8 @@ describe('prepareAppsServer', () => {
       const list = [...s.matchAll(/^ {2}@\('([^']+)', '(\w+)', (.+?)\),?$/gm)].map(([, ...setting]) => setting)
       expect(list).toEqual([
         [terminal, 'fSingleSessionPerUser', '1'],
-        [terminal, 'RemoteAppLogoffTimeLimit', '60000'],
-        [terminal, 'MaxDisconnectionTime', '7200000'],
+        [terminal, 'RemoteAppLogoffTimeLimit', "$in['appsSignOutMs']"],
+        [terminal, 'MaxDisconnectionTime', '0'],
         [terminal, 'LicensingMode', '4'],
         [terminal, 'LicenseServers', "[string]$in['licenseServer']"],
         [String.raw`SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`, 'ConsentPromptBehaviorUser', '0'],
@@ -907,24 +936,24 @@ describe('readServer', () => {
   const { READ_SERVER_SCRIPT: script } = scripts
 
   it('says who is signed in, and what the server is', async () => {
-    prints({ ok: true, ...SERVER })
-    expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'ok', info: SERVER })
+    prints({ ok: true, ...SERVER, cutForMs: 9_000_000_000 })
+    expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'ok', info: SERVER, cutForMs: 9_000_000_000 })
     const other = { sessions: [], trialDays: null, roleInService: false, overridden: ['LicensingMode', 'LicenseServers'], welcomeMessage: true }
-    prints({ ok: true, ...other, noise: 'mallory' })
-    expect(await readServer(target, { licenseServer: null }, signal)).toEqual({ status: 'ok', info: other })
-    expect(m.exec.mock.calls.map(c => JSON.parse(c[2]))).toEqual([{ licenseServer: 'lic.corp.test' }, { licenseServer: '' }])
+    prints({ ok: true, ...other, cutForMs: -1, noise: 'mallory' })
+    expect(await readServer(target, { ...LICENSE, licenseServer: null }, signal)).toEqual({ status: 'ok', info: other, cutForMs: null })
+    expect(m.exec.mock.calls.map(c => JSON.parse(c[2]))).toEqual([{ licenseServer: 'lic.corp.test', ...DELAYS }, { licenseServer: '', ...DELAYS }])
   })
 
   it('keeps nothing of a session but its four fields', async () => {
-    prints({ ok: true, ...SERVER, sessions: [{ ...ALICE, note: 'mallory' }] })
-    expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'ok', info: { ...SERVER, sessions: [ALICE] } })
+    prints({ ok: true, ...SERVER, cutForMs: -1, sessions: [{ ...ALICE, note: 'mallory' }] })
+    expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'ok', info: { ...SERVER, sessions: [ALICE] }, cutForMs: null })
   })
 
   it('takes 200 sessions, and not one more', async () => {
     const sessions = Array.from({ length: 201 }, (_, i) => ({ ...ALICE, id: i + 1 }))
-    prints({ ok: true, ...SERVER, sessions: sessions.slice(1) })
+    prints({ ok: true, ...SERVER, cutForMs: -1, sessions: sessions.slice(1) })
     expect(await readServer(target, LICENSE, signal)).toMatchObject({ status: 'ok', info: { sessions: { length: 200 } } })
-    prints({ ok: true, ...SERVER, sessions })
+    prints({ ok: true, ...SERVER, cutForMs: -1, sessions })
     expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
   })
 
@@ -937,13 +966,13 @@ describe('readServer', () => {
       { trialDays: -1 }, { trialDays: '119' }, { trialDays: 1.5 }, { trialDays: undefined }, { trialDays: 1e9 }, { roleInService: 1 }, { welcomeMessage: null },
       { overridden: ['PromptOnSecureDesktop'] }, { overridden: ['LicensingMode', 7] }, { overridden: 'LicensingMode' }, { overridden: undefined },
     ]) {
-      prints({ ok: true, ...SERVER, ...odd })
+      prints({ ok: true, ...SERVER, cutForMs: -1, ...odd })
       expect(await readServer(target, LICENSE, signal), JSON.stringify(odd)).toEqual({ status: 'pending', detail: 'unreadable_answer' })
     }
   })
 
   it('names each setting once', async () => {
-    prints({ ok: true, ...SERVER, overridden: ['LicenseServers', 'LicensingMode', 'LicensingMode'] })
+    prints({ ok: true, ...SERVER, cutForMs: -1, overridden: ['LicenseServers', 'LicensingMode', 'LicensingMode'] })
     expect(await readServer(target, LICENSE, signal)).toMatchObject({ info: { overridden: ['LicensingMode', 'LicenseServers'] } })
   })
 
@@ -953,7 +982,7 @@ describe('readServer', () => {
       expect(await readServer(target, LICENSE, signal)).toEqual({ status: 'pending', detail: kept })
     }
     m.exec.mockClear()
-    expect(await readServer(target, { licenseServer: 'lic corp' }, signal)).toEqual({ status: 'pending', detail: 'invalid_input' })
+    expect(await readServer(target, { ...LICENSE, licenseServer: 'lic corp' }, signal)).toEqual({ status: 'pending', detail: 'invalid_input' })
     expect(m.exec).not.toHaveBeenCalled()
   })
 
@@ -1011,7 +1040,7 @@ describe('serverOccupied', () => {
 
   // Whatever else it asked could fail, and lose the word of the sessions with it.
   it('asks nothing but the sessions: no SID, no WMI, no setting, no limit, no lock, no input', () => {
-    expect(script).not.toMatch(/WTSQueryUserToken|WindowsIdentity\(|\bAsk\b|Cim|\$settings|Registry\]|too_many|most|proxcenter-vdi\.lock|\$in\b|ReadToEnd/)
+    expect(ownPart(script)).not.toMatch(/WTSQueryUserToken|WindowsIdentity\(|\bAsk\b|Cim|\$settings|Registry\]|too_many|most|proxcenter-vdi\.lock|\$in\b|ReadToEnd/)
   })
 
   it('stops at the first session with a user, but the one of Windows itself, and goes on after an error on one', () => {
@@ -1053,6 +1082,37 @@ describe('warnServerSessions', () => {
   })
 })
 
+describe('signOutCutSessions', () => {
+  const { SIGN_OUT_CUT_SESSIONS_SCRIPT: script } = scripts
+
+  it('gives the script how long and whom to leave, and says whose sessions it closed', async () => {
+    for (const closed of [[], [ALICE.sid, BOB.sid]]) {
+      prints({ ok: true, closed })
+      expect(await signOutCutSessions(target, { afterMs: 30_000, except: [ALICE.sid] }, signal)).toEqual({ ok: true, closed })
+    }
+    expect(JSON.parse(m.exec.mock.calls[0][2])).toEqual({ afterMs: 30_000, except: [ALICE.sid] })
+    for (const closed of [undefined, 1, ['mallory'], [7]]) {
+      prints({ ok: true, closed })
+      expect(await signOutCutSessions(target, { afterMs: 30_000, except: [] }, signal)).toEqual({ ok: false, detail: 'unreadable_answer' })
+    }
+  })
+
+  it('runs nothing for a delay that would close every session, nor for what is no SID', async () => {
+    for (const odd of [{ afterMs: 0 }, { afterMs: -1 }, { afterMs: 1.5 }, { afterMs: NaN }, { except: ['alice'] }]) {
+      expect(await signOutCutSessions(target, { afterMs: 30_000, except: [], ...odd }, signal), JSON.stringify(odd)).toEqual({ ok: false, detail: 'invalid_input' })
+    }
+    expect(m.exec).not.toHaveBeenCalled()
+  })
+
+  it('asks Windows again for each one, right before it closes it, and leaves one that is on screen', () => {
+    const cut = script.indexOf('long cut = CutFor(s.Id);'), leaves = script.indexOf('if (cut < 0 || cut < after) continue;'), closes = script.indexOf('if (WTSLogoffSession(')
+    expect(cut).toBeGreaterThan(script.indexOf('except.Contains(sid)'))
+    expect(leaves).toBeGreaterThan(cut)
+    expect(closes).toBeGreaterThan(leaves)
+    expect(script).toContain('t.State != Disconnected || t.Cut == 0 ? -1')
+  })
+})
+
 describe('closeServerSession', () => {
   const { CLOSE_SERVER_SESSION_SCRIPT: script } = scripts
   const one = { id: 2, sid: ALICE.sid }
@@ -1089,10 +1149,12 @@ describe('closeServerSession', () => {
     expect(script).not.toContain('WTSEnumerateSessions')
   })
 
-  it('is the only script that signs anybody out, and nothing here comes from logoff.ts, which signs everybody out', () => {
+  it('is the only script that signs anybody out of a server, and nothing here comes from logoff.ts, which signs everybody out', () => {
     const texts = Object.entries(scripts).filter((e): e is [string, string] => e[0].endsWith('_SCRIPT'))
     expect(texts.length).toBeGreaterThan(12)
-    expect(texts.filter(([, s]) => /WTSLogoffSession|WTSDisconnectSession|logoff\.exe|rwinsta/i.test(s)).map(([k]) => k)).toEqual(['CLOSE_SERVER_SESSION_SCRIPT'])
+    expect(texts.filter(([, s]) => /WTSLogoffSession|WTSDisconnectSession|logoff\.exe|rwinsta/i.test(s)).map(([k]) => k).sort()).toEqual(['CLOSE_SERVER_SESSION_SCRIPT', 'SIGN_OUT_CUT_SCRIPT', 'SIGN_OUT_CUT_SESSIONS_SCRIPT'])
+    // The other one is for the desktops of one user (guestSession.ts).
+    expect(readFileSync(new URL('windowsGuest.ts', import.meta.url), 'utf8')).not.toMatch(/SIGN_OUT_CUT(?!_SESSIONS)/)
     for (const file of ['windowsGuest.ts', 'windowsScripts.ts']) {
       expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).not.toMatch(/(?:from|import\(|import)\s*['"][^'"]*\/logoff['"]/)
     }
@@ -1203,7 +1265,7 @@ describe('readStartMenu', () => {
   })
 
   it('only looks: no lock, nothing written, no icon fetched from a share, and nothing of the administration folder', () => {
-    expect(script).not.toMatch(/proxcenter-vdi\.lock|SetValue|CreateSubKey|DeleteSubKey|\.Save\(\)|\$in\b/)
+    expect(ownPart(script)).not.toMatch(/proxcenter-vdi\.lock|SetValue|CreateSubKey|DeleteSubKey|\.Save\(\)|\$in\b/)
     expect(script).toContain("GetFolderPath('CommonAdminTools')")
     expect(script).toContain("$file -match '^[A-Za-z]:\\\\'")
   })

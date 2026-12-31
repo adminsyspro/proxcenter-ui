@@ -23,6 +23,7 @@ import { dnsName } from "./broker/schemas"
 import { parseDn } from "./directory"
 import type { VdiUser } from "./guard"
 import { checkPoolNetworks, networkContains, normalizeNetwork, tenantNetworks } from "./networks"
+import { NEW_POOL_RULES, POWER_POLICIES, RULE_LIMITS } from "./poolRules"
 import { WINDOWS_NAME } from "./rdpSteps"
 import type { ReconcilerGuest } from "./reconciler"
 import { templateOs } from "./templateOs"
@@ -58,6 +59,30 @@ const poolFields = {
   enabled: z.boolean().default(true),
 }
 
+/** What becomes of a session, in minutes: null is never, 0 is at once (poolRules.ts). */
+const delay = z.number().int().min(RULE_LIMITS.min).max(RULE_LIMITS.max)
+const sessionFields = {
+  idleMinutes: delay.nullable(),
+  signOutMinutes: z.union([z.literal(0), delay]).nullable(),
+}
+/** What only a pool of desktops has, beside its sizes. */
+const desktopRules = { powerPolicy: z.enum(POWER_POLICIES), allowRestart: z.boolean() }
+const appsRules = { appsSignOutMinutes: z.number().int().min(0).max(RULE_LIMITS.appsMax).nullable() }
+
+/** Each with its value in a new pool, when it is not sent. */
+const { persistent, apps } = NEW_POOL_RULES
+const newDesktopRules = {
+  idleMinutes: sessionFields.idleMinutes.default(persistent.idleMinutes),
+  signOutMinutes: sessionFields.signOutMinutes.default(persistent.signOutMinutes),
+  powerPolicy: desktopRules.powerPolicy.default(persistent.powerPolicy),
+  allowRestart: desktopRules.allowRestart.default(persistent.allowRestart),
+}
+const newAppsRules = {
+  idleMinutes: sessionFields.idleMinutes.default(apps.idleMinutes),
+  signOutMinutes: sessionFields.signOutMinutes.default(apps.signOutMinutes),
+  appsSignOutMinutes: appsRules.appsSignOutMinutes.default(apps.appsSignOutMinutes),
+}
+
 /** What only a pool of applications has. */
 const appsFields = {
   serverCount: z.number().int().min(1).max(APPS_LIMITS.servers),
@@ -71,6 +96,7 @@ const desktopPoolSchema = z.object({
   minSize: sizes.minSize,
   maxSize: sizes.maxSize,
   spareCount: sizes.spareCount,
+  ...newDesktopRules,
 }).strict().refine(v => v.minSize <= v.maxSize, { message: "minSize must not exceed maxSize", path: ["minSize"] })
 
 /** It needs a domain too: checkRdpPool says so, by its own code. */
@@ -80,6 +106,7 @@ const appsPoolSchema = z.object({
   ...appsFields,
   sessionsPerServer: appsFields.sessionsPerServer.default(APPS_LIMITS.defaultSessions),
   licenseServer: appsFields.licenseServer.default(null),
+  ...newAppsRules,
 }).strict()
 
 /** A body without a type is a pool of desktops. */
@@ -99,13 +126,16 @@ export const poolPatchSchema = z.object({
   namePattern,
   ...sizes,
   ...appsFields,
+  ...sessionFields,
+  ...desktopRules,
+  ...appsRules,
   desktopNetworks,
   domainId,
   enabled: z.boolean(),
 }).partial().strict()
 
-const ONLY_DESKTOPS = ["minSize", "maxSize", "spareCount"] as const
-const ONLY_APPS = ["serverCount", "sessionsPerServer", "licenseServer"] as const
+const ONLY_DESKTOPS = ["minSize", "maxSize", "spareCount", "powerPolicy", "allowRestart"] as const
+const ONLY_APPS = ["serverCount", "sessionsPerServer", "licenseServer", "appsSignOutMinutes"] as const
 
 /** Does the change touch only what a pool of this type has? */
 export function patchFitsPool(pool: Pick<VdiPool, "type">, patch: z.infer<typeof poolPatchSchema>): boolean {
@@ -323,7 +353,7 @@ type DesktopRow = {
   id: string; poolId: string; vmid: number; node: string; name: string; state: string
   assignedVdiUserId: string | null; lastSessionEndAt: Date | null; error: string | null; createdAt: Date
   prepStep: string | null; rdpCertFingerprint: string | null; windowsAccount: string | null
-} & Pick<VdiDesktop, "maintenanceAt" | "updateId" | "serverSeenAt" | "serverInfo" | "updatedAt">
+} & Pick<VdiDesktop, "maintenanceAt" | "updateId" | "ruleError" | "serverSeenAt" | "serverInfo" | "updatedAt">
 
 /** `pool`: the one of the desktop, for what an administrator sees. In one with a domain the account is shown; an automatic one never is. */
 export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> | null, vdiUsers?: Map<string, { email: string; displayName: string | null; realmName?: string; realmKind?: "ldap" | "oidc" }>, pool?: Pick<VdiPool, "type" | "domainId">) {
@@ -350,6 +380,8 @@ export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> 
     error: d.error,
     /** Where its preparation for RDP is: boot, configure, join, verify, then stop, or role for a server of applications; null outside of it. */
     prepStep: d.prepStep,
+    /** Why the rules of its pool are not applied to it; null when they are. */
+    ruleError: d.ruleError,
     /** Prepared before its first user: only such a desktop can be opened over RDP, and not while it is in error. */
     rdpReady: d.state !== "error" && isPrepared(d),
     /** Server of applications: how it stood at its last look, when that was, and when its row last changed, for one never seen. Null for a desktop. */

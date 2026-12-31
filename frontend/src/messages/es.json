@@ -18337,6 +18337,36 @@
         "files": "Archivos: permanecen en el servidor donde se guardan. Prevea un recurso compartido de red.",
         "separation": "Separación: las personas de un mismo servidor solo están separadas por Windows.",
         "updates": "Actualizaciones: deben hacerse servidor por servidor, en mantenimiento."
+      },
+      "tabs": {
+        "label": "Ajustes del pool",
+        "general": "General",
+        "sessions": "Sesiones"
+      },
+      "summary": {
+        "desktops": "{max, plural, one {# escritorio} other {# escritorios}}, {spare} en reserva",
+        "allDesktops": "{max, plural, one {# escritorio} other {# escritorios}}",
+        "servers": "{servers, plural, one {# servidor} other {# servidores}}, {sessions, plural, one {# sesión} other {# sesiones}}",
+        "never": "Nunca se cierran",
+        "now": "Se cierran de inmediato",
+        "minutes": "Se cierran tras {count, plural, one {# minuto} other {# minutos}}",
+        "hours": "Se cierran tras {count, plural, one {# hora} other {# horas}}"
+      },
+      "rules": {
+        "idle": "Desconectar tras inactividad",
+        "signOut": "Cerrar la sesión tras la desconexión",
+        "appsSignOut": "Cerrar la sesión cuando se cierren todas las aplicaciones",
+        "power": "Encendido de los escritorios",
+        "powerPolicies": {
+          "none": "Ninguna acción",
+          "always_on": "Siempre encendidos",
+          "off_after_sign_out": "Apagar tras el cierre de sesión"
+        },
+        "allowRestart": "Permitir que el usuario reinicie su escritorio",
+        "never": "Nunca",
+        "now": "Inmediatamente",
+        "minutes": "Tras {count, plural, one {# minuto} other {# minutos}}",
+        "hours": "Tras {count, plural, one {# hora} other {# horas}}"
       }
     },
     "protocols": {
@@ -18383,7 +18413,12 @@
       "more": "Más acciones",
       "acceptCertificate": "Aceptar el nuevo certificado",
       "thenRebuild": "Después reconstruya el escritorio.",
-      "domainAccount": "Cuenta del dominio: {account}"
+      "domainAccount": "Cuenta del dominio: {account}",
+      "ruleErrors": {
+        "agent_silent": "El escritorio no responde: no se le aplican las reglas de sesión de su pool",
+        "not_signed_out": "No se ha podido cerrar la sesión del usuario",
+        "not_shut_down": "El escritorio no se apaga"
+      }
     },
     "servers": {
       "empty": "Aún no hay servidores en este pool",
@@ -18760,7 +18795,8 @@
       "template_delete_forbidden": "No tiene permiso para eliminar esta VM",
       "update_too_few_open": "Hay muy pocos servidores del pool abiertos para reemplazar otro",
       "licence_over": "La licencia de VDI lleva demasiado tiempo superada: crear o ampliar un pool está bloqueado",
-      "licence_ended": "La licencia de VDI ha caducado: crear o ampliar un pool está bloqueado"
+      "licence_ended": "La licencia de VDI ha caducado: crear o ampliar un pool está bloqueado",
+      "node_memory_full": "Memoria insuficiente en el nodo: hay escritorios apagados que deben permanecer encendidos"
     },
     "portals": {
       "title": "Portales",

@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { LINUX_ACCOUNT_SCRIPT, LINUX_ADMIN_GROUPS, LINUX_LOGOFF_SCRIPT } from './linuxScripts'
+import { LINUX_ACCOUNT_SCRIPT, LINUX_ADMIN_GROUPS, LINUX_LOGOFF_SCRIPT, LINUX_SESSION_SCRIPT, LINUX_SIGN_OUT_CUT_SCRIPT } from './linuxScripts'
 
 vi.setConfig({ testTimeout: 60_000 })
 
@@ -44,6 +44,7 @@ def save(g):
     table += '   0: 0100007F:1F90 0100007F:0D3D 0A 00000000:00000000 00:00000000 00000000     0        0 1\n'
     if g['listening']: table += '   1: 00000000000000000000000000000000:0D3D 0:0000 0A 00000000:00000000 00:00000000 00000000  %d        0 2\n' % UID
     if g.get('other'): table += '   2: 00000000:0D3D 0:0000 0A 00000000:00000000 00:00000000 00000000  112        0 3\n'
+    if g.get('watched'): table += '   3: 0000000000000000FFFF0000E600A80A:0D3D 0000000000000000FFFF00000500A80A:D431 01 00000000:00000000 00:00000000 00000000  1000        0 9\n'
     with open(ROOT + '/proc/net/tcp6', 'w') as f: f.write(table)
 def rows(kind):
     with open(ROOT + '/etc/' + kind) as f: return [l.rstrip('\n') for l in f]
@@ -589,6 +590,68 @@ describe('the user who signed out', () => {
     expect(open().answer()).toEqual({ ok: false, detail: 'session: failed 0x00000001' })
     set({ unit: OPEN, deaf: true, other: true })
     expect(open().answer()).toEqual({ ok: false, detail: 'listener: port_taken 0x00000001' })
+  })
+})
+
+/** A connection: `to` is the number of the port here, `st` its state, `from` who made it. */
+const connection = (to = '0D3D', st = '01', from = '0500A80A') => put('/proc/net/tcp', `  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: E600A80A:${to} ${from}:D431 ${st} 00000000:00000000 00:00000000 00000000  ${UID}        0 7\n`)
+
+describe('the number of a question', () => {
+  it('is repeated by every answer, a failure included, and nothing is asked for one', () => {
+    put('/proc/uptime', '350735.47 234388.90\n')
+    expect(run(LINUX_SESSION_SCRIPT, { ask: 'q-1' }).answer()).toMatchObject({ ok: true, ask: 'q-1' })
+    expect(run(LINUX_ACCOUNT_SCRIPT, { ask: 'q-2' }).answer()).toMatchObject({ ok: false, ask: 'q-2' })
+    expect(run(LINUX_SESSION_SCRIPT).answer()).not.toHaveProperty('ask')
+  })
+})
+
+describe('who is on the desktop', () => {
+  const look = () => run(LINUX_SESSION_SCRIPT).answer()
+  beforeEach(() => put('/proc/uptime', '350735.47 234388.90\n'))
+
+  it.each([['never opened', NEVER_RAN, false], ['signed out', SIGNED_OUT, false], ['failed', FAILED, false], ['open, watched or not', OPEN, true], ['being closed', { ...OPEN, ActiveState: 'deactivating' }, true]])('of a session %s', (_what, unit, signedIn) => {
+    set({ unit })
+    const state = () => { const { 'guest.json': _g, '/guest.json': _h, ...all } = files(); return { all, unit: guest().unit } }
+    const before = state()
+    expect(look()).toEqual({ ok: true, signedIn, connected: false, upForMs: 350_735_470 })
+    expect(state()).toEqual(before)
+  })
+
+  it('has it on screen while a connection to RDP stands, over IPv4 or IPv6', () => {
+    set({ unit: OPEN })
+    connection()
+    expect(look()).toMatchObject({ connected: true })
+    for (const [to, st] of [['0D3D', '06'], ['0D3D', '0A'], ['0016', '01']]) {
+      connection(to, st)
+      expect(look(), `${to} ${st}`).toMatchObject({ signedIn: true, connected: false })
+    }
+    // Nor one from the desktop itself, which its user can make.
+    for (const from of ['0100007F', '0200007F', 'E600A80A']) {
+      connection('0D3D', '01', from)
+      expect(look(), from).toMatchObject({ connected: false })
+    }
+    set({ watched: true })
+    expect(look()).toMatchObject({ connected: true })
+  })
+})
+
+describe('the sign-out by the rules of the pool', () => {
+  const signOut = () => run(LINUX_SIGN_OUT_CUT_SCRIPT).answer()
+  beforeEach(() => { open().answer(); forget() })
+
+  it('does what the logoff does', () => {
+    expect(signOut()).toEqual({ ok: true, connected: false, closed: 1, programs: true })
+    expect(guest().unit.ActiveState).toBe('inactive')
+    expect(reconnect()).toEqual({ ...OK, signedOut: true })
+  })
+
+  it('does nothing while somebody has the session on screen', () => {
+    connection()
+    const before = files()
+    expect(signOut()).toEqual({ ok: true, connected: true, closed: 0, programs: true })
+    expect(guest().unit.ActiveState).toBe('active')
+    expect(said()).toEqual([])
+    expect(files()).toEqual(before)
   })
 })
 

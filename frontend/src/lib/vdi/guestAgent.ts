@@ -7,6 +7,8 @@
  * changes something, which may then have done it: all of them can be run again.
  * The guest answered no, or nonsense: a failure. Proxmox did not answer: throws.
  */
+import { randomUUID } from "node:crypto"
+
 import { agentExec, type AgentTarget } from "@/lib/guestFileRestore/writers/agent"
 
 export type Done = { ok: true } | { ok: false; detail: string }
@@ -47,11 +49,20 @@ function repeats(message: string, secret: string | undefined): boolean {
   return [secret, JSON.stringify(secret).slice(1, -1), asciiJson(secret).slice(1, -1)].some(s => message.includes(s))
 }
 
-/** Runs one of the constant scripts. `secret` is the part of `input` that must not come back in any text. */
+/**
+ * Runs one of the constant scripts. `secret` is the part of `input` that must not come back in any text.
+ *
+ * The agent knows a command by the number of its process, and keeps an answer until it is
+ * taken. Of a command nobody waited for, that may be long after, and the system gives the
+ * same number again: the agent then hands over the old answer, from before anybody signed
+ * in. So each question has a number of its own, `ask`, that its answer repeats. Another
+ * answer is taken by now, and says nothing of what ours did: as if it was lost.
+ */
 export async function run(target: AgentTarget, command: string[], signal: AbortSignal, timeoutMs: number, input?: object, secret?: string): Promise<Outcome> {
+  const ask = randomUUID()
   let r
   try {
-    r = await agentExec(target, [...command], input && asciiJson(input), signal, timeoutMs, { silenceMs: SILENCE_MS })
+    r = await agentExec(target, [...command], asciiJson({ ...input, ask }), signal, timeoutMs, { silenceMs: SILENCE_MS })
   } catch (e) {
     if (NO_ANSWER.test(text(e))) return { kind: "silent" }
     if (REFUSED.test(text(e))) return { kind: "refused", notFound: NOT_FOUND.test(text(e)), disabled: DISABLED.test(text(e)) }
@@ -59,6 +70,9 @@ export async function run(target: AgentTarget, command: string[], signal: AbortS
     throw e
   }
   const value = r.exitcode === 0 && !r.truncated ? oneJsonLine(r.out) : null
+  // A script that failed before it could read its input has no number to repeat.
+  if (value && value.ask !== ask && (value.ok === true || value.ask !== undefined)) return { kind: "silent" }
+  delete value?.ask
   if (value?.ok === true) return { kind: "answer", value }
   if (value?.ok !== false || typeof value.detail !== "string") return { kind: "failed", detail: "unreadable_answer" }
   return { kind: "failed", detail: repeats(value.detail, secret) ? "script_failed" : value.detail.slice(0, 300) }

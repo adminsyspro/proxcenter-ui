@@ -50,6 +50,7 @@ export async function GET(req: Request) {
         cpu: g?.cpu ?? null, maxcpu: g?.maxcpu ?? null, mem: g?.mem ?? null, maxmem: g?.maxmem ?? null, uptime: g?.uptime ?? null,
       },
       available,
+      canRestart: pool.allowRestart,
     })
   }
   return brokerData(data)

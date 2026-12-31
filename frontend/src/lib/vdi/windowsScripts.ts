@@ -36,14 +36,16 @@ const ERROR_ID = String.raw`  $e = $_.Exception
 
 /**
  * A failure is told by its step, the error's identifier and its code: Windows
- * writes its messages in its own language, with the values in them.
+ * writes its messages in its own language, with the values in them. Each answer
+ * repeats the number of the question (`run` in guestAgent.ts).
  *
  * `$wmi`: the question of `outOfDomain`, or the last one of `Ask`. `exit` would
  * wait for it as long as it is not answered, and hold the agent and the lock.
  */
-function script(body: string, { input = false, locked = false } = {}): string {
+function script(body: string, { locked = false } = {}): string {
   return String.raw`$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $WarningPreference = 'SilentlyContinue'
 function Answer($o) {
+  if ($in) { $o['ask'] = $in['ask'] }
   $json = ConvertTo-Json -Compress -InputObject $o
   [Console]::Out.WriteLine([regex]::Replace($json, '[^\x20-\x7e]', { param($m) '\u{0:x4}' -f [int][char]$m.Value }))
 }
@@ -58,7 +60,7 @@ $roleResult = $windows + '\System32${ROLE_RESULT}'
 $administrators = '${ADMINISTRATORS}'
 $step = 'start'
 try {
-${input ? INPUT : ''}${locked ? LOCK : ''}${body}
+${INPUT}${locked ? LOCK : ''}${body}
 } catch {
 ${ERROR_ID}  Answer @{ ok = $false; detail = '{0}: {1} 0x{2:x8}' -f $step, $id, $e.HResult }
 }
@@ -329,7 +331,7 @@ if ($left.Count) { $answer.warning = @(@($answer.warning) + $left | Where-Object
 $step = 'restart'
 $null = & ($windows + '\System32\shutdown.exe') /r /t 5
 if (@(0, 1115, 1190) -notcontains $LASTEXITCODE) { throw ('exit_' + $LASTEXITCODE) }
-Answer $answer`, { input: true, locked: true })
+Answer $answer`, { locked: true })
 
 /**
  * The certificate is the one the listener serves, seen by a real TLS handshake
@@ -468,7 +470,7 @@ public static class PxcLogon {
   } elseif ($code -notin 0, 1385) { $answer.warning = 'password_not_checked_' + $code }
 }
 ${NO_LOCK}if ($left.Count) { $answer.lock = $left -join ' ' }
-Answer $answer`, { input: true, locked: true })
+Answer $answer`, { locked: true })
 
 /**
  * `Ask` runs `$code` aside, `$values` being its `$args`, and does not wait for it
@@ -524,7 +526,7 @@ Answer @{
   joined = $system.PartOfDomain
   domain = [string]$system.Domain
   channel = $channel
-}`, { input: true, locked: true })
+}`, { locked: true })
 
 /**
  * Joins with the password of the computer alone, which the directory holds
@@ -554,7 +556,7 @@ $step = 'restart'
 $null = & ($windows + '\System32\shutdown.exe') /r /t 5
 if (@(0, 1115, 1190) -notcontains $LASTEXITCODE) { throw ('exit_' + $LASTEXITCODE) }
 if ($late) { $step = 'join'; throw $late }
-Answer @{ ok = $true }`, { input: true, locked: true })
+Answer @{ ok = $true }`, { locked: true })
 
 /**
  * nltest names a status in numbers, whatever the language, and exits with 0 even when
@@ -588,7 +590,7 @@ $step = 'renew'
 Nltest 35 ('/sc_change_pwd:' + $in['domain'])
 $step = 'channel'
 if (-not @(Ask 20 ${CHANNEL})[0]) { throw 'channel_down' }
-Answer @{ ok = $true }`, { input: true, locked: true })
+Answer @{ ok = $true }`, { locked: true })
 
 /** What letting accounts in asks of Windows first; the reasons are at ALLOW_DOMAIN_USER_SCRIPT. */
 const IN_DOMAIN = String.raw`$step = 'domain'
@@ -653,7 +655,7 @@ if ($member -eq 'absent' -and $in['claimed']) {
   try { Add-LocalGroupMember -SID $group -Member $in['sid']; $member = 'added' }
   catch { if ($_.FullyQualifiedErrorId -notlike 'MemberExists*') { throw }; $member = 'hidden' }
 }
-Answer @{ ok = $true; member = $member }`, { input: true, locked: true })
+Answer @{ ok = $true; member = $member }`, { locked: true })
 
 /**
  * The same for the accounts of an applications server, let in and put out together: the
@@ -705,7 +707,7 @@ ${ERROR_ID}      $refused[$sid] = 'allow: {0} 0x{1:x8}' -f $id, $e.HResult
   }
   if ($standing[$sid] -ne 'ours') { $ours.DeleteValue($sid, $false) }
 }
-Answer @{ ok = $true; members = $standing; removed = $removed; refused = $refused }`, { input: true, locked: true })
+Answer @{ ok = $true; members = $standing; removed = $removed; refused = $refused }`, { locked: true })
 
 /**
  * The answer file is created with its final rights. The language, keyboard and
@@ -773,7 +775,7 @@ $step = 'sysprep'
 $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $windows + '\System32\Sysprep\sysprep.exe /generalize /oobe /quit /quiet /unattend:' + $answerFile }
 if ($r.ReturnValue -ne 0) { throw ('exit_' + $r.ReturnValue) }
 Started
-Answer @{ ok = $true }`, { input: true, locked: true })
+Answer @{ ok = $true }`, { locked: true })
 
 /**
  * Sealed: Windows says so, sysprep wrote the file it ends with, and our answer
@@ -827,15 +829,18 @@ const TERMINAL_POLICY = String.raw`SOFTWARE\Policies\Microsoft\Windows NT\Termin
  * policy that has changed: what we write over the value of the domain stays, and hides
  * it, until Windows is told to apply them all. So it is, each time after we write.
  *
- * One session per user; signed out a
- * minute after its last window, or two hours after it was cut; licences per user.
+ * One session per user; signed out by the delay of the pool after its last window;
+ * licences per user. Never by Windows after it was cut: it reads that delay when Remote
+ * Desktop starts, and keeps to it until the server restarts, whatever is written here
+ * since. SIGN_OUT_CUT_SESSIONS_SCRIPT does it.
  * An elevation prompt is refused to ordinary users: it would show as a black screen.
- * A text is a REG_SZ, taken away when empty; a number is a REG_DWORD.
+ * A text is a REG_SZ, taken away when empty; a number is a REG_DWORD, and so is the
+ * delay, taken away when it is null.
  */
 const SERVER_SETTINGS = {
   fSingleSessionPerUser: [TERMINAL_POLICY, '1'],
-  RemoteAppLogoffTimeLimit: [TERMINAL_POLICY, '60000'],
-  MaxDisconnectionTime: [TERMINAL_POLICY, '7200000'],
+  RemoteAppLogoffTimeLimit: [TERMINAL_POLICY, "$in['appsSignOutMs']"],
+  MaxDisconnectionTime: [TERMINAL_POLICY, '0'],
   LicensingMode: [TERMINAL_POLICY, '4'],
   LicenseServers: [TERMINAL_POLICY, "[string]$in['licenseServer']"],
   ConsentPromptBehaviorUser: [String.raw`SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`, '0'],
@@ -985,7 +990,7 @@ try {
   throw
 }
 $run.SetValue('Started', 1, 'DWord')
-Answer @{ ok = $true; state = 'installing' }`, { input: true, locked: true })
+Answer @{ ok = $true; state = 'installing' }`, { locked: true })
 
 /**
  * The sessions of Windows, by the WTS API, whatever the language. A session is a
@@ -1051,15 +1056,41 @@ ${body}
 /** The most sessions a server says: twice the highest limit of a pool. With more, it says so instead of leaving some out. */
 export const SERVER_SESSIONS_MAX = 200
 
-const READ_SESSIONS = String.raw`${SESSION_SID}${SESSION_LIST}  const int DomainName = 7, Disconnected = 4;
+/** For `sessions`: `CutFor`, for how many milliseconds a session has been cut, by the clock of Windows; -1 for one that is not. */
+const SESSION_CUT = String.raw`  const int Disconnected = 4;
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Times {
+    public int State, Id, In, Out, FramesIn, FramesOut, PackedIn, PackedOut;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Station;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 17)] public string Domain;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 21)] public string User;
+    public long Connected, Cut, Input, SignedIn, Now;
+  }
+  static long CutFor(int id) {
+    IntPtr buffer; int bytes;
+    if (!WTSQuerySessionInformationW(IntPtr.Zero, id, 24, out buffer, out bytes)) {
+      int code = Marshal.GetLastWin32Error();
+      if (code == 2 || code == 7022) return -1;
+      throw Error(code);
+    }
+    try {
+      Times t = (Times)Marshal.PtrToStructure(buffer, typeof(Times));
+      return t.State != Disconnected || t.Cut == 0 ? -1 : Math.Max(0, (t.Now - t.Cut) / 10000);
+    } finally { WTSFreeMemory(buffer); }
+  }
+`
+
+const READ_SESSIONS = String.raw`${SESSION_SID}${SESSION_LIST}${SESSION_CUT}  const int DomainName = 7;
   public class Session { public int Id; public string Sid; public string Account; public bool Connected; }
+  // The longest a session has been cut; -1 when none is.
+  public static long Longest = -1;
   public static List<Session> Read(int most) {
     List<Session> found = new List<Session>();
 ${eachSession(String.raw`        string sid = s.Id == 0 ? null : Sid(s.Id);
         if (sid == null) continue;
         string user = Text(s.Id, UserName), domain = Text(s.Id, DomainName);
         if (String.IsNullOrEmpty(user) || domain == null) continue;
-        found.Add(new Session { Id = s.Id, Sid = sid, Account = domain + "\\" + user, Connected = s.State != Disconnected });`, ' && found.Count < most')}
+        found.Add(new Session { Id = s.Id, Sid = sid, Account = domain + "\\" + user, Connected = s.State != Disconnected });
+        Longest = Math.Max(Longest, CutFor(s.Id));`, ' && found.Count < most')}
     return found;
   }`
 
@@ -1101,11 +1132,12 @@ foreach ($k in 'Windows\CurrentVersion\Policies\System', 'Windows NT\CurrentVers
 Answer @{
   ok = $true
   sessions = $list
+  cutForMs = [PxcSessions]::Longest
   trialDays = $service.days
   roleInService = $service.mode -eq 1
   overridden = $overridden
   welcomeMessage = $welcome
-}`, { input: true })
+}`)
 
 /**
  * Is anybody signed in to an applications server? Asked before it is destroyed, and
@@ -1122,6 +1154,40 @@ ${eachSession(`        try { if (s.Id != 0 && !String.IsNullOrEmpty(Text(s.Id, U
     return false;
   }`)}Answer @{ ok = $true; occupied = [PxcSessions]::Occupied() }`)
 
+/** For `sessions`: who is signed in to a desktop, one after the other; `s.State` says whether they have it on screen. */
+const eachPerson = (body: string) => eachSession(`        if (s.Id == 0 || String.IsNullOrEmpty(Text(s.Id, UserName))) continue;
+${body}`)
+
+/** The session of a desktop: is anybody signed in, have they got it on screen, and for how long Windows has been up. Nothing is changed. */
+export const DESKTOP_SESSION_SCRIPT = script(String.raw`$step = 'sessions'
+${sessions(String.raw`${SESSION_LIST}  const int Disconnected = 4;
+  [DllImport("kernel32.dll")] public static extern ulong GetTickCount64();
+  public static bool SignedIn, Connected;
+  public static void Look() {
+${eachPerson(`        SignedIn = true;
+        if (s.State != Disconnected) Connected = true;`)}
+  }`)}[PxcSessions]::Look()
+Answer @{ ok = $true; signedIn = [PxcSessions]::SignedIn; connected = [PxcSessions]::Connected; upForMs = [long][PxcSessions]::GetTickCount64() }`)
+
+/** Signs out everybody from a desktop that nobody has on screen. With somebody there, nobody is. */
+export const SIGN_OUT_CUT_SCRIPT = script(String.raw`$step = 'sessions'
+${sessions(String.raw`${SESSION_LIST}  const int Disconnected = 4;
+  [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSLogoffSession(IntPtr server, int id, bool wait);
+  // -1 when somebody has it on screen.
+  public static int SignOut() {
+    List<int> cut = new List<int>();
+${eachPerson(`        if (s.State != Disconnected) return -1;
+        cut.Add(s.Id);`)}
+    int closed = 0;
+    foreach (int id in cut) {
+      if (WTSLogoffSession(IntPtr.Zero, id, false)) { closed++; continue; }
+      int code = Marshal.GetLastWin32Error();
+      if (Text(id, UserName) != null) throw Error(code);
+    }
+    return closed;
+  }`)}$closed = [PxcSessions]::SignOut()
+Answer @{ ok = $true; connected = $closed -lt 0; closed = [Math]::Max(0, $closed) }`)
+
 /**
  * Signs one person out, and nobody else: the number of a session is given again once
  * it is closed, so its SID is compared here, in the same call.
@@ -1136,7 +1202,32 @@ ${sessions(String.raw`${SESSION_SID}  [DllImport("wtsapi32.dll", SetLastError = 
       throw Error(code);
     }
     return true;
-  }`)}Answer @{ ok = $true; closed = [PxcSessions]::Close([int]$in['id'], [string]$in['sid']) }`, { input: true })
+  }`)}Answer @{ ok = $true; closed = [PxcSessions]::Close([int]$in['id'], [string]$in['sid']) }`)
+
+/**
+ * Signs out the people of an applications server whose session was cut `afterMs` ago or
+ * more, but those whose SID is in `except`. How long is asked again here, one by one:
+ * somebody may have come back since the look.
+ */
+export const SIGN_OUT_CUT_SESSIONS_SCRIPT = script(String.raw`$step = 'sessions'
+${sessions(String.raw`${SESSION_SID}${SESSION_LIST}${SESSION_CUT}  [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSLogoffSession(IntPtr server, int id, bool wait);
+  public static List<string> SignOut(long after, List<string> except) {
+    List<string> closed = new List<string>(); Exception error = null;
+${eachSession(`        try {
+          string sid = s.Id == 0 ? null : Sid(s.Id);
+          if (sid == null || except.Contains(sid)) continue;
+          long cut = CutFor(s.Id);
+          if (cut < 0 || cut < after) continue;
+          if (WTSLogoffSession(IntPtr.Zero, s.Id, false)) { closed.Add(sid); continue; }
+          int code = Marshal.GetLastWin32Error();
+          if (Text(s.Id, UserName) != null) throw Error(code);
+        } catch (Exception e) { if (error == null) error = e; }`)}
+    if (error != null && closed.Count == 0) throw error;
+    return closed;
+  }`)}$except = New-Object Collections.Generic.List[string]
+foreach ($sid in @($in['except'])) { if ($sid) { $except.Add([string]$sid) } }
+$closed = @([PxcSessions]::SignOut([long]$in['afterMs'], $except))
+Answer @{ ok = $true; closed = $closed }`)
 
 /** Shows a message to people, without waiting for them. A session that is gone, or somebody else's by now, is passed over; for any other failure the rest are told first. */
 export const WARN_SERVER_SESSIONS_SCRIPT = script(String.raw`$step = 'session'
@@ -1154,7 +1245,7 @@ foreach ($s in @($in['sessions'])) {
   try { [PxcSessions]::Warn([int]$s['id'], [string]$s['sid'], [string]$in['title'], [string]$in['text']) } catch { $failed = $_ }
 }
 if ($failed) { throw $failed }
-Answer @{ ok = $true }`, { input: true })
+Answer @{ ok = $true }`)
 
 /** The most a Start menu says: programs, bytes of one icon, characters of all of them in base64, characters of an identity. */
 export const MENU_PROGRAMS_MAX = 200
@@ -1310,7 +1401,7 @@ $programs = @(foreach ($p in $in['paths']) {
   if ($icon) { if ($icon.Length -gt $room) { $icon = $null } else { $room -= $icon.Length } }
   @{ exists = $exists; icon = $icon }
 })
-Answer @{ ok = $true; programs = $programs }`, { input: true })
+Answer @{ ok = $true; programs = $programs }`)
 
 /**
  * The programs people may open on a server. The list is read by Windows at each
@@ -1355,7 +1446,7 @@ $step = 'remove'
 foreach ($name in $entries.GetSubKeyNames()) {
   if ($name -clike 'pxc-*' -and $ours -notcontains $name) { $entries.DeleteSubKeyTree($name, $false) }
 }
-Answer @{ ok = $true; missing = $missing }`, { input: true, locked: true })
+Answer @{ ok = $true; missing = $missing }`, { locked: true })
 
 export const WINDOWS_STATE_COMMAND = psCommand(WINDOWS_STATE_SCRIPT)
 export const CONFIGURE_RDP_COMMAND = psCommand(CONFIGURE_RDP_SCRIPT)
@@ -1370,6 +1461,9 @@ export const SYSPREP_STATE_COMMAND = psCommand(SYSPREP_STATE_SCRIPT)
 export const PREPARE_APPS_SERVER_COMMAND = psCommand(PREPARE_APPS_SERVER_SCRIPT)
 export const READ_SERVER_COMMAND = psCommand(READ_SERVER_SCRIPT)
 export const SERVER_OCCUPIED_COMMAND = psCommand(SERVER_OCCUPIED_SCRIPT)
+export const DESKTOP_SESSION_COMMAND = psCommand(DESKTOP_SESSION_SCRIPT)
+export const SIGN_OUT_CUT_COMMAND = psCommand(SIGN_OUT_CUT_SCRIPT)
+export const SIGN_OUT_CUT_SESSIONS_COMMAND = psCommand(SIGN_OUT_CUT_SESSIONS_SCRIPT)
 export const CLOSE_SERVER_SESSION_COMMAND = psCommand(CLOSE_SERVER_SESSION_SCRIPT)
 export const WARN_SERVER_SESSIONS_COMMAND = psCommand(WARN_SERVER_SESSIONS_SCRIPT)
 export const CHANGE_SERVER_MEMBERS_COMMAND = psCommand(CHANGE_SERVER_MEMBERS_SCRIPT)

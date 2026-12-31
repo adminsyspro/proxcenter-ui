@@ -234,7 +234,7 @@ describe('the scripts as shipped', () => {
   it.each(all)('%s is plain ASCII, reads no environment, and is small', (_name, script) => {
     expect(script).toMatch(/^[\x0a\x20-\x7e]+$/)
     expect(script).not.toMatch(/environ\b|getenv|PXC_ROOT/)
-    expect(script.length).toBeLessThan(16_000)
+    expect(script.length).toBeLessThan(16_500)
   })
 
   it('are two, each the last argument of its command', () => {

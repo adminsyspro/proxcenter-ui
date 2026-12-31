@@ -3,8 +3,8 @@
 // it (logoff, through the QEMU guest agent: the desktop stays on and assigned,
 // its open sessions end logged_off). A desktop its user cannot open (its card has
 // no protocol) is not powered on either: 409 desktop_not_prepared, but for the
-// logoff. A desktop PVE finds stopped when asked to reboot is started; a stopped
-// desktop asked to reset or to log off is a 409 desktop_off (nothing to act on,
+// logoff. A pool may not let its users restart theirs: 403 restart_forbidden. A desktop PVE finds stopped when
+// asked to reboot is started; a stopped desktop asked to reset or to log off is a 409 desktop_off (nothing to act on,
 // PVE is not called).
 // Logoff on a desktop that is neither Windows nor a Linux one prepared for RDP
 // (by what it was seen to run, else by its template) is a 409 logoff_unsupported,
@@ -25,6 +25,7 @@ import { desktopSystem } from '@/lib/vdi/linuxGuest'
 import { LogoffAgentUnavailable, logoffLinuxSession, logoffWindowsSessions } from '@/lib/vdi/logoff'
 import { logVdiFailure } from '@/lib/vdi/log'
 import { endVdiSession } from '@/lib/vdi/sessions'
+import { askForDesktop } from '@/lib/vdi/sessionState'
 import { templateOs } from '@/lib/vdi/templateOs'
 
 export const runtime = 'nodejs'
@@ -45,6 +46,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
   const body = await readBody(req, PowerRequest)
   if (!body) return brokerError('invalid_input', 400)
   if (body.action !== 'logoff' && !canOpen(desktop.pool, desktop)) return brokerError('desktop_not_prepared', 409)
+
+  if ((body.action === 'reboot' || body.action === 'reset') && !desktop.pool.allowRestart) return brokerError('restart_forbidden', 403)
 
   const deadline = AbortSignal.timeout(body.action === 'logoff' ? LOGOFF_DEADLINE_MS : POWER_DEADLINE_MS)
   const signal = AbortSignal.any([req.signal, deadline])
@@ -101,6 +104,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ desktopId: str
     })
   }
 
+  // Its user wants it on: the rules of the pool do not turn it off meanwhile.
+  await askForDesktop(desktop.id)
   // reset has no start fallback: a stopped desktop is told so.
   if (body.action === 'reset' && vm.status === 'stopped') return brokerError('desktop_off', 409)
 

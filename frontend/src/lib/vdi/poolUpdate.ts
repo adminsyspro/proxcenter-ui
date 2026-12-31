@@ -59,8 +59,8 @@ export const SIGN_OUT_AFTER_MS = 5 * 60_000
 const MAX_FAILURES = 10
 /** Some 15 min of passes with nothing under way, for a server to answer and to get its applications. */
 const MAX_STUCK = 30
-/** Ends by itself: Proxmox did not answer. */
-const PASSING_ERRORS = ["vmid_scan_failed", "template_missing"]
+/** End by themselves: Proxmox did not answer, or a node has no memory left for a desktop to keep on. */
+const PASSING_ERRORS = ["vmid_scan_failed", "template_missing", "node_memory_full"]
 
 type Update = VdiPoolUpdate & { build: VdiTemplateBuild | null }
 type End = "done" | "stopped" | "cancelled"

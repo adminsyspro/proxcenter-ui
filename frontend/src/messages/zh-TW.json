@@ -18337,6 +18337,36 @@
         "files": "檔案：儲存在哪部伺服器，就留在哪部伺服器上。請規劃網路共用。",
         "separation": "隔離：同一部伺服器上的人員僅由 Windows 加以隔離。",
         "updates": "更新：需在維護模式下逐部伺服器進行。"
+      },
+      "tabs": {
+        "label": "集區設定",
+        "general": "一般",
+        "sessions": "工作階段"
+      },
+      "summary": {
+        "desktops": "{max} 個桌面，{spare} 個備用",
+        "allDesktops": "{max} 個桌面",
+        "servers": "{servers} 台伺服器，{sessions} 個工作階段",
+        "never": "永不登出",
+        "now": "立即登出",
+        "minutes": "{count} 分鐘後登出",
+        "hours": "{count} 小時後登出"
+      },
+      "rules": {
+        "idle": "閒置後中斷連線",
+        "signOut": "中斷連線後登出",
+        "appsSignOut": "所有應用程式關閉後登出",
+        "power": "桌面電源",
+        "powerPolicies": {
+          "none": "不執行動作",
+          "always_on": "永遠開機",
+          "off_after_sign_out": "登出後關機"
+        },
+        "allowRestart": "允許使用者重新啟動自己的桌面",
+        "never": "永不",
+        "now": "立即",
+        "minutes": "{count} 分鐘後",
+        "hours": "{count} 小時後"
       }
     },
     "protocols": {
@@ -18383,7 +18413,12 @@
       "more": "更多操作",
       "acceptCertificate": "接受新憑證",
       "thenRebuild": "然後重建桌面。",
-      "domainAccount": "網域帳戶：{account}"
+      "domainAccount": "網域帳戶：{account}",
+      "ruleErrors": {
+        "agent_silent": "桌面沒有回應：未套用所屬集區的工作階段規則",
+        "not_signed_out": "無法登出使用者的工作階段",
+        "not_shut_down": "桌面未能關機"
+      }
     },
     "servers": {
       "empty": "此集區中尚無伺服器",
@@ -18760,7 +18795,8 @@
       "template_delete_forbidden": "您沒有權限刪除此 VM",
       "update_too_few_open": "集區中開放的伺服器太少，無法取代另一部",
       "licence_over": "VDI 授權超額時間過長：無法建立或擴大集區",
-      "licence_ended": "VDI 授權已到期：無法建立或擴大集區"
+      "licence_ended": "VDI 授權已到期：無法建立或擴大集區",
+      "node_memory_full": "節點記憶體不足：部分應保持開機的桌面已關機"
     },
     "portals": {
       "title": "入口網站",

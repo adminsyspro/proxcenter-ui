@@ -294,11 +294,12 @@ describe('GET /broker/v1/me/apps', () => {
 
 describe('POST /broker/v1/me/app-pools/{poolId}/connect', () => {
   it('opens an application, then resumes, on the same place', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { idleMinutes: 60 } })
     await server(1)
     const first = await ticket(await open())
     expect(first).toEqual({
       protocol: 'rdp', vdiSessionId: expect.any(String), host: '10.42.0.231', port: 3389, certFingerprint: FP, expiresAt: expect.any(Number),
-      desktop: { id: 'd1', name: 'Office' }, app: { id: 'a1', name: 'Calc' }, remoteApp: { program: `||${CALC.alias}`, args: null, dir: null },
+      desktop: { id: 'd1', name: 'Office' }, app: { id: 'a1', name: 'Calc' }, remoteApp: { program: `||${CALC.alias}`, args: null, dir: null }, idleMinutes: 60,
     })
     expect(JSON.stringify(first)).not.toMatch(/alice|corp/i)
     const { serverAccountId, ...row } = await session(first.vdiSessionId)
@@ -310,7 +311,7 @@ describe('POST /broker/v1/me/app-pools/{poolId}/connect', () => {
     expect(await auditRows('vdi.server.account')).toEqual([expect.objectContaining({ userEmail: 'alice@x.test', source: 'vdi-portal', details: expect.objectContaining({ change: 'added', windowsAccountSid: ALICE }) })])
 
     const second = await ticket(await resume())
-    expect(second).toMatchObject({ desktop: { id: 'd1', name: 'Office' }, app: null, remoteApp: { program: null, args: null, dir: null } })
+    expect(second).toMatchObject({ desktop: { id: 'd1', name: 'Office' }, app: null, remoteApp: { program: null, args: null, dir: null }, idleMinutes: 60 })
     expect(await openSessions()).toEqual([second.vdiSessionId])
     expect(await session(first.vdiSessionId)).toMatchObject({ closeReason: 'replaced' })
     expect((await session(second.vdiSessionId)).apps).toEqual([])

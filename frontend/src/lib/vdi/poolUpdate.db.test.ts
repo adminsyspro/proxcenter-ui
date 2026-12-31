@@ -47,13 +47,15 @@ function newDeps(): Deps {
     cloneDesktop: vi.fn(async (_p, vmid: number, name: string) => { guests.set(vmid, { node: 'pve1', status: 'running', template: false, name }) }),
     destroyDesktop: vi.fn(async (_p, d) => { guests.delete(d.vmid) }),
     guestOnPve: vi.fn(async (_p, vmid: number) => { const g = guests.get(vmid); return g ? { node: g.node, name: g.name ?? '' } : null }),
-    startDesktop: vi.fn(async () => {}), shutdownDesktop: vi.fn(async () => {}), stopDesktop: vi.fn(async () => {}), desktopStopped: vi.fn(async () => true),
+    startDesktop: vi.fn(async () => {}), shutdownDesktop: vi.fn(async () => {}), askShutdown: vi.fn(async () => {}), stopDesktop: vi.fn(async () => {}), desktopStopped: vi.fn(async () => true),
+    signOutDesktop: vi.fn(async () => { throw new Error('not in these tests') }), lookAtDesktop: vi.fn(async () => { throw new Error('not in these tests') }), nodeMemory: vi.fn(async () => new Map()),
     // The preparation of a new desktop is in reconciler.db.test.ts: `made` ends it here.
     guestState: vi.fn(async () => ({ status: 'pending' as const, detail: 'agent_silent' })),
     configureGuest: no, guestIdentity: vi.fn(async () => ({ status: 'pending' as const, detail: 'x' })), windowsState: vi.fn(async () => ({ status: 'pending' as const, detail: 'x' })),
     readDomain: no, joinDomain: no, renewMachinePassword: no, desktopAddress: vi.fn(async () => ({ address: '10.42.0.9' })),
     prepareAppsServer: vi.fn(async () => ({ ok: true as const, state: 'ready' as const })),
-    readServer: vi.fn(async (_p, d) => (silent.has(d.vmid) ? { status: 'pending' as const, detail: 'agent_silent' } : { status: 'ok' as const, info: info(people.get(d.vmid) ?? 0) })),
+    readServer: vi.fn(async (_p, d) => (silent.has(d.vmid) ? { status: 'pending' as const, detail: 'agent_silent' } : { status: 'ok' as const, info: info(people.get(d.vmid) ?? 0), cutForMs: null })),
+    signOutCutSessions: vi.fn(async () => ({ ok: true as const, closed: [] })),
     publishApps: vi.fn(async () => ({ ok: true as const, missing: [] })),
     changeServerMembers: vi.fn(async () => ({ ok: true as const, members: {}, removed: [], refused: {} })),
     builds: { provisioning: () => false, copyOnPve: vi.fn(async (_o, vmid: number) => onPve.get(vmid) ?? null) } as unknown as Deps['builds'],
@@ -141,6 +143,19 @@ beforeEach(async () => {
 })
 
 describe('a pool of desktops', () => {
+  it('is not stopped by a node that has no memory left for a desktop to keep on', async () => {
+    await pool({ powerPolicy: 'always_on' })
+    for (const n of [1, 2, 3]) await desktop(n)
+    await desktop(4, { state: 'assigned', assignedVdiUserId: 'alice' })
+    Object.assign(guests.get(604)!, { status: 'stopped', maxmem: 2 ** 32 })
+    deps.nodeMemory = vi.fn(async () => new Map([['pve1', 2 ** 32]]))
+    await update()
+    await passes(3)
+    expect(await thePool()).toMatchObject({ lastError: 'node_memory_full' })
+    await toEnd()
+    expect(await theUpdate()).toMatchObject({ state: 'done' })
+  })
+
   it('waits for its time, then clones the new version and replaces the desktops nobody has, half of them at a time', async () => {
     await pool()
     for (const n of [1, 2, 3, 4]) await desktop(n)
@@ -515,7 +530,7 @@ describe('a pool of applications', () => {
       await pool(APPS)
       for (const n of [1, 2]) await server(n)
       await server(3, 0, { serverInfo: { ...info(), roleInService: false } })
-      vi.mocked(deps.readServer).mockImplementation(async (_p, d) => ({ status: 'ok' as const, info: { ...info(), roleInService: d.vmid !== 603 } }))
+      vi.mocked(deps.readServer).mockImplementation(async (_p, d) => ({ status: 'ok' as const, info: { ...info(), roleInService: d.vmid !== 603 }, cutForMs: null }))
       await update({ keepOpen: 2 })
       await pass()
       // Empty: it is gone at once.
@@ -551,7 +566,7 @@ describe('a pool of applications', () => {
     it('goes on for as long as a replacement is being made, whatever another server answers', async () => {
       await pool(APPS)
       for (const n of [1, 2, 3]) await server(n)
-      vi.mocked(deps.readServer).mockImplementation(async (_p, d) => (d.vmid === 603 ? { status: 'pending' as const, detail: 'agent_silent' } : { status: 'ok' as const, info: info(0) }))
+      vi.mocked(deps.readServer).mockImplementation(async (_p, d) => (d.vmid === 603 ? { status: 'pending' as const, detail: 'agent_silent' } : { status: 'ok' as const, info: info(0), cutForMs: null }))
       await update({ keepOpen: 2 })
       for (let i = 0; i < 40; i++) {
         await pass('left')

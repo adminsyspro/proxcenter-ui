@@ -117,16 +117,18 @@ describe('the scripts as shipped', () => {
     // A change here is a change for desktops in use: to be made on purpose.
     const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
     expect(Object.fromEntries(all.filter(([name]) => name !== 'LINUX_SOURCE_SCRIPT').map(([name, script]) => [name, sha256(script)]))).toEqual({
-      LINUX_STATE_SCRIPT: 'a4b27a2e18ae044203db9fc787354032bddc3ffb1de7164fd9686fb157c01201',
-      CONFIGURE_LINUX_SCRIPT: '520427584717f07f2f66361ef92c60c2b19ebe49508dd0b3b3494059a5ab8412',
-      LINUX_IDENTITY_SCRIPT: 'b26630bb52e66ccbeaac4751fda85968f1704af66552e4d6877df949f5a366fa',
-      LINUX_ACCOUNT_SCRIPT: '307392406793f08e07f8d80b7a5fc8ca60f3b7e7ce48ee6637db266fd631d995',
-      LINUX_LOGOFF_SCRIPT: '88c1a3dd9d839dfb81d7c84d767bbd6b07c352b286768bbaf892696c0e95a10f',
+      LINUX_STATE_SCRIPT: 'e2e324ce12dc5301aa37355ced08d27ab77b4658ba992417e1bede622510b387',
+      CONFIGURE_LINUX_SCRIPT: '6f6a30212fab8ba1f9d00be72c4505a1b48e9d7a56a34677776d3d60758b45b5',
+      LINUX_IDENTITY_SCRIPT: '913b251c446836704bfaeb8161aea7186a2a92cd847ef0255120ba72c56feaa7',
+      LINUX_ACCOUNT_SCRIPT: '1f7b53508f5c63cd5be2d58ee21d24ebadc0c1170f9deb88daab5045b6fcd190',
+      LINUX_SIGN_OUT_CUT_SCRIPT: '67a0537e847888e67a3030cf3ea4817f85a57cb770a6075d6342906875ea35c5',
+      LINUX_SESSION_SCRIPT: '9f882feea4417735e94b7276afb504579467226db7513165046b62eab2f381d5',
+      LINUX_LOGOFF_SCRIPT: 'a4efc21049f3319e8e2b5e520565969fd637e88e555c31a73b82091c9c27585c',
     })
   })
 
-  it('are six, each the last argument of its command', () => {
-    expect(all).toHaveLength(6)
+  it('are eight, each the last argument of its command', () => {
+    expect(all).toHaveLength(8)
     for (const [name, script] of all) expect((scripts as any)[name.replace(/SCRIPT$/, 'COMMAND')]).toEqual(['/usr/bin/python3', '-I', '-c', script])
   })
 })

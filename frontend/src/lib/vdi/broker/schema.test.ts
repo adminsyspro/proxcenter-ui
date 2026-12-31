@@ -191,7 +191,7 @@ describe('messages of published applications', () => {
   const app = { id: 'a1', name: 'Calc', poolId: 'p1', poolName: 'Office', icon: null, program: 'calc.exe', identity: null, ready: true }
   const ticket = {
     protocol: 'rdp', vdiSessionId: 's1', host: '10.0.0.5', port: 3389, certFingerprint: `sha256:${'ab:'.repeat(31)}ab`, expiresAt: 1,
-    desktop: { id: 'd1', name: 'Office' }, app: null, remoteApp: null,
+    desktop: { id: 'd1', name: 'Office' }, app: null, remoteApp: null, idleMinutes: null,
   }
 
   it('lists a program by its file name, never by its path', () => {

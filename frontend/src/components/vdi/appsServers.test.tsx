@@ -95,6 +95,7 @@ describe('PoolDialog, the type of a pool', () => {
     expect(body).toStrictEqual({
       type: 'apps', name: 'office', connectionId: 'c1', vdcId: null, templateVmid: 28800, templateNode: 'pve1', namePattern: 'srv-{n}',
       serverCount: 2, sessionsPerServer: 15, licenseServer: 'lic.corp.test', domainId: 'dom2', maxConcurrentPerNode: 2, desktopNetworks: ['10.1.0.0/24'], enabled: true,
+      idleMinutes: null, signOutMinutes: 120, appsSignOutMinutes: 1,
     })
     expect(poolCreateSchema.safeParse(body).success).toBe(true)
   })
@@ -115,6 +116,7 @@ describe('PoolDialog, the type of a pool', () => {
     expect(body).toStrictEqual({
       type: 'persistent', name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28800, templateNode: 'pve1', namePattern: 'vdi-{n}',
       minSize: 0, maxSize: 5, spareCount: 1, maxConcurrentPerNode: 2, desktopNetworks: ['10.1.0.0/24'], enabled: true,
+      idleMinutes: null, signOutMinutes: null, powerPolicy: 'none', allowRestart: true,
     })
     expect(poolCreateSchema.safeParse(body).success).toBe(true)
   })
@@ -265,7 +267,7 @@ describe('PoolDialog, the type of a pool', () => {
       expect(screen.queryByRole('group', { name: 'Type' })).toBeNull()
       expect(screen.getByTestId('vdi-pool-type').textContent).toBe('TypeApplications')
       const body = await sent(onSubmit)
-      expect(body).toStrictEqual({ name: 'office', namePattern: 'srv-{n}', serverCount: 3, sessionsPerServer: 12, licenseServer: 'lic.corp.test', maxConcurrentPerNode: 2, enabled: true })
+      expect(body).toStrictEqual({ name: 'office', namePattern: 'srv-{n}', serverCount: 3, sessionsPerServer: 12, licenseServer: 'lic.corp.test', maxConcurrentPerNode: 2, enabled: true, idleMinutes: null, signOutMinutes: 120, appsSignOutMinutes: 1 })
       expect(poolPatchSchema.safeParse(body).success).toBe(true)
     })
 

@@ -43,6 +43,12 @@ export interface Pass {
   updating: Set<string>
   /** Connections whose Proxmox did not say, in this pass, where a VM to give back is: not asked again. */
   silent: Set<string>
+  /** The memory of each node, by connection, asked only when a desktop is to be kept on (sessionRules.ts). */
+  nodeMemory: Map<string, Map<string, number>>
+  /** What the desktops this pass starts for that reason will take, per connection and node. */
+  startedMemory: Map<string, number>
+  /** Pools with desktops left off, their node having no memory left for them. */
+  memoryShort: Set<string>
   jobs: Job[]
   /** When the first job was started, once one was. */
   startedAt?: number

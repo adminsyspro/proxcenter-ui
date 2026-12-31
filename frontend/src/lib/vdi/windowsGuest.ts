@@ -15,9 +15,10 @@ import { pveFetch } from "@/lib/proxmox/client"
 import { isAppAlias, isAppIdentity, isAppName, isProgramArgs, isProgramPath } from "./appFields"
 import { dnsName, RdpTicketData } from "./broker/schemas"
 import { act, AGENT_SILENT, asciiJson, codeOnly, failed, NO_ANSWER, pending, REFUSED, run, text, UNFINISHED, type Done, type Pending } from "./guestAgent"
+import { windowsDelays, type AppsSignOut } from "./poolRules"
 import {
   ACCOUNT_NAME_MAX, ALLOW_DOMAIN_USER_COMMAND, CHANGE_SERVER_MEMBERS_COMMAND, CLOSE_SERVER_SESSION_COMMAND, CONFIGURE_RDP_COMMAND, ENSURE_ACCOUNT_COMMAND, ICON_BYTES_MAX, JOIN_DOMAIN_COMMAND, LOCK_WORDS,
-  MENU_ICONS_MAX, MENU_PROGRAMS_MAX, PREPARE_APPS_SERVER_COMMAND, PUBLISH_APPS_COMMAND, READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, READ_PROGRAMS_COMMAND, READ_SERVER_COMMAND, READ_START_MENU_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND, SERVER_OCCUPIED_COMMAND, SERVER_SESSIONS_MAX, SERVER_SETTING_NAMES, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WARN_SERVER_SESSIONS_COMMAND, WINDOWS_STATE_COMMAND,
+  MENU_ICONS_MAX, MENU_PROGRAMS_MAX, PREPARE_APPS_SERVER_COMMAND, PUBLISH_APPS_COMMAND, READ_DOMAIN_COMMAND, READ_IDENTITY_COMMAND, READ_PROGRAMS_COMMAND, READ_SERVER_COMMAND, READ_START_MENU_COMMAND, RENEW_MACHINE_PASSWORD_COMMAND, SERVER_OCCUPIED_COMMAND, SERVER_SESSIONS_MAX, SERVER_SETTING_NAMES, SIGN_OUT_CUT_SESSIONS_COMMAND, START_SYSPREP_COMMAND, SYSPREP_STATE_COMMAND, WARN_SERVER_SESSIONS_COMMAND, WINDOWS_STATE_COMMAND,
 } from "./windowsScripts"
 
 export { AGENT_SILENT, type Done, type Pending } from "./guestAgent"
@@ -283,6 +284,9 @@ export async function sysprepState(target: AgentTarget, signal: AbortSignal): Pr
   return { status: "failed", detail: log.slice(-LOG_CHARS) || "Sysprep stopped without an error in its log" }
 }
 
+/** What a pool decides for its servers. */
+type ServerSettings = AppsSignOut & { licenseServer: string | null }
+
 const SERVER_STATE = ["installing", "restarting", "ready"] as const
 /** Windows is too busy, or started too recently, to say how it stands: to ask again. A step `install` is the word of an installation that has ended. */
 const SERVER_BUSY = /^(?:(?:installer|service): |launch: TimeoutException |(?:launch|role): starting )/
@@ -297,10 +301,10 @@ const SERVER_BUSY = /^(?:(?:installer|service): |launch: TimeoutException |(?:la
  * call this without it: the role would be installed, and Windows restarted under the
  * people who are on it.
  */
-export async function prepareAppsServer(target: AgentTarget, input: { licenseServer: string | null }, signal: AbortSignal): Promise<{ ok: true; state: (typeof SERVER_STATE)[number] } | { ok: false; detail: string }> {
+export async function prepareAppsServer(target: AgentTarget, input: ServerSettings, signal: AbortSignal): Promise<{ ok: true; state: (typeof SERVER_STATE)[number] } | { ok: false; detail: string }> {
   const { licenseServer } = input
   if (licenseServer !== null && !isDnsName(licenseServer)) return failed("invalid_input")
-  const r = await act(target, PREPARE_APPS_SERVER_COMMAND, { licenseServer: licenseServer ?? "" }, undefined, signal)
+  const r = await act(target, PREPARE_APPS_SERVER_COMMAND, { licenseServer: licenseServer ?? "", ...windowsDelays(input) }, undefined, signal)
   if (r.ok === false) return failed(SERVER_BUSY.test(r.detail) ? AGENT_SILENT : codeOnly(r.detail))
   const state = SERVER_STATE.find(s => s === r.value.state)
   return state ? { ok: true, state } : failed("unreadable_answer")
@@ -321,21 +325,24 @@ function serverSession(value: unknown): ServerSession | null {
   return { id, sid, account, connected }
 }
 
-/** Who is signed in to an applications server, and how it stands beside the settings `prepareAppsServer` gave it with the same `licenseServer`. */
-export async function readServer(target: AgentTarget, input: { licenseServer: string | null }, signal: AbortSignal): Promise<Pending | { status: "ok"; info: ServerInfo }> {
+/**
+ * Who is signed in to an applications server, and how it stands beside the settings `prepareAppsServer`
+ * gave it with the same `input`. `cutForMs`: for how long the oldest cut session has been so, null when none is.
+ */
+export async function readServer(target: AgentTarget, input: ServerSettings, signal: AbortSignal): Promise<Pending | { status: "ok"; info: ServerInfo; cutForMs: number | null }> {
   const { licenseServer } = input
   if (licenseServer !== null && !isDnsName(licenseServer)) return { status: "pending", detail: "invalid_input" }
-  const r = await run(target, READ_SERVER_COMMAND, signal, READ_TIMEOUT_MS, { licenseServer: licenseServer ?? "" })
+  const r = await run(target, READ_SERVER_COMMAND, signal, READ_TIMEOUT_MS, { licenseServer: licenseServer ?? "", ...windowsDelays(input) })
   if (r.kind === "failed") return { status: "pending", detail: codeOnly(r.detail) }
   if (r.kind !== "answer") return pending(r)
   const unreadable: Pending = { status: "pending", detail: "unreadable_answer" }
-  const { sessions: said, trialDays, roleInService, overridden, welcomeMessage } = r.value
+  const { sessions: said, cutForMs, trialDays, roleInService, overridden, welcomeMessage } = r.value
   if (!Array.isArray(said) || said.length > SERVER_SESSIONS_MAX || !Array.isArray(overridden) || !overridden.every(n => SERVER_SETTING_NAMES.includes(n))) return unreadable
   if (trialDays !== null && !(Number.isInteger(trialDays) && (trialDays as number) >= 0 && (trialDays as number) <= 1000)) return unreadable
-  if (typeof roleInService !== "boolean" || typeof welcomeMessage !== "boolean") return unreadable
+  if (typeof roleInService !== "boolean" || typeof welcomeMessage !== "boolean" || typeof cutForMs !== "number") return unreadable
   const sessions = said.map(serverSession).filter(s => s !== null)
   if (sessions.length !== said.length) return unreadable
-  return { status: "ok", info: { sessions, trialDays: trialDays as number | null, roleInService, overridden: SERVER_SETTING_NAMES.filter(n => overridden.includes(n)), welcomeMessage } }
+  return { status: "ok", info: { sessions, trialDays: trialDays as number | null, roleInService, overridden: SERVER_SETTING_NAMES.filter(n => overridden.includes(n)), welcomeMessage }, cutForMs: cutForMs < 0 ? null : cutForMs }
 }
 
 /** Is anybody signed in to an applications server? To ask before it is destroyed: unlike `readServer`, nothing but the sessions can make it fail. */
@@ -357,6 +364,20 @@ export async function closeServerSession(target: AgentTarget, input: { id: numbe
   const r = await act(target, CLOSE_SERVER_SESSION_COMMAND, { id, sid }, undefined, signal)
   if (r.ok === false) return failed(codeOnly(r.detail))
   return typeof r.value.closed === "boolean" ? { ok: true, closed: r.value.closed } : failed("unreadable_answer")
+}
+
+/**
+ * Signs out the people of an applications server who left their session `afterMs` ago or
+ * more, but those whose SID is in `except`. `closed`: whose, by SID. As in
+ * `closeServerSession`, Windows ends them after the answer.
+ */
+export async function signOutCutSessions(target: AgentTarget, input: { afterMs: number; except: string[] }, signal: AbortSignal): Promise<{ ok: true; closed: string[] } | { ok: false; detail: string }> {
+  const { afterMs, except } = input
+  if (!Number.isInteger(afterMs) || afterMs <= 0 || !except.every(sid => SID.test(sid))) return failed("invalid_input")
+  const r = await act(target, SIGN_OUT_CUT_SESSIONS_COMMAND, { afterMs, except }, undefined, signal)
+  if (r.ok === false) return failed(codeOnly(r.detail))
+  const { closed } = r.value
+  return Array.isArray(closed) && closed.every(sid => typeof sid === "string" && SID.test(sid)) ? { ok: true, closed } : failed("unreadable_answer")
 }
 
 /** Shows a message to these people, those whose session is still theirs. They go on without answering it. */

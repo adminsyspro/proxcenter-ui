@@ -58,6 +58,11 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
   const action = (key: string, icon: string, onClick: (e: React.MouseEvent<HTMLElement>) => void, menuButton?: boolean) =>
     <RowButton label={t(`desktops.${key}`)} icon={icon} onClick={onClick} menu={menuButton} />
 
+  const warningsOf = (d: VdiDesktopRow) => [
+    ...(rdp && mustBeRecreated(d) ? [{ text: t('desktops.recreateForRdp') }] : []),
+    ...(d.ruleError ? [{ text: t(`desktops.ruleErrors.${d.ruleError}`) }] : []),
+  ]
+
   return (
     <>
       {/* Tight cells: at 1440 px with the menu open, only a very long name is cut. */}
@@ -80,7 +85,7 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
             {rows.map(d => (
               <TableRow key={d.id} hover data-testid={`vdi-desktop-${d.id}`}>
                 <MachineCells desktop={d} />
-                <StateCell desktop={d} kind='desktop' warnings={rdp && mustBeRecreated(d) ? [{ text: t('desktops.recreateForRdp') }] : []} />
+                <StateCell desktop={d} kind='desktop' warnings={warningsOf(d)} />
                 <LoadCells desktop={d} />
                 <TableCell>
                   <OneLine>

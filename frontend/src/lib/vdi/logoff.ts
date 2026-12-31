@@ -87,25 +87,31 @@ export async function logoffWindowsSessions(target: AgentTarget, signal: AbortSi
 const BUSY_PAUSE_MS = 1_000
 
 /**
- * Closes the session of a Linux desktop, and what its user left running; resolves
- * to 1 when it was open, else 0. An opening under way in the desktop is waited
- * for, and a command that did not end in time run again, as long as `signal` allows.
+ * Runs a script that signs people out of a desktop; resolves to what it says. An
+ * opening under way in the desktop is waited for, and a command that did not end in
+ * time run again, as long as `signal` allows.
  */
-export async function logoffLinuxSession(target: AgentTarget, signal: AbortSignal): Promise<number> {
+export async function closeSession(target: AgentTarget, command: Parameters<typeof run>[1], signal: AbortSignal): Promise<Record<string, unknown>> {
   for (;;) {
-    const r = await run(target, LINUX_LOGOFF_COMMAND, signal, LOGOFF_TIMEOUT_MS).catch((e: unknown) => {
+    const r = await run(target, command, signal, LOGOFF_TIMEOUT_MS).catch((e: unknown) => {
       const msg = e instanceof Error ? e.message : String(e)
       throw NO_AGENT_RE.test(msg) ? new LogoffAgentUnavailable(msg) : e
     })
     if (r.kind === 'silent') throw new LogoffAgentUnavailable('the guest agent does not answer')
     if (r.kind === 'refused') throw new Error('the guest agent refused the logoff script')
     if (r.kind === 'answer') {
-      if (r.value.closed !== 0 && r.value.closed !== 1) throw new Error('logoff script printed an unexpected output')
-      if (r.value.programs !== true) logVdiFailure(`logoff of the Linux desktop with VMID ${target.vmid}`, 'its session is closed, but what its user left there may still run')
-      return r.value.closed
+      if (r.value.programs === false) logVdiFailure(`logoff of the Linux desktop with VMID ${target.vmid}`, 'its session is closed, but what its user left there may still run')
+      return r.value
     }
     if (!/^lock: busy |: TimeoutExpired /.test(r.detail)) throw new Error(`logoff script failed: ${codeOnly(r.detail)}`)
     await sleep(BUSY_PAUSE_MS, signal).catch(() => {})
     if (signal.aborted) throw new LogoffAgentUnavailable('the desktop was still at work')
   }
+}
+
+/** Closes the session of a Linux desktop, and what its user left running; resolves to 1 when it was open, else 0. */
+export async function logoffLinuxSession(target: AgentTarget, signal: AbortSignal): Promise<number> {
+  const { closed } = await closeSession(target, LINUX_LOGOFF_COMMAND, signal)
+  if (closed !== 0 && closed !== 1) throw new Error('logoff script printed an unexpected output')
+  return closed
 }

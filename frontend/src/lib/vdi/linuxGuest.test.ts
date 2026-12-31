@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => ({ exec: vi.fn<(...a: any[]) => Promise<any>>(), pveFetch: vi.fn<(...a: any[]) => Promise<any>>() }))
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: m.pveFetch }))
-vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: m.exec }))
+vi.mock('@/lib/guestFileRestore/writers/agent', async original => ({ ...(await original<object>()), agentExec: (await import('./__tests__/fakeAgent')).repeatsAsk(m.exec) }))
 
 import { act, AGENT_SILENT, run } from './guestAgent'
 import { configureLinux, desktopSystem, ensureLinuxAccount, guestOs, linuxIdentity, linuxSealState, linuxSource, linuxState, startLinuxSeal } from './linuxGuest'

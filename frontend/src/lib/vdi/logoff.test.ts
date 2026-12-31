@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => ({ exec: vi.fn<(...a: any[]) => Promise<any>>() }))
-vi.mock('@/lib/guestFileRestore/writers/agent', () => ({ agentExec: m.exec }))
+vi.mock('@/lib/guestFileRestore/writers/agent', async () => ({ agentExec: (await import('./__tests__/fakeAgent')).repeatsAsk(m.exec) }))
 
 const { LOGOFF_COMMAND, LOGOFF_SCRIPT, LogoffAgentUnavailable, logoffLinuxSession, logoffWindowsSessions } = await import('./logoff')
 const { LINUX_LOGOFF_COMMAND } = await import('./linuxScripts')

@@ -18337,6 +18337,36 @@
         "files": "파일: 저장한 서버에 그대로 남습니다. 네트워크 공유를 마련하세요.",
         "separation": "분리: 같은 서버의 사용자들은 Windows로만 분리됩니다.",
         "updates": "업데이트: 유지 관리 모드에서 서버별로 진행해야 합니다."
+      },
+      "tabs": {
+        "label": "풀 설정",
+        "general": "일반",
+        "sessions": "세션"
+      },
+      "summary": {
+        "desktops": "데스크톱 {max}대, 예비 {spare}대",
+        "allDesktops": "데스크톱 {max}대",
+        "servers": "서버 {servers}대, 세션 {sessions}개",
+        "never": "로그오프 안 함",
+        "now": "즉시 로그오프",
+        "minutes": "{count}분 후 로그오프",
+        "hours": "{count}시간 후 로그오프"
+      },
+      "rules": {
+        "idle": "비활성 시 연결 끊기",
+        "signOut": "연결이 끊긴 후 로그오프",
+        "appsSignOut": "모든 애플리케이션이 닫히면 로그오프",
+        "power": "데스크톱 전원",
+        "powerPolicies": {
+          "none": "작업 없음",
+          "always_on": "항상 켜짐",
+          "off_after_sign_out": "로그오프 후 종료"
+        },
+        "allowRestart": "사용자가 자신의 데스크톱을 다시 시작하도록 허용",
+        "never": "안 함",
+        "now": "즉시",
+        "minutes": "{count}분 후",
+        "hours": "{count}시간 후"
       }
     },
     "protocols": {
@@ -18383,7 +18413,12 @@
       "more": "기타 작업",
       "acceptCertificate": "새 인증서 수락",
       "thenRebuild": "그런 다음 데스크톱을 다시 빌드하세요.",
-      "domainAccount": "도메인 계정: {account}"
+      "domainAccount": "도메인 계정: {account}",
+      "ruleErrors": {
+        "agent_silent": "데스크톱이 응답하지 않아 풀의 세션 규칙이 적용되지 않습니다",
+        "not_signed_out": "사용자 세션을 로그아웃하지 못했습니다",
+        "not_shut_down": "데스크톱이 종료되지 않습니다"
+      }
     },
     "servers": {
       "empty": "이 풀에 아직 서버가 없습니다",
@@ -18760,7 +18795,8 @@
       "template_delete_forbidden": "이 VM을 삭제할 권한이 없습니다",
       "update_too_few_open": "다른 서버를 교체하기에는 풀에서 열려 있는 서버가 너무 적습니다",
       "licence_over": "VDI 라이선스를 너무 오래 초과하여 풀을 만들거나 늘릴 수 없습니다",
-      "licence_ended": "VDI 라이선스가 만료되어 풀을 만들거나 늘릴 수 없습니다"
+      "licence_ended": "VDI 라이선스가 만료되어 풀을 만들거나 늘릴 수 없습니다",
+      "node_memory_full": "노드의 메모리가 부족하여 켜져 있어야 하는 일부 데스크톱이 꺼져 있습니다"
     },
     "portals": {
       "title": "포털",

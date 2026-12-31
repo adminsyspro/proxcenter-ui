@@ -162,6 +162,19 @@ describe('networks of a pool', () => {
   }
   const stored = () => prismaTest.vdiPool.findUniqueOrThrow({ where: { id: 'p1' } })
 
+  it('stores the rules of the sessions, and journals them, at the creation as in a change', async () => {
+    const rules = { idleMinutes: 30, signOutMinutes: 0, powerPolicy: 'off_after_sign_out', allowRestart: false }
+    const r = await create(rules)
+    expect(r.status).toBe(201)
+    expect(r.json.data).toMatchObject(rules)
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.pool.create', details: expect.objectContaining(rules) }))
+    const { id } = r.json.data
+    const changed = await callRoute(onePool.PATCH as any, { params: { poolId: id }, method: 'PATCH', body: { signOutMinutes: null, powerPolicy: 'always_on' } as any })
+    expect(changed.status).toBe(200)
+    expect(await prismaTest.vdiPool.findUnique({ where: { id } })).toMatchObject({ idleMinutes: 30, signOutMinutes: null, powerPolicy: 'always_on', allowRestart: false })
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.pool.update', details: expect.objectContaining({ changes: { signOutMinutes: null, powerPolicy: 'always_on' } }) }))
+  })
+
   it('stores the networks normalised, and journals them', async () => {
     const r = await create({ desktopNetworks: ['10.42.0.230/27'] })
     expect(r.status).toBe(201)

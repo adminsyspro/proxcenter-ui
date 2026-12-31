@@ -11,7 +11,8 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: prismaTest, databaseSchema: testSche
 vi.mock('@/lib/audit', () => ({ audit: auditMock }))
 
 const { waitingFor } = await import('./__tests__/heldRows')
-const { endVdiSession, startVdiSession, VDI_SESSION_CLOSE_REASONS } = await import('./sessions')
+const { endVdiSession, startVdiSession: open, VDI_SESSION_CLOSE_REASONS } = await import('./sessions')
+const startVdiSession = async (...of: Parameters<typeof open>) => (await open(...of))!
 
 beforeEach(async () => {
   auditMock.mockClear()

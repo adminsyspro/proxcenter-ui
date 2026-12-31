@@ -25,7 +25,7 @@ const MIN = 60_000
 const at = (ms: number) => new Date(NOW.getTime() + ms)
 const PREPARED = { rdpCertFingerprint: 'sha256:stored', machineSid: 'S-1-5-21-9-9-9' }
 const INFO = { sessions: [{ id: 2, sid: 'S-1-5-21-1-2-3-1104', account: 'CORP\\alice', connected: true }], trialDays: 97, roleInService: true, overridden: [] as string[], welcomeMessage: false }
-const seen = (over: Partial<typeof INFO> = {}) => ({ status: 'ok' as const, info: { ...INFO, ...over } })
+const seen = (over: Partial<typeof INFO> = {}, cutForMs: number | null = null) => ({ status: 'ok' as const, info: { ...INFO, ...over }, cutForMs })
 /** What the row had before the test. */
 const BEFORE = { serverInfo: { ...INFO, trialDays: 98 }, serverSeenAt: OLD }
 
@@ -44,10 +44,11 @@ function lab(over: Partial<Deps> = {}) {
     guestOnPve: vi.fn(async (_p, vmid: number) => { const g = guests.get(vmid); return g ? { node: g.node, name: g.name ?? '' } : null }),
     // The inventory is late: it still shows the server off.
     startDesktop: vi.fn(async () => {}),
-    shutdownDesktop: vi.fn(async () => {}), stopDesktop: vi.fn(async () => {}), desktopStopped: no,
+    askShutdown: vi.fn(async () => {}), shutdownDesktop: vi.fn(async () => {}), stopDesktop: vi.fn(async () => {}), desktopStopped: no, signOutDesktop: no, lookAtDesktop: no, nodeMemory: no,
     guestState: no, configureGuest: no, guestIdentity: no, windowsState: no, readDomain: no, joinDomain: no, renewMachinePassword: no, desktopAddress: no,
     prepareAppsServer: vi.fn(async () => ({ ok: true as const, state: 'ready' as const })),
     readServer: vi.fn(async () => seen()),
+    signOutCutSessions: vi.fn(async () => ({ ok: true as const, closed: [] as string[] })),
     publishApps: vi.fn(async () => ({ ok: true as const, missing: [] })),
     changeServerMembers: vi.fn(async () => ({ ok: true as const, members: {}, removed: [], refused: {} })),
     builds: { provisioning: () => false } as unknown as Deps['builds'],
@@ -68,7 +69,7 @@ function lab(over: Partial<Deps> = {}) {
 type Lab = ReturnType<typeof lab>
 
 const pool = (more: Record<string, unknown> = {}) => prismaTest.vdiPool.create({
-  data: { id: 'p1', tenantId: 'default', connectionId: 'c1', name: 'office', type: 'apps', templateVmid: 28600, templateNode: 'pve1', namePattern: 'srv-{n}', minSize: 0, maxSize: 9, spareCount: 0, ...more },
+  data: { id: 'p1', tenantId: 'default', connectionId: 'c1', name: 'office', type: 'apps', templateVmid: 28600, templateNode: 'pve1', namePattern: 'srv-{n}', minSize: 0, maxSize: 9, spareCount: 0, signOutMinutes: 120, appsSignOutMinutes: 1, ...more },
 })
 const change = (data: Record<string, unknown>) => prismaTest.vdiPool.update({ where: { id: 'p1' }, data })
 const update = (data: Record<string, unknown>, id = 'd1') => prismaTest.vdiDesktop.update({ where: { id }, data })
@@ -77,7 +78,7 @@ const row = (id = 'd1') => prismaTest.vdiDesktop.findUnique({ where: { id } })
 /** A server, with its VM. */
 async function server(l: Lab, n = 1, more: Record<string, unknown> = {}, status = 'running') {
   l.guests.set(28600 + n, { node: 'pve1', status, template: false, name: `srv-${n}` })
-  await prismaTest.vdiDesktop.create({ data: { id: `d${n}`, poolId: 'p1', vmid: 28600 + n, node: 'pve1', name: `srv-${n}`, state: 'ready', updatedAt: OLD, ...PREPARED, ...more } })
+  await prismaTest.vdiDesktop.create({ data: { id: `d${n}`, poolId: 'p1', vmid: 28600 + n, node: 'pve1', name: `srv-${n}`, state: 'ready', updatedAt: OLD, ...PREPARED, sessionRules: '1', ...more } })
 }
 const looks = (l: Lab) => vi.mocked(l.deps.readServer).mock.calls.length
 const rewrites = (l: Lab) => vi.mocked(l.deps.prepareAppsServer).mock.calls.length
@@ -298,6 +299,25 @@ describe('the licence server of a pool', () => {
     await l.passAt(13 * MIN)
     expect(rewrites(l)).toBe(2)
     expect((await row())?.licenseServer).toBeNull()
+  })
+
+  it('is written with the delay of the pool, which is a change too, and read back as it was written', async () => {
+    await pool({ signOutMinutes: null, appsSignOutMinutes: 5 })
+    const l = lab()
+    await server(l)
+    await l.passAt(0)
+    expect(vi.mocked(l.deps.readServer).mock.calls[0][1]).toMatchObject({ sessionRules: '1' })
+    expect(l.deps.prepareAppsServer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ signOutMinutes: null, appsSignOutMinutes: 5 }), expect.objectContaining({ vmid: 28601 }))
+    expect((await row())?.sessionRules).toBe('5')
+    await l.upTo(12 * MIN)
+    expect(rewrites(l)).toBe(1)
+    // What else a pool decides is none of Windows' business: it would keep to the delay of a cut session until it restarts.
+    await change({ idleMinutes: 15, signOutMinutes: 0 })
+    await l.upTo(20 * MIN)
+    expect(rewrites(l)).toBe(1)
+    await change({ appsSignOutMinutes: null })
+    await l.passAt(21 * MIN)
+    expect((await row())?.sessionRules).toBe('never')
   })
 
   it('is recorded as it was written, when the pool changes again meanwhile', async () => {
@@ -563,6 +583,88 @@ describe('the people of a pool', () => {
   }
   const linked = { users: { create: { vdiUserId: 'u1' } } }
   const away = async () => { await prismaTest.vdiRealm.delete({ where: { id: 'r1' } }) }
+
+  describe('who left their session', () => {
+    const LEFT = { ...INFO.sessions[0], connected: false }
+    const closings = (l: Lab) => vi.mocked(l.deps.signOutCutSessions).mock.calls.map(c => c[2])
+    const told = (l: Lab) => vi.mocked(l.deps.audit).mock.calls.map(([e]) => e).filter(e => e.action === 'vdi.server.session_close')
+    /** A server where the oldest cut session has been so for `cutForMs`. */
+    async function left(cutForMs: number | null, more: Record<string, unknown> = {}, d: Record<string, unknown> = {}) {
+      await office(more)
+      const l = lab({ readServer: vi.fn(async () => seen({ sessions: [LEFT] }, cutForMs)), signOutCutSessions: vi.fn(async () => ({ ok: true as const, closed: [ALICE] })) })
+      await server(l, 1, d)
+      await account(linked)
+      return l
+    }
+
+    it.each([
+      ['before the delay', 120 * MIN - 1, {}, []],
+      ['at the delay', 120 * MIN, {}, [{ afterMs: 120 * MIN, except: [] }]],
+      ['at once, but for a page that is loaded again', 29_999, { signOutMinutes: 0 }, []],
+      ['at once', 30_000, { signOutMinutes: 0 }, [{ afterMs: 30_000, except: [] }]],
+      ['never', 1_000 * MIN, { signOutMinutes: null }, []],
+      ['when nobody did', null, { signOutMinutes: 0 }, []],
+      ['in a paused pool too', 120 * MIN, { enabled: false }, [{ afterMs: 120 * MIN, except: [] }]],
+    ] as const)('are signed out by the rule of the pool: %s', async (_when, cut, rule, asked) => {
+      const l = await left(cut, rule)
+      await l.passAt(0)
+      expect(closings(l)).toEqual(asked)
+    })
+
+    it('are signed out in maintenance too, by a rule that changes from the next look on', async () => {
+      const l = await left(20 * MIN, {}, { maintenanceAt: OLD })
+      await l.passAt(0)
+      expect(closings(l)).toEqual([])
+      await change({ signOutMinutes: 15 })
+      await l.passAt(MIN)
+      expect(closings(l)).toEqual([{ afterMs: 15 * MIN, except: [] }])
+    })
+
+    it('are left when ProxCenter has just given them a place: they are on their way', async () => {
+      const l = await left(120 * MIN)
+      await prismaTest.vdiServerAccount.update({ where: { id: 'alice' }, data: { heldUntil: new Date(Date.now() + 60_000) } })
+      await l.passAt(0)
+      expect(closings(l)).toEqual([{ afterMs: 120 * MIN, except: [ALICE] }])
+    })
+
+    it('are in the journal once, however long Windows takes to end the session', async () => {
+      const l = await left(120 * MIN)
+      await l.upTo(5 * MIN)
+      expect(closings(l).length).toBeGreaterThan(2)
+      expect(told(l)).toEqual([expect.objectContaining({ resourceId: 'd1', details: { poolId: 'p1', vmid: 28601, sid: ALICE, account: LEFT.account, byRule: true } })])
+      // Back, then gone again: another session.
+      l.deps.readServer = vi.fn(async () => seen())
+      await l.upTo(7 * MIN)
+      l.deps.readServer = vi.fn(async () => seen({ sessions: [LEFT] }, 120 * MIN))
+      await l.upTo(9 * MIN)
+      expect(told(l)).toHaveLength(2)
+    })
+
+    it.each([
+      ['Windows refuses', async () => ({ ok: false as const, detail: 'sessions: COMException 0x80070005' })],
+      ['Proxmox does not answer', async () => { throw new Error('PVE 595') }],
+    ])('are tried again five minutes later when %s, and the look is kept', async (_why, signOutCutSessions) => {
+      const l = await left(120 * MIN)
+      l.deps.signOutCutSessions = vi.fn(signOutCutSessions)
+      await l.upTo(4 * MIN)
+      expect(closings(l)).toHaveLength(1)
+      expect(logged.join('\n')).toMatch(/sessions left on server d1 \(VMID 28601\) not closed/)
+      expect((await row())?.serverSeenAt).not.toEqual(OLD)
+      expect(told(l)).toEqual([])
+      await l.upTo(7 * MIN)
+      expect(closings(l)).toHaveLength(2)
+    })
+
+    it('are left when the rule changed, or another machine took the number, since the look', async () => {
+      const l = await left(120 * MIN)
+      l.deps.readServer = vi.fn(async () => { await change({ signOutMinutes: null }); return seen({ sessions: [LEFT] }, 120 * MIN) })
+      await l.passAt(0)
+      await change({ signOutMinutes: 15 })
+      l.deps.readServer = vi.fn(async () => { l.guests.get(28601)!.name = 'prod-db'; return seen({ sessions: [LEFT] }, 120 * MIN) })
+      await l.passAt(6 * MIN)
+      expect(closings(l)).toEqual([])
+    })
+  })
 
   it('keep their place while a look shows them, and lose it with the first that does not', async () => {
     await office()

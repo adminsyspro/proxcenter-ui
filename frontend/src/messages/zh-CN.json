@@ -18337,6 +18337,36 @@
         "files": "文件：保存在哪台服务器上就留在哪台服务器上。请准备网络共享。",
         "separation": "隔离：同一台服务器上的人员仅由 Windows 隔离。",
         "updates": "更新：需在维护模式下逐台服务器进行。"
+      },
+      "tabs": {
+        "label": "池设置",
+        "general": "常规",
+        "sessions": "会话"
+      },
+      "summary": {
+        "desktops": "{max} 个桌面，{spare} 个备用",
+        "allDesktops": "{max} 个桌面",
+        "servers": "{servers} 台服务器，{sessions} 个会话",
+        "never": "从不注销",
+        "now": "立即注销",
+        "minutes": "{count} 分钟后注销",
+        "hours": "{count} 小时后注销"
+      },
+      "rules": {
+        "idle": "无操作后断开连接",
+        "signOut": "断开连接后注销",
+        "appsSignOut": "所有应用程序关闭后注销",
+        "power": "桌面电源",
+        "powerPolicies": {
+          "none": "无操作",
+          "always_on": "始终开机",
+          "off_after_sign_out": "注销后关机"
+        },
+        "allowRestart": "允许用户重启自己的桌面",
+        "never": "从不",
+        "now": "立即",
+        "minutes": "{count} 分钟后",
+        "hours": "{count} 小时后"
       }
     },
     "protocols": {
@@ -18383,7 +18413,12 @@
       "more": "更多操作",
       "acceptCertificate": "接受新证书",
       "thenRebuild": "然后重建该桌面。",
-      "domainAccount": "域账户：{account}"
+      "domainAccount": "域账户：{account}",
+      "ruleErrors": {
+        "agent_silent": "桌面没有响应：未对其应用所属池的会话规则",
+        "not_signed_out": "无法注销用户的会话",
+        "not_shut_down": "桌面未能关机"
+      }
     },
     "servers": {
       "empty": "此池中还没有服务器",
@@ -18760,7 +18795,8 @@
       "template_delete_forbidden": "您无权删除此虚拟机",
       "update_too_few_open": "池中开放的服务器太少，无法替换其他服务器",
       "licence_over": "VDI 许可证超额时间过长：无法创建或扩大池",
-      "licence_ended": "VDI 许可证已到期：无法创建或扩大池"
+      "licence_ended": "VDI 许可证已到期：无法创建或扩大池",
+      "node_memory_full": "节点内存不足：部分应保持开机的桌面处于关机状态"
     },
     "portals": {
       "title": "门户",

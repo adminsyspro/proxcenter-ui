@@ -27,7 +27,7 @@ export type AssignResult =
    * fresh: this call handed the desktop out (the caller journals the assignment).
    * At run time `desktop` is the whole row, its Windows account included: never answer, log or audit it whole.
    */
-  | { ok: true; fresh: boolean; desktop: { id: string; poolId: string; vmid: number; node: string; name: string; state: string; rdpCertFingerprint: string | null; prepStep: string | null; machineSid: string | null } }
+  | { ok: true; fresh: boolean; desktop: { id: string; poolId: string; vmid: number; node: string; name: string; state: string; rdpCertFingerprint: string | null; prepStep: string | null; machineSid: string | null; closingAt: Date | null; signedOutAt: Date | null } }
   | { ok: false; reason: "not_entitled" | "none_available" | "desktop_unavailable" | "desktop_not_prepared" }
 
 /**

@@ -518,7 +518,7 @@ def seal(cloud_drive):
 def start():
     held = lock()
     at('input')
-    cloud_drive = json.load(sys.stdin)['cloudDrive']
+    cloud_drive = given['cloudDrive']
     refuse(not isinstance(cloud_drive, bool), 'invalid')
     at('unit')
     if progress()[0] in ('running', 'ended'):

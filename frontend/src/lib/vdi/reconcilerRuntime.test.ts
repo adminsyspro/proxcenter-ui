@@ -2,7 +2,7 @@
  * roadmap#285: the real dependencies of the VDI reconciler, PVE and the
  * inventory cache mocked at their module boundary.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const m = vi.hoisted(() => ({
   pveFetch: vi.fn<(...a: any[]) => Promise<any>>(),
@@ -30,6 +30,8 @@ const m = vi.hoisted(() => ({
   publishApps: vi.fn<(...a: any[]) => Promise<any>>(),
   changeServerMembers: vi.fn<(...a: any[]) => Promise<any>>(),
   desktopAddress: vi.fn<(...a: any[]) => Promise<any>>(),
+  lookAtSession: vi.fn<(...a: any[]) => Promise<any>>(),
+  signOutCut: vi.fn<(...a: any[]) => Promise<any>>(),
   getInventorySWR: vi.fn<(...a: any[]) => Promise<any>>(),
   tryAcquireLease: vi.fn<(...a: any[]) => Promise<boolean>>(),
   releaseLease: vi.fn<(...a: any[]) => Promise<void>>(),
@@ -48,7 +50,8 @@ vi.mock('@/lib/tenant/vmidRange', async (io) => ({
 }))
 vi.mock('@/lib/cache/inventoryCache', () => ({ forgetCachedGuest: m.forgetCachedGuest, setCachedGuestStatus: m.setCachedGuestStatus }))
 vi.mock('./windowsGuest', () => ({ AGENT_SILENT: 'agent_silent', windowsState: m.windowsState, configureRdp: m.configureRdp, readIdentity: m.readIdentity, readDomain: m.readDomain, joinDomain: m.joinDomain, renewMachinePassword: m.renewMachinePassword, prepareAppsServer: m.prepareAppsServer, readServer: m.readServer, publishApps: m.publishApps, changeServerMembers: m.changeServerMembers }))
-vi.mock('./linuxGuest', () => ({ guestOs: m.guestOs, linuxState: m.linuxState, configureLinux: m.configureLinux, linuxIdentity: m.linuxIdentity }))
+vi.mock('./guestSession', () => ({ lookAtSession: m.lookAtSession, signOutCut: m.signOutCut }))
+vi.mock('./linuxGuest', async (io) => ({ desktopSystem: (await io<typeof import('./linuxGuest')>()).desktopSystem, guestOs: m.guestOs, linuxState: m.linuxState, configureLinux: m.configureLinux, linuxIdentity: m.linuxIdentity }))
 vi.mock('./templateOs', () => ({ templateOs: m.templateOs }))
 vi.mock('./desktopAddress', () => ({ desktopAddress: m.desktopAddress }))
 vi.mock('@/lib/tenant/infraScope', () => ({ getTenantInfrastructureScope: async () => ({ kind: 'provider' }) }))
@@ -57,6 +60,7 @@ vi.mock('@/lib/scheduler/lease', () => ({ tryAcquireLease: m.tryAcquireLease, re
 vi.mock('@/lib/tenant', () => ({ DEFAULT_TENANT_ID: 'default' }))
 vi.mock('./reconciler', async (io) => ({ ...(await io<typeof import('./reconciler')>()), runVdiPass: m.runVdiPass }))
 
+import { LogoffAgentUnavailable } from './logoff'
 import { VdiRefusal } from './reconciler'
 import { defaultVdiDeps, readNodeCapacities, startVdiReconciler, withoutVm } from './reconcilerRuntime'
 
@@ -301,11 +305,11 @@ describe('the steps that prepare a desktop for RDP', () => {
     m.publishApps.mockResolvedValue({ ok: true, missing: [] })
     const list = [{ alias: 'pxc-000000000001', name: 'Calc', path: 'C:\\calc.exe', args: null }]
     const deps = defaultVdiDeps('h')
-    const apps = { ...pool, type: 'apps', licenseServer: 'new.corp.test' }
+    const apps = { ...pool, type: 'apps', licenseServer: 'new.corp.test', signOutMinutes: null, appsSignOutMinutes: 5 }
     await expect(deps.prepareAppsServer(apps, d)).resolves.toEqual({ ok: true, state: 'installing' })
-    await expect(deps.readServer(apps, { ...d, licenseServer: 'old.corp.test' })).resolves.toEqual({ status: 'pending' })
-    expect(m.prepareAppsServer).toHaveBeenCalledExactlyOnceWith(target, { licenseServer: 'new.corp.test' }, expect.any(AbortSignal))
-    expect(m.readServer).toHaveBeenCalledExactlyOnceWith(target, { licenseServer: 'old.corp.test' }, expect.any(AbortSignal))
+    await expect(deps.readServer(apps, { ...d, licenseServer: 'old.corp.test', sessionRules: '1' })).resolves.toEqual({ status: 'pending' })
+    expect(m.prepareAppsServer).toHaveBeenCalledExactlyOnceWith(target, expect.objectContaining({ licenseServer: 'new.corp.test', signOutMinutes: null, appsSignOutMinutes: 5 }), expect.any(AbortSignal))
+    expect(m.readServer).toHaveBeenCalledExactlyOnceWith(target, { licenseServer: 'old.corp.test', appsSignOutMinutes: 1 }, expect.any(AbortSignal))
     await expect(deps.publishApps(apps, d, list, 7)).resolves.toEqual({ ok: true, missing: [] })
     expect(m.publishApps).toHaveBeenCalledExactlyOnceWith(target, { apps: list, revision: 7 }, expect.any(AbortSignal))
     const change = { domain: 'corp.test', add: [], remove: ['S-1-5-21-1-2-3-1104'] }
@@ -328,6 +332,13 @@ describe('the steps that prepare a desktop for RDP', () => {
     expect(m.pveFetch.mock.calls[0][1]).toBe('/nodes/pve2/qemu/28610/status/shutdown')
     expect(form(m.pveFetch.mock.calls[0])).toEqual({ timeout: '120', forceStop: '1' })
     expect(m.waitForTask).not.toHaveBeenCalled()
+  })
+
+  it('never cuts a desktop that has a user: its system takes the time it needs', async () => {
+    m.pveFetch.mockResolvedValue('UPID:shutdown')
+    await defaultVdiDeps('h').askShutdown(pool, d)
+    expect(m.pveFetch.mock.calls[0][1]).toBe('/nodes/pve2/qemu/28610/status/shutdown')
+    expect(form(m.pveFetch.mock.calls[0])).toEqual({ timeout: '300' })
   })
 
   it('forces the VM off', async () => {
@@ -458,6 +469,64 @@ describe('readGuests', () => {
     m.getInventorySWR.mockResolvedValue(inventory('offline'))
     expect(await defaultVdiDeps('h').readGuests('c1')).toBeNull()
     expect(await defaultVdiDeps('h').readGuests('c-unknown')).toBeNull()
+  })
+})
+
+describe('the rules of the sessions', () => {
+  const target = { conn: { id: 'c1' }, node: 'pve2', vmid: 28610 }
+  const windows = { vmid: 28610, node: 'pve2', name: 'vdi-1', machineSid: 'S-1-5-21-1-2-3' } as any
+  const linux = { ...windows, machineSid: '0123456789abcdef0123456789abcdef' }
+  const no = { signedIn: false, connected: false, upForMs: 1 }
+  const yes = { ...no, signedIn: true }
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+  const signOut = async (d: any) => {
+    const answer = defaultVdiDeps('h').signOutDesktop(pool, d).catch((e: Error) => e.message)
+    await vi.advanceTimersByTimeAsync(40_000)
+    return answer
+  }
+
+  it('sign out in the way of each system, and wait until nobody is there', async () => {
+    m.signOutCut.mockResolvedValue(true)
+    m.lookAtSession.mockResolvedValueOnce(yes).mockResolvedValueOnce({ silent: true }).mockResolvedValue(no)
+    expect(await signOut(windows)).toBe('signed_out')
+    expect(m.signOutCut).toHaveBeenCalledExactlyOnceWith(target, false, expect.any(AbortSignal))
+    expect(m.lookAtSession).toHaveBeenCalledTimes(3)
+    expect(await signOut(linux)).toBe('signed_out')
+    expect(m.signOutCut).toHaveBeenLastCalledWith(target, true, expect.any(AbortSignal))
+    expect(m.lookAtSession).toHaveBeenLastCalledWith(target, true, expect.any(AbortSignal))
+  })
+
+  it('tell a user who has it on screen, or is still there, from a desktop that says nothing, and from a failure', async () => {
+    m.signOutCut.mockResolvedValueOnce(false)
+    expect(await signOut(windows)).toBe('connected')
+    expect(m.lookAtSession).not.toHaveBeenCalled()
+    m.signOutCut.mockResolvedValue(true)
+    m.lookAtSession.mockResolvedValue(yes)
+    expect(await signOut(windows)).toBe('still_there')
+    m.lookAtSession.mockResolvedValue({ silent: true })
+    expect(await signOut(windows)).toBe('silent')
+    m.signOutCut.mockRejectedValueOnce(new LogoffAgentUnavailable('silent'))
+    expect(await signOut(windows)).toBe('silent')
+    m.signOutCut.mockRejectedValueOnce(new Error('PVE 500'))
+    expect(await signOut(windows)).toBe('PVE 500')
+  })
+
+  it('know nothing of who is there when the desktop does not say it', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    m.lookAtSession.mockResolvedValueOnce(yes).mockResolvedValueOnce({ silent: true }).mockResolvedValueOnce({ silent: true, detail: 'script_failed' })
+    const { lookAtDesktop } = defaultVdiDeps('h')
+    expect([await lookAtDesktop(pool, linux), await lookAtDesktop(pool, linux), await lookAtDesktop(pool, linux)]).toEqual([yes, null, null])
+    expect(warned).toHaveBeenCalledTimes(1)
+    warned.mockRestore()
+  })
+
+  it('count the memory of the nodes that say it, and of no cluster that is away', async () => {
+    const inventory = (status: string) => ({ raw: { clusters: [{ id: 'c1', status, nodes: [{ node: 'pve1', maxmem: 64000, guests: [] }, { node: 'pve2', guests: [] }] }] }, cached: true })
+    m.getInventorySWR.mockResolvedValue(inventory('online'))
+    expect(await defaultVdiDeps('h').nodeMemory(pool)).toEqual(new Map([['pve1', 64000]]))
+    m.getInventorySWR.mockResolvedValue(inventory('offline'))
+    await expect(defaultVdiDeps('h').nodeMemory(pool)).rejects.toThrow('does not answer')
   })
 })
 

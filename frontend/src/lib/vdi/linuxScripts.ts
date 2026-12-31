@@ -120,13 +120,20 @@ def lock():
 def boot_id():
     return read(ROOT + '/proc/sys/kernel/random/boot_id').strip()
 
+# What the script was given, once main has read it.
+given = {}
+
 ${CONFIGURED}def main(body):
+    global given
     try:
+        given = json.loads(sys.stdin.read() or '{}')
         out = dict(body() or {}, ok=True)
     except Fail as e:
         out = {'ok': False, 'detail': '%s: %s' % (step, e)}
     except Exception as e:
         out = {'ok': False, 'detail': '%s: %s 0x%08x' % (step, type(e).__name__, (getattr(e, 'errno', None) or 0) & 0xffffffff)}
+    if 'ask' in given:
+        out['ask'] = given['ask']
     print(json.dumps(out, separators=(',', ':')), flush=True)
 `
 
@@ -299,7 +306,7 @@ def configure(name):
 def body():
     held = lock()
     at('input')
-    name = json.load(sys.stdin)['computerName']
+    name = given['computerName']
     at('name')
     if not re.fullmatch('[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?', name):
         raise Fail('invalid')
@@ -613,8 +620,6 @@ def opened(user, as_user, start):
 
 def body():
     held = lock()
-    at('input')
-    given = json.load(sys.stdin)
     at('certificate')
     if not (os.path.exists(DIR + '/rdp.crt') and os.path.exists(DIR + '/rdp.key')):
         raise Fail('not_there')
@@ -659,12 +664,12 @@ def body():
  * there was a session to close. `programs`: false when that manager would not,
  * which does not change that the session is closed.
  */
-export const LINUX_LOGOFF_SCRIPT = script(String.raw`${SESSION}
+const logoff = (more: { helpers: string; first: string }) => script(String.raw`${SESSION}
 END = time.monotonic() + 15
-
+${more.helpers}
 def body():
     held = lock()
-    at('session')
+${more.first}    at('session')
     was_open = unit()['ActiveState'] in ('active', 'activating', 'reloading')
     write(NOTE, 'closed')
     sh('systemctl', '--no-block', 'stop', UNIT)
@@ -678,6 +683,38 @@ def body():
     except Exception:
         programs = False
     return {'closed': int(was_open), 'programs': programs}
+`)
+export const LINUX_LOGOFF_SCRIPT = logoff({ helpers: '', first: '' })
+
+/** Somebody has the session on screen: a connection to the port of RDP stands, and not one the desktop has with itself. */
+const CONNECTED = String.raw`
+def connected():
+    for table in ('tcp', 'tcp6'):
+        for l in lines(read(ROOT + '/proc/net/' + table) or '')[1:]:
+            f = l.split()
+            if len(f) > 3 and f[1].endswith(':0D3D') and f[3] == '01':
+                here, there = f[1].split(':')[0], f[2].split(':')[0]
+                # 127.0.0.0/8, alone or in an IPv6 address: the bytes are backwards.
+                if there != here and not (there[-2:] == '7F' and (len(there) == 8 or there[:24] == '0000000000000000FFFF0000')):
+                    return True
+    return False
+`
+
+/** `LINUX_LOGOFF_SCRIPT` for a session that nobody has on screen: with somebody there, nothing is done. */
+export const LINUX_SIGN_OUT_CUT_SCRIPT = logoff({ helpers: CONNECTED, first: String.raw`    at('connected')
+    if connected():
+        return {'connected': True, 'closed': 0, 'programs': True}
+` }).replace("return {'closed': int(was_open)", "return {'connected': False, 'closed': int(was_open)")
+
+/** Is a session open there, has somebody got it on screen, and for how long the computer has been up. Nothing is changed, so the lock is not taken. */
+export const LINUX_SESSION_SCRIPT = script(String.raw`${SESSION}${CONNECTED}
+def body():
+    at('session')
+    signed_in = unit()['ActiveState'] not in ENDED
+    at('uptime')
+    up = float(read(ROOT + '/proc/uptime').split()[0])
+    at('connected')
+    return {'signedIn': signed_in, 'connected': signed_in and connected(), 'upForMs': int(up * 1000)}
 `)
 
 /** What a template can be made of: ID and VERSION_ID of os-release. Only what was tried whole on a real desktop. */
@@ -1092,7 +1129,7 @@ def body():
     signal.signal(signal.SIGALRM, lambda *_: sys.exit(1))
     signal.alarm(50)
     at('input')
-    drive = json.load(sys.stdin)['cloudDrive'] is True
+    drive = given['cloudDrive'] is True
     at('system')
     try:
         state = sh('systemctl', 'is-system-running', ok=None)
@@ -1121,4 +1158,6 @@ export const CONFIGURE_LINUX_COMMAND = command(CONFIGURE_LINUX_SCRIPT)
 export const LINUX_IDENTITY_COMMAND = command(LINUX_IDENTITY_SCRIPT)
 export const LINUX_ACCOUNT_COMMAND = command(LINUX_ACCOUNT_SCRIPT)
 export const LINUX_LOGOFF_COMMAND = command(LINUX_LOGOFF_SCRIPT)
+export const LINUX_SIGN_OUT_CUT_COMMAND = command(LINUX_SIGN_OUT_CUT_SCRIPT)
+export const LINUX_SESSION_COMMAND = command(LINUX_SESSION_SCRIPT)
 export const LINUX_SOURCE_COMMAND = command(LINUX_SOURCE_SCRIPT)

@@ -43,9 +43,10 @@ function fakes(over: Partial<Deps> = {}) {
     destroyDesktop: vi.fn(async () => {}),
     guestOnPve: vi.fn(async (_p, vmid: number) => { const g = guests.get(vmid); return g ? { node: g.node, name: g.name ?? '' } : null }),
     startDesktop: vi.fn(async (_p, d) => power(d.vmid, 'running')),
-    shutdownDesktop: vi.fn(async (_p, d) => power(d.vmid, 'stopped')),
+    askShutdown: vi.fn(async () => {}), shutdownDesktop: vi.fn(async (_p, d) => power(d.vmid, 'stopped')),
     stopDesktop: vi.fn(async (_p, d) => power(d.vmid, 'stopped')),
     desktopStopped: vi.fn(async (_p, d) => guests.get(d.vmid)?.status === 'stopped'),
+    signOutDesktop: vi.fn(async () => { throw new Error('not in these tests') }), lookAtDesktop: vi.fn(async () => { throw new Error('not in these tests') }), nodeMemory: vi.fn(async () => new Map()),
     guestState: vi.fn(async () => ({ status: 'ready' as const, edition: 'Professional', build: 26100, domainJoined: false, bitlocker: false })),
     // Restarted at once. Windows writes its name in capitals.
     configureGuest: vi.fn(async (_p, d) => { Object.assign(inside(d.vmid), { name: d.name.toUpperCase(), cert: `sha256:${d.vmid}-${++certs}` }); return { ok: true as const } }),
@@ -63,6 +64,7 @@ function fakes(over: Partial<Deps> = {}) {
     // Nor a server that is ready: appsServers.db.test.ts has them. Its role is there at once, unless a test says otherwise.
     prepareAppsServer: vi.fn(async () => ({ ok: true as const, state: 'ready' as const })),
     readServer: vi.fn(async () => ({ status: 'pending' as const })),
+    signOutCutSessions: vi.fn(async () => ({ ok: true as const, closed: [] })),
     publishApps: vi.fn(async () => ({ ok: true as const, missing: [] })),
     changeServerMembers: vi.fn(async () => ({ ok: true as const, members: {}, removed: [], refused: {} })),
     // Not one build in these tests: templateBuild.db.test.ts has them.

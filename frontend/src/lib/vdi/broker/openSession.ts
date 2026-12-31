@@ -108,7 +108,7 @@ export async function openingAddress({ pool, machine: { id, vmid, name }, conn, 
 
 export const realmServed = ({ call, vdiUser }: VdiSessionActor) => portalServesRealm(call.portalId, vdiUser.realmId)
 
-type Ticket = Pick<z.input<typeof RdpTicketData>, 'host' | 'certFingerprint' | 'remoteApp' | 'app'>
+type Ticket = Pick<z.input<typeof RdpTicketData>, 'host' | 'certFingerprint' | 'remoteApp' | 'app' | 'idleMinutes'>
 
 /**
  * The ticket of a session that was just started. The realm is read again: from here on, a
@@ -128,6 +128,6 @@ export async function answerTicket(session: Pick<VdiSession, 'id'>, { id, vmid, 
     await endVdiSession(session.id, 'upstream_error', actor)
     return brokerError('console_unavailable', 502)
   }
-  const { host, remoteApp, certFingerprint, app } = ticket
-  return brokerData({ protocol: 'rdp', vdiSessionId: session.id, host, port: 3389, remoteApp, certFingerprint, expiresAt: Date.now() + RDP_TICKET_MS, desktop: { id, name }, app })
+  const { host, remoteApp, certFingerprint, app, idleMinutes } = ticket
+  return brokerData({ protocol: 'rdp', vdiSessionId: session.id, host, port: 3389, remoteApp, certFingerprint, expiresAt: Date.now() + RDP_TICKET_MS, desktop: { id, name }, app, idleMinutes })
 }

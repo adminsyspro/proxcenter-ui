@@ -28,6 +28,9 @@
 // does not reach its domain would call the right password wrong: 409
 // windows_domain_unreachable, and the portal sends nothing.
 //
+// A desktop whose pool signs it out, or shuts it down, once its user has left is not opened
+// while that is under way: 409 desktop_starting, then as usual.
+//
 // One console per desktop, like Horizon: before opening, every other open
 // session of the desktop is ended `replaced`, whichever device or portal holds
 // it: that portal reads it at its next heartbeat. takeover: false (a console
@@ -60,8 +63,10 @@ import { type DomainAccount, type GroupChange, letDomainUserIn, REFUSED_STATUS }
 import { entitledPools } from '@/lib/vdi/entitlements'
 import { desktopSystem } from '@/lib/vdi/linuxGuest'
 import { logVdiFailure, traceVdiFailure } from '@/lib/vdi/log'
+import { isClosing } from '@/lib/vdi/poolRules'
 import { offersRdp } from '@/lib/vdi/rdpSteps'
 import { endVdiSession, startVdiSession, type VdiSessionActor } from '@/lib/vdi/sessions'
+import { askForDesktop } from '@/lib/vdi/sessionState'
 import { ensureDesktopAccount, PASSWORD_RESET } from '@/lib/vdi/windowsAccount'
 
 export const runtime = 'nodejs'
@@ -126,6 +131,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
 
   const answer = (r: Refusal) => answerRefusal(r, vdiUser.id)
 
+  // From now on the rules of the pool leave it alone, unless they are at work on it already.
+  const { closingAt, signedOutAt } = (await askForDesktop(desktop.id)) ?? desktop
   const conn = await getConnectionById(pool.connectionId)
   const vm = await ownVm(conn, pool.connectionId, desktop, signal)
   if (vm.own === false) {
@@ -135,6 +142,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   const { node, uptime } = vm
 
   const off = vm.status !== 'running'
+  // ProxCenter signs its last session out, or shuts it down (sessionRules.ts): the portal asks again,
+  // until that is over. Off, or started since, it is.
+  if (closingAt !== null) {
+    const startedSince = uptime !== null && Date.now() - uptime * 1000 > closingAt.getTime()
+    if (!off && !startedSince && isClosing({ closingAt })) return answer(STARTING)
+    await prisma.vdiDesktop.updateMany({ where: { id: desktop.id, closingAt }, data: { closingAt: null } })
+  }
   const { justStarted, upForLong } = off ? { justStarted: true, upForLong: false } : bootAge(uptime)
   if (off) {
     // start: false is a console reconnecting: a desktop shut down from inside stays off.
@@ -177,8 +191,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   if (!takeover && elsewhere) return brokerError('session_elsewhere', 409)
   for (const s of open) await endVdiSession(s.id, 'replaced', actor)
 
-  const session = await startVdiSession({ desktopId: desktop.id, vdiUserId: vdiUser.id, portalId: call.portalId, protocol: 'rdp', clientIp: call.ip || null }, actor, prepared.audited)
-  return answerTicket(session, desktop, { host: prepared.host, certFingerprint: prepared.certFingerprint, remoteApp: null, app: null }, actor)
+  // Null: ProxCenter closed it, or began to, while it was made ready.
+  const session = await startVdiSession({ desktopId: desktop.id, vdiUserId: vdiUser.id, portalId: call.portalId, protocol: 'rdp', clientIp: call.ip || null, signedOutAt }, actor, prepared.audited)
+  if (!session) return answer(STARTING)
+  return answerTicket(session, desktop, { host: prepared.host, certFingerprint: prepared.certFingerprint, remoteApp: null, app: null, idleMinutes: pool.idleMinutes }, actor)
 
   /** Everything the session needs before the takeover. */
   async function prepare(): Promise<Prepared> {

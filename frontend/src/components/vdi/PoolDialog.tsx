@@ -6,15 +6,16 @@ import NextLink from 'next/link'
 import { useTranslations } from 'next-intl'
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, InputAdornment, Link, MenuItem, Radio,
-  RadioGroup, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
+  alpha, RadioGroup, Stack, Switch, Tab, Tabs, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery,
 } from '@mui/material'
 
 import AppsPoolFields, { AppsNotice, appsSettingsValid, NEW_APPS } from './AppsPoolFields'
 import { RefusalText } from './PortalFields'
+import SessionRulesFields, { delayText, rulesBody, rulesOf, type SessionRules } from './SessionRulesFields'
 import { machineOf, SMALL_SELECT_SX, type VdiOptions, type VdiPoolRow, type VdiPoolType } from './types'
 
 /** The fields of one type are never sent with those of the other: the server refuses such a body. */
-export interface PoolBody {
+export interface PoolBody extends Partial<SessionRules> {
   /** Only to create: a pool keeps its type. */
   type?: VdiPoolType
   name: string
@@ -55,11 +56,16 @@ interface Props {
 /** Limit of the API. */
 const MAX_NETWORKS = 16
 
+/** The parts of the form, listed on its left. */
+const PARTS = { general: 'ri-settings-3-line', sessions: 'ri-time-line' } as const
+type Part = keyof typeof PARTS
+
 const NO_TEMPLATE: Record<VdiPoolType, string> = { persistent: '', apps: '' }
 
 /**
  * Create or edit a VDI pool (roadmap#285): desktops, or the shared servers of
- * published applications. One setting per line. A vDC tenant picks one of its
+ * published applications. Its parts are listed on the left, each with what it
+ * says now, and one setting per line on the right. A vDC tenant picks one of its
  * vDCs, the others a cluster; type, connection, vDC and template are fixed once
  * the pool exists, the Windows account of the users once it has a desktop. A
  * pool made before RDP has nothing of RDP to set.
@@ -93,6 +99,11 @@ export default function PoolDialog({ open, pool, template: given, options, readi
   // Servers always have one: the first offered, until another is chosen.
   const [appsDomainId, setAppsDomainId] = useState<string | null>(null)
   const [enabled, setEnabled] = useState(true)
+  const [part, setPart] = useState<Part>('general')
+  // One for each type, as the template: their first values are not the same.
+  const [rules, setRules] = useState({ persistent: rulesOf('persistent'), apps: rulesOf('apps') })
+  const narrow = useMediaQuery('(max-width:700px)')
+  const partsId = useId()
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   /** The form has its first values: nothing is chosen for the administrator before. */
@@ -119,6 +130,8 @@ export default function PoolDialog({ open, pool, template: given, options, readi
     setError(null)
     setSaving(false)
     setSwitchTouched(false)
+    setPart('general')
+    setRules({ persistent: rulesOf('persistent', pool), apps: rulesOf('apps', pool) })
     setTypedNetworks(null)
     setDomainId(pool?.domainId ?? null)
     setAppsDomainId(pool?.domainId ?? null)
@@ -222,7 +235,7 @@ export default function PoolDialog({ open, pool, template: given, options, readi
   }
 
   const submit = async () => {
-    const body: PoolBody = { name: name.trim(), namePattern, ...sizes(), maxConcurrentPerNode: cap, enabled }
+    const body: PoolBody = { name: name.trim(), namePattern, ...sizes(), maxConcurrentPerNode: cap, enabled, ...(!old && rulesBody(type, rules[type])) }
     if (networksChanged) body.desktopNetworks = desktopNetworks
     if (chosenDomain !== storedDomain) body.domainId = chosenDomain
     if (!editing && chosen) {
@@ -243,149 +256,182 @@ export default function PoolDialog({ open, pool, template: given, options, readi
 
   const num = (set: (n: number) => void) => (e: React.ChangeEvent<HTMLInputElement>) => set(Math.max(0, Math.floor(Number(e.target.value) || 0)))
 
-  return (
-    <Dialog open={open} onClose={onClose} maxWidth='sm' fullWidth>
-      <DialogTitle>{editing ? t('dialog.editTitle', { name: pool!.name }) : t('dialog.createTitle')}</DialogTitle>
-      <DialogContent sx={{ pt: '20px !important' }}>
-        <Stack spacing={2.5}>
-          {error && <Alert severity='error'><RefusalText code={error} about={machineOf({ type })} /></Alert>}
+  const summaries: Record<Part, string> = {
+    general: apps ? t('dialog.summary.servers', { servers: appsSettings.serverCount, sessions: appsSettings.sessionsPerServer })
+      : provisionAll ? t('dialog.summary.allDesktops', { max: maxSize }) : t('dialog.summary.desktops', { max: maxSize, spare: spareCount }),
+    sessions: delayText(t, 'dialog.summary', rules[type].signOutMinutes),
+  }
+  const refusal = error && <Alert severity='error' sx={{ mb: 2.5 }}><RefusalText code={error} about={machineOf({ type })} /></Alert>
 
-          {editing ? (
-            <Box data-testid='vdi-pool-type'>
-              <Typography variant='caption' sx={{ display: 'block', color: 'text.secondary' }}>{t('pools.type')}</Typography>
-              <Typography variant='body2'>{t(`pools.types.${type}`)}</Typography>
-            </Box>
-          ) : (
-            <ToggleButtonGroup exclusive size='small' aria-label={t('pools.type')} value={type} onChange={(_e, v: VdiPoolType | null) => { if (v) setType(v) }}>
-              <ToggleButton value='persistent' sx={{ textTransform: 'none', gap: 0.75 }}><i className='ri-macbook-line' />{t('pools.types.persistent')}</ToggleButton>
-              <ToggleButton value='apps' sx={{ textTransform: 'none', gap: 0.75 }}><i className='ri-apps-2-line' />{t('pools.types.apps')}</ToggleButton>
-            </ToggleButtonGroup>
-          )}
-          {apps && !editing && <AppsNotice />}
+  const general = (
+    <Stack spacing={2.5}>
+      {editing ? (
+        <Box data-testid='vdi-pool-type'>
+          <Typography variant='caption' sx={{ display: 'block', color: 'text.secondary' }}>{t('pools.type')}</Typography>
+          <Typography variant='body2'>{t(`pools.types.${type}`)}</Typography>
+        </Box>
+      ) : (
+        <ToggleButtonGroup exclusive size='small' aria-label={t('pools.type')} value={type} onChange={(_e, v: VdiPoolType | null) => { if (v) setType(v) }}>
+          <ToggleButton value='persistent' sx={{ textTransform: 'none', gap: 0.75 }}><i className='ri-macbook-line' />{t('pools.types.persistent')}</ToggleButton>
+          <ToggleButton value='apps' sx={{ textTransform: 'none', gap: 0.75 }}><i className='ri-apps-2-line' />{t('pools.types.apps')}</ToggleButton>
+        </ToggleButtonGroup>
+      )}
+      {apps && !editing && <AppsNotice />}
 
-          <TextField size='small' label={t('pools.name')} value={name} onChange={e => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 64 } }} fullWidth />
+      <TextField size='small' label={t('pools.name')} value={name} onChange={e => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 64 } }} fullWidth />
 
-          <TextField
-            select size='small' fullWidth disabled={editing} sx={SMALL_SELECT_SX}
-            label={vdcMode ? t('dialog.vdc') : t('dialog.connection')}
-            value={location}
-            onChange={e => { setLocation(e.target.value); setTypedNetworks(null) }}
-          >
-            {locations.map(l => <MenuItem key={l.id} value={l.id}>{l.name}</MenuItem>)}
-          </TextField>
+      <TextField
+        select size='small' fullWidth disabled={editing} sx={SMALL_SELECT_SX}
+        label={vdcMode ? t('dialog.vdc') : t('dialog.connection')}
+        value={location}
+        onChange={e => { setLocation(e.target.value); setTypedNetworks(null) }}
+      >
+        {locations.map(l => <MenuItem key={l.id} value={l.id}>{l.name}</MenuItem>)}
+      </TextField>
 
-          <TextField
-            select size='small' fullWidth disabled={editing} sx={SMALL_SELECT_SX}
-            label={t('pools.template')}
-            value={awaited ? '' : template}
-            onChange={e => setPicked({ persistent: e.target.value, apps: e.target.value })}
-            helperText={templateHelp}
-            slotProps={{ input: { endAdornment: (
-              <InputAdornment position='end' sx={{ mr: 5 }}>
-                <Tooltip title={t('dialog.linkedCloneHelp')}><i className='ri-information-line' style={{ opacity: 0.6 }} /></Tooltip>
-              </InputAdornment>
-            ) } }}
-          >
-            {templates.map(x => <MenuItem key={`${x.connectionId}:${x.vmid}`} value={`${x.vmid}`}>{[x.name, x.version != null && t('templates.version', { version: x.version }), `#${x.vmid}`, x.node].filter(Boolean).join(' · ')}</MenuItem>)}
-          </TextField>
-          {/* In another tab, that what is typed here stays. */}
-          {!editing && <Link component={NextLink} href='/automation/templates?tab=vdi' target='_blank' rel='noopener' variant='body2' sx={{ alignSelf: 'flex-start', mt: '4px !important' }}>{t('templates.prepare')}</Link>}
+      <TextField
+        select size='small' fullWidth disabled={editing} sx={SMALL_SELECT_SX}
+        label={t('pools.template')}
+        value={awaited ? '' : template}
+        onChange={e => setPicked({ persistent: e.target.value, apps: e.target.value })}
+        helperText={templateHelp}
+        slotProps={{ input: { endAdornment: (
+          <InputAdornment position='end' sx={{ mr: 5 }}>
+            <Tooltip title={t('dialog.linkedCloneHelp')}><i className='ri-information-line' style={{ opacity: 0.6 }} /></Tooltip>
+          </InputAdornment>
+        ) } }}
+      >
+        {templates.map(x => <MenuItem key={`${x.connectionId}:${x.vmid}`} value={`${x.vmid}`}>{[x.name, x.version != null && t('templates.version', { version: x.version }), `#${x.vmid}`, x.node].filter(Boolean).join(' · ')}</MenuItem>)}
+      </TextField>
+      {/* In another tab, that what is typed here stays. */}
+      {!editing && <Link component={NextLink} href='/automation/templates?tab=vdi' target='_blank' rel='noopener' variant='body2' sx={{ alignSelf: 'flex-start', mt: '4px !important' }}>{t('templates.prepare')}</Link>}
 
-          <TextField
-            size='small' fullWidth label={t(apps ? 'dialog.serverNames' : 'dialog.namePattern')} value={namePattern}
-            onChange={e => setNamePattern(e.target.value)}
-            slotProps={{ input: { endAdornment: (
-              <InputAdornment position='end'>
-                <Tooltip title={t(apps ? 'dialog.serverNamesHelp' : 'dialog.namePatternHelp')}><i className='ri-information-line' style={{ opacity: 0.6 }} /></Tooltip>
-              </InputAdornment>
-            ) } }}
-          />
+      <TextField
+        size='small' fullWidth label={t(apps ? 'dialog.serverNames' : 'dialog.namePattern')} value={namePattern}
+        onChange={e => setNamePattern(e.target.value)}
+        slotProps={{ input: { endAdornment: (
+          <InputAdornment position='end'>
+            <Tooltip title={t(apps ? 'dialog.serverNamesHelp' : 'dialog.namePatternHelp')}><i className='ri-information-line' style={{ opacity: 0.6 }} /></Tooltip>
+          </InputAdornment>
+        ) } }}
+      />
 
-          {apps ? (
-            <AppsPoolFields
-              value={appsSettings} onChange={setAppsSettings} serversThere={pool ? pool.counts.total - pool.counts.deleting : 0}
-              domains={domains} domainId={chosenDomain} onDomain={chooseDomain} domainFixed={accountFixed} loading={!options}
-            />
-          ) : (
-            <>
-              <Box>
-                <FormControlLabel
-                  control={<Switch size='small' checked={provisionAll} onChange={e => { setProvisionAll(e.target.checked); setSwitchTouched(true) }} />}
-                  label={t('dialog.provisionAll')}
-                />
-                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.provisionAllHelp')}</Typography>
-              </Box>
-
-              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 2 }}>
-                <TextField
-                  size='small' type='number' label={t('dialog.maxSize')} value={maxSize} onChange={num(setMaxSize)}
-                  helperText={t('dialog.maxSizeHelp')} slotProps={{ htmlInput: { min: 1, max: 500 } }}
-                />
-                <TextField
-                  size='small' type='number' label={t('dialog.spareCount')} value={spareCount} onChange={num(setSpareCount)} disabled={provisionAll}
-                  helperText={t('dialog.spareCountHelp')} slotProps={{ htmlInput: { min: 0, max: 100 } }}
-                />
-              </Box>
-            </>
-          )}
-
-          <TextField
-            select size='small' fullWidth sx={SMALL_SELECT_SX} label={t('dialog.maxConcurrentPerNode')}
-            value={cap} onChange={e => setCap(Number(e.target.value))}
-          >
-            {[1, 2, 3, 4].map(n => <MenuItem key={n} value={n}>{n}</MenuItem>)}
-          </TextField>
-
+      {apps ? (
+        <AppsPoolFields
+          value={appsSettings} onChange={setAppsSettings} serversThere={pool ? pool.counts.total - pool.counts.deleting : 0}
+          domains={domains} domainId={chosenDomain} onDomain={chooseDomain} domainFixed={accountFixed} loading={!options}
+        />
+      ) : (
+        <>
           <Box>
-            <FormControlLabel control={<Switch size='small' checked={enabled} onChange={e => setEnabled(e.target.checked)} />} label={t('dialog.enabled')} />
-            {old && <Alert severity='warning' sx={{ mt: 1 }}>{t('pools.toPrepareHelp')}</Alert>}
-            {!old && !apps && (
-              <>
-                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t(linux ? 'dialog.linuxTemplateHelp' : 'dialog.rdpLicenceHelp')}</Typography>
-                <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpPrepareHelp')}</Typography>
-                {linux && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.linuxAccountHelp')}</Typography>}
-              </>
-            )}
+            <FormControlLabel
+              control={<Switch size='small' checked={provisionAll} onChange={e => { setProvisionAll(e.target.checked); setSwitchTouched(true) }} />}
+              label={t('dialog.provisionAll')}
+            />
+            <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.provisionAllHelp')}</Typography>
           </Box>
 
-          {!apps && !old && !linux && (
-            <Box>
-              <Typography id={accountId} variant='body2' sx={{ color: 'text.secondary' }}>{t('dialog.accountTitle')}</Typography>
-              {accountFixed && <Typography id={accountFixedId} variant='body2' sx={{ mt: 1 }}>{t('dialog.accountFixed')}</Typography>}
-              <RadioGroup
-                aria-labelledby={accountId} aria-describedby={accountFixed ? accountFixedId : undefined}
-                value={domainId ? 'domain' : 'automatic'} onChange={(_e, v) => chooseDomain(v === 'domain' ? domains[0].id : null)}
-              >
-                <FormControlLabel value='automatic' disabled={accountFixed} control={<Radio size='small' />} label={t('dialog.accountAutomatic')} />
-                <Typography variant='caption' sx={{ color: 'text.secondary', pl: '17px' }}>{t('dialog.rdpAccountHelp')}</Typography>
-                <FormControlLabel
-                  value='domain' disabled={accountFixed || domains.length === 0}
-                  control={<Radio size='small' slotProps={{ input: { 'aria-describedby': domainHelpId } }} />} label={t('dialog.accountDomain')}
-                />
-                <Typography id={domainHelpId} variant='caption' sx={{ color: 'text.secondary', pl: '17px' }}>
-                  {t(options && domains.length === 0 ? 'dialog.noDomain' : 'dialog.accountDomainHelp')}
-                </Typography>
-              </RadioGroup>
-              {domainId && (
-                <TextField
-                  select size='small' fullWidth disabled={accountFixed} sx={{ ...SMALL_SELECT_SX, mt: 3 }} label={t('dialog.domain')}
-                  value={domainId} onChange={e => chooseDomain(e.target.value)} helperText={t('dialog.domainNetworksHelp')}
-                >
-                  {domains.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
-                </TextField>
-              )}
-            </Box>
-          )}
-
-          {!old && (
+          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 2 }}>
             <TextField
-              size='small' label={t(apps ? 'dialog.serverNetworks' : 'dialog.desktopNetworks')} value={networksText} onChange={e => setTypedNetworks(e.target.value)}
-              error={tooManyNetworks} helperText={networksHelp} placeholder={(tooManyToPropose ? proposable.slice(0, 3) : proposable).join('\n')}
-              multiline minRows={2} maxRows={5} fullWidth slotProps={{ htmlInput: { spellCheck: false } }}
+              size='small' type='number' label={t('dialog.maxSize')} value={maxSize} onChange={num(setMaxSize)}
+              helperText={t('dialog.maxSizeHelp')} slotProps={{ htmlInput: { min: 1, max: 500 } }}
             />
+            <TextField
+              size='small' type='number' label={t('dialog.spareCount')} value={spareCount} onChange={num(setSpareCount)} disabled={provisionAll}
+              helperText={t('dialog.spareCountHelp')} slotProps={{ htmlInput: { min: 0, max: 100 } }}
+            />
+          </Box>
+        </>
+      )}
+
+      <TextField
+        select size='small' fullWidth sx={SMALL_SELECT_SX} label={t('dialog.maxConcurrentPerNode')}
+        value={cap} onChange={e => setCap(Number(e.target.value))}
+      >
+        {[1, 2, 3, 4].map(n => <MenuItem key={n} value={n}>{n}</MenuItem>)}
+      </TextField>
+
+      <Box>
+        <FormControlLabel control={<Switch size='small' checked={enabled} onChange={e => setEnabled(e.target.checked)} />} label={t('dialog.enabled')} />
+        {old && <Alert severity='warning' sx={{ mt: 1 }}>{t('pools.toPrepareHelp')}</Alert>}
+        {!old && !apps && (
+          <>
+            <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t(linux ? 'dialog.linuxTemplateHelp' : 'dialog.rdpLicenceHelp')}</Typography>
+            <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.rdpPrepareHelp')}</Typography>
+            {linux && <Typography variant='caption' sx={{ color: 'text.secondary', display: 'block' }}>{t('dialog.linuxAccountHelp')}</Typography>}
+          </>
+        )}
+      </Box>
+
+      {!apps && !old && !linux && (
+        <Box>
+          <Typography id={accountId} variant='body2' sx={{ color: 'text.secondary' }}>{t('dialog.accountTitle')}</Typography>
+          {accountFixed && <Typography id={accountFixedId} variant='body2' sx={{ mt: 1 }}>{t('dialog.accountFixed')}</Typography>}
+          <RadioGroup
+            aria-labelledby={accountId} aria-describedby={accountFixed ? accountFixedId : undefined}
+            value={domainId ? 'domain' : 'automatic'} onChange={(_e, v) => chooseDomain(v === 'domain' ? domains[0].id : null)}
+          >
+            <FormControlLabel value='automatic' disabled={accountFixed} control={<Radio size='small' />} label={t('dialog.accountAutomatic')} />
+            <Typography variant='caption' sx={{ color: 'text.secondary', pl: '17px' }}>{t('dialog.rdpAccountHelp')}</Typography>
+            <FormControlLabel
+              value='domain' disabled={accountFixed || domains.length === 0}
+              control={<Radio size='small' slotProps={{ input: { 'aria-describedby': domainHelpId } }} />} label={t('dialog.accountDomain')}
+            />
+            <Typography id={domainHelpId} variant='caption' sx={{ color: 'text.secondary', pl: '17px' }}>
+              {t(options && domains.length === 0 ? 'dialog.noDomain' : 'dialog.accountDomainHelp')}
+            </Typography>
+          </RadioGroup>
+          {domainId && (
+            <TextField
+              select size='small' fullWidth disabled={accountFixed} sx={{ ...SMALL_SELECT_SX, mt: 3 }} label={t('dialog.domain')}
+              value={domainId} onChange={e => chooseDomain(e.target.value)} helperText={t('dialog.domainNetworksHelp')}
+            >
+              {domains.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
+            </TextField>
           )}
-        </Stack>
-      </DialogContent>
+        </Box>
+      )}
+
+      {!old && (
+        <TextField
+          size='small' label={t(apps ? 'dialog.serverNetworks' : 'dialog.desktopNetworks')} value={networksText} onChange={e => setTypedNetworks(e.target.value)}
+          error={tooManyNetworks} helperText={networksHelp} placeholder={(tooManyToPropose ? proposable.slice(0, 3) : proposable).join('\n')}
+          multiline minRows={2} maxRows={5} fullWidth slotProps={{ htmlInput: { spellCheck: false } }}
+        />
+      )}
+    </Stack>
+  )
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth={old ? 'sm' : 'md'} fullWidth>
+      <DialogTitle>{editing ? t('dialog.editTitle', { name: pool!.name }) : t('dialog.createTitle')}</DialogTitle>
+      {old ? <DialogContent sx={{ pt: '20px !important' }}>{refusal}{general}</DialogContent> : (
+        // One height for all the parts: the window does not move from one to the other.
+        <DialogContent dividers sx={{ p: 0, display: 'flex', flexDirection: narrow ? 'column' : 'row', height: 640, overflow: 'hidden' }}>
+          <Tabs
+            orientation={narrow ? 'horizontal' : 'vertical'} variant='scrollable' value={part} onChange={(_e, v: Part) => setPart(v)} aria-label={t('dialog.tabs.label')}
+            slotProps={{ indicator: { sx: narrow ? {} : { display: 'none' } } }}
+            sx={{ flexShrink: 0, width: narrow ? 'auto' : 250, ...(narrow ? { borderBottom: 1 } : { borderRight: 1, p: 1.25 }), borderColor: 'divider' }}
+          >
+            {(Object.keys(PARTS) as Part[]).map(p => (
+              <Tab
+                key={p} value={p} id={`${partsId}-${p}`} aria-controls={`${partsId}-panel`} iconPosition='start' icon={<i className={PARTS[p]} style={{ fontSize: 18 }} />}
+                sx={{ justifyContent: 'flex-start', textAlign: 'left', textTransform: 'none', gap: 1, maxWidth: 'none', minHeight: 60, ...(!narrow && { px: 1.5, borderRadius: 1, '&.Mui-selected': { bgcolor: theme => alpha(theme.palette.primary.main, 0.12) } }) }}
+                label={(
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Typography variant='body2' sx={{ fontWeight: 600 }}>{t(`dialog.tabs.${p}`)}</Typography>
+                    <Typography variant='caption' noWrap sx={{ display: 'block', color: 'text.secondary' }}>{summaries[p]}</Typography>
+                  </Box>
+                )}
+              />
+            ))}
+          </Tabs>
+          <Box key={part} role='tabpanel' id={`${partsId}-panel`} aria-labelledby={`${partsId}-${part}`} sx={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: 'auto', p: 3 }}>
+            {refusal}
+            {part === 'general' ? general : <SessionRulesFields type={type} value={rules[type]} onChange={next => setRules(r => ({ ...r, [type]: next }))} />}
+          </Box>
+        </DialogContent>
+      )}
       <DialogActions>
         <Button onClick={onClose}>{t('common.cancel')}</Button>
         <Button variant='contained' disabled={!valid || saving} onClick={submit}>{t('common.save')}</Button>

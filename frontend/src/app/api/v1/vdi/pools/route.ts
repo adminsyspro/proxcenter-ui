@@ -52,6 +52,10 @@ async function handlePost(req: Request) {
   const sizes = input.type === "apps"
     ? { minSize: input.serverCount, maxSize: input.serverCount, spareCount: 0, sessionsPerServer: input.sessionsPerServer, licenseServer: input.licenseServer }
     : { minSize: input.minSize, maxSize: input.maxSize, spareCount: input.spareCount }
+  const { idleMinutes, signOutMinutes } = input
+  const rules = input.type === "apps"
+    ? { idleMinutes, signOutMinutes, appsSignOutMinutes: input.appsSignOutMinutes }
+    : { idleMinutes, signOutMinutes, powerPolicy: input.powerPolicy, allowRestart: input.allowRestart }
   const rdp = await checkRdpPool({ ...input, ...sizes, protocols, tenantId: user.tenantId }, { networks: true, template: true, names: true })
   if (rdp.ok === false) return vdiCode(rdp.code, rdp.status)
   const checked = await checkDesktopNetworks({ tenantId: user.tenantId, vdcId: scope.vdcId, desktopNetworks: input.desktopNetworks })
@@ -78,6 +82,7 @@ async function handlePost(req: Request) {
           templateNode: input.templateNode,
           namePattern: input.namePattern,
           ...sizes,
+          ...rules,
           maxConcurrentPerNode: input.maxConcurrentPerNode,
           protocols,
           desktopNetworks: checked.networks,
@@ -95,7 +100,7 @@ async function handlePost(req: Request) {
 
   await audit({
     action: "vdi.pool.create", category: "vdi", resourceType: "vdi_pool", resourceId: pool.id, resourceName: pool.name,
-    details: { type: pool.type, sessionsPerServer: pool.sessionsPerServer, licenseServer: pool.licenseServer, connectionId: pool.connectionId, vdcId: pool.vdcId, templateVmid: pool.templateVmid, minSize: pool.minSize, maxSize: pool.maxSize, spareCount: pool.spareCount, protocols: pool.protocols, desktopNetworks: pool.desktopNetworks, domainId: pool.domainId },
+    details: { type: pool.type, sessionsPerServer: pool.sessionsPerServer, licenseServer: pool.licenseServer, connectionId: pool.connectionId, vdcId: pool.vdcId, templateVmid: pool.templateVmid, minSize: pool.minSize, maxSize: pool.maxSize, spareCount: pool.spareCount, protocols: pool.protocols, desktopNetworks: pool.desktopNetworks, domainId: pool.domainId, ...rules },
   })
   return NextResponse.json({ data: { ...poolView(pool, []), warnings: await poolWarnings(user, pool.desktopNetworks) } }, { status: 201 })
 }

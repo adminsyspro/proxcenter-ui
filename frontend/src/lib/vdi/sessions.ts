@@ -53,25 +53,26 @@ async function journal(entry: SessionAuditEntry, session: SessionRow, actor?: Vd
   }
 }
 
-type StartInput = { desktopId: string; vdiUserId: string; portalId: string | null; protocol: string; clientIp?: string | null }
+type StartInput = { desktopId: string; vdiUserId: string; portalId: string | null; protocol: string; clientIp?: string | null; /** That of the desktop when it was read. */ signedOutAt?: Date | null }
 
 const newRow = ({ desktopId, vdiUserId, portalId, protocol, clientIp }: StartInput) =>
   ({ id: crypto.randomUUID(), desktopId, vdiUserId, portalId, protocol, clientIp: clientIp ?? null })
 
-const journalStart = (session: Awaited<ReturnType<typeof openSessionRow>>, details: Record<string, string>, actor?: VdiSessionActor) =>
+const journalStart = (session: NonNullable<Awaited<ReturnType<typeof openSessionRow>>>, details: Record<string, string>, actor?: VdiSessionActor) =>
   journal({
     action: "vdi.session.start", resourceId: session.desktopId, resourceName: session.desktop.name, tenantId: session.desktop.pool.tenantId,
     details: { ...details, sessionId: session.id, poolId: session.desktop.pool.id, vmid: session.desktop.vmid, protocol: session.protocol, clientIp: session.clientIp },
   }, session, actor)
 
+/** Null when the desktop closes, or closed meanwhile (see `openSessionRow`): nothing was started. */
 export async function startVdiSession(
   input: StartInput,
   actor?: VdiSessionActor,
   /** More details for the audit row of the start. */
   details: Record<string, string> = {},
 ) {
-  const session = await openSessionRow(newRow(input))
-  await journalStart(session, details, actor)
+  const session = await openSessionRow(newRow(input), input.signedOutAt)
+  if (session) await journalStart(session, details, actor)
   return session
 }
 

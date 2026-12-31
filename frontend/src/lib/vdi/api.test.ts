@@ -10,9 +10,14 @@ import { desktopView, patchFitsPool, poolCreateSchema, poolPatchSchema, rdpRuleC
 import { APPS_LIMITS, isApps } from './appsPool'
 
 const GIB = 1024 ** 3
-const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0), prepStep: null, rdpCertFingerprint: null, windowsAccount: null, maintenanceAt: null, updateId: null, serverSeenAt: null, serverInfo: null, updatedAt: new Date(0) }
+const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0), prepStep: null, rdpCertFingerprint: null, windowsAccount: null, maintenanceAt: null, updateId: null, serverSeenAt: null, serverInfo: null, ruleError: null, updatedAt: new Date(0) }
 
 describe('desktopView', () => {
+  it('says that the rules of the pool cannot be applied to it', () => {
+    expect(desktopView(row, null).ruleError).toBeNull()
+    expect(desktopView({ ...row, ruleError: 'agent_silent' }, null).ruleError).toBe('agent_silent')
+  })
+
   it('reports the power and the figures of the guest', () => {
     const guests = new Map([[121, { node: 'pve1', status: 'running', template: false, cpu: 0.25, maxcpu: 4, mem: 2 * GIB, maxmem: 8 * GIB }]])
     expect(desktopView(row, guests)).toMatchObject({ power: 'running', cpu: 0.25, maxcpu: 4, mem: 2 * GIB, maxmem: 8 * GIB })
@@ -128,20 +133,34 @@ describe('pool schemas of applications servers', () => {
     }
   })
 
+  it('gives a new pool the rules of its type: nothing for desktops, what the servers had before for applications', () => {
+    expect(poolCreateSchema.parse(desktops)).toMatchObject({ idleMinutes: null, signOutMinutes: null, powerPolicy: 'none', allowRestart: true })
+    expect(poolCreateSchema.parse(apps)).toMatchObject({ idleMinutes: null, signOutMinutes: 120, appsSignOutMinutes: 1 })
+    expect(poolCreateSchema.parse({ ...apps, signOutMinutes: null, appsSignOutMinutes: 0 })).toMatchObject({ signOutMinutes: null, appsSignOutMinutes: 0 })
+  })
+
+  it.each([
+    { idleMinutes: 0 }, { idleMinutes: 14 }, { idleMinutes: 481 }, { idleMinutes: 15.5 }, { signOutMinutes: 1 }, { signOutMinutes: 481 }, { signOutMinutes: -1 }, { signOutMinutes: '15' },
+    { powerPolicy: 'suspend' }, { powerPolicy: null }, { allowRestart: null }, { appsSignOutMinutes: 16 }, { appsSignOutMinutes: -1 },
+  ])('refuses the rule %j, for a new pool as in a change', over => {
+    expect(poolPatchSchema.safeParse(over).success).toBe(false)
+    expect(poolCreateSchema.safeParse({ ...('appsSignOutMinutes' in over ? apps : desktops), ...over }).success).toBe(false)
+  })
+
   it('never takes a type in a change', () => {
     for (const type of ['apps', 'persistent']) expect(poolPatchSchema.safeParse({ type }).success).toBe(false)
   })
 
   it('says which changes fit which type of pool', () => {
-    for (const patch of [{ serverCount: 2 }, { sessionsPerServer: 5 }, { licenseServer: null }]) {
+    for (const patch of [{ serverCount: 2 }, { sessionsPerServer: 5 }, { licenseServer: null }, { appsSignOutMinutes: 5 }]) {
       expect(patchFitsPool({ type: 'apps' }, patch)).toBe(true)
       expect(patchFitsPool({ type: 'persistent' }, patch)).toBe(false)
     }
-    for (const patch of [{ minSize: 1 }, { maxSize: 2 }, { spareCount: 0 }]) {
+    for (const patch of [{ minSize: 1 }, { maxSize: 2 }, { spareCount: 0 }, { powerPolicy: 'always_on' as const }, { allowRestart: false }]) {
       expect(patchFitsPool({ type: 'apps' }, patch)).toBe(false)
       expect(patchFitsPool({ type: 'persistent' }, patch)).toBe(true)
     }
-    for (const type of ['apps', 'persistent']) expect(patchFitsPool({ type }, { name: 'x', enabled: false, maxConcurrentPerNode: 1 })).toBe(true)
+    for (const type of ['apps', 'persistent']) expect(patchFitsPool({ type }, { name: 'x', enabled: false, maxConcurrentPerNode: 1, idleMinutes: 15, signOutMinutes: 0 })).toBe(true)
   })
 })
 

@@ -2221,6 +2221,16 @@ model VdiPool {
   // PVE writes of this pool in flight per node (measured: 2 keeps a node
   // responsive, a burst of 50 failed 8 % of clones).
   maxConcurrentPerNode Int        @default(2) @map("max_concurrent_per_node")
+  // What becomes of a session, in minutes, null for never: cut after that long without
+  // input; signed out that long after it was cut (0: at once), and, on the servers of a
+  // pool of applications only, that long after its last application was closed.
+  idleMinutes          Int?       @map("idle_minutes")
+  signOutMinutes       Int?       @map("sign_out_minutes")
+  appsSignOutMinutes   Int?       @map("apps_sign_out_minutes")
+  // Pool of desktops only: none | always_on | off_after_sign_out, and whether users
+  // may restart their own.
+  powerPolicy          String     @default("none") @map("power_policy")
+  allowRestart         Boolean    @default(true) @map("allow_restart")
   enabled              Boolean    @default(true)
   // Why the reconciler could not provision the pool at its last pass.
   lastError            String?    @map("last_error")
@@ -2293,6 +2303,18 @@ model VdiDesktop {
   // it signs out who is still there, once they were told.
   updateId          String?   @map("update_id")
   signOutAt         DateTime? @map("sign_out_at")
+  // Desktop of a user, by the rules of its pool (sessionRules.ts). `closingAt`: ProxCenter
+  // signs its user out, or shuts it down, since then: nobody opens it meanwhile. The
+  // others say until which end of session (`lastSessionEndAt`) that was done: nobody is
+  // signed in any more, and it was shut down. `ruleError`: why it could not be.
+  // `askedAt`: its user last asked to open or to start it, which may take a while.
+  askedAt           DateTime? @map("asked_at")
+  closingAt         DateTime? @map("closing_at")
+  signedOutAt       DateTime? @map("signed_out_at")
+  shutDownAt        DateTime? @map("shut_down_at")
+  ruleError         String?   @map("rule_error")
+  // Server of a pool of applications: the delay last written in Windows (serverRules in poolRules.ts).
+  sessionRules      String?   @map("session_rules")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
 

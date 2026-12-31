@@ -71,6 +71,7 @@ import { prisma } from "@/lib/db/prisma"
 import { APPS_LIMITS, isApps, ofServer } from "./appsPool"
 import { DirectoryError } from "./directory"
 import { claimComputer, recordedController } from "./domainJoin"
+import { writtenSettings, type WrittenSettings } from "./poolRules"
 import { cachedNode, holdLease, holdsLease, isOurs, LeaseLost, message, safeAudit, schedule, type Guests, type Pass, type PoolRow } from "./reconcilerPass"
 import { ANSWER_CUT_MS, askOnce, mayEnd, noteLook, stepMemory, sweepSteps, type StepMemory } from "./stepLooks"
 import { AGENT_SILENT, type WindowsIdentity } from "./windowsGuest"
@@ -193,8 +194,8 @@ type JoinAnswer = Waiting | Failed | { kind: "joined" } | { kind: "idle" }
 /** `renewed`: it is a member of its domain, with a password of its own. */
 type VerifyAnswer = Waiting | Failed | { kind: "renewed" } | { kind: "verified"; machineSid: string; fingerprint: string; address: string }
 type StopAnswer = Waiting | { kind: "stopped" }
-/** `licenseServer`: the one written in Windows with the role. */
-type RoleAnswer = Waiting | Failed | { kind: "hosting"; licenseServer: string | null }
+/** `written`: the settings of the pool, written in Windows with the role. */
+type RoleAnswer = Waiting | Failed | { kind: "hosting"; written: WrittenSettings }
 
 /** What a desktop that starts the steps is written with. */
 export const bootStep = (now: Date) => ({ state: "provisioning", prepStep: "boot", prepStepAt: now, attempts: 0, error: null })
@@ -354,7 +355,7 @@ async function advance(d: VdiDesktop, data: Prisma.VdiDesktopUncheckedUpdateMany
  * without it, it is neither freed nor missing, whatever led here.
  * Returns whether it was freed.
  */
-async function free(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests | null, hosting?: { licenseServer: string | null }): Promise<boolean> {
+async function free(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests | null, hosting?: WrittenSettings): Promise<boolean> {
   if (isApps(pool) && !hosting) return false
   // A failed /cluster/resources reads as no guest at all.
   if (!guests?.size) return false
@@ -562,7 +563,7 @@ async function role(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests): P
   const done = await pass.deps.prepareAppsServer(pool, target.vm)
   // Silent: what it said before stands.
   if (done.ok === false) return done.detail === AGENT_SILENT ? { kind: "waiting", silent: true } : { kind: "failed", code: "rdp_role_failed", detail: done.detail }
-  if (done.state === "ready") return { kind: "hosting", licenseServer: pool.licenseServer }
+  if (done.state === "ready") return { kind: "hosting", written: writtenSettings(pool) }
   // Noted when it says it: a pass may take this answer later.
   const mem = memoryOf(pass, d)
   const now = pass.deps.now().getTime()
@@ -742,7 +743,7 @@ async function stopAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Gu
 }
 
 async function roleAnswered(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guests, r: RoleAnswer | null) {
-  if (r?.kind === "hosting") await free(pass, pool, d, guests, { licenseServer: r.licenseServer })
+  if (r?.kind === "hosting") await free(pass, pool, d, guests, r.written)
   else if (r?.kind === "failed") fail(pass, pool, d, guests, r.code, { detail: r.detail })
   else {
     const mem = memoryOf(pass, d)

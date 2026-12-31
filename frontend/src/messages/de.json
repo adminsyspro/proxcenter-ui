@@ -18337,6 +18337,36 @@
         "files": "Dateien: Sie bleiben auf dem Server, auf dem sie gespeichert werden. Sehen Sie eine Netzwerkfreigabe vor.",
         "separation": "Trennung: Personen auf demselben Server sind nur durch Windows voneinander getrennt.",
         "updates": "Updates: Server für Server in Wartung durchzuführen."
+      },
+      "tabs": {
+        "label": "Einstellungen des Pools",
+        "general": "Allgemein",
+        "sessions": "Sitzungen"
+      },
+      "summary": {
+        "desktops": "{max, plural, one {# Desktop} other {# Desktops}}, {spare} in Reserve",
+        "allDesktops": "{max, plural, one {# Desktop} other {# Desktops}}",
+        "servers": "{servers, plural, one {# Server} other {# Server}}, {sessions, plural, one {# Sitzung} other {# Sitzungen}}",
+        "never": "Nie abgemeldet",
+        "now": "Sofort abgemeldet",
+        "minutes": "Nach {count, plural, one {# Minute} other {# Minuten}} abgemeldet",
+        "hours": "Nach {count, plural, one {# Stunde} other {# Stunden}} abgemeldet"
+      },
+      "rules": {
+        "idle": "Nach Inaktivität trennen",
+        "signOut": "Nach Trennung abmelden",
+        "appsSignOut": "Abmelden, wenn alle Anwendungen geschlossen sind",
+        "power": "Stromversorgung der Desktops",
+        "powerPolicies": {
+          "none": "Keine Aktion",
+          "always_on": "Immer eingeschaltet",
+          "off_after_sign_out": "Nach der Abmeldung herunterfahren"
+        },
+        "allowRestart": "Benutzern den Neustart ihres Desktops erlauben",
+        "never": "Nie",
+        "now": "Sofort",
+        "minutes": "Nach {count, plural, one {# Minute} other {# Minuten}}",
+        "hours": "Nach {count, plural, one {# Stunde} other {# Stunden}}"
       }
     },
     "protocols": {
@@ -18383,7 +18413,12 @@
       "more": "Weitere Aktionen",
       "acceptCertificate": "Neues Zertifikat akzeptieren",
       "thenRebuild": "Bauen Sie den Desktop danach neu auf.",
-      "domainAccount": "Domänenkonto: {account}"
+      "domainAccount": "Domänenkonto: {account}",
+      "ruleErrors": {
+        "agent_silent": "Der Desktop antwortet nicht: Die Sitzungsregeln seines Pools werden nicht angewendet",
+        "not_signed_out": "Die Sitzung des Benutzers konnte nicht abgemeldet werden",
+        "not_shut_down": "Der Desktop fährt nicht herunter"
+      }
     },
     "servers": {
       "empty": "Noch kein Server in diesem Pool",
@@ -18760,7 +18795,8 @@
       "template_delete_forbidden": "Sie dürfen diese VM nicht löschen",
       "update_too_few_open": "Es sind zu wenige Server des Pools offen, um einen weiteren zu ersetzen",
       "licence_over": "Die VDI-Lizenz ist zu lange überschritten: Pools können weder erstellt noch vergrößert werden",
-      "licence_ended": "Die VDI-Lizenz ist abgelaufen: Pools können weder erstellt noch vergrößert werden"
+      "licence_ended": "Die VDI-Lizenz ist abgelaufen: Pools können weder erstellt noch vergrößert werden",
+      "node_memory_full": "Nicht genug Arbeitsspeicher auf dem Knoten: Desktops, die eingeschaltet bleiben sollen, sind aus"
     },
     "portals": {
       "title": "Portale",

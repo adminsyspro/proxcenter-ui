@@ -321,7 +321,7 @@ describe('GET /broker/v1/me/desktops', () => {
     await prepared('d1', 28601, 'ready')
     let body = await (await brokerCall(desktops.GET)).json()
     expectContract('DesktopsResponse', body)
-    expect(body.data).toEqual([{ poolId: 'p1', poolName: 'sales', protocols: ['rdp'], os: { type: 'windows', name: 'Windows' }, desktop: null, available: 1 }])
+    expect(body.data).toEqual([{ poolId: 'p1', poolName: 'sales', protocols: ['rdp'], os: { type: 'windows', name: 'Windows' }, desktop: null, available: 1, canRestart: true }])
     await prismaTest.vdiDesktop.update({ where: { id: 'd1' }, data: { state: 'assigned', assignedVdiUserId: 'alice', lastSessionEndAt: new Date('2026-12-02T17:45:12Z') } })
     guests.set(28601, { name: 'vdi-sales-1', node: 'pve1', status: 'running', template: false, cpu: 0.12, maxcpu: 2, mem: 2 * 2 ** 30, maxmem: 4 * 2 ** 30, uptime: 7200 })
     body = await (await brokerCall(desktops.GET)).json()
@@ -402,7 +402,7 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
     const session = await prismaTest.vdiSession.findFirstOrThrow({ where: { desktopId: 'd1' } })
     expect(body.data).toEqual({
       protocol: 'rdp', vdiSessionId: session.id, host: '10.42.0.230', port: 3389, remoteApp: null, certFingerprint: FP,
-      expiresAt: expect.any(Number), desktop: { id: 'd1', name: 'vdi-sales-1' }, app: null,
+      expiresAt: expect.any(Number), desktop: { id: 'd1', name: 'vdi-sales-1' }, app: null, idleMinutes: null,
     })
     expect(session).toMatchObject({ vdiUserId: 'alice', portalId: 'portal-a', protocol: 'rdp', clientIp: '203.0.113.7', endedAt: null })
     expect(m.pveFetch).toHaveBeenCalledWith(expect.anything(), '/nodes/pve1/qemu/28601/status/start', expect.objectContaining({ method: 'POST' }))
@@ -732,7 +732,7 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
       expect(res.status).toBe(200)
       const body = await res.json()
       expectContract('ConnectResponse', body)
-      expect(Object.keys(body.data).sort()).toEqual(['app', 'certFingerprint', 'desktop', 'expiresAt', 'host', 'port', 'protocol', 'remoteApp', 'vdiSessionId'])
+      expect(Object.keys(body.data).sort()).toEqual(['app', 'certFingerprint', 'desktop', 'expiresAt', 'host', 'idleMinutes', 'port', 'protocol', 'remoteApp', 'vdiSessionId'])
       expect(await prismaTest.vdiSession.findUnique({ where: { id: bobs.id } })).toMatchObject({ closeReason: 'replaced', endedAt: expect.any(Date) })
       expect((await openSessions()).map(s => s.id)).toEqual([body.data.vdiSessionId])
     })
@@ -744,7 +744,7 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
       expect(res.status).toBe(200)
       const body = await res.json()
       expectContract('ConnectResponse', body)
-      expect(Object.keys(body.data).sort()).toEqual(['app', 'certFingerprint', 'desktop', 'expiresAt', 'host', 'port', 'protocol', 'remoteApp', 'vdiSessionId'])
+      expect(Object.keys(body.data).sort()).toEqual(['app', 'certFingerprint', 'desktop', 'expiresAt', 'host', 'idleMinutes', 'port', 'protocol', 'remoteApp', 'vdiSessionId'])
       expect((await prismaTest.vdiSession.findUnique({ where: { id: bobs.id } }))?.endedAt).toBeNull()
     })
 
@@ -777,6 +777,19 @@ describe('POST /broker/v1/me/desktops/{desktopId}/power', () => {
     expectActor(row)
     expect(row).toMatchObject({ resourceType: 'vdi_desktop', resourceId: 'd1', resourceName: 'vdi-sales-1' })
     expect(row.details).toMatchObject({ action: 'reboot', upid: 'UPID:pve1:reboot', vmid: 28601 })
+  })
+
+  it('restarts nothing in a pool that does not allow it, which its card says; a start and a sign-out stay', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { allowRestart: false } })
+    await prepared('d1', 28601, 'assigned', { assignedVdiUserId: 'alice' })
+    guests.set(28601, { node: 'pve1', status: 'running', template: false })
+    for (const action of ['reboot', 'reset']) {
+      const res = await act('d1', { action })
+      expect([res.status, await res.json()], action).toEqual([403, { error: 'restart_forbidden' }])
+    }
+    expect(m.pveFetch).not.toHaveBeenCalled()
+    expect((await act('d1', { action: 'start' })).status).not.toBe(403)
+    expect((await act('d1', { action: 'logoff' })).status).not.toBe(403)
   })
 
   it('resets a running desktop through PVE status/reset, audited like a reboot', async () => {

@@ -18337,6 +18337,36 @@
         "files": "Files: they stay on the server where they are saved. Plan a network share.",
         "separation": "Separation: people on the same server are separated by Windows only.",
         "updates": "Updates: to be done server by server, in maintenance."
+      },
+      "tabs": {
+        "label": "Settings of the pool",
+        "general": "General",
+        "sessions": "Sessions"
+      },
+      "summary": {
+        "desktops": "{max, plural, one {# desktop} other {# desktops}}, {spare} spare",
+        "allDesktops": "{max, plural, one {# desktop} other {# desktops}}",
+        "servers": "{servers, plural, one {# server} other {# servers}}, {sessions, plural, one {# session} other {# sessions}}",
+        "never": "Never signed out",
+        "now": "Signed out immediately",
+        "minutes": "Signed out after {count, plural, one {# minute} other {# minutes}}",
+        "hours": "Signed out after {count, plural, one {# hour} other {# hours}}"
+      },
+      "rules": {
+        "idle": "Disconnect after inactivity",
+        "signOut": "Sign out after disconnection",
+        "appsSignOut": "Sign out when all applications are closed",
+        "power": "Power of the desktops",
+        "powerPolicies": {
+          "none": "No action",
+          "always_on": "Always on",
+          "off_after_sign_out": "Shut down after sign-out"
+        },
+        "allowRestart": "Allow users to restart their desktop",
+        "never": "Never",
+        "now": "Immediately",
+        "minutes": "After {count, plural, one {# minute} other {# minutes}}",
+        "hours": "After {count, plural, one {# hour} other {# hours}}"
       }
     },
     "protocols": {
@@ -18383,7 +18413,12 @@
       "more": "More actions",
       "acceptCertificate": "Accept the new certificate",
       "thenRebuild": "Then rebuild the desktop.",
-      "domainAccount": "Domain account: {account}"
+      "domainAccount": "Domain account: {account}",
+      "ruleErrors": {
+        "agent_silent": "The desktop does not answer: the session rules of its pool are not applied to it",
+        "not_signed_out": "The session of its user could not be signed out",
+        "not_shut_down": "The desktop does not shut down"
+      }
     },
     "servers": {
       "empty": "No server in this pool yet",
@@ -18760,7 +18795,8 @@
       "template_delete_forbidden": "You are not allowed to delete this VM",
       "update_too_few_open": "Too few servers of the pool are open to replace another one",
       "licence_over": "The VDI license has been exceeded for too long: creating or growing a pool is blocked",
-      "licence_ended": "The VDI license has ended: creating or growing a pool is blocked"
+      "licence_ended": "The VDI license has ended: creating or growing a pool is blocked",
+      "node_memory_full": "Not enough memory left on the node: some desktops that must stay on are off"
     },
     "portals": {
       "title": "Portals",

@@ -27,6 +27,8 @@
  * The templates being built from a VM advance the same way (templateBuild.ts), and so do
  * the updates of a pool to another version of its template, which destroy the desktops
  * nobody has and, one after the other, the servers of applications (poolUpdate.ts).
+ * What a pool decides for the desktops their users have left, or for those to keep on,
+ * is applied here too (sessionRules.ts).
  *
  * Safety against the inventory cache: a failed /cluster/resources reads as a
  * cluster without guests, so nothing is judged on a map that lacks the pool's
@@ -50,14 +52,16 @@ import { ofServer } from "./appsPool"
 import { missingDesktops, runPoolUpdates, waitsForDestroys, type UpdateDeps, type UpdateMemory } from "./poolUpdate"
 import type { AddressResult } from "./desktopAddress"
 import { inDirectory, leaveDomain, startLeaving, type DomainMemory, type GoneVm, type Leaving } from "./domainJoin"
+import type { DesktopSession } from "./guestSession"
 import type { LinuxState } from "./linuxGuest"
 import { isRetryablePveError, runCapped } from "./pveQueue"
 import { bootStep, freeOrBoot, isPrepError, offersRdp, prepBlock, readPrepSteps, schedulePrepSteps, WINDOWS_NAME, type KnownSystem, type PrepMemory } from "./rdpSteps"
 import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule, takePlace, turnOf, type Guests, type Job, type Pass, type PoolRow } from "./reconcilerPass"
+import { scheduleSessionRules, sweepRules, type RuleMemory, type SignOutAnswer } from "./sessionRules"
 import { endSessionRow } from "./sessionState"
 import { WAITS_FOR_DIRECTORY } from "./stuck"
 import { loadBuilds, runBuildSteps, type BuildMemory, type TemplateBuildDeps, type VmOwner } from "./templateBuild"
-import type { changeServerMembers, configureRdp, joinDomain, prepareAppsServer, PublishedApp, publishApps, readServer, renewMachinePassword, WindowsDomain, WindowsIdentity, WindowsState } from "./windowsGuest"
+import type { changeServerMembers, configureRdp, joinDomain, prepareAppsServer, PublishedApp, publishApps, readServer, renewMachinePassword, signOutCutSessions, WindowsDomain, WindowsIdentity, WindowsState } from "./windowsGuest"
 
 export const VDI_RECONCILER_LEASE = "vdi-reconciler"
 export const VDI_RECONCILER_TICK_MS = 30_000
@@ -96,6 +100,8 @@ export interface ReconcilerMemory {
   /** The servers that an update of their pool is to replace. */
   updates: Map<string, UpdateMemory>
   domains: Map<string, DomainMemory>
+  /** The desktops the rules of their pool were applied to (sessionRules.ts). */
+  rules: Map<string, RuleMemory>
   /** The desktops being deleted whose VM is gone, and whose computer is still to remove. */
   gone: Map<string, GoneVm>
   /** When a job of a pool on a node, and about a desktop, a build or the clones of a pool, was last started. */
@@ -103,7 +109,7 @@ export interface ReconcilerMemory {
 }
 
 export function newReconcilerMemory(): ReconcilerMemory {
-  return { missing: new Map(), backoff: new Map(), prep: new Map(), servers: new Map(), builds: new Map(), updates: new Map(), domains: new Map(), gone: new Map(), served: new Map() }
+  return { missing: new Map(), backoff: new Map(), prep: new Map(), servers: new Map(), builds: new Map(), updates: new Map(), domains: new Map(), rules: new Map(), gone: new Map(), served: new Map() }
 }
 
 const sharedMemory = newReconcilerMemory()
@@ -129,10 +135,18 @@ export interface VdiReconcilerDeps {
   startDesktop: (owner: VmOwner, desktop: DesktopVm) => Promise<void>
   /** Ask for a clean shutdown, forced after 120 s, without waiting for it. */
   shutdownDesktop: (pool: VdiPool, desktop: DesktopVm) => Promise<void>
+  /** Of a desktop that has a user: never cut, whatever time its system takes. */
+  askShutdown: (pool: VdiPool, desktop: DesktopVm) => Promise<void>
   /** Force the VM off (one already off is fine). */
   stopDesktop: (owner: VmOwner, desktop: DesktopVm) => Promise<void>
   /** Is the VM off, asked to Proxmox itself; throws when it does not say. */
   desktopStopped: (pool: VdiPool, desktop: DesktopVm) => Promise<boolean>
+  /** Sign out of a prepared desktop those who left their session cut, and wait until nobody is any more. Nothing is done while somebody has it on screen. */
+  signOutDesktop: (pool: VdiPool, desktop: DesktopVm & Pick<VdiDesktop, "machineSid">) => Promise<SignOutAnswer>
+  /** Who is on a prepared desktop, as it says itself. Null when it does not answer. */
+  lookAtDesktop: (pool: VdiPool, desktop: DesktopVm & Pick<VdiDesktop, "machineSid">) => Promise<DesktopSession | null>
+  /** The memory of each node of the connection, in bytes. */
+  nodeMemory: (pool: VdiPool) => Promise<Map<string, number>>
   /**
    * The eleven below ask the guest through its agent; they throw when Proxmox did not
    * answer. These three ask which system it runs first, unless `known` says it, and
@@ -151,10 +165,12 @@ export interface VdiReconcilerDeps {
   joinDomain: (pool: VdiPool, desktop: DesktopVm, input: { domain: string; controller: string; password: string }) => ReturnType<typeof joinDomain>
   /** Ends that one-time password, at `controller` or at the one Windows picks. */
   renewMachinePassword: (pool: VdiPool, desktop: DesktopVm, input: { domain: string; controller: string | null }) => ReturnType<typeof renewMachinePassword>
-  /** One step further with the role of an applications server, with the licence server of its pool. Not on one in use without that role: Windows would restart. */
+  /** One step further with the role of an applications server, with the licence server and the delay of its pool. Not on one in use without that role: Windows would restart. */
   prepareAppsServer: (pool: VdiPool, desktop: DesktopVm) => ReturnType<typeof prepareAppsServer>
-  /** Who is on an applications server, and how it stands. `licenseServer`: the one it was last given. */
-  readServer: (pool: VdiPool, desktop: DesktopVm & Pick<VdiDesktop, "licenseServer">) => ReturnType<typeof readServer>
+  /** Who is on an applications server, and how it stands. Beside the settings it was last given. */
+  readServer: (pool: VdiPool, desktop: DesktopVm & Pick<VdiDesktop, "licenseServer" | "sessionRules">) => ReturnType<typeof readServer>
+  /** Signs out of an applications server the people who left their session for that long. */
+  signOutCutSessions: (pool: VdiPool, desktop: DesktopVm, input: Parameters<typeof signOutCutSessions>[1]) => ReturnType<typeof signOutCutSessions>
   /** Makes `apps` the applications of ours that an applications server allows. Not on one without the role. */
   publishApps: (pool: VdiPool, desktop: DesktopVm, apps: PublishedApp[], revision: number) => ReturnType<typeof publishApps>
   /** Lets domain accounts into an applications server, and puts out some that ProxCenter had let in. */
@@ -458,9 +474,10 @@ async function settlePools(pass: Pass, pools: PoolRow[]) {
       await prisma.vdiPool.deleteMany({ where: { id: pool.id } })
       continue
     }
-    if (pass.poolError.has(pool.id) && pass.poolError.get(pool.id) !== pool.lastError) {
-      await prisma.vdiPool.updateMany({ where: { id: pool.id }, data: { lastError: pass.poolError.get(pool.id) } })
-    }
+    if (!pass.poolError.has(pool.id)) continue
+    // What keeps it from growing comes first.
+    const lastError = pass.poolError.get(pool.id) ?? (pass.memoryShort.has(pool.id) ? "node_memory_full" : null)
+    if (lastError !== pool.lastError) await prisma.vdiPool.updateMany({ where: { id: pool.id }, data: { lastError } })
   }
 }
 
@@ -484,7 +501,7 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
   const pass: Pass = {
     deps, memory: deps.memory ?? sharedMemory, now: deps.now(), report,
     taken: new Set((await prisma.vdiDesktop.findMany({ select: { vmid: true } })).map(d => d.vmid)),
-    names: new Map(), domainNames: new Map(), queued: new Map(), perNode: new Map(), poolError: new Map(), refused: new Set(), prepFailed: new Map(), updating: new Set(), silent: new Set(), jobs: [], leaseLost: false,
+    names: new Map(), domainNames: new Map(), queued: new Map(), perNode: new Map(), poolError: new Map(), refused: new Set(), prepFailed: new Map(), updating: new Set(), silent: new Set(), nodeMemory: new Map(), startedMemory: new Map(), memoryShort: new Set(), jobs: [], leaseLost: false,
   }
   report.closedLost = await closeLostSessions(pass)
 
@@ -524,6 +541,7 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
   for (const [id, at] of pass.memory.served) if (pass.now.getTime() - at > SERVED_KEPT_MS) pass.memory.served.delete(id)
   const deleting = new Set(pools.flatMap(p => p.desktops.filter(d => d.state === "deleting").map(d => d.id)))
   for (const id of pass.memory.gone.keys()) if (!deleting.has(id)) pass.memory.gone.delete(id)
+  sweepRules(pass, pools)
   const waiting: Leaving[] = []
   const justGone: Leaving[] = []
   for (const pool of pools) {
@@ -533,6 +551,7 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     if (guests && guests.size > 0) waiting.push(...scheduleDestroys(pass, pool, guests, justGone))
     await schedulePrepSteps(pass, pool, guests)
     await scheduleServerStarts(pass, pool, guests)
+    await scheduleSessionRules(pass, pool, guests).catch(e => console.error(`[vdi-reconciler] rules of pool ${pool.id} not applied: ${message(e)}`))
     if (!offersRdp(pool)) {
       // Nothing more is made in it: whatever kept it from growing does not matter any more.
       pass.poolError.set(pool.id, null)

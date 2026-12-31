@@ -13,6 +13,7 @@ import type { VdiDesktop, VdiPool } from "@prisma/client"
 
 import { forgetCachedGuest, setCachedGuestStatus } from "@/lib/cache/inventoryCache"
 import { getConnectionById } from "@/lib/connections/getConnection"
+import { sleep } from "@/lib/guestFileRestore/stream"
 import { cloneGuestCore } from "@/lib/guests/cloneCore"
 import { pveFetch } from "@/lib/proxmox/client"
 import { isVmConfigNotFoundError } from "@/lib/proxmox/locateVm"
@@ -23,17 +24,22 @@ import { runWithBackgroundTenant } from "@/lib/tenant/background"
 import { findNextFreeVmid, getUsedVmidsForTenant, noteRecentVmidAllocation, resolveTenantVmidRange } from "@/lib/tenant/vmidRange"
 
 import { desktopAddress } from "./desktopAddress"
-import { configureLinux, guestOs, linuxIdentity, linuxSealState, linuxSource, linuxState, startLinuxSeal, type GuestOs } from "./linuxGuest"
+import { codeOnly } from "./guestAgent"
+import { lookAtSession, signOutCut, type DesktopSession } from "./guestSession"
+import { configureLinux, desktopSystem, guestOs, linuxIdentity, linuxSealState, linuxSource, linuxState, startLinuxSeal, type GuestOs } from "./linuxGuest"
+import { LogoffAgentUnavailable } from "./logoff"
+import { readServerRules } from "./poolRules"
 import type { KnownSystem } from "./rdpSteps"
 import {
   runVdiPass, VdiRefusal,
   VDI_RECONCILER_INITIAL_DELAY_MS, VDI_RECONCILER_LEASE, VDI_RECONCILER_LEASE_TTL_MS, VDI_RECONCILER_TICK_MS,
   type DesktopVm, type ReconcilerGuest, type VdiReconcilerDeps,
 } from "./reconciler"
+import type { SignOutAnswer } from "./sessionRules"
 import type { VmOwner } from "./templateBuild"
 import { templateBuildPve } from "./templateBuildPve"
 import { templateOs } from "./templateOs"
-import { AGENT_SILENT, changeServerMembers, configureRdp, joinDomain, prepareAppsServer, publishApps, readDomain, readIdentity, readServer, renewMachinePassword, startSysprep, sysprepState, windowsState } from "./windowsGuest"
+import { AGENT_SILENT, changeServerMembers, configureRdp, joinDomain, prepareAppsServer, publishApps, readDomain, readIdentity, readServer, renewMachinePassword, signOutCutSessions, startSysprep, sysprepState, windowsState } from "./windowsGuest"
 
 /** What Proxmox says of a start, or a stop, that has nothing left to do. */
 const ALREADY_RUNNING = /already running/i
@@ -208,10 +214,14 @@ async function startDesktop(pool: VmOwner, desktop: DesktopVm): Promise<void> {
   })
 }
 
-async function shutdownDesktop(pool: VdiPool, desktop: DesktopVm): Promise<void> {
+const shutdownDesktop = (pool: VdiPool, desktop: DesktopVm) => shutdown(pool, desktop, { timeout: "120", forceStop: "1" })
+/** Without `forceStop`: Windows may be installing its updates, and the files are those of a user. */
+const askShutdown = (pool: VdiPool, desktop: DesktopVm) => shutdown(pool, desktop, { timeout: "300" })
+
+async function shutdown(pool: VdiPool, desktop: DesktopVm, params: Record<string, string>): Promise<void> {
   await onDesktop(pool, desktop, async (conn, base) => {
     try {
-      await pveFetch(conn, `${base}/status/shutdown`, post({ timeout: "120", forceStop: "1" }))
+      await pveFetch(conn, `${base}/status/shutdown`, post(params))
     } catch (e) {
       if (!NOT_RUNNING.test(e instanceof Error ? e.message : String(e))) throw e
     }
@@ -228,6 +238,44 @@ async function stopDesktop(pool: VmOwner, desktop: DesktopVm): Promise<void> {
     }
     setCachedGuestStatus(pool.connectionId, "qemu", desktop.vmid, "stopped")
   })
+}
+
+/** Of a prepared desktop: what it runs was seen then. */
+type Prepared = DesktopVm & Pick<VdiDesktop, "machineSid">
+/** Windows signs people out after it has answered: programs that are slow to close keep a session there. */
+const SIGN_OUT_WAIT_MS = 25_000
+const SIGN_OUT_POLL_MS = 2_000
+
+async function lookAtDesktop(pool: VdiPool, desktop: Prepared): Promise<DesktopSession | null> {
+  const linux = desktopSystem(desktop.machineSid) === "linux"
+  const r = await askGuest(pool, desktop, (target, signal) => lookAtSession(target, linux, signal))
+  if (!("silent" in r)) return r
+  // It may be the agent, or the script: neither says that nobody is there.
+  if (r.detail) console.warn(`[vdi-reconciler] desktop with VMID ${desktop.vmid} does not say who is signed in: ${codeOnly(r.detail)}`)
+  return null
+}
+
+async function signOutDesktop(pool: VdiPool, desktop: Prepared): Promise<SignOutAnswer> {
+  const linux = desktopSystem(desktop.machineSid) === "linux"
+  try {
+    if (!(await askGuest(pool, desktop, (target, signal) => signOutCut(target, linux, signal)))) return "connected"
+  } catch (e) {
+    if (e instanceof LogoffAgentUnavailable) return "silent"
+    throw e
+  }
+  const end = Date.now() + SIGN_OUT_WAIT_MS
+  for (;;) {
+    const seen = await lookAtDesktop(pool, desktop)
+    if (seen?.signedIn === false) return "signed_out"
+    if (Date.now() > end) return seen === null ? "silent" : "still_there"
+    await sleep(SIGN_OUT_POLL_MS, new AbortController().signal)
+  }
+}
+
+async function nodeMemory(pool: VdiPool): Promise<Map<string, number>> {
+  const nodes = await readNodeCapacities(pool.connectionId)
+  if (!nodes) throw new Error("the cluster does not answer")
+  return new Map([...nodes].flatMap(([node, { mem }]) => (mem === null ? [] : [[node, mem] as const])))
 }
 
 async function desktopStopped(pool: VdiPool, desktop: DesktopVm): Promise<boolean> {
@@ -346,8 +394,12 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
     guestOnPve,
     startDesktop,
     shutdownDesktop,
+    askShutdown,
     stopDesktop,
     desktopStopped,
+    signOutDesktop,
+    lookAtDesktop,
+    nodeMemory,
     guestState,
     configureGuest,
     guestIdentity,
@@ -361,8 +413,9 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
       warn: async (...input) => (await import("./serverActions")).warnServer(...input),
       signOut: async (...input) => (await import("./serverActions")).signOutOfServer(...input),
     },
-    prepareAppsServer: (pool, desktop) => askGuest(pool, desktop, (target, signal) => prepareAppsServer(target, { licenseServer: pool.licenseServer }, signal)),
-    readServer: (pool, desktop) => askGuest(pool, desktop, (target, signal) => readServer(target, { licenseServer: desktop.licenseServer }, signal)),
+    prepareAppsServer: (pool, desktop) => askGuest(pool, desktop, (target, signal) => prepareAppsServer(target, pool, signal)),
+    readServer: (pool, desktop) => askGuest(pool, desktop, (target, signal) => readServer(target, { licenseServer: desktop.licenseServer, ...(readServerRules(desktop.sessionRules) ?? pool) }, signal)),
+    signOutCutSessions: (pool, desktop, input) => askGuest(pool, desktop, (target, signal) => signOutCutSessions(target, input, signal)),
     publishApps: (pool, desktop, apps, revision) => askGuest(pool, desktop, (target, signal) => publishApps(target, { apps, revision }, signal)),
     changeServerMembers: (pool, desktop, change) => askGuest(pool, desktop, (target, signal) => changeServerMembers(target, change, signal)),
     desktopAddress: (pool, desktop) => askGuest(pool, desktop, ({ conn, node, vmid }, signal) => desktopAddress(conn, node, vmid, { tenantId: pool.tenantId, networks: pool.desktopNetworks }, signal)),

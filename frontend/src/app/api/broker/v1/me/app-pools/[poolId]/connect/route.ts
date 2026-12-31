@@ -120,6 +120,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     // No program is a resume: a portal must not take it for a full desktop, which has no remoteApp.
     remoteApp: { program: now.app ? `||${now.app.alias}` : null, args: null, dir: null },
     app: now.app && { id: now.app.id, name: now.app.name },
+    idleMinutes: pool.idleMinutes,
   }, actor, async () => {
     for (const s of started.others) await endVdiSession(s.id, 'replaced', actor)
   })

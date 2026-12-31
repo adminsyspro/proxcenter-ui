@@ -204,6 +204,7 @@ describe('PoolDialog', () => {
     expect(onSubmit.mock.calls[0][0]).toStrictEqual({
       type: 'persistent', name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-{n}',
       minSize: 0, maxSize: 5, spareCount: 1, maxConcurrentPerNode: 2, desktopNetworks: ['10.1.0.0/24'], enabled: true,
+      idleMinutes: null, signOutMinutes: null, powerPolicy: 'none', allowRestart: true,
     })
   })
 
@@ -998,6 +999,11 @@ describe('DesktopsTable', () => {
     expect(screen.getByText('#121')).toBeTruthy()
     expect(screen.getByText('Free')).toBeTruthy()
     expect(within(screen.getByTestId('vdi-desktop-d2-state')).getByText('The VM is gone from Proxmox')).toBeTruthy()
+  })
+
+  it('says that the rules of its pool are not applied to a desktop that does not answer', () => {
+    renderWithProviders(<DesktopsTable desktops={[{ ...desktops[0], ruleError: 'agent_silent' }]} vdiUsers={OPTIONS.vdiUsers} rdp onAction={vi.fn()} />)
+    expect(within(screen.getByTestId('vdi-desktop-d1')).getByText(/^The desktop does not answer: the session rules/)).toBeTruthy()
   })
 
   it('assigns a free desktop to a chosen user', async () => {

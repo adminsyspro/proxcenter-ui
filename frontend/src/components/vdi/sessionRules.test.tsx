@@ -16,6 +16,7 @@ const POOL = {
   id: 'p1', type: 'persistent', name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-{n}', minSize: 0, maxSize: 5, spareCount: 1,
   maxConcurrentPerNode: 2, protocols: ['rdp'], desktopNetworks: ['10.1.0.0/24'], domainId: null, enabled: true, counts: { total: 0, deleting: 0 },
   idleMinutes: 30, signOutMinutes: 120, appsSignOutMinutes: null, powerPolicy: 'always_on', allowRestart: false,
+  clipboardToDesktop: true, clipboardFromDesktop: true, filesToDesktop: true, filesFromDesktop: true, printing: true, watermark: [],
 } as unknown as VdiPoolRow
 
 const open = (pool: VdiPoolRow | null) => {
@@ -38,7 +39,7 @@ const sent = async (onSubmit: ReturnType<typeof open>) => {
 describe('the sessions of a pool, in its form', () => {
   it('are a part of their own, which the list sums up', async () => {
     const onSubmit = open(POOL)
-    expect(screen.getAllByRole('tab').map(x => x.textContent)).toEqual(['General5 desktops, 1 spare', 'SessionsSigned out after 2 hours'])
+    expect(screen.getAllByRole('tab').map(x => x.textContent)).toEqual(['General5 desktops, 1 spare', 'SessionsSigned out after 2 hours', 'SecurityCopy and paste both ways'])
     sessions()
     expect(['Disconnect after inactivity', 'Sign out after disconnection', 'Power of the desktops'].map(shown)).toEqual(['After 30 minutes', 'After 2 hours', 'Always on'])
     expect((screen.getByLabelText('Allow users to restart their desktop') as HTMLInputElement).checked).toBe(false)
@@ -81,6 +82,56 @@ describe('the sessions of a pool, in its form', () => {
     const onSubmit = open({ ...POOL, protocols: [] })
     expect(screen.queryByRole('tab')).toBeNull()
     const body = await sent(onSubmit)
-    for (const rule of ['idleMinutes', 'signOutMinutes', 'powerPolicy', 'allowRestart']) expect(body).not.toHaveProperty(rule)
+    for (const rule of ['idleMinutes', 'signOutMinutes', 'powerPolicy', 'allowRestart', 'clipboardToDesktop', 'printing']) expect(body).not.toHaveProperty(rule)
+  })
+})
+
+describe('what goes in and out of the sessions of a pool, in its form', () => {
+  const security = () => fireEvent.click(screen.getByRole('tab', { name: /^Security/ }))
+  const box = (label: string) => screen.getByRole('switch', { name: label }) as HTMLInputElement
+  const state = () => ['Copy and paste, Computer to desktop', 'Copy and paste, Desktop to computer', 'Files, Computer to desktop', 'Files, Desktop to computer', 'Allow printing'].map(l => box(l).checked)
+
+  it('leaves an existing pool as it is, and takes the files away with the clipboard', async () => {
+    const onSubmit = open(POOL)
+    security()
+    expect(state()).toEqual([true, true, true, true, true])
+    fireEvent.click(box('Copy and paste, Desktop to computer'))
+    expect(state()).toEqual([true, false, true, false, true])
+    expect(box('Files, Desktop to computer').disabled).toBe(true)
+    expect(screen.getByRole('tab', { name: /Copy and paste in only/ })).toBeTruthy()
+    fireEvent.click(box('Copy and paste, Desktop to computer'))
+    expect(state()).toEqual([true, true, true, false, true])
+    fireEvent.click(box('Copy and paste, Computer to desktop'))
+    fireEvent.click(box('Allow printing'))
+    const body = await sent(onSubmit)
+    expect(body).toMatchObject({ clipboardToDesktop: false, clipboardFromDesktop: true, filesToDesktop: false, filesFromDesktop: false, printing: false })
+    expect(poolPatchSchema.safeParse(body).success).toBe(true)
+  })
+
+  it('writes a watermark of what is chosen, and none once nothing is', async () => {
+    const onSubmit = open(POOL)
+    security()
+    const said = ['User name', 'IP address', 'Connection date', 'Machine name']
+    const part = (label: string) => screen.queryByRole('checkbox', { name: label }) as HTMLInputElement | null
+    expect(box('Show a watermark').checked).toBe(false)
+    expect(said.map(part)).toEqual([null, null, null, null])
+    fireEvent.click(box('Show a watermark'))
+    expect(said.map(l => part(l)?.checked)).toEqual([true, true, true, false])
+    for (const l of said.slice(0, 3)) fireEvent.click(part(l)!)
+    expect(box('Show a watermark').checked).toBe(false)
+    fireEvent.click(box('Show a watermark'))
+    fireEvent.click(part('Machine name')!)
+    fireEvent.click(part('IP address')!)
+    const body = await sent(onSubmit)
+    expect(body).toMatchObject({ watermark: ['user', 'date', 'machine'] })
+    expect(poolPatchSchema.safeParse(body).success).toBe(true)
+  })
+
+  it('starts a new pool with what goes in only, in the words of its type', () => {
+    open(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Applications' }))
+    security()
+    expect(['Copy and paste, Computer to application', 'Copy and paste, Application to computer', 'Files, Computer to application', 'Files, Application to computer', 'Allow printing'].map(l => box(l).checked))
+      .toEqual([true, false, true, false, false])
   })
 })

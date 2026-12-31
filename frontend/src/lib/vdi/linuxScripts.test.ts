@@ -119,6 +119,7 @@ describe('the scripts as shipped', () => {
     expect(Object.fromEntries(all.filter(([name]) => name !== 'LINUX_SOURCE_SCRIPT').map(([name, script]) => [name, sha256(script)]))).toEqual({
       LINUX_STATE_SCRIPT: 'e2e324ce12dc5301aa37355ced08d27ab77b4658ba992417e1bede622510b387',
       CONFIGURE_LINUX_SCRIPT: '6f6a30212fab8ba1f9d00be72c4505a1b48e9d7a56a34677776d3d60758b45b5',
+      LINUX_SOURCES_SCRIPT: '3587236753958c12cd04bc6585166126c8e84550ae938861ddbad26ca2d065cb',
       LINUX_IDENTITY_SCRIPT: '913b251c446836704bfaeb8161aea7186a2a92cd847ef0255120ba72c56feaa7',
       LINUX_ACCOUNT_SCRIPT: '1f7b53508f5c63cd5be2d58ee21d24ebadc0c1170f9deb88daab5045b6fcd190',
       LINUX_SIGN_OUT_CUT_SCRIPT: '67a0537e847888e67a3030cf3ea4817f85a57cb770a6075d6342906875ea35c5',
@@ -127,8 +128,8 @@ describe('the scripts as shipped', () => {
     })
   })
 
-  it('are eight, each the last argument of its command', () => {
-    expect(all).toHaveLength(8)
+  it('are nine, each the last argument of its command', () => {
+    expect(all).toHaveLength(9)
     for (const [name, script] of all) expect((scripts as any)[name.replace(/SCRIPT$/, 'COMMAND')]).toEqual(['/usr/bin/python3', '-I', '-c', script])
   })
 })
@@ -382,5 +383,79 @@ describe('the identity', () => {
     }
     rmSync(at(`${DIR}/configured.json`))
     expect(identity().restarted).toBe(false)
+  })
+})
+
+describe('who may reach the remote desktop', () => {
+  const SOURCES_UNIT = '/etc/systemd/system/proxcenter-vdi-sources.service'
+  let sessions = 0
+  const limit = (...sources: string[]) => python(scripts.LINUX_SOURCES_SCRIPT, { sources, sessions })
+  const connectedFrom = (...peers: string[]) => command('ss', peers.map(p => `echo "0 0 [::ffff:10.42.0.9]:3389 ${p}"`).join('\n') || ':')
+  /** What systemd runs at each start, one command a line. */
+  const kept = () => read(SOURCES_UNIT).split('\n').filter(l => l.startsWith('ExecStart=')).map(l => l.slice('ExecStart='.length))
+  const withNft = () => command('nft', ':', '/usr/sbin')
+  const withTables = () => { for (const t of ['iptables', 'ip6tables']) { command(t, ':', '/usr/sbin'); command(`${t}-restore`, ':', '/usr/sbin') } }
+  beforeEach(() => { sessions = 0; connectedFrom() })
+
+  it('is written for nftables, kept across restarts, and says it once more without a second table', () => {
+    withNft()
+    expect(limit('10.77.0.1/32', 'fd00::5/128').answer()).toEqual({ ok: true, elsewhere: null })
+    const rules = read(`${DIR}/rdp-sources.nft`)
+    expect(rules.split('\n').slice(0, 2)).toEqual(['table inet proxcenter_vdi', 'delete table inet proxcenter_vdi'])
+    expect(rules).toContain('    iifname "lo" accept\n    ip saddr { 10.77.0.1/32 } accept\n    ip6 saddr { fd00::5/128 } accept\n    drop\n')
+    expect(rules).toContain('tcp dport 3389 jump rdp\n    udp dport 3389 jump rdp')
+    expect(kept()).toEqual([`/usr/sbin/nft -f ${DIR}/rdp-sources.nft`])
+    expect(calls().slice(-3)).toEqual(['systemctl daemon-reload', 'systemctl enable proxcenter-vdi-sources.service', 'systemctl restart proxcenter-vdi-sources.service'])
+    limit('10.77.0.1/32', 'fd00::5/128').answer()
+    expect(read(`${DIR}/rdp-sources.nft`)).toBe(rules)
+  })
+
+  it('is written for iptables where there is nothing else, both families even for one', () => {
+    withTables()
+    expect(limit('10.77.0.0/24').answer()).toEqual({ ok: true, elsewhere: null })
+    expect(read(`${DIR}/rdp-sources.v4`)).toBe('*filter\n:PXC-VDI-RDP - [0:0]\n-A PXC-VDI-RDP -i lo -j RETURN\n-A PXC-VDI-RDP -s 10.77.0.0/24 -j RETURN\n-A PXC-VDI-RDP -j DROP\nCOMMIT\n')
+    expect(read(`${DIR}/rdp-sources.v6`)).toBe('*filter\n:PXC-VDI-RDP - [0:0]\n-A PXC-VDI-RDP -i lo -j RETURN\n-A PXC-VDI-RDP -j DROP\nCOMMIT\n')
+    expect(kept().slice(0, 3)).toEqual([
+      `/usr/sbin/iptables-restore -w --noflush ${DIR}/rdp-sources.v4`,
+      '-/usr/sbin/iptables -w -D INPUT -p tcp --dport 3389 -j PXC-VDI-RDP',
+      '/usr/sbin/iptables -w -I INPUT -p tcp --dport 3389 -j PXC-VDI-RDP',
+    ])
+    expect(kept()).toHaveLength(10)
+  })
+
+  it.each([['[::ffff:10.0.0.7]:50123', '10.0.0.7'], ['10.0.0.7:50123', '10.0.0.7'], ['[fe80::1%eth0]:50123', 'fe80::1']])('writes nothing while a session comes from elsewhere: %s', (peer, from) => {
+    sessions = 2; withNft(); connectedFrom('[::ffff:10.77.0.1]:50001', '127.0.0.1:50002', peer)
+    const before = files()
+    expect(limit('10.77.0.1/32').answer()).toEqual({ ok: true, elsewhere: from })
+    expect(files()).toEqual({ ...before, '/run/proxcenter-vdi/lock': expect.anything() })
+    expect(calls().some(c => c.startsWith('systemctl'))).toBe(false)
+  })
+
+  it('is not held back by who has no session, connected beside those who have one', () => {
+    withNft(); connectedFrom('10.0.0.7:50123')
+    expect(limit('10.77.0.1/32').answer()).toEqual({ ok: true, elsewhere: null })
+    sessions = 1; connectedFrom('10.0.0.7:50123', '10.77.0.1:50001', '10.0.0.8:50124')
+    expect(limit('10.77.0.1/32').answer()).toEqual({ ok: true, elsewhere: null })
+    expect(read(SOURCES_UNIT)).toMatch(/\nPartOf=nftables\.service .*\nBefore=proxcenter-vdi-session\.service\n/)
+  })
+
+  it('lets anybody in again, whoever is connected, and leaves nothing behind', () => {
+    withNft()
+    const before = Object.keys(files())
+    limit('10.77.0.1/32').answer()
+    connectedFrom('10.0.0.7:50123')
+    expect(limit().answer()).toEqual({ ok: true, elsewhere: null })
+    expect(calls()).toContain('nft delete table inet proxcenter_vdi')
+    expect(Object.keys(files()).filter(f => !before.includes(f) && !/lock/.test(f))).toEqual([])
+    const again = calls().length
+    expect(limit().answer()).toEqual({ ok: true, elsewhere: null })
+    expect(calls().slice(again).some(c => c.startsWith('systemctl'))).toBe(false)
+  })
+
+  it('says that there is no firewall, and that it could not be set', () => {
+    expect(limit('10.77.0.1/32').answer()).toMatchObject({ ok: false, detail: expect.stringContaining('no_firewall') })
+    expect(existsSync(at(SOURCES_UNIT))).toBe(false)
+    withNft(); command('systemctl', 'if [ "$1" = restart ]; then exit 1; fi')
+    expect(limit('10.77.0.1/32').answer()).toMatchObject({ ok: false, detail: expect.stringContaining('in_force') })
   })
 })

@@ -42,7 +42,7 @@ async function handlePost(req: Request) {
   let portal
   try {
     portal = await prisma.vdiPortal.create({
-      data: { id: randomUUID(), name: input.name, publicKey, allowedCidrs: input.allowedCidrs, enabled: input.enabled, realms: { create: input.realmIds.map(realmId => ({ realmId })) } },
+      data: { id: randomUUID(), name: input.name, publicKey, allowedCidrs: input.allowedCidrs, rdpSources: input.rdpSources, enabled: input.enabled, realms: { create: input.realmIds.map(realmId => ({ realmId })) } },
       include: withRealms,
     })
   } catch (e: unknown) {
@@ -54,7 +54,7 @@ async function handlePost(req: Request) {
 
   await audit({
     action: "vdi.portal.create", category: "vdi", resourceType: "vdi_portal", resourceId: portal.id, resourceName: portal.name,
-    details: { keyFingerprint: keyFingerprint(portal.publicKey), allowedCidrs: portal.allowedCidrs, enabled: portal.enabled, realms: portal.realms.map(l => l.realm) },
+    details: { keyFingerprint: keyFingerprint(portal.publicKey), allowedCidrs: portal.allowedCidrs, rdpSources: portal.rdpSources, enabled: portal.enabled, realms: portal.realms.map(l => l.realm) },
   })
   return NextResponse.json({ data: portalView(portal) }, { status: 201 })
 }

@@ -2231,6 +2231,15 @@ model VdiPool {
   // may restart their own.
   powerPolicy          String     @default("none") @map("power_policy")
   allowRestart         Boolean    @default(true) @map("allow_restart")
+  // What may go in and out of a session, held by the portal that relays it. Files travel
+  // through the clipboard: only the way it is allowed.
+  clipboardToDesktop   Boolean    @default(true) @map("clipboard_to_desktop")
+  clipboardFromDesktop Boolean    @default(true) @map("clipboard_from_desktop")
+  filesToDesktop       Boolean    @default(true) @map("files_to_desktop")
+  filesFromDesktop     Boolean    @default(true) @map("files_from_desktop")
+  printing             Boolean    @default(true)
+  // What the portal writes over a session, of WATERMARK in poolRules.ts; empty: nothing.
+  watermark            String[]   @default([])
   enabled              Boolean    @default(true)
   // Why the reconciler could not provision the pool at its last pass.
   lastError            String?    @map("last_error")
@@ -2313,6 +2322,12 @@ model VdiDesktop {
   signedOutAt       DateTime? @map("signed_out_at")
   shutDownAt        DateTime? @map("shut_down_at")
   ruleError         String?   @map("rule_error")
+  // The addresses it was last told to let in to Remote Desktop, empty for any, and why
+  // it could not be told others (rdpSources.ts). `rdpSourcesUnsure`: it was asked for
+  // others and did not confirm it, so that it may let in either.
+  rdpSources        String[]  @default([]) @map("rdp_sources")
+  rdpSourcesError   String?   @map("rdp_sources_error")
+  rdpSourcesUnsure  Boolean   @default(false) @map("rdp_sources_unsure")
   // Server of a pool of applications: the delay last written in Windows (serverRules in poolRules.ts).
   sessionRules      String?   @map("session_rules")
   createdAt         DateTime  @default(now()) @map("created_at")
@@ -2517,6 +2532,9 @@ model VdiPortal {
   name         String    @unique
   publicKey    String    @map("public_key")
   allowedCidrs String[]  @default([]) @map("allowed_cidrs")
+  // Where the desktops see it come from, the only addresses they let in to Remote
+  // Desktop (rdpSources.ts). Empty: any.
+  rdpSources   String[]  @default([]) @map("rdp_sources")
   enabled      Boolean   @default(true)
   lastSeenAt   DateTime? @map("last_seen_at")
   lastVersion  String?   @map("last_version")

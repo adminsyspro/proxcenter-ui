@@ -78,7 +78,7 @@ function lab(over: Partial<Deps> = {}) {
     askShutdown: vi.fn(async () => {}), shutdownDesktop: vi.fn(async (_p, d) => power(d.vmid, 'stopped')),
     stopDesktop: vi.fn(async (_p, d) => power(d.vmid, 'stopped')),
     desktopStopped: vi.fn(async (_p, d) => guests.get(d.vmid)?.status === 'stopped'),
-    signOutDesktop: vi.fn(async () => { throw new Error('not in these tests') }), lookAtDesktop: vi.fn(async () => { throw new Error('not in these tests') }), nodeMemory: vi.fn(async () => new Map()),
+    limitRdp: vi.fn(async () => { throw new Error('not in these tests') }), signOutDesktop: vi.fn(async () => { throw new Error('not in these tests') }), lookAtDesktop: vi.fn(async () => { throw new Error('not in these tests') }), nodeMemory: vi.fn(async () => new Map()),
     guestState: vi.fn(async () => ({ status: 'ready' as const, edition: 'ServerStandard', build: 26100, domainJoined: false, bitlocker: false })),
     configureGuest: vi.fn(async (_p, d) => { Object.assign(inside(d.vmid), { name: d.name.toUpperCase(), cert: `sha256:${d.vmid}` }); return { ok: true as const } }),
     guestIdentity: vi.fn(async (_p, d) => ({ status: 'ok' as const, computerName: inside(d.vmid).name, machineSid: `S-1-5-21-1-1-${d.vmid}`, certFingerprint: inside(d.vmid).cert, rdpListening: true })),

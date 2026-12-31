@@ -18341,7 +18341,8 @@
       "tabs": {
         "label": "Ajustes del pool",
         "general": "General",
-        "sessions": "Sesiones"
+        "sessions": "Sesiones",
+        "security": "Seguridad"
       },
       "summary": {
         "desktops": "{max, plural, one {# escritorio} other {# escritorios}}, {spare} en reserva",
@@ -18350,7 +18351,13 @@
         "never": "Nunca se cierran",
         "now": "Se cierran de inmediato",
         "minutes": "Se cierran tras {count, plural, one {# minuto} other {# minutos}}",
-        "hours": "Se cierran tras {count, plural, one {# hora} other {# horas}}"
+        "hours": "Se cierran tras {count, plural, one {# hora} other {# horas}}",
+        "clipboard": {
+          "none": "Copiar y pegar bloqueado",
+          "in": "Copiar y pegar solo de entrada",
+          "out": "Copiar y pegar solo de salida",
+          "both": "Copiar y pegar en ambos sentidos"
+        }
       },
       "rules": {
         "idle": "Desconectar tras inactividad",
@@ -18367,6 +18374,28 @@
         "now": "Inmediatamente",
         "minutes": "Tras {count, plural, one {# minuto} other {# minutos}}",
         "hours": "Tras {count, plural, one {# hora} other {# horas}}"
+      },
+      "security": {
+        "allow": "Permitir",
+        "clipboard": "Copiar y pegar",
+        "files": "Archivos",
+        "printing": "Permitir la impresión",
+        "persistent": {
+          "in": "Equipo a escritorio",
+          "out": "Escritorio a equipo"
+        },
+        "apps": {
+          "in": "Equipo a aplicación",
+          "out": "Aplicación a equipo"
+        },
+        "watermark": "Mostrar una marca de agua",
+        "watermarkParts": {
+          "user": "Nombre del usuario",
+          "address": "Dirección IP",
+          "date": "Fecha de conexión",
+          "machine": "Nombre de la máquina"
+        },
+        "next": "Se aplica en la próxima apertura"
       }
     },
     "protocols": {
@@ -18418,6 +18447,10 @@
         "agent_silent": "El escritorio no responde: no se le aplican las reglas de sesión de su pool",
         "not_signed_out": "No se ha podido cerrar la sesión del usuario",
         "not_shut_down": "El escritorio no se apaga"
+      },
+      "sourcesErrors": {
+        "elsewhere": "El escritorio sigue accesible desde cualquier lugar: hay una conexión abierta desde {address}, que no es una dirección de portal",
+        "not_written": "Es posible que el escritorio siga accesible desde cualquier lugar: no se pudo configurar su cortafuegos"
       }
     },
     "servers": {
@@ -18796,7 +18829,8 @@
       "update_too_few_open": "Hay muy pocos servidores del pool abiertos para reemplazar otro",
       "licence_over": "La licencia de VDI lleva demasiado tiempo superada: crear o ampliar un pool está bloqueado",
       "licence_ended": "La licencia de VDI ha caducado: crear o ampliar un pool está bloqueado",
-      "node_memory_full": "Memoria insuficiente en el nodo: hay escritorios apagados que deben permanecer encendidos"
+      "node_memory_full": "Memoria insuficiente en el nodo: hay escritorios apagados que deben permanecer encendidos",
+      "files_need_clipboard": "Los archivos pasan por el portapapeles: permítalo en el mismo sentido."
     },
     "portals": {
       "title": "Portales",
@@ -18863,7 +18897,11 @@
       "pairedDelay": "El broker tiene en cuenta el nuevo portal en 30 segundos: hasta entonces, las llamadas del portal se rechazan (unknown_portal).",
       "pairedNoPort": "El puerto del broker no está definido en este servidor (VDI_BROKER_PORT): la dirección supone 8643.",
       "pairedRealms": "Cada realm de la configuración del portal toma el id de un realm de ProxCenter, visible en la pestaña Realms.",
-      "done": "Hecho"
+      "done": "Hecho",
+      "rdpSources": "Direcciones del portal vistas desde los escritorios",
+      "rdpSourcesHelp": "Solo estas direcciones podrán acceder a los escritorios por Escritorio remoto. Vacío: todas.",
+      "rdpSourcesIdle": "Sin efecto mientras {names} no tenga ninguna dirección aquí.",
+      "rdpSourcesOpens": "Vacío: todos los escritorios vuelven a ser accesibles desde cualquier lugar."
     },
     "realms": {
       "title": "Realms",

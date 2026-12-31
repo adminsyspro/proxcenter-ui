@@ -18341,7 +18341,8 @@
       "tabs": {
         "label": "Réglages du pool",
         "general": "Général",
-        "sessions": "Sessions"
+        "sessions": "Sessions",
+        "security": "Sécurité"
       },
       "summary": {
         "desktops": "{max, plural, one {# poste} other {# postes}}, {spare} en réserve",
@@ -18350,7 +18351,13 @@
         "never": "Jamais fermées",
         "now": "Fermées immédiatement",
         "minutes": "Fermées après {count, plural, one {# minute} other {# minutes}}",
-        "hours": "Fermées après {count, plural, one {# heure} other {# heures}}"
+        "hours": "Fermées après {count, plural, one {# heure} other {# heures}}",
+        "clipboard": {
+          "none": "Copier-coller bloqué",
+          "in": "Copier-coller en entrée",
+          "out": "Copier-coller en sortie",
+          "both": "Copier-coller dans les deux sens"
+        }
       },
       "rules": {
         "idle": "Déconnecter après inactivité",
@@ -18367,6 +18374,28 @@
         "now": "Immédiatement",
         "minutes": "Après {count, plural, one {# minute} other {# minutes}}",
         "hours": "Après {count, plural, one {# heure} other {# heures}}"
+      },
+      "security": {
+        "allow": "Autoriser",
+        "clipboard": "Copier-coller",
+        "files": "Fichiers",
+        "printing": "Autoriser l'impression",
+        "persistent": {
+          "in": "Ordinateur vers poste",
+          "out": "Poste vers ordinateur"
+        },
+        "apps": {
+          "in": "Ordinateur vers application",
+          "out": "Application vers ordinateur"
+        },
+        "watermark": "Afficher un filigrane",
+        "watermarkParts": {
+          "user": "Nom de l'utilisateur",
+          "address": "Adresse IP",
+          "date": "Date de connexion",
+          "machine": "Nom de la machine"
+        },
+        "next": "S'applique à la prochaine ouverture"
       }
     },
     "protocols": {
@@ -18418,6 +18447,10 @@
         "agent_silent": "Le poste ne répond pas : les règles de session de son pool ne lui sont pas appliquées",
         "not_signed_out": "La session de l'utilisateur n'a pas pu être fermée",
         "not_shut_down": "Le poste ne s'éteint pas"
+      },
+      "sourcesErrors": {
+        "elsewhere": "Le poste reste joignable de partout : une connexion est ouverte depuis {address}, qui n'est pas une adresse de portail",
+        "not_written": "Le poste peut encore être joignable de partout : son pare-feu n'a pas pu être réglé"
       }
     },
     "servers": {
@@ -18796,7 +18829,8 @@
       "update_too_few_open": "Trop peu de serveurs du pool sont ouverts pour en remplacer un autre",
       "licence_over": "La licence VDI est dépassée depuis trop longtemps : créer ou agrandir un pool est bloqué",
       "licence_ended": "La licence VDI a expiré : créer ou agrandir un pool est bloqué",
-      "node_memory_full": "Mémoire insuffisante sur le nœud : des postes qui doivent rester allumés sont éteints"
+      "node_memory_full": "Mémoire insuffisante sur le nœud : des postes qui doivent rester allumés sont éteints",
+      "files_need_clipboard": "Les fichiers passent par le copier-coller : autorisez-le dans le même sens."
     },
     "portals": {
       "title": "Portails",
@@ -18863,7 +18897,11 @@
       "pairedDelay": "Le courtier prend en compte le nouveau portail sous 30 secondes : d'ici là, les appels du portail sont refusés (unknown_portal).",
       "pairedNoPort": "Le port du courtier n'est pas défini sur ce serveur (VDI_BROKER_PORT) : l'adresse suppose 8643.",
       "pairedRealms": "Chaque realm de la configuration du portail reprend l'id d'un realm de ProxCenter, affiché dans l'onglet Realms.",
-      "done": "Terminé"
+      "done": "Terminé",
+      "rdpSources": "Adresses du portail vues des postes",
+      "rdpSourcesHelp": "Seules ces adresses pourront joindre les postes en bureau à distance. Vide : toutes.",
+      "rdpSourcesIdle": "Sans effet tant que {names} n'a pas d'adresse ici.",
+      "rdpSourcesOpens": "Vide : tous les postes redeviennent joignables de partout."
     },
     "realms": {
       "title": "Realms",

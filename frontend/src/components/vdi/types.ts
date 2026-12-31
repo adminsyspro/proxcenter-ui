@@ -1,6 +1,6 @@
 // Shapes of the VDI API (roadmap#285) as the screens read them.
 import { LOOK_OLD_MS } from '@/lib/vdi/appsPool'
-import type { PowerPolicy } from '@/lib/vdi/poolRules'
+import type { PowerPolicy, Redirections, WatermarkPart } from '@/lib/vdi/poolRules'
 import type { VdiLicenceView } from '@/lib/vdi/licence'
 import type { ServerInfo } from '@/lib/vdi/windowsGuest'
 
@@ -22,7 +22,9 @@ export interface VdiPoolUpdate {
   error: string | null
 }
 
-export interface VdiPoolRow {
+export interface VdiPoolRow extends Partial<Redirections> {
+  /** What the portal writes over its sessions; empty: nothing. */
+  watermark?: WatermarkPart[]
   id: string
   name: string
   connectionId: string
@@ -100,6 +102,8 @@ export interface VdiDesktopRow {
   error: string | null
   /** Why the session rules of its pool are not applied to it. */
   ruleError?: string | null
+  /** Why it still lets in to Remote Desktop others than the portals. */
+  sourcesError?: { code: 'elsewhere' | 'not_written'; address: string | null } | null
   createdAt: string
   /** Where its preparation for RDP is: boot, configure, join, verify, then stop, or role for a server of applications; null outside of it. */
   prepStep?: string | null
@@ -299,6 +303,8 @@ export interface VdiPortalRow {
   name: string
   publicKey: string
   allowedCidrs: string[]
+  /** Where the desktops see it come from; empty: any address may reach them. */
+  rdpSources?: string[]
   enabled: boolean
   lastSeenAt: string | null
   lastVersion: string | null

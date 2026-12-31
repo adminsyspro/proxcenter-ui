@@ -13,6 +13,7 @@ import { requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { growthRefusal } from "@/lib/vdi/licence"
 import { holdDomain } from "@/lib/vdi/poolDomain"
 import { REPLACED, updateView } from "@/lib/vdi/poolUpdateView"
+import { redirectionsOf } from "@/lib/vdi/poolRules"
 import { COUNTED, poolView } from "@/lib/vdi/poolView"
 import { readGuests } from "@/lib/vdi/reconcilerRuntime"
 
@@ -53,9 +54,10 @@ async function handlePost(req: Request) {
     ? { minSize: input.serverCount, maxSize: input.serverCount, spareCount: 0, sessionsPerServer: input.sessionsPerServer, licenseServer: input.licenseServer }
     : { minSize: input.minSize, maxSize: input.maxSize, spareCount: input.spareCount }
   const { idleMinutes, signOutMinutes } = input
+  const both = { idleMinutes, signOutMinutes, ...redirectionsOf(input), watermark: input.watermark }
   const rules = input.type === "apps"
-    ? { idleMinutes, signOutMinutes, appsSignOutMinutes: input.appsSignOutMinutes }
-    : { idleMinutes, signOutMinutes, powerPolicy: input.powerPolicy, allowRestart: input.allowRestart }
+    ? { ...both, appsSignOutMinutes: input.appsSignOutMinutes }
+    : { ...both, powerPolicy: input.powerPolicy, allowRestart: input.allowRestart }
   const rdp = await checkRdpPool({ ...input, ...sizes, protocols, tenantId: user.tenantId }, { networks: true, template: true, names: true })
   if (rdp.ok === false) return vdiCode(rdp.code, rdp.status)
   const checked = await checkDesktopNetworks({ tenantId: user.tenantId, vdcId: scope.vdcId, desktopNetworks: input.desktopNetworks })

@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl'
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material'
 
 import CopyButton from './CopyButton'
-import { RealmChecks, SourcesField, sourcesProblem, splitSources, type CheckChoice } from './PortalFields'
+import { RdpSourcesField, RealmChecks, SourcesField, sourcesProblem, splitSources, type CheckChoice } from './PortalFields'
 import { vdiErrorText, type VdiPortalRow } from './types'
 
 export interface PortalBody {
@@ -14,6 +14,8 @@ export interface PortalBody {
   publicKey: string
   /** At least one. */
   allowedCidrs: string[]
+  /** The addresses the desktops see it come from; empty: any may reach them. */
+  rdpSources: string[]
   /** Empty until a realm exists: nobody signs in through the portal before. */
   realmIds: string[]
 }
@@ -29,6 +31,9 @@ export interface PairBroker {
 interface Props {
   open: boolean
   broker: PairBroker | null
+  /** As in RdpSourcesField. */
+  withoutRdpSources?: string[]
+  rdpSourcesOpens?: boolean
   /** Realms of every tenant. */
   realms: CheckChoice[]
   /** Why there are no realms to choose from, null once they are read. */
@@ -51,11 +56,12 @@ export function portalBrokerYaml(p: { url: string; fingerprint: string; portalId
  * it may call from and the realms it serves, one setting per line. Once paired, the dialog shows what
  * the portal's configuration needs, ready to paste.
  */
-export default function PortalDialog({ open, broker, realms, realmsMissing, onClose, onSubmit }: Props) {
+export default function PortalDialog({ open, broker, withoutRdpSources = [], rdpSourcesOpens = false, realms, realmsMissing, onClose, onSubmit }: Props) {
   const t = useTranslations('vdi')
   const [name, setName] = useState('')
   const [publicKey, setPublicKey] = useState('')
   const [cidrs, setCidrs] = useState('')
+  const [rdpCidrs, setRdpCidrs] = useState('')
   const [realmIds, setRealmIds] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -68,6 +74,7 @@ export default function PortalDialog({ open, broker, realms, realmsMissing, onCl
     setName('')
     setPublicKey('')
     setCidrs('')
+    setRdpCidrs('')
     setRealmIds([])
     setError(null)
     setSaving(false)
@@ -77,13 +84,15 @@ export default function PortalDialog({ open, broker, realms, realmsMissing, onCl
 
   const sources = splitSources(cidrs)
   const problem = sourcesProblem(t, sources)
-  const valid = name.trim() !== '' && publicKey.trim() !== '' && sources.length > 0 && !problem
+  const rdpSources = splitSources(rdpCidrs)
+  const rdpProblem = sourcesProblem(t, rdpSources)
+  const valid = name.trim() !== '' && publicKey.trim() !== '' && sources.length > 0 && !problem && !rdpProblem
 
   const submit = async () => {
     if (!valid || busy.current) return
     busy.current = true
     setSaving(true)
-    const result = await onSubmit({ name: name.trim(), publicKey: publicKey.trim(), allowedCidrs: sources, realmIds })
+    const result = await onSubmit({ name: name.trim(), publicKey: publicKey.trim(), allowedCidrs: sources, rdpSources, realmIds })
     busy.current = false
     setSaving(false)
     if (result.ok) setPaired(result.portal)
@@ -152,6 +161,7 @@ export default function PortalDialog({ open, broker, realms, realmsMissing, onCl
             slotProps={{ htmlInput: { spellCheck: false, style: { fontFamily: 'monospace', fontSize: '0.8125rem' } } }}
           />
           <SourcesField value={cidrs} onChange={setCidrs} problem={problem} />
+          <RdpSourcesField value={rdpCidrs} onChange={setRdpCidrs} problem={rdpProblem} without={withoutRdpSources} opens={rdpSourcesOpens} />
           <RealmChecks choices={realms} missing={realmsMissing} value={realmIds} onChange={setRealmIds} />
         </Stack>
       </DialogContent>

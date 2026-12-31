@@ -64,6 +64,11 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
   const [host, setHost] = useState('')
   const portalRows = typeof portals === 'string' ? [] : portals
   const { rows, pager } = usePaged(portalRows, 'vdi-portals-pager')
+  /** What the enabled portals but this one do to its addresses. */
+  const rdpSourcesOf = (id: string | null) => {
+    const others = portalRows.filter(p => p.id !== id && p.enabled)
+    return { withoutRdpSources: others.filter(p => !p.rdpSources?.length).map(p => p.name), rdpSourcesOpens: others.some(p => p.rdpSources?.length) }
+  }
 
   useEffect(() => { setHost(window.location.hostname) }, [])
 
@@ -193,6 +198,7 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
       <PortalDialog
         open={pairOpen}
         broker={broker ? { url: brokerUrl, fingerprint: broker.fingerprint } : null}
+        {...rdpSourcesOf(null)}
         realms={realmChoices}
         realmsMissing={realmsMissing}
         onClose={() => setPairOpen(false)}
@@ -201,6 +207,7 @@ export default function PortalsTab({ broker, portals, realms, onPair, onSettings
 
       <PortalSettingsDialog
         portal={portalRows.find(p => p.id === settingsId) ?? null}
+        {...rdpSourcesOf(settingsId)}
         realms={realmChoices}
         realmsMissing={realmsMissing}
         realmLabels={labels}

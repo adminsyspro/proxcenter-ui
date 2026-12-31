@@ -269,6 +269,42 @@ if ([int]$setup.SystemSetupInProgress -ne 0 -or [int]$setup.OOBEInProgress -ne 0
   }
 }`)
 
+/** The two rules `RDP_SOURCES_SCRIPT` writes, and no other. */
+const SOURCES_RULE = 'ProxCenterVdiRdpSources'
+/**
+ * Lets in to Remote Desktop everybody but `blocked`, ranges of addresses; nobody is
+ * blocked when it is empty. A rule that blocks wins over those that let in, whoever wrote
+ * them: Windows, the role of a server, or the domain. With fewer people connected from the
+ * others than `sessions`, and somebody from one of these: nothing is written, and it says
+ * from which.
+ */
+export const RDP_SOURCES_SCRIPT = script(String.raw`$blocked = @($in['blocked'])
+function Bytes($a) { $ip = [Net.IPAddress]::Parse($a); if ($ip.IsIPv4MappedToIPv6) { $ip = $ip.MapToIPv4() }; [BitConverter]::ToString($ip.GetAddressBytes()) }
+$step = 'firewall_in_force'
+# Switched off, or told by the domain to leave the rules of the computer out.
+if ($blocked.Count -gt 0 -and @(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { [string]$_.Enabled -ne 'True' -or [string]$_.AllowLocalFirewallRules -eq 'False' }).Count -gt 0) { throw 'firewall_off' }
+$step = 'connections'
+$elsewhere = $null; $expected = 0
+foreach ($c in @(Get-NetTCPConnection -LocalPort 3389 -State Established -ErrorAction SilentlyContinue)) {
+  if ([Net.IPAddress]::IsLoopback([Net.IPAddress]::Parse($c.RemoteAddress))) { continue }
+  $from = Bytes $c.RemoteAddress; $outside = $false
+  foreach ($r in $blocked) {
+    $first, $last = $r -split '-' | ForEach-Object { Bytes $_ }
+    if ($from.Length -eq $first.Length -and [string]::CompareOrdinal($from, $first) -ge 0 -and [string]::CompareOrdinal($from, $last) -le 0) { $outside = $true; break }
+  }
+  if ($outside) { $elsewhere = [string]$c.RemoteAddress } else { $expected++ }
+}
+if ($elsewhere -and $expected -lt [int]$in['sessions']) { Answer @{ ok = $true; elsewhere = $elsewhere }; exit 0 }
+$step = 'firewall'
+foreach ($protocol in 'TCP', 'UDP') {
+  $name = '${SOURCES_RULE}-' + $protocol
+  $rule = Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue
+  if ($blocked.Count -eq 0) { if ($rule) { $rule | Remove-NetFirewallRule }; continue }
+  if ($rule) { Set-NetFirewallRule -Name $name -Enabled True -Direction Inbound -Action Block -Profile Any -Protocol $protocol -LocalPort 3389 -RemoteAddress $blocked }
+  else { $null = New-NetFirewallRule -Name $name -DisplayName ('ProxCenter VDI RDP ' + $protocol) -Enabled True -Direction Inbound -Action Block -Profile Any -Protocol $protocol -LocalPort 3389 -RemoteAddress $blocked }
+}
+Answer @{ ok = $true; elsewhere = $null }`, { locked: true })
+
 /**
  * The new certificate is bound before the old ones go, so that the listener
  * always has one. It is always a new one: a template made from a prepared
@@ -278,6 +314,8 @@ if ([int]$setup.SystemSetupInProgress -ne 0 -or [int]$setup.OOBEInProgress -ne 0
  *
  * A local policy wins over the values of the listener: what counts is read back
  * before the restart.
+ *
+ * A template made from a desktop that let in some addresses only has that rule too.
  *
  * `managedAccount`: ProxCenter will make the account of its user (ENSURE_ACCOUNT_SCRIPT).
  */
@@ -294,6 +332,7 @@ $step = 'firewall'
 $rules = @(Get-NetFirewallRule -Group '@FirewallAPI.dll,-28752' | Where-Object { $_.Direction -eq 'Inbound' })
 if ($rules.Count -eq 0) { throw 'no_rule' }
 $rules | Enable-NetFirewallRule
+Get-NetFirewallRule -Name '${SOURCES_RULE}-*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 $step = 'certificate'
 $cert = New-SelfSignedCertificate -Type Custom -Subject ('CN=' + $name) -FriendlyName '${CERTIFICATE_NAME}' -CertStoreLocation 'Cert:\LocalMachine\My' -Provider 'Microsoft Software Key Storage Provider' -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -KeyExportPolicy NonExportable -KeyUsage DigitalSignature, KeyEncipherment -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.1' -NotAfter (Get-Date).AddYears(10)
 $step = 'certificate_key'
@@ -1450,6 +1489,7 @@ Answer @{ ok = $true; missing = $missing }`, { locked: true })
 
 export const WINDOWS_STATE_COMMAND = psCommand(WINDOWS_STATE_SCRIPT)
 export const CONFIGURE_RDP_COMMAND = psCommand(CONFIGURE_RDP_SCRIPT)
+export const RDP_SOURCES_COMMAND = psCommand(RDP_SOURCES_SCRIPT)
 export const READ_IDENTITY_COMMAND = psCommand(READ_IDENTITY_SCRIPT)
 export const ENSURE_ACCOUNT_COMMAND = psCommand(ENSURE_ACCOUNT_SCRIPT)
 export const READ_DOMAIN_COMMAND = psCommand(READ_DOMAIN_SCRIPT)

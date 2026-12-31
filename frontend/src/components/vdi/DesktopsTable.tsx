@@ -60,6 +60,7 @@ export default function DesktopsTable({ desktops, vdiUsers, onAction, rdp, onCha
 
   const warningsOf = (d: VdiDesktopRow) => [
     ...(rdp && mustBeRecreated(d) ? [{ text: t('desktops.recreateForRdp') }] : []),
+    ...(d.sourcesError ? [{ text: t(`desktops.sourcesErrors.${d.sourcesError.code}`, { address: d.sourcesError.address ?? '' }) }] : []),
     ...(d.ruleError ? [{ text: t(`desktops.ruleErrors.${d.ruleError}`) }] : []),
   ]
 

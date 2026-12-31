@@ -11,11 +11,12 @@ import {
 
 import AppsPoolFields, { AppsNotice, appsSettingsValid, NEW_APPS } from './AppsPoolFields'
 import { RefusalText } from './PortalFields'
+import SecurityRulesFields, { clipboardWay, securityOf, type SecurityRules } from './SecurityRulesFields'
 import SessionRulesFields, { delayText, rulesBody, rulesOf, type SessionRules } from './SessionRulesFields'
 import { machineOf, SMALL_SELECT_SX, type VdiOptions, type VdiPoolRow, type VdiPoolType } from './types'
 
 /** The fields of one type are never sent with those of the other: the server refuses such a body. */
-export interface PoolBody extends Partial<SessionRules> {
+export interface PoolBody extends Partial<SessionRules>, Partial<SecurityRules> {
   /** Only to create: a pool keeps its type. */
   type?: VdiPoolType
   name: string
@@ -57,7 +58,7 @@ interface Props {
 const MAX_NETWORKS = 16
 
 /** The parts of the form, listed on its left. */
-const PARTS = { general: 'ri-settings-3-line', sessions: 'ri-time-line' } as const
+const PARTS = { general: 'ri-settings-3-line', sessions: 'ri-time-line', security: 'ri-shield-keyhole-line' } as const
 type Part = keyof typeof PARTS
 
 const NO_TEMPLATE: Record<VdiPoolType, string> = { persistent: '', apps: '' }
@@ -102,6 +103,7 @@ export default function PoolDialog({ open, pool, template: given, options, readi
   const [part, setPart] = useState<Part>('general')
   // One for each type, as the template: their first values are not the same.
   const [rules, setRules] = useState({ persistent: rulesOf('persistent'), apps: rulesOf('apps') })
+  const [security, setSecurity] = useState(securityOf())
   const narrow = useMediaQuery('(max-width:700px)')
   const partsId = useId()
   const [error, setError] = useState<string | null>(null)
@@ -132,6 +134,7 @@ export default function PoolDialog({ open, pool, template: given, options, readi
     setSwitchTouched(false)
     setPart('general')
     setRules({ persistent: rulesOf('persistent', pool), apps: rulesOf('apps', pool) })
+    setSecurity(securityOf(pool))
     setTypedNetworks(null)
     setDomainId(pool?.domainId ?? null)
     setAppsDomainId(pool?.domainId ?? null)
@@ -235,7 +238,7 @@ export default function PoolDialog({ open, pool, template: given, options, readi
   }
 
   const submit = async () => {
-    const body: PoolBody = { name: name.trim(), namePattern, ...sizes(), maxConcurrentPerNode: cap, enabled, ...(!old && rulesBody(type, rules[type])) }
+    const body: PoolBody = { name: name.trim(), namePattern, ...sizes(), maxConcurrentPerNode: cap, enabled, ...(!old && { ...rulesBody(type, rules[type]), ...security }) }
     if (networksChanged) body.desktopNetworks = desktopNetworks
     if (chosenDomain !== storedDomain) body.domainId = chosenDomain
     if (!editing && chosen) {
@@ -260,6 +263,7 @@ export default function PoolDialog({ open, pool, template: given, options, readi
     general: apps ? t('dialog.summary.servers', { servers: appsSettings.serverCount, sessions: appsSettings.sessionsPerServer })
       : provisionAll ? t('dialog.summary.allDesktops', { max: maxSize }) : t('dialog.summary.desktops', { max: maxSize, spare: spareCount }),
     sessions: delayText(t, 'dialog.summary', rules[type].signOutMinutes),
+    security: t(`dialog.summary.clipboard.${clipboardWay(security)}`),
   }
   const refusal = error && <Alert severity='error' sx={{ mb: 2.5 }}><RefusalText code={error} about={machineOf({ type })} /></Alert>
 
@@ -428,7 +432,9 @@ export default function PoolDialog({ open, pool, template: given, options, readi
           </Tabs>
           <Box key={part} role='tabpanel' id={`${partsId}-panel`} aria-labelledby={`${partsId}-${part}`} sx={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: 'auto', p: 3 }}>
             {refusal}
-            {part === 'general' ? general : <SessionRulesFields type={type} value={rules[type]} onChange={next => setRules(r => ({ ...r, [type]: next }))} />}
+            {part === 'general' && general}
+            {part === 'sessions' && <SessionRulesFields type={type} value={rules[type]} onChange={next => setRules(r => ({ ...r, [type]: next }))} />}
+            {part === 'security' && <SecurityRulesFields type={type} value={security} onChange={setSecurity} />}
           </Box>
         </DialogContent>
       )}

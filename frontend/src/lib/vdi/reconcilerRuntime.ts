@@ -25,7 +25,7 @@ import { findNextFreeVmid, getUsedVmidsForTenant, noteRecentVmidAllocation, reso
 
 import { desktopAddress } from "./desktopAddress"
 import { codeOnly } from "./guestAgent"
-import { lookAtSession, signOutCut, type DesktopSession } from "./guestSession"
+import { type DesktopSession, limitRdp as limitRdpInGuest, lookAtSession, signOutCut } from "./guestSession"
 import { configureLinux, desktopSystem, guestOs, linuxIdentity, linuxSealState, linuxSource, linuxState, startLinuxSeal, type GuestOs } from "./linuxGuest"
 import { LogoffAgentUnavailable } from "./logoff"
 import { readServerRules } from "./poolRules"
@@ -272,6 +272,11 @@ async function signOutDesktop(pool: VdiPool, desktop: Prepared): Promise<SignOut
   }
 }
 
+async function limitRdp(pool: VdiPool, desktop: Prepared, sources: string[], sessions: number): ReturnType<VdiReconcilerDeps["limitRdp"]> {
+  const linux = desktopSystem(desktop.machineSid) === "linux"
+  return askGuest(pool, desktop, (target, signal) => limitRdpInGuest(target, linux, sources, sessions, signal))
+}
+
 async function nodeMemory(pool: VdiPool): Promise<Map<string, number>> {
   const nodes = await readNodeCapacities(pool.connectionId)
   if (!nodes) throw new Error("the cluster does not answer")
@@ -399,6 +404,7 @@ export function defaultVdiDeps(holder: string): VdiReconcilerDeps {
     desktopStopped,
     signOutDesktop,
     lookAtDesktop,
+    limitRdp,
     nodeMemory,
     guestState,
     configureGuest,

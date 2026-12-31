@@ -7,10 +7,13 @@
  */
 import type { AgentTarget } from "@/lib/guestFileRestore/writers/agent"
 
-import { run } from "./guestAgent"
-import { LINUX_SESSION_COMMAND, LINUX_SIGN_OUT_CUT_COMMAND } from "./linuxScripts"
+import { canonicalIp } from "@/lib/guestFileRestore/guestAddresses"
+
+import { outside } from "./addressRanges"
+import { act, codeOnly, failed, run } from "./guestAgent"
+import { LINUX_SESSION_COMMAND, LINUX_SIGN_OUT_CUT_COMMAND, LINUX_SOURCES_COMMAND } from "./linuxScripts"
 import { closeSession } from "./logoff"
-import { DESKTOP_SESSION_COMMAND, SIGN_OUT_CUT_COMMAND } from "./windowsScripts"
+import { DESKTOP_SESSION_COMMAND, RDP_SOURCES_COMMAND, SIGN_OUT_CUT_COMMAND } from "./windowsScripts"
 
 /** A desktop short of memory, left alone for a while, takes its time to start a script. */
 const LOOK_TIMEOUT_MS = 60_000
@@ -39,4 +42,16 @@ export async function signOutCut(target: AgentTarget, linux: boolean, signal: Ab
   const { connected } = await closeSession(target, linux ? LINUX_SIGN_OUT_CUT_COMMAND : SIGN_OUT_CUT_COMMAND, signal)
   if (typeof connected !== "boolean") throw new Error("the sign-out script printed an unexpected output")
   return !connected
+}
+
+/** Has the desktop let in to Remote Desktop these networks only, or anybody when there is none. `elsewhere`: fewer than `sessions` people are connected from them and somebody is from there; nothing was written. */
+export async function limitRdp(target: AgentTarget, linux: boolean, sources: string[], sessions: number, signal: AbortSignal): Promise<{ ok: true; elsewhere: string | null } | { ok: false; detail: string }> {
+  const r = linux
+    ? await act(target, LINUX_SOURCES_COMMAND, { sources, sessions }, undefined, signal)
+    : await act(target, RDP_SOURCES_COMMAND, { blocked: sources.length > 0 ? outside(sources) : [], sessions }, undefined, signal)
+  if (r.ok === false) return failed(codeOnly(r.detail))
+  const { elsewhere } = r.value
+  if (elsewhere === null) return { ok: true, elsewhere }
+  const address = typeof elsewhere === "string" ? canonicalIp(elsewhere.replace(/%.*$/, "")) : null
+  return address ? { ok: true, elsewhere: address } : failed("unreadable_answer")
 }

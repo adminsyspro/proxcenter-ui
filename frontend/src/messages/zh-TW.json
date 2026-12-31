@@ -18341,7 +18341,8 @@
       "tabs": {
         "label": "集區設定",
         "general": "一般",
-        "sessions": "工作階段"
+        "sessions": "工作階段",
+        "security": "安全性"
       },
       "summary": {
         "desktops": "{max} 個桌面，{spare} 個備用",
@@ -18350,7 +18351,13 @@
         "never": "永不登出",
         "now": "立即登出",
         "minutes": "{count} 分鐘後登出",
-        "hours": "{count} 小時後登出"
+        "hours": "{count} 小時後登出",
+        "clipboard": {
+          "none": "複製貼上已封鎖",
+          "in": "僅允許複製到桌面",
+          "out": "僅允許從桌面複製",
+          "both": "雙向複製貼上"
+        }
       },
       "rules": {
         "idle": "閒置後中斷連線",
@@ -18367,6 +18374,28 @@
         "now": "立即",
         "minutes": "{count} 分鐘後",
         "hours": "{count} 小時後"
+      },
+      "security": {
+        "allow": "允許",
+        "clipboard": "複製與貼上",
+        "files": "檔案",
+        "printing": "允許列印",
+        "persistent": {
+          "in": "電腦到桌面",
+          "out": "桌面到電腦"
+        },
+        "apps": {
+          "in": "電腦到應用程式",
+          "out": "應用程式到電腦"
+        },
+        "watermark": "顯示浮水印",
+        "watermarkParts": {
+          "user": "使用者名稱",
+          "address": "IP 位址",
+          "date": "連線日期",
+          "machine": "電腦名稱"
+        },
+        "next": "下次開啟時生效"
       }
     },
     "protocols": {
@@ -18418,6 +18447,10 @@
         "agent_silent": "桌面沒有回應：未套用所屬集區的工作階段規則",
         "not_signed_out": "無法登出使用者的工作階段",
         "not_shut_down": "桌面未能關機"
+      },
+      "sourcesErrors": {
+        "elsewhere": "該桌面仍可從任何地方存取：有來自 {address} 的連線，它不是入口網站位址",
+        "not_written": "該桌面可能仍可從任何地方存取：無法設定其防火牆"
       }
     },
     "servers": {
@@ -18796,7 +18829,8 @@
       "update_too_few_open": "集區中開放的伺服器太少，無法取代另一部",
       "licence_over": "VDI 授權超額時間過長：無法建立或擴大集區",
       "licence_ended": "VDI 授權已到期：無法建立或擴大集區",
-      "node_memory_full": "節點記憶體不足：部分應保持開機的桌面已關機"
+      "node_memory_full": "節點記憶體不足：部分應保持開機的桌面已關機",
+      "files_need_clipboard": "檔案透過剪貼簿傳輸：請在相同方向允許複製與貼上。"
     },
     "portals": {
       "title": "入口網站",
@@ -18863,7 +18897,11 @@
       "pairedDelay": "中介服務會在 30 秒內納入新的入口網站：在此之前，入口網站的呼叫會被拒絕（unknown_portal）。",
       "pairedNoPort": "此伺服器未設定中介服務連接埠（VDI_BROKER_PORT）：位址假定使用 8643。",
       "pairedRealms": "入口網站組態中的每個領域使用一個 ProxCenter 領域的 ID，顯示於「領域」分頁。",
-      "done": "完成"
+      "done": "完成",
+      "rdpSources": "桌面看到的入口網站位址",
+      "rdpSourcesHelp": "只有這些位址可以透過遠端桌面連線到桌面。留空：不限制。",
+      "rdpSourcesIdle": "只要 {names} 在此沒有位址，就不會生效。",
+      "rdpSourcesOpens": "留空：所有桌面將重新可從任何地方存取。"
     },
     "realms": {
       "title": "領域",

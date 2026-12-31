@@ -148,6 +148,8 @@ describe('connect, protocol rdp', () => {
     expect(body.data).toEqual({
       protocol: 'rdp', vdiSessionId: id, host: '10.42.0.230', port: 3389, remoteApp: null, certFingerprint: FP,
       expiresAt: expect.any(Number), desktop: { id: 'd1', name: 'vdi-sales-1' }, app: null, idleMinutes: null,
+      redirections: { clipboardToDesktop: true, clipboardFromDesktop: true, filesToDesktop: true, filesFromDesktop: true, printing: true },
+      watermark: null,
     })
     expect(body.data.expiresAt).toBeGreaterThan(before)
     expect(await prismaTest.vdiSession.findUnique({ where: { id } })).toMatchObject({ protocol: 'rdp', portalId: 'portal-a', vdiUserId: 'alice' })
@@ -159,6 +161,28 @@ describe('connect, protocol rdp', () => {
     const body = await (await go()).json()
     expectContract('ConnectResponse', body)
     expect(body.data.idleMinutes).toBe(30)
+  })
+
+  it('gives what the pool lets in and out to a portal that holds a session to it, and opens nothing for another', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { clipboardFromDesktop: false, filesFromDesktop: false } })
+    const old = await go()
+    expect([old.status, await old.json()]).toEqual([409, { error: 'portal_outdated' }])
+    expect(await openSessions()).toEqual([])
+    const body = await (await go({ enforces: ['redirections'] })).json()
+    expectContract('ConnectResponse', body)
+    expect(body.data.redirections).toEqual({ clipboardToDesktop: true, clipboardFromDesktop: false, filesToDesktop: true, filesFromDesktop: false, printing: true })
+    expect((await go({ enforces: ['watermarks'] })).status).toBe(400)
+  })
+
+  it('says what to write over the session, to a portal that does', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { watermark: ['user', 'machine', 'date'] } })
+    for (const enforces of [undefined, ['redirections']]) {
+      const old = await go(enforces && { enforces })
+      expect([old.status, await old.json()]).toEqual([409, { error: 'portal_outdated' }])
+    }
+    const body = await (await go({ enforces: ['watermark'] })).json()
+    expectContract('ConnectResponse', body)
+    expect(body.data.watermark).toEqual({ user: expect.stringMatching(/alice/i), machine: body.data.desktop.name, address: false, date: true })
   })
 
   describe('while ProxCenter signs the last session out, or shuts the desktop down', () => {

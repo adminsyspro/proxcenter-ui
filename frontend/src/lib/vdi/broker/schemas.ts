@@ -16,7 +16,7 @@ export const Id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).meta({ description:
 /** How a desktop is reached: RDP to its own system. */
 export const Protocol = z.enum(['rdp'])
 export const PowerAction = z.enum(['start', 'reboot', 'reset', 'logoff'])
-export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, desktop_off, desktop_starting, desktop_not_prepared, session_elsewhere, signed_out, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, restart_forbidden, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing, windows_password_required, windows_account_not_found, windows_account_disabled, windows_account_local_twin, windows_domain_unreachable, domain_unavailable, apps_full, apps_unavailable, app_not_ready.' })
+export const ErrorCode = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/).meta({ description: 'Bare error code, never a name outside the caller\'s tenant. Known codes: no_token, bad_token, unknown_portal, source_refused, bad_signature, bad_audience, expired, clock_skew, replay, binding_mismatch, feature_required, not_resolved, user_disabled, not_entitled, not_found, desktop_off, desktop_starting, desktop_not_prepared, portal_outdated, session_elsewhere, signed_out, desktop_start_failed, console_unavailable, power_failed, invalid_input, rate_limited, payload_too_large, too_many_favorites, preferences_too_large, agent_unavailable, logoff_unsupported, restart_forbidden, credentials_used, windows_account_failed, pool_networks_missing, address_not_in_pool_networks, realm_not_served, portal_sources_missing, windows_password_required, windows_account_not_found, windows_account_disabled, windows_account_local_twin, windows_domain_unreachable, domain_unavailable, apps_full, apps_unavailable, app_not_ready.' })
 /** DNS name of a domain, either case. */
 export const dnsName = () => z.string().max(253).regex(/^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/)
 /** sAMAccountName of a user. */
@@ -103,6 +103,9 @@ export const DesktopsResponse = z.strictObject({ data: z.array(DesktopCard) }).m
 
 // ---- me/pools/{poolId}/connect -------------------------------------------------
 
+/** The rules of a pool that a portal applies itself, and must say it does. */
+const enforces = z.array(z.enum(['redirections', 'watermark'])).max(16).default([])
+
 /** start is optional here (default true, plan brief); the contract has a conforming portal always send it. */
 export const ConnectRequest = z.strictObject({
   protocol: Protocol,
@@ -110,7 +113,8 @@ export const ConnectRequest = z.strictObject({
   takeover: z.boolean().default(true),
   replaces: Id.optional(),
   passwordFor: dnsName().nullable().default(null),
-}).meta({ description: 'POST /broker/v1/me/pools/{poolId}/connect. passwordFor: DNS name of the domain the portal holds a password for, null or absent when none. start: false is a console reconnecting (409 desktop_off when the desktop is off). start: false is also refused with 409 signed_out when the user\'s session on a Linux desktop was closed, from inside or by logoff, and start: true opens a session again. takeover (default true): close any other open session of the desktop first (4409); false: 409 session_elsewhere while another session of the desktop is open. replaces: the vdiSessionId the console held, closed when it is the caller\'s and never counted as open elsewhere.' })
+  enforces,
+}).meta({ description: 'POST /broker/v1/me/pools/{poolId}/connect. passwordFor: DNS name of the domain the portal holds a password for, null or absent when none. start: false is a console reconnecting (409 desktop_off when the desktop is off). start: false is also refused with 409 signed_out when the user\'s session on a Linux desktop was closed, from inside or by logoff, and start: true opens a session again. takeover (default true): close any other open session of the desktop first (4409); false: 409 session_elsewhere while another session of the desktop is open. replaces: the vdiSessionId the console held, closed when it is the caller\'s and never counted as open elsewhere. enforces: the rules this portal applies itself; a pool that has one it does not name answers 409 portal_outdated.' })
 
 export const DesktopRef = z.strictObject({ id: Id, name: z.string().max(128) })
 
@@ -138,7 +142,15 @@ export const RdpTicketData = z.strictObject({
   desktop: DesktopRef,
   app: appRef().nullable(),
   idleMinutes: z.number().int().min(1).max(1440).nullable(),
-}).meta({ description: 'What a connect answers: the portal reaches the desktop at host:port (a literal IP address, never a name) and speaks RDP. No account and no password here: the portal fetches them once with POST .../credentials. certFingerprint is the server certificate the connection must present. remoteApp is null for a full desktop, and never on a pool of applications: program is then what opens app. program is null only together with app: null, to resume what is open without starting anything: a portal never opens it as a full desktop. On such a pool, desktop.name is the name of the pool. idleMinutes: the portal cuts the session after that long without any input of the user, null for never; it is read at each opening.' })
+  redirections: z.strictObject({
+    clipboardToDesktop: z.boolean(),
+    clipboardFromDesktop: z.boolean(),
+    filesToDesktop: z.boolean(),
+    filesFromDesktop: z.boolean(),
+    printing: z.boolean(),
+  }),
+  watermark: z.strictObject({ user: z.string().min(1).max(256).nullable(), machine: z.string().min(1).max(128).nullable(), address: z.boolean(), date: z.boolean() }).nullable(),
+}).meta({ description: 'What a connect answers: the portal reaches the desktop at host:port (a literal IP address, never a name) and speaks RDP. No account and no password here: the portal fetches them once with POST .../credentials. certFingerprint is the server certificate the connection must present. remoteApp is null for a full desktop, and never on a pool of applications: program is then what opens app. program is null only together with app: null, to resume what is open without starting anything: a portal never opens it as a full desktop. On such a pool, desktop.name is the name of the pool. idleMinutes: the portal cuts the session after that long without any input of the user, null for never; it is read at each opening. redirections: what may go in and out of the session, each way; the portal holds the session to it itself, whatever the page or the client asks, and refuses to open one it cannot hold. Files travel through the clipboard, and are never allowed a way it is not. watermark: what the portal writes over the session, null for nothing: user and machine as they are given, null to leave them out, and with address and date the address of the user\'s device and the moment of the opening, as the portal knows them.' })
 
 export const ConnectResponse = z.strictObject({ data: RdpTicketData }).meta({
   description: 'POST /broker/v1/me/pools/{poolId}/connect, and POST /broker/v1/me/app-pools/{poolId}/connect, where one session is of one person on the pool. expiresAt in Unix milliseconds. vdiSessionId is the VdiSession this connect opened, as listed by GET /broker/v1/me/sessions. One session per desktop: before opening, the broker ends any other open session of the same desktop, whichever device or portal holds it, with closeReason \'replaced\', and the portal that relays it closes it (4409), unless the request says takeover: false (then 409 session_elsewhere). A session lives while the portal sends heartbeats (every 30 s); the broker ends it after 90 s without one.',
@@ -165,7 +177,8 @@ export const AppConnectRequest = z.strictObject({
   takeover: z.boolean().default(true),
   replaces: Id.optional(),
   passwordFor: dnsName().nullable().default(null),
-}).meta({ description: 'POST /broker/v1/me/app-pools/{poolId}/connect. appId: the application to open; absent, what the caller has open there is resumed, and nothing is started (409 signed_out when nothing is left). takeover (default true): close any other open session of the same person on this pool first; false: 409 session_elsewhere while there is one. replaces and passwordFor as in ConnectRequest. 409 apps_full (no place left), apps_unavailable (no server for it), app_not_ready (not on the server yet), desktop_starting (ask again).' })
+  enforces,
+}).meta({ description: 'POST /broker/v1/me/app-pools/{poolId}/connect. appId: the application to open; absent, what the caller has open there is resumed, and nothing is started (409 signed_out when nothing is left). takeover (default true): close any other open session of the same person on this pool first; false: 409 session_elsewhere while there is one. replaces, passwordFor and enforces as in ConnectRequest. 409 apps_full (no place left), apps_unavailable (no server for it), app_not_ready (not on the server yet), desktop_starting (ask again).' })
 
 export const LaunchRequest = z.strictObject({ appId: Id }).meta({ description: 'POST /broker/v1/me/sessions/{sessionId}/launch. One more application, of the same pool, in an open session of the caller that this portal relays. 409 app_not_ready when its server does not have it. 30 per minute per VdiUser.' })
 

@@ -293,6 +293,26 @@ describe('GET /broker/v1/me/apps', () => {
 })
 
 describe('POST /broker/v1/me/app-pools/{poolId}/connect', () => {
+  it('opens a pool that blocks something only for a portal that holds a session to it', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { printing: false } })
+    await server(1)
+    const old = await open()
+    expect([old.status, await old.json()]).toEqual([409, { error: 'portal_outdated' }])
+    expect(await openSessions()).toEqual([])
+    expect((await ticket(await open({ enforces: ['redirections'] }))).redirections).toMatchObject({ clipboardToDesktop: true, printing: false })
+  })
+
+  it('names the server in a watermark that has it, and nowhere else', async () => {
+    await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { watermark: ['machine', 'address'] } })
+    await server(1)
+    expect((await open({ enforces: ['redirections'] })).status).toBe(409)
+    const { name } = await prismaTest.vdiDesktop.findUniqueOrThrow({ where: { id: 'd1' } })
+    const { watermark, ...rest } = await ticket(await open({ enforces: ['redirections', 'watermark'] }))
+    expect(watermark).toEqual({ user: null, machine: name, address: true, date: false })
+    expect(JSON.stringify(rest)).not.toContain(name)
+    said.length = 0 // read here
+  })
+
   it('opens an application, then resumes, on the same place', async () => {
     await prismaTest.vdiPool.update({ where: { id: 'p1' }, data: { idleMinutes: 60 } })
     await server(1)
@@ -300,6 +320,8 @@ describe('POST /broker/v1/me/app-pools/{poolId}/connect', () => {
     expect(first).toEqual({
       protocol: 'rdp', vdiSessionId: expect.any(String), host: '10.42.0.231', port: 3389, certFingerprint: FP, expiresAt: expect.any(Number),
       desktop: { id: 'd1', name: 'Office' }, app: { id: 'a1', name: 'Calc' }, remoteApp: { program: `||${CALC.alias}`, args: null, dir: null }, idleMinutes: 60,
+      redirections: { clipboardToDesktop: true, clipboardFromDesktop: true, filesToDesktop: true, filesFromDesktop: true, printing: true },
+      watermark: null,
     })
     expect(JSON.stringify(first)).not.toMatch(/alice|corp/i)
     const { serverAccountId, ...row } = await session(first.vdiSessionId)

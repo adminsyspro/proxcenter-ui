@@ -10,12 +10,18 @@ import { desktopView, patchFitsPool, poolCreateSchema, poolPatchSchema, rdpRuleC
 import { APPS_LIMITS, isApps } from './appsPool'
 
 const GIB = 1024 ** 3
-const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0), prepStep: null, rdpCertFingerprint: null, windowsAccount: null, maintenanceAt: null, updateId: null, serverSeenAt: null, serverInfo: null, ruleError: null, updatedAt: new Date(0) }
+const row = { id: 'd1', poolId: 'p1', vmid: 121, node: 'pve1', name: 'vdi-1', state: 'ready', assignedVdiUserId: null, lastSessionEndAt: null, error: null, createdAt: new Date(0), prepStep: null, rdpCertFingerprint: null, windowsAccount: null, maintenanceAt: null, updateId: null, serverSeenAt: null, serverInfo: null, ruleError: null, rdpSourcesError: null, updatedAt: new Date(0) }
 
 describe('desktopView', () => {
   it('says that the rules of the pool cannot be applied to it', () => {
     expect(desktopView(row, null).ruleError).toBeNull()
     expect(desktopView({ ...row, ruleError: 'agent_silent' }, null).ruleError).toBe('agent_silent')
+  })
+
+  it('says that who may reach it could not be written, and from where somebody is connected', () => {
+    expect(desktopView(row, null).sourcesError).toBeNull()
+    expect(desktopView({ ...row, rdpSourcesError: 'not_written' }, null).sourcesError).toEqual({ code: 'not_written', address: null })
+    expect(desktopView({ ...row, rdpSourcesError: 'elsewhere 10.0.0.7' }, null).sourcesError).toEqual({ code: 'elsewhere', address: '10.0.0.7' })
   })
 
   it('reports the power and the figures of the guest', () => {
@@ -145,6 +151,20 @@ describe('pool schemas of applications servers', () => {
   ])('refuses the rule %j, for a new pool as in a change', over => {
     expect(poolPatchSchema.safeParse(over).success).toBe(false)
     expect(poolCreateSchema.safeParse({ ...('appsSignOutMinutes' in over ? apps : desktops), ...over }).success).toBe(false)
+  })
+
+  it('gives a new pool what goes in and nothing that goes out, and no files where the clipboard does not go', () => {
+    const fresh = { clipboardToDesktop: true, clipboardFromDesktop: false, filesToDesktop: true, filesFromDesktop: false, printing: false }
+    for (const pool of [desktops, apps]) {
+      expect(poolCreateSchema.parse(pool)).toMatchObject(fresh)
+      expect(poolCreateSchema.safeParse({ ...pool, filesFromDesktop: true }).success).toBe(false)
+      expect(poolCreateSchema.safeParse({ ...pool, clipboardToDesktop: false }).success).toBe(false)
+      expect(poolCreateSchema.safeParse({ ...pool, clipboardToDesktop: false, filesToDesktop: false }).success).toBe(true)
+    }
+    expect(poolPatchSchema.parse({ printing: true })).toEqual({ printing: true })
+    expect(poolPatchSchema.safeParse({ printing: 'yes' }).success).toBe(false)
+    expect(poolPatchSchema.parse({ watermark: ['date', 'user', 'user'] })).toEqual({ watermark: ['user', 'date'] })
+    for (const type of ['apps', 'persistent']) expect(patchFitsPool({ type }, fresh)).toBe(true)
   })
 
   it('never takes a type in a change', () => {

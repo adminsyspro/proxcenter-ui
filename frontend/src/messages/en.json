@@ -18341,7 +18341,8 @@
       "tabs": {
         "label": "Settings of the pool",
         "general": "General",
-        "sessions": "Sessions"
+        "sessions": "Sessions",
+        "security": "Security"
       },
       "summary": {
         "desktops": "{max, plural, one {# desktop} other {# desktops}}, {spare} spare",
@@ -18350,7 +18351,13 @@
         "never": "Never signed out",
         "now": "Signed out immediately",
         "minutes": "Signed out after {count, plural, one {# minute} other {# minutes}}",
-        "hours": "Signed out after {count, plural, one {# hour} other {# hours}}"
+        "hours": "Signed out after {count, plural, one {# hour} other {# hours}}",
+        "clipboard": {
+          "none": "Copy and paste blocked",
+          "in": "Copy and paste in only",
+          "out": "Copy and paste out only",
+          "both": "Copy and paste both ways"
+        }
       },
       "rules": {
         "idle": "Disconnect after inactivity",
@@ -18367,6 +18374,28 @@
         "now": "Immediately",
         "minutes": "After {count, plural, one {# minute} other {# minutes}}",
         "hours": "After {count, plural, one {# hour} other {# hours}}"
+      },
+      "security": {
+        "allow": "Allow",
+        "clipboard": "Copy and paste",
+        "files": "Files",
+        "printing": "Allow printing",
+        "persistent": {
+          "in": "Computer to desktop",
+          "out": "Desktop to computer"
+        },
+        "apps": {
+          "in": "Computer to application",
+          "out": "Application to computer"
+        },
+        "watermark": "Show a watermark",
+        "watermarkParts": {
+          "user": "User name",
+          "address": "IP address",
+          "date": "Connection date",
+          "machine": "Machine name"
+        },
+        "next": "Applies the next time a session is opened"
       }
     },
     "protocols": {
@@ -18418,6 +18447,10 @@
         "agent_silent": "The desktop does not answer: the session rules of its pool are not applied to it",
         "not_signed_out": "The session of its user could not be signed out",
         "not_shut_down": "The desktop does not shut down"
+      },
+      "sourcesErrors": {
+        "elsewhere": "The desktop can still be reached from anywhere: a connection is open from {address}, which is not a portal address",
+        "not_written": "The desktop may still be reached from anywhere: its firewall could not be set"
       }
     },
     "servers": {
@@ -18796,7 +18829,8 @@
       "update_too_few_open": "Too few servers of the pool are open to replace another one",
       "licence_over": "The VDI license has been exceeded for too long: creating or growing a pool is blocked",
       "licence_ended": "The VDI license has ended: creating or growing a pool is blocked",
-      "node_memory_full": "Not enough memory left on the node: some desktops that must stay on are off"
+      "node_memory_full": "Not enough memory left on the node: some desktops that must stay on are off",
+      "files_need_clipboard": "Files travel through the clipboard: allow it the same way."
     },
     "portals": {
       "title": "Portals",
@@ -18863,7 +18897,11 @@
       "pairedDelay": "The broker takes the new portal into account within 30 seconds: until then, the portal calls are refused (unknown_portal).",
       "pairedNoPort": "The broker port is not set on this server (VDI_BROKER_PORT): the address assumes 8643.",
       "pairedRealms": "Each realm of the portal configuration takes the id of a ProxCenter realm, shown in the Realms tab.",
-      "done": "Done"
+      "done": "Done",
+      "rdpSources": "Portal addresses seen by the desktops",
+      "rdpSourcesHelp": "Only these addresses will reach the desktops over Remote Desktop. Empty: any.",
+      "rdpSourcesIdle": "No effect as long as {names} has no address here.",
+      "rdpSourcesOpens": "Empty: every desktop can be reached from anywhere again."
     },
     "realms": {
       "title": "Realms",

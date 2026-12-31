@@ -59,6 +59,16 @@ function isAnySource(cidr: string): boolean {
 /** At least one: the verifier refuses a portal without sources. */
 const cidrs = z.array(z.string().trim().refine(isValidCidr, "invalid CIDR").refine(c => !isAnySource(c), "a /0 network lets any address in")).min(1).max(64)
 
+/** Where the desktops see it come from, as networks; none: any address may reach them (rdpSources.ts). */
+const rdpSources = z.array(z.string().trim().refine(isValidCidr, "invalid CIDR").refine(c => !isAnySource(c), "a /0 network lets any address in")).max(64).transform((list, ctx) => {
+  const networks = list.map(c => normalizeNetwork(c.includes("/") ? c : `${c}/${c.includes(":") ? 128 : 32}`))
+  if (!networks.every(n => n !== null)) {
+    ctx.addIssue({ code: "custom", message: "invalid CIDR" })
+    return z.NEVER
+  }
+  return [...new Set(networks)]
+})
+
 /** Realms a portal serves, of any tenant. */
 const realmIds = z.array(z.string().min(1).max(64)).max(1000).transform(ids => [...new Set(ids)])
 
@@ -66,6 +76,7 @@ export const portalCreateSchema = z.object({
   name: z.string().trim().min(1).max(64),
   publicKey: z.string().min(1).max(4096),
   allowedCidrs: cidrs,
+  rdpSources: rdpSources.default([]),
   realmIds: realmIds.default([]),
   enabled: z.boolean().default(true),
 }).strict()
@@ -93,6 +104,7 @@ const supportUrl = z.string().trim().max(SUPPORT_URL_MAX).nullable().transform((
 export const portalPatchSchema = z.object({
   name: z.string().trim().min(1).max(64),
   allowedCidrs: cidrs,
+  rdpSources,
   realmIds,
   enabled: z.boolean(),
   loginMessage: optionalText(LOGIN_MESSAGE_MAX),
@@ -144,9 +156,9 @@ export const withPortals = { _count: { select: { users: true } }, portals: { sel
 
 type Named = { id: string; name: string }
 
-export function portalView(p: { id: string; name: string; publicKey: string; allowedCidrs: string[]; enabled: boolean; lastSeenAt: Date | null; lastVersion: string | null; loginMessage: string | null; supportText: string | null; supportUrl: string | null; createdAt: Date; realms: { realm: Named }[] }) {
-  const { id, name, publicKey, allowedCidrs, enabled, lastSeenAt, lastVersion, loginMessage, supportText, supportUrl, createdAt } = p
-  return { id, name, publicKey, allowedCidrs, enabled, lastSeenAt, lastVersion, loginMessage, supportText, supportUrl, createdAt, realms: p.realms.map(l => l.realm) }
+export function portalView(p: { id: string; name: string; publicKey: string; allowedCidrs: string[]; rdpSources: string[]; enabled: boolean; lastSeenAt: Date | null; lastVersion: string | null; loginMessage: string | null; supportText: string | null; supportUrl: string | null; createdAt: Date; realms: { realm: Named }[] }) {
+  const { id, name, publicKey, allowedCidrs, rdpSources, enabled, lastSeenAt, lastVersion, loginMessage, supportText, supportUrl, createdAt } = p
+  return { id, name, publicKey, allowedCidrs, rdpSources, enabled, lastSeenAt, lastVersion, loginMessage, supportText, supportUrl, createdAt, realms: p.realms.map(l => l.realm) }
 }
 
 /** The portals are the provider's: a tenant learns how many serve its realm, never which. */

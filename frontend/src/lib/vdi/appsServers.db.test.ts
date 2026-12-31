@@ -44,7 +44,7 @@ function lab(over: Partial<Deps> = {}) {
     guestOnPve: vi.fn(async (_p, vmid: number) => { const g = guests.get(vmid); return g ? { node: g.node, name: g.name ?? '' } : null }),
     // The inventory is late: it still shows the server off.
     startDesktop: vi.fn(async () => {}),
-    askShutdown: vi.fn(async () => {}), shutdownDesktop: vi.fn(async () => {}), stopDesktop: vi.fn(async () => {}), desktopStopped: no, signOutDesktop: no, lookAtDesktop: no, nodeMemory: no,
+    askShutdown: vi.fn(async () => {}), shutdownDesktop: vi.fn(async () => {}), stopDesktop: vi.fn(async () => {}), desktopStopped: no, limitRdp: vi.fn(async () => { throw new Error('not in these tests') }), signOutDesktop: no, lookAtDesktop: no, nodeMemory: no,
     guestState: no, configureGuest: no, guestIdentity: no, windowsState: no, readDomain: no, joinDomain: no, renewMachinePassword: no, desktopAddress: no,
     prepareAppsServer: vi.fn(async () => ({ ok: true as const, state: 'ready' as const })),
     readServer: vi.fn(async () => seen()),

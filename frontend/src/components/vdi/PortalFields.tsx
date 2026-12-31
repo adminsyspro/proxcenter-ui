@@ -88,6 +88,33 @@ interface SourcesFieldProps {
   note?: { kind: 'error' | 'warning'; text: string } | null
 }
 
+interface RdpSourcesFieldProps {
+  value: string
+  onChange: (value: string) => void
+  problem: string | null
+  /** The other enabled portals that have none: as long as there is one, nothing is limited. */
+  without: string[]
+  /** Another enabled portal has some: none here opens every desktop again. */
+  opens: boolean
+}
+
+/** The addresses the desktops see a portal come from, one per line. None: any address may reach them. */
+export function RdpSourcesField({ value, onChange, problem, without, opens }: RdpSourcesFieldProps) {
+  const t = useTranslations('vdi')
+  const empty = value.trim() === ''
+  const warning = empty ? (opens ? t('portals.rdpSourcesOpens') : null) : without.length > 0 ? t('portals.rdpSourcesIdle', { names: without.join(', ') }) : null
+  return (
+    <TextField
+      size='small' label={t('portals.rdpSources')} value={value} onChange={e => onChange(e.target.value)} multiline minRows={1} maxRows={5} fullWidth
+      error={!!problem} helperText={problem ?? warning ?? t('portals.rdpSourcesHelp')}
+      slotProps={{
+        htmlInput: { spellCheck: false },
+        formHelperText: { sx: [{ overflowWrap: 'anywhere' }, !problem && warning !== null && signalSx('warning')] },
+      }}
+    />
+  )
+}
+
 /** The addresses a portal may call from, one per line. */
 export function SourcesField({ value, onChange, problem, error = false, note = null }: SourcesFieldProps) {
   const t = useTranslations('vdi')

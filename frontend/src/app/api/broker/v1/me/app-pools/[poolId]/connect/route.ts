@@ -18,7 +18,8 @@
 // desktop_starting).
 //
 // Neither the name of the server nor the path of a program is in an answer, nor in the
-// audit row of a failure: the ticket has the name of the pool, and the alias.
+// audit row of a failure: the ticket has the name of the pool, and the alias. Only the
+// watermark names the server, when the pool asks for it.
 import type { VdiDesktop, VdiServerAccount } from '@prisma/client'
 
 import { getConnectionById } from '@/lib/connections/getConnection'
@@ -35,6 +36,7 @@ import { ROUTE_DEADLINE_MS } from '@/lib/vdi/desktopAddress'
 import { inAgentTurn, ownVm } from '@/lib/vdi/desktopVm'
 import { REFUSED_STATUS } from '@/lib/vdi/domainAccount'
 import { traceVdiFailure } from '@/lib/vdi/log'
+import { redirectionsOf, toEnforce, watermarkOf } from '@/lib/vdi/poolRules'
 import { endVdiSession, startServerSession, type VdiSessionActor } from '@/lib/vdi/sessions'
 import { personSessions } from '@/lib/vdi/sessionState'
 
@@ -56,12 +58,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   if (theirs.length === 0) return brokerError('not_found', 404)
   const body = await readBody(req, AppConnectRequest)
   if (!body) return brokerError('invalid_input', 400)
-  const { appId, takeover, replaces, passwordFor } = body
+  const { appId, takeover, replaces, passwordFor, enforces } = body
   const wanted = appId === undefined ? null : theirs.find(a => a.id === appId)
   if (wanted === undefined) return brokerError('not_found', 404)
   const app: OpenableApp | null = wanted
   const { pool } = theirs[0]
   if (pool.desktopNetworks.length === 0) return brokerError('pool_networks_missing', 409)
+  // An older portal would open it as if the pool had no such rule.
+  if (toEnforce(pool).some(rule => !enforces.includes(rule))) return brokerError('portal_outdated', 409)
 
   // Nothing is reserved for somebody who cannot sign in, or has not typed a password.
   if (pool.domainId === null) throw new Error(`the pool of applications ${pool.id} has no domain`)
@@ -121,6 +125,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
     remoteApp: { program: now.app ? `||${now.app.alias}` : null, args: null, dir: null },
     app: now.app && { id: now.app.id, name: now.app.name },
     idleMinutes: pool.idleMinutes,
+    redirections: redirectionsOf(pool),
+    watermark: watermarkOf(pool, vdiUser, server.name),
   }, actor, async () => {
     for (const s of started.others) await endVdiSession(s.id, 'replaced', actor)
   })

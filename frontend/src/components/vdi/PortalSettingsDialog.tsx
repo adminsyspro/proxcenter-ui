@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material'
 
-import { RealmChecks, SourcesField, sourcesProblem, splitSources, storedSourcesNote, type CheckChoice } from './PortalFields'
+import { RdpSourcesField, RealmChecks, SourcesField, sourcesProblem, splitSources, storedSourcesNote, type CheckChoice } from './PortalFields'
 import { vdiErrorText, type VdiPortalRow } from './types'
 
 /** What changed, nothing else: a portal stored without sources can still have its message edited. */
@@ -15,11 +15,16 @@ export interface PortalSettingsBody {
   supportText?: string
   supportUrl?: string
   allowedCidrs?: string[]
+  rdpSources?: string[]
   realmIds?: string[]
 }
 
 interface Props {
   portal: VdiPortalRow | null
+  /** The other enabled portals whose desktops let in any address, by name. */
+  withoutRdpSources?: string[]
+  /** Another enabled portal has such addresses. */
+  rdpSourcesOpens?: boolean
   /** Realms of every tenant. */
   realms: CheckChoice[]
   /** Why there are no realms to choose from, null once they are read. */
@@ -38,11 +43,12 @@ const TEXT_MAX = 200
  * The settings of a portal: the sources it may call from, the realms it serves,
  * and what its sign-in page shows (an admin message and a support contact).
  */
-export default function PortalSettingsDialog({ portal, realms, realmsMissing, realmLabels, onClose, onSubmit }: Props) {
+export default function PortalSettingsDialog({ portal, withoutRdpSources = [], rdpSourcesOpens = false, realms, realmsMissing, realmLabels, onClose, onSubmit }: Props) {
   const t = useTranslations('vdi')
   // The portal as it was when the dialog opened: what the admin changed is told against it.
   const [opened, setOpened] = useState<VdiPortalRow | null>(null)
   const [cidrs, setCidrs] = useState('')
+  const [rdpCidrs, setRdpCidrs] = useState('')
   const [realmIds, setRealmIds] = useState<string[]>([])
   const [confirming, setConfirming] = useState(false)
   /** Names in the confirmation. They outlive it: it still shows them while it closes. */
@@ -64,6 +70,7 @@ export default function PortalSettingsDialog({ portal, realms, realmsMissing, re
     if (!portal) return
     setOpened(portal)
     setCidrs(portal.allowedCidrs.join('\n'))
+    setRdpCidrs((portal.rdpSources ?? []).join('\n'))
     setRealmIds(portal.realms.map(r => r.id))
     setMessage(portal.loginMessage ?? '')
     setText(portal.supportText ?? '')
@@ -81,13 +88,16 @@ export default function PortalSettingsDialog({ portal, realms, realmsMissing, re
   const sources = splitSources(cidrs)
   const sourcesChanged = sources.join() !== stored.join()
   const problem = sourcesChanged ? sourcesProblem(t, sources) : null
+  const rdpSources = splitSources(rdpCidrs)
+  const rdpSourcesChanged = rdpSources.join() !== (opened?.rdpSources ?? []).join()
+  const rdpProblem = rdpSourcesChanged ? sourcesProblem(t, rdpSources) : null
   const emptied = sourcesChanged && sources.length === 0
   // What this admin did, against what the dialog showed when it opened.
   const ticked = realmIds.filter(id => !attached.some(r => r.id === id))
   const unticked = attached.filter(r => !realmIds.includes(r.id)).map(r => r.id)
   // An attached realm stays on screen even when the list of realms could not be read.
   const choices = [...realms, ...attached.filter(r => !realms.some(x => x.id === r.id)).map(r => ({ id: r.id, label: realmLabels.get(r.id) ?? r.name }))]
-  const invalid = urlBad || !!problem || emptied
+  const invalid = urlBad || !!problem || !!rdpProblem || emptied
 
   const submit = async (confirmed: boolean) => {
     if (!portal || !opened || invalid || busy.current || (confirmed && !confirming)) return
@@ -96,6 +106,7 @@ export default function PortalSettingsDialog({ portal, realms, realmsMissing, re
     if (text.trim() !== (opened.supportText ?? '')) body.supportText = text.trim()
     if (url.trim() !== (opened.supportUrl ?? '')) body.supportUrl = url.trim()
     if (sourcesChanged) body.allowedCidrs = sources
+    if (rdpSourcesChanged) body.rdpSources = rdpSources
     // The API replaces the whole list: apply this admin's changes to the portal
     // as last read, so that those of another admin stay. One made since that
     // read (15 s at most, the refresh of the list) is still overwritten.
@@ -128,6 +139,7 @@ export default function PortalSettingsDialog({ portal, realms, realmsMissing, re
         <Stack spacing={2.5}>
           {error && <Alert severity='error'>{vdiErrorText(t, error)}</Alert>}
           <SourcesField value={cidrs} onChange={setCidrs} problem={problem} error={emptied} note={sourcesChanged ? null : storedSourcesNote(t, stored)} />
+          <RdpSourcesField value={rdpCidrs} onChange={setRdpCidrs} problem={rdpProblem} without={withoutRdpSources} opens={rdpSourcesOpens && !!opened?.enabled} />
           <RealmChecks choices={choices} missing={realmsMissing} value={realmIds} onChange={setRealmIds} />
           <TextField
             size='small' label={t('portals.loginMessage')} helperText={t('portals.loginMessageHelp')} value={message}

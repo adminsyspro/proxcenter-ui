@@ -1,7 +1,7 @@
 /** roadmap#285: what the rules of a pool ask for, and when (poolRules.ts). */
 import { describe, expect, it } from 'vitest'
 
-import { AT_ONCE_MS, CLOSING_LIMIT_MS, isClosing, readServerRules, ruleStep, windowsDelays, writtenSettings } from './poolRules'
+import { AT_ONCE_MS, CLOSING_LIMIT_MS, filesHaveClipboard, isClosing, NEW_POOL_REDIRECTIONS, readServerRules, restricts, toEnforce, watermarkOf, ruleStep, windowsDelays, writtenSettings } from './poolRules'
 
 const MIN = 60_000
 const LEFT = new Date(1_800_000_000_000)
@@ -46,5 +46,31 @@ describe('the delay given to a server of applications', () => {
       expect(readServerRules(kept)).toEqual({ appsSignOutMinutes })
     }
     for (const odd of [null, '', '120/1', 'mallory']) expect(readServerRules(odd)).toBeNull()
+  })
+})
+
+describe('what goes in and out of a session', () => {
+  const all = { clipboardToDesktop: true, clipboardFromDesktop: true, filesToDesktop: true, filesFromDesktop: true, printing: true }
+
+  it('is for the portal to hold as soon as one thing is blocked', () => {
+    expect([restricts(all), restricts({ ...all, printing: false }), restricts(NEW_POOL_REDIRECTIONS)]).toEqual([false, true, true])
+  })
+
+  it('names each kind of rule the portal has to apply', () => {
+    expect(toEnforce({ ...all, watermark: [] })).toEqual([])
+    expect(toEnforce({ ...all, printing: false, watermark: ['date'] })).toEqual(['redirections', 'watermark'])
+  })
+
+  it('writes over a session what the pool asks for, and somebody without a name by what is known', () => {
+    const alice = { displayName: 'Alice Martin', email: 'alice@corp.test', subject: 's1' }
+    expect(watermarkOf({ watermark: [] }, alice, 'srv-1')).toBeNull()
+    expect(watermarkOf({ watermark: ['user', 'address'] }, alice, 'srv-1')).toEqual({ user: 'Alice Martin', machine: null, address: true, date: false })
+    const user = (over: object) => watermarkOf({ watermark: ['user'] }, { ...alice, ...over }, 'srv-1')?.user
+    expect(user({ displayName: '\u200b\u202e \u0007' })).toBe('alice@corp.test')
+    expect([user({ displayName: null }), user({ displayName: '', email: '' }), user({ displayName: 'x'.repeat(300) })?.length]).toEqual(['alice@corp.test', 's1', 256])
+  })
+
+  it('has no files where the clipboard does not go', () => {
+    expect([all, NEW_POOL_REDIRECTIONS, { ...all, clipboardToDesktop: false }, { ...all, clipboardFromDesktop: false }].map(filesHaveClipboard)).toEqual([true, true, false, false])
   })
 })

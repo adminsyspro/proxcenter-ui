@@ -57,6 +57,7 @@ import type { LinuxState } from "./linuxGuest"
 import { isRetryablePveError, runCapped } from "./pveQueue"
 import { bootStep, freeOrBoot, isPrepError, offersRdp, prepBlock, readPrepSteps, schedulePrepSteps, WINDOWS_NAME, type KnownSystem, type PrepMemory } from "./rdpSteps"
 import { cachedNode, holdLease, isOurs, LeaseLost, message, safeAudit, schedule, takePlace, turnOf, type Guests, type Job, type Pass, type PoolRow } from "./reconcilerPass"
+import { scheduleSources, sweepSources, wantedSources, type SourcesAnswer } from "./rdpSources"
 import { scheduleSessionRules, sweepRules, type RuleMemory, type SignOutAnswer } from "./sessionRules"
 import { endSessionRow } from "./sessionState"
 import { WAITS_FOR_DIRECTORY } from "./stuck"
@@ -100,6 +101,8 @@ export interface ReconcilerMemory {
   /** The servers that an update of their pool is to replace. */
   updates: Map<string, UpdateMemory>
   domains: Map<string, DomainMemory>
+  /** When each desktop was last asked to let in the portals only, and which (rdpSources.ts). */
+  sources: Map<string, { asked: string; at: number }>
   /** The desktops the rules of their pool were applied to (sessionRules.ts). */
   rules: Map<string, RuleMemory>
   /** The desktops being deleted whose VM is gone, and whose computer is still to remove. */
@@ -109,7 +112,7 @@ export interface ReconcilerMemory {
 }
 
 export function newReconcilerMemory(): ReconcilerMemory {
-  return { missing: new Map(), backoff: new Map(), prep: new Map(), servers: new Map(), builds: new Map(), updates: new Map(), domains: new Map(), rules: new Map(), gone: new Map(), served: new Map() }
+  return { missing: new Map(), backoff: new Map(), prep: new Map(), servers: new Map(), builds: new Map(), updates: new Map(), domains: new Map(), rules: new Map(), sources: new Map(), gone: new Map(), served: new Map() }
 }
 
 const sharedMemory = newReconcilerMemory()
@@ -175,6 +178,8 @@ export interface VdiReconcilerDeps {
   publishApps: (pool: VdiPool, desktop: DesktopVm, apps: PublishedApp[], revision: number) => ReturnType<typeof publishApps>
   /** Lets domain accounts into an applications server, and puts out some that ProxCenter had let in. */
   changeServerMembers: (pool: VdiPool, desktop: DesktopVm, change: Parameters<typeof changeServerMembers>[1]) => ReturnType<typeof changeServerMembers>
+  /** Has a prepared desktop let in to Remote Desktop these networks only, or anybody when there is none. `sessions`: how many are open there. */
+  limitRdp: (pool: VdiPool, desktop: DesktopVm & Pick<VdiDesktop, "machineSid">, sources: string[], sessions: number) => Promise<SourcesAnswer>
   /** One look at the address of the desktop, inside the networks of the pool. */
   desktopAddress: (pool: VdiPool, desktop: DesktopVm) => Promise<AddressResult>
   /** What only the update of a pool to another version of its template asks for. */
@@ -542,6 +547,8 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
   const deleting = new Set(pools.flatMap(p => p.desktops.filter(d => d.state === "deleting").map(d => d.id)))
   for (const id of pass.memory.gone.keys()) if (!deleting.has(id)) pass.memory.gone.delete(id)
   sweepRules(pass, pools)
+  sweepSources(pass, pools)
+  const sources = await wantedSources().catch(e => console.error("[vdi-reconciler] the addresses of the portals cannot be read:", message(e)))
   const waiting: Leaving[] = []
   const justGone: Leaving[] = []
   for (const pool of pools) {
@@ -552,6 +559,7 @@ export async function runVdiPass(deps: VdiReconcilerDeps): Promise<VdiPassReport
     await schedulePrepSteps(pass, pool, guests)
     await scheduleServerStarts(pass, pool, guests)
     await scheduleSessionRules(pass, pool, guests).catch(e => console.error(`[vdi-reconciler] rules of pool ${pool.id} not applied: ${message(e)}`))
+    if (sources) await scheduleSources(pass, pool, guests, sources).catch(e => console.error(`[vdi-reconciler] who may reach the desktops of pool ${pool.id} not written: ${message(e)}`))
     if (!offersRdp(pool)) {
       // Nothing more is made in it: whatever kept it from growing does not matter any more.
       pass.poolError.set(pool.id, null)

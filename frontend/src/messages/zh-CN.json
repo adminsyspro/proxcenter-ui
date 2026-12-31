@@ -18341,7 +18341,8 @@
       "tabs": {
         "label": "池设置",
         "general": "常规",
-        "sessions": "会话"
+        "sessions": "会话",
+        "security": "安全"
       },
       "summary": {
         "desktops": "{max} 个桌面，{spare} 个备用",
@@ -18350,7 +18351,13 @@
         "never": "从不注销",
         "now": "立即注销",
         "minutes": "{count} 分钟后注销",
-        "hours": "{count} 小时后注销"
+        "hours": "{count} 小时后注销",
+        "clipboard": {
+          "none": "复制粘贴已禁止",
+          "in": "仅允许复制到桌面",
+          "out": "仅允许从桌面复制",
+          "both": "双向复制粘贴"
+        }
       },
       "rules": {
         "idle": "无操作后断开连接",
@@ -18367,6 +18374,28 @@
         "now": "立即",
         "minutes": "{count} 分钟后",
         "hours": "{count} 小时后"
+      },
+      "security": {
+        "allow": "允许",
+        "clipboard": "复制和粘贴",
+        "files": "文件",
+        "printing": "允许打印",
+        "persistent": {
+          "in": "计算机到桌面",
+          "out": "桌面到计算机"
+        },
+        "apps": {
+          "in": "计算机到应用程序",
+          "out": "应用程序到计算机"
+        },
+        "watermark": "显示水印",
+        "watermarkParts": {
+          "user": "用户名",
+          "address": "IP 地址",
+          "date": "连接日期",
+          "machine": "计算机名称"
+        },
+        "next": "下次打开时生效"
       }
     },
     "protocols": {
@@ -18418,6 +18447,10 @@
         "agent_silent": "桌面没有响应：未对其应用所属池的会话规则",
         "not_signed_out": "无法注销用户的会话",
         "not_shut_down": "桌面未能关机"
+      },
+      "sourcesErrors": {
+        "elsewhere": "该桌面仍可从任何地方访问：有来自 {address} 的连接，它不是门户地址",
+        "not_written": "该桌面可能仍可从任何地方访问：无法设置其防火墙"
       }
     },
     "servers": {
@@ -18796,7 +18829,8 @@
       "update_too_few_open": "池中开放的服务器太少，无法替换其他服务器",
       "licence_over": "VDI 许可证超额时间过长：无法创建或扩大池",
       "licence_ended": "VDI 许可证已到期：无法创建或扩大池",
-      "node_memory_full": "节点内存不足：部分应保持开机的桌面处于关机状态"
+      "node_memory_full": "节点内存不足：部分应保持开机的桌面处于关机状态",
+      "files_need_clipboard": "文件通过剪贴板传输：请在同一方向允许复制和粘贴。"
     },
     "portals": {
       "title": "门户",
@@ -18863,7 +18897,11 @@
       "pairedDelay": "代理会在 30 秒内识别新门户:在此之前,门户的调用会被拒绝(unknown_portal)。",
       "pairedNoPort": "此服务器未设置代理端口(VDI_BROKER_PORT):地址假定为 8643。",
       "pairedRealms": "门户配置中的每个领域使用一个 ProxCenter 领域的 ID,见“领域”选项卡。",
-      "done": "完成"
+      "done": "完成",
+      "rdpSources": "桌面看到的门户地址",
+      "rdpSourcesHelp": "只有这些地址可以通过远程桌面连接到桌面。留空：不限制。",
+      "rdpSourcesIdle": "只要 {names} 在此没有地址，就不会生效。",
+      "rdpSourcesOpens": "留空：所有桌面将重新可从任何地方访问。"
     },
     "realms": {
       "title": "领域",

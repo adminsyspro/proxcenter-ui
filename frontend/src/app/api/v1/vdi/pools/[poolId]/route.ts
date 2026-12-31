@@ -18,6 +18,7 @@ import { DomainRefusal } from "@/lib/vdi/domains"
 import { loadManagedPool, requireVdiManage, vdiCode, type VdiUser } from "@/lib/vdi/guard"
 import { growthRefusal } from "@/lib/vdi/licence"
 import { holdDomain, holdPoolWithoutDesktop } from "@/lib/vdi/poolDomain"
+import { filesHaveClipboard } from "@/lib/vdi/poolRules"
 import { COUNTED, poolView } from "@/lib/vdi/poolView"
 
 export const runtime = "nodejs"
@@ -49,6 +50,7 @@ async function handlePatch(req: Request, ctx: Ctx) {
   // The same as the one read: not a change, whatever becomes of it meanwhile.
   if (patch.domainId === pool!.domainId) delete patch.domainId
   if ((patch.minSize ?? pool!.minSize) > (patch.maxSize ?? pool!.maxSize)) return vdiCode("min_above_max", 400)
+  if (!filesHaveClipboard({ ...pool!, ...patch })) return vdiCode("files_need_clipboard", 400)
   if (pool!.deletingAt) return vdiCode("pool_deleting", 409)
   // More desktops, whichever size asks for them.
   const grows = (["minSize", "maxSize", "spareCount"] as const).some(size => (patch[size] ?? 0) > pool![size])
@@ -73,7 +75,7 @@ async function handlePatch(req: Request, ctx: Ctx) {
   // that no check looked at, a rename or a pause, conflicts with nothing but a
   // deletion.
   const sent = (...keys: Array<keyof typeof patch>) => keys.some(k => patch[k] !== undefined)
-  const { desktopNetworks, namePattern, minSize, maxSize, domainId } = pool!
+  const { desktopNetworks, namePattern, minSize, maxSize, domainId, clipboardToDesktop, clipboardFromDesktop, filesToDesktop, filesFromDesktop } = pool!
   const asRead = {
     id: pool!.id,
     tenantId: user.tenantId,
@@ -81,6 +83,7 @@ async function handlePatch(req: Request, ctx: Ctx) {
     ...(sent("domainId") && { domainId }),
     ...(sent("desktopNetworks", "namePattern", "maxSize", "domainId") && { desktopNetworks: { equals: desktopNetworks }, namePattern, maxSize }),
     ...(sent("minSize", "maxSize") && { minSize, maxSize }),
+    ...(sent("clipboardToDesktop", "clipboardFromDesktop", "filesToDesktop", "filesFromDesktop") && { clipboardToDesktop, clipboardFromDesktop, filesToDesktop, filesFromDesktop }),
   }
   let written: number
   try {

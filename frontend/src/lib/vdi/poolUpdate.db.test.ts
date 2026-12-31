@@ -48,7 +48,7 @@ function newDeps(): Deps {
     destroyDesktop: vi.fn(async (_p, d) => { guests.delete(d.vmid) }),
     guestOnPve: vi.fn(async (_p, vmid: number) => { const g = guests.get(vmid); return g ? { node: g.node, name: g.name ?? '' } : null }),
     startDesktop: vi.fn(async () => {}), shutdownDesktop: vi.fn(async () => {}), askShutdown: vi.fn(async () => {}), stopDesktop: vi.fn(async () => {}), desktopStopped: vi.fn(async () => true),
-    signOutDesktop: vi.fn(async () => { throw new Error('not in these tests') }), lookAtDesktop: vi.fn(async () => { throw new Error('not in these tests') }), nodeMemory: vi.fn(async () => new Map()),
+    limitRdp: vi.fn(async () => { throw new Error('not in these tests') }), signOutDesktop: vi.fn(async () => { throw new Error('not in these tests') }), lookAtDesktop: vi.fn(async () => { throw new Error('not in these tests') }), nodeMemory: vi.fn(async () => new Map()),
     // The preparation of a new desktop is in reconciler.db.test.ts: `made` ends it here.
     guestState: vi.fn(async () => ({ status: 'pending' as const, detail: 'agent_silent' })),
     configureGuest: no, guestIdentity: vi.fn(async () => ({ status: 'pending' as const, detail: 'x' })), windowsState: vi.fn(async () => ({ status: 'pending' as const, detail: 'x' })),

@@ -403,6 +403,8 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
     expect(body.data).toEqual({
       protocol: 'rdp', vdiSessionId: session.id, host: '10.42.0.230', port: 3389, remoteApp: null, certFingerprint: FP,
       expiresAt: expect.any(Number), desktop: { id: 'd1', name: 'vdi-sales-1' }, app: null, idleMinutes: null,
+      redirections: { clipboardToDesktop: true, clipboardFromDesktop: true, filesToDesktop: true, filesFromDesktop: true, printing: true },
+      watermark: null,
     })
     expect(session).toMatchObject({ vdiUserId: 'alice', portalId: 'portal-a', protocol: 'rdp', clientIp: '203.0.113.7', endedAt: null })
     expect(m.pveFetch).toHaveBeenCalledWith(expect.anything(), '/nodes/pve1/qemu/28601/status/start', expect.objectContaining({ method: 'POST' }))
@@ -732,7 +734,7 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
       expect(res.status).toBe(200)
       const body = await res.json()
       expectContract('ConnectResponse', body)
-      expect(Object.keys(body.data).sort()).toEqual(['app', 'certFingerprint', 'desktop', 'expiresAt', 'host', 'idleMinutes', 'port', 'protocol', 'remoteApp', 'vdiSessionId'])
+      expect(Object.keys(body.data).sort()).toEqual(['app', 'certFingerprint', 'desktop', 'expiresAt', 'host', 'idleMinutes', 'port', 'protocol', 'redirections', 'remoteApp', 'vdiSessionId', 'watermark'])
       expect(await prismaTest.vdiSession.findUnique({ where: { id: bobs.id } })).toMatchObject({ closeReason: 'replaced', endedAt: expect.any(Date) })
       expect((await openSessions()).map(s => s.id)).toEqual([body.data.vdiSessionId])
     })
@@ -744,7 +746,7 @@ describe('POST /broker/v1/me/pools/{poolId}/connect', () => {
       expect(res.status).toBe(200)
       const body = await res.json()
       expectContract('ConnectResponse', body)
-      expect(Object.keys(body.data).sort()).toEqual(['app', 'certFingerprint', 'desktop', 'expiresAt', 'host', 'idleMinutes', 'port', 'protocol', 'remoteApp', 'vdiSessionId'])
+      expect(Object.keys(body.data).sort()).toEqual(['app', 'certFingerprint', 'desktop', 'expiresAt', 'host', 'idleMinutes', 'port', 'protocol', 'redirections', 'remoteApp', 'vdiSessionId', 'watermark'])
       expect((await prismaTest.vdiSession.findUnique({ where: { id: bobs.id } }))?.endedAt).toBeNull()
     })
 

@@ -192,6 +192,8 @@ describe('messages of published applications', () => {
   const ticket = {
     protocol: 'rdp', vdiSessionId: 's1', host: '10.0.0.5', port: 3389, certFingerprint: `sha256:${'ab:'.repeat(31)}ab`, expiresAt: 1,
     desktop: { id: 'd1', name: 'Office' }, app: null, remoteApp: null, idleMinutes: null,
+    redirections: { clipboardToDesktop: true, clipboardFromDesktop: true, filesToDesktop: true, filesFromDesktop: true, printing: true },
+    watermark: null,
   }
 
   it('lists a program by its file name, never by its path', () => {
@@ -204,7 +206,7 @@ describe('messages of published applications', () => {
 
   it('opens an application, or resumes without one, and takes over unless told not to', () => {
     const parse = (body: object) => schemas.AppConnectRequest.safeParse(body)
-    expect(parse({}).data).toEqual({ takeover: true, passwordFor: null })
+    expect(parse({}).data).toEqual({ takeover: true, passwordFor: null, enforces: [] })
     expect(parse({ appId: 'a1', takeover: false, replaces: 's1', passwordFor: 'corp.example.com' }).success).toBe(true)
     for (const body of [{ appId: null }, { appId: '../x' }, { protocol: 'rdp' }, { start: true }]) expect(parse(body).success, JSON.stringify(body)).toBe(false)
   })

@@ -131,7 +131,7 @@ describe('the scripts', () => {
 
   it('fit on a Windows command line', () => {
     const commands = Object.entries(scripts).filter(([k]) => k.endsWith('_COMMAND')).map(([, c]) => c as string[])
-    expect(commands).toHaveLength(22)
+    expect(commands).toHaveLength(23)
     // Windows stops at 32,767.
     for (const c of commands) expect(c.join(' ').length).toBeLessThan(30_000)
   })

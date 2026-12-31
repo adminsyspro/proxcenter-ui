@@ -45,6 +45,7 @@ function lab(over: Partial<Deps> = {}) {
     askShutdown: vi.fn(async (_p, d) => { guests.get(d.vmid)!.status = 'stopped' }),
     stopDesktop: no,
     desktopStopped: vi.fn(async (_p, d) => guests.get(d.vmid)?.status === 'stopped'),
+    limitRdp: no,
     signOutDesktop: vi.fn(async (_p, d) => { inside.delete(d.vmid); return 'signed_out' as const }),
     lookAtDesktop: vi.fn(async (_p, d) => ({ signedIn: inside.has(d.vmid), connected: onScreen.has(d.vmid), upForMs: up.ms })),
     nodeMemory: vi.fn(async () => new Map([['pve1', 16 * GB]])),

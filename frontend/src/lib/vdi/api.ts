@@ -23,7 +23,8 @@ import { dnsName } from "./broker/schemas"
 import { parseDn } from "./directory"
 import type { VdiUser } from "./guard"
 import { checkPoolNetworks, networkContains, normalizeNetwork, tenantNetworks } from "./networks"
-import { NEW_POOL_RULES, POWER_POLICIES, RULE_LIMITS } from "./poolRules"
+import { filesHaveClipboard, NEW_POOL_REDIRECTIONS, NEW_POOL_RULES, POWER_POLICIES, RULE_LIMITS, WATERMARK } from "./poolRules"
+import { sourcesError } from "./rdpSources"
 import { WINDOWS_NAME } from "./rdpSteps"
 import type { ReconcilerGuest } from "./reconciler"
 import { templateOs } from "./templateOs"
@@ -83,6 +84,19 @@ const newAppsRules = {
   appsSignOutMinutes: appsRules.appsSignOutMinutes.default(apps.appsSignOutMinutes),
 }
 
+/** What may go in and out of a session, on both types (poolRules.ts). */
+const redirections = { clipboardToDesktop: z.boolean(), clipboardFromDesktop: z.boolean(), filesToDesktop: z.boolean(), filesFromDesktop: z.boolean(), printing: z.boolean() }
+const newRedirections = {
+  clipboardToDesktop: redirections.clipboardToDesktop.default(NEW_POOL_REDIRECTIONS.clipboardToDesktop),
+  clipboardFromDesktop: redirections.clipboardFromDesktop.default(NEW_POOL_REDIRECTIONS.clipboardFromDesktop),
+  filesToDesktop: redirections.filesToDesktop.default(NEW_POOL_REDIRECTIONS.filesToDesktop),
+  filesFromDesktop: redirections.filesFromDesktop.default(NEW_POOL_REDIRECTIONS.filesFromDesktop),
+  printing: redirections.printing.default(NEW_POOL_REDIRECTIONS.printing),
+}
+/** What is written over a session, always in the same order. */
+const watermark = z.array(z.enum(WATERMARK)).max(WATERMARK.length).transform(list => WATERMARK.filter(part => list.includes(part)))
+const FILES_NEED_CLIPBOARD = { message: "files travel through the clipboard", path: ["filesToDesktop"] }
+
 /** What only a pool of applications has. */
 const appsFields = {
   serverCount: z.number().int().min(1).max(APPS_LIMITS.servers),
@@ -97,7 +111,9 @@ const desktopPoolSchema = z.object({
   maxSize: sizes.maxSize,
   spareCount: sizes.spareCount,
   ...newDesktopRules,
-}).strict().refine(v => v.minSize <= v.maxSize, { message: "minSize must not exceed maxSize", path: ["minSize"] })
+  ...newRedirections,
+  watermark: watermark.default([]),
+}).strict().refine(v => v.minSize <= v.maxSize, { message: "minSize must not exceed maxSize", path: ["minSize"] }).refine(filesHaveClipboard, FILES_NEED_CLIPBOARD)
 
 /** It needs a domain too: checkRdpPool says so, by its own code. */
 const appsPoolSchema = z.object({
@@ -107,7 +123,9 @@ const appsPoolSchema = z.object({
   sessionsPerServer: appsFields.sessionsPerServer.default(APPS_LIMITS.defaultSessions),
   licenseServer: appsFields.licenseServer.default(null),
   ...newAppsRules,
-}).strict()
+  ...newRedirections,
+  watermark: watermark.default([]),
+}).strict().refine(filesHaveClipboard, FILES_NEED_CLIPBOARD)
 
 /** A body without a type is a pool of desktops. */
 export const poolCreateSchema = z.preprocess(
@@ -129,6 +147,8 @@ export const poolPatchSchema = z.object({
   ...sessionFields,
   ...desktopRules,
   ...appsRules,
+  ...redirections,
+  watermark,
   desktopNetworks,
   domainId,
   enabled: z.boolean(),
@@ -353,7 +373,7 @@ type DesktopRow = {
   id: string; poolId: string; vmid: number; node: string; name: string; state: string
   assignedVdiUserId: string | null; lastSessionEndAt: Date | null; error: string | null; createdAt: Date
   prepStep: string | null; rdpCertFingerprint: string | null; windowsAccount: string | null
-} & Pick<VdiDesktop, "maintenanceAt" | "updateId" | "ruleError" | "serverSeenAt" | "serverInfo" | "updatedAt">
+} & Pick<VdiDesktop, "maintenanceAt" | "updateId" | "ruleError" | "rdpSourcesError" | "serverSeenAt" | "serverInfo" | "updatedAt">
 
 /** `pool`: the one of the desktop, for what an administrator sees. In one with a domain the account is shown; an automatic one never is. */
 export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> | null, vdiUsers?: Map<string, { email: string; displayName: string | null; realmName?: string; realmKind?: "ldap" | "oidc" }>, pool?: Pick<VdiPool, "type" | "domainId">) {
@@ -382,6 +402,8 @@ export function desktopView(d: DesktopRow, guests: Map<number, ReconcilerGuest> 
     prepStep: d.prepStep,
     /** Why the rules of its pool are not applied to it; null when they are. */
     ruleError: d.ruleError,
+    /** Why it still lets in to Remote Desktop others than the portals; null when it does not, or when that is not asked for. */
+    sourcesError: sourcesError(d.rdpSourcesError),
     /** Prepared before its first user: only such a desktop can be opened over RDP, and not while it is in error. */
     rdpReady: d.state !== "error" && isPrepared(d),
     /** Server of applications: how it stood at its last look, when that was, and when its row last changed, for one never seen. Null for a desktop. */

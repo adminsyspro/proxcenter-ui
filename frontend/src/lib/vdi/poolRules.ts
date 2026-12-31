@@ -4,7 +4,7 @@
  * database: the screens use it too. sessionRules.ts applies it to the desktops,
  * appsServers.ts to the servers of applications, and the portal cuts an idle session.
  */
-import type { VdiDesktop, VdiPool } from "@prisma/client"
+import type { VdiDesktop, VdiPool, VdiUser } from "@prisma/client"
 
 /** `null` is never everywhere, and 0 is at once. In minutes. */
 export const RULE_LIMITS = { min: 15, max: 480, appsMax: 15 } as const
@@ -15,6 +15,41 @@ export const POWER_POLICIES = ["none", "always_on", "off_after_sign_out"] as con
 export type PowerPolicy = (typeof POWER_POLICIES)[number]
 
 export type AppsSignOut = Pick<VdiPool, "appsSignOutMinutes">
+
+/** What may go in and out of a session. The portal holds it to this, out of reach of the user. */
+export const REDIRECTIONS = ["clipboardToDesktop", "clipboardFromDesktop", "filesToDesktop", "filesFromDesktop", "printing"] as const
+export type Redirections = Pick<VdiPool, (typeof REDIRECTIONS)[number]>
+
+/** A new pool, of either type, as in Horizon: in, and nothing out. */
+export const NEW_POOL_REDIRECTIONS: Redirections = { clipboardToDesktop: true, clipboardFromDesktop: false, filesToDesktop: true, filesFromDesktop: false, printing: false }
+
+export const redirectionsOf = (pool: Redirections): Redirections => ({
+  clipboardToDesktop: pool.clipboardToDesktop, clipboardFromDesktop: pool.clipboardFromDesktop,
+  filesToDesktop: pool.filesToDesktop, filesFromDesktop: pool.filesFromDesktop, printing: pool.printing,
+})
+/** Files travel through the clipboard: only the way it is allowed. */
+export const filesHaveClipboard = (r: Redirections) => (r.clipboardToDesktop || !r.filesToDesktop) && (r.clipboardFromDesktop || !r.filesFromDesktop)
+/** Is anything forbidden, for the portal to hold? */
+export const restricts = (r: Redirections) => REDIRECTIONS.some(k => !r[k])
+
+/** What the portal can write over a session, for whoever takes a photograph of it. Nothing on a new pool. */
+export const WATERMARK = ["user", "address", "date", "machine"] as const
+export type WatermarkPart = (typeof WATERMARK)[number]
+
+/** The rules of a pool that a portal has to apply itself, by the names it gives them. */
+export const toEnforce = (pool: Redirections & Pick<VdiPool, "watermark">) => [
+  ...(restricts(pool) ? ["redirections" as const] : []),
+  ...(pool.watermark.length > 0 ? ["watermark" as const] : []),
+]
+
+/** What a portal is told to write over a session: what we know of it as a text, the rest is the portal's to say. Null: nothing. */
+export function watermarkOf(pool: Pick<VdiPool, "watermark">, user: Pick<VdiUser, "displayName" | "email" | "subject">, machine: string) {
+  const has = (part: WatermarkPart) => pool.watermark.includes(part)
+  if (pool.watermark.length === 0) return null
+  // A name of characters nobody sees would leave the session without one.
+  const shown = [user.displayName, user.email, user.subject].map(name => (name ?? "").replace(/\p{C}/gu, "").trim()).find(Boolean) ?? user.subject
+  return { user: has("user") ? shown.slice(0, 256) : null, machine: has("machine") ? machine : null, address: has("address"), date: has("date") }
+}
 
 /** A new pool. Applications: what every server had before this could be set. */
 export const NEW_POOL_RULES = {

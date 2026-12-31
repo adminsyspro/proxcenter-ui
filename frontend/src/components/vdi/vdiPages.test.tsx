@@ -572,7 +572,7 @@ describe('VdiAdmin', () => {
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'msp-ad' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Pair' }))
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/portals', expect.objectContaining({
-      method: 'POST', body: JSON.stringify({ name: 'hq', publicKey: 'KEY', allowedCidrs: ['10.0.0.0/24'], realmIds: ['r9'] }),
+      method: 'POST', body: JSON.stringify({ name: 'hq', publicKey: 'KEY', allowedCidrs: ['10.0.0.0/24'], rdpSources: [], realmIds: ['r9'] }),
     })))
     expect(await within(dialog).findByText('Portal paired')).toBeTruthy()
     expect(within(dialog).getByTestId('vdi-paired-yaml').textContent).toContain('portal_id: "p-9"')

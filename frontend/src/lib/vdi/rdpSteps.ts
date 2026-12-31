@@ -445,6 +445,8 @@ async function configure(pass: Pass, pool: VdiPool, d: VdiDesktop, guests: Guest
   mem.configuredAt = pass.deps.now().getTime()
   const done = await pass.deps.configureGuest(pool, target.vm, mem)
   if (done.ok === true) {
+    // The firewall of Windows is as new: who it lets in is to be written again (rdpSources.ts).
+    if (d.rdpSources.length > 0) await prisma.vdiDesktop.updateMany({ where: { id: d.id }, data: { rdpSourcesUnsure: true } })
     if ("warning" in done) console.warn(`[vdi-reconciler] desktop ${d.id} (VMID ${d.vmid}) configured for RDP, with a warning:`, done.warning)
     return { kind: "configured" }
   }

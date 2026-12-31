@@ -18341,7 +18341,8 @@
       "tabs": {
         "label": "Einstellungen des Pools",
         "general": "Allgemein",
-        "sessions": "Sitzungen"
+        "sessions": "Sitzungen",
+        "security": "Sicherheit"
       },
       "summary": {
         "desktops": "{max, plural, one {# Desktop} other {# Desktops}}, {spare} in Reserve",
@@ -18350,7 +18351,13 @@
         "never": "Nie abgemeldet",
         "now": "Sofort abgemeldet",
         "minutes": "Nach {count, plural, one {# Minute} other {# Minuten}} abgemeldet",
-        "hours": "Nach {count, plural, one {# Stunde} other {# Stunden}} abgemeldet"
+        "hours": "Nach {count, plural, one {# Stunde} other {# Stunden}} abgemeldet",
+        "clipboard": {
+          "none": "Kopieren gesperrt",
+          "in": "Kopieren nur hinein",
+          "out": "Kopieren nur heraus",
+          "both": "Kopieren in beide Richtungen"
+        }
       },
       "rules": {
         "idle": "Nach Inaktivität trennen",
@@ -18367,6 +18374,28 @@
         "now": "Sofort",
         "minutes": "Nach {count, plural, one {# Minute} other {# Minuten}}",
         "hours": "Nach {count, plural, one {# Stunde} other {# Stunden}}"
+      },
+      "security": {
+        "allow": "Zulassen",
+        "clipboard": "Kopieren und Einfügen",
+        "files": "Dateien",
+        "printing": "Drucken zulassen",
+        "persistent": {
+          "in": "Computer zu Desktop",
+          "out": "Desktop zu Computer"
+        },
+        "apps": {
+          "in": "Computer zu Anwendung",
+          "out": "Anwendung zu Computer"
+        },
+        "watermark": "Wasserzeichen anzeigen",
+        "watermarkParts": {
+          "user": "Benutzername",
+          "address": "IP-Adresse",
+          "date": "Verbindungsdatum",
+          "machine": "Name des Rechners"
+        },
+        "next": "Gilt ab der nächsten Verbindung"
       }
     },
     "protocols": {
@@ -18418,6 +18447,10 @@
         "agent_silent": "Der Desktop antwortet nicht: Die Sitzungsregeln seines Pools werden nicht angewendet",
         "not_signed_out": "Die Sitzung des Benutzers konnte nicht abgemeldet werden",
         "not_shut_down": "Der Desktop fährt nicht herunter"
+      },
+      "sourcesErrors": {
+        "elsewhere": "Der Desktop ist weiterhin von überall erreichbar: Eine Verbindung besteht von {address}, die keine Portaladresse ist",
+        "not_written": "Der Desktop ist möglicherweise weiterhin von überall erreichbar: Seine Firewall konnte nicht eingestellt werden"
       }
     },
     "servers": {
@@ -18796,7 +18829,8 @@
       "update_too_few_open": "Es sind zu wenige Server des Pools offen, um einen weiteren zu ersetzen",
       "licence_over": "Die VDI-Lizenz ist zu lange überschritten: Pools können weder erstellt noch vergrößert werden",
       "licence_ended": "Die VDI-Lizenz ist abgelaufen: Pools können weder erstellt noch vergrößert werden",
-      "node_memory_full": "Nicht genug Arbeitsspeicher auf dem Knoten: Desktops, die eingeschaltet bleiben sollen, sind aus"
+      "node_memory_full": "Nicht genug Arbeitsspeicher auf dem Knoten: Desktops, die eingeschaltet bleiben sollen, sind aus",
+      "files_need_clipboard": "Dateien laufen über die Zwischenablage: Lassen Sie diese in derselben Richtung zu."
     },
     "portals": {
       "title": "Portale",
@@ -18863,7 +18897,11 @@
       "pairedDelay": "Der Broker übernimmt das neue Portal innerhalb von 30 Sekunden: bis dahin werden die Aufrufe des Portals abgelehnt (unknown_portal).",
       "pairedNoPort": "Der Broker-Port ist auf diesem Server nicht gesetzt (VDI_BROKER_PORT): die Adresse geht von 8643 aus.",
       "pairedRealms": "Jeder Realm der Portal-Konfiguration übernimmt die ID eines ProxCenter-Realms, angezeigt im Tab Realms.",
-      "done": "Fertig"
+      "done": "Fertig",
+      "rdpSources": "Portaladressen aus Sicht der Desktops",
+      "rdpSourcesHelp": "Nur diese Adressen erreichen die Desktops per Remotedesktop. Leer: alle.",
+      "rdpSourcesIdle": "Ohne Wirkung, solange {names} hier keine Adresse hat.",
+      "rdpSourcesOpens": "Leer: Alle Desktops sind wieder von überall erreichbar."
     },
     "realms": {
       "title": "Realms",

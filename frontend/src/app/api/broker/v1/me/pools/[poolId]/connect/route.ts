@@ -63,7 +63,7 @@ import { type DomainAccount, type GroupChange, letDomainUserIn, REFUSED_STATUS }
 import { entitledPools } from '@/lib/vdi/entitlements'
 import { desktopSystem } from '@/lib/vdi/linuxGuest'
 import { logVdiFailure, traceVdiFailure } from '@/lib/vdi/log'
-import { isClosing } from '@/lib/vdi/poolRules'
+import { isClosing, redirectionsOf, toEnforce, watermarkOf } from '@/lib/vdi/poolRules'
 import { offersRdp } from '@/lib/vdi/rdpSteps'
 import { endVdiSession, startVdiSession, type VdiSessionActor } from '@/lib/vdi/sessions'
 import { askForDesktop } from '@/lib/vdi/sessionState'
@@ -93,11 +93,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   const pool = entitled
   const body = await readBody(req, ConnectRequest)
   if (!body) return brokerError('invalid_input', 400)
-  const { start, takeover, replaces, passwordFor } = body
+  const { start, takeover, replaces, passwordFor, enforces } = body
 
   // Before a desktop is handed out: none could be opened.
   if (!offersRdp(pool)) return brokerError('desktop_not_prepared', 409)
   if (pool.desktopNetworks.length === 0) return brokerError('pool_networks_missing', 409)
+  // An older portal would open it as if the pool had no such rule.
+  if (toEnforce(pool).some(rule => !enforces.includes(rule))) return brokerError('portal_outdated', 409)
 
   // The user's own account, in a pool with a domain: nothing is taken nor started for somebody who cannot sign in.
   let own: DomainAccount | null = null
@@ -194,7 +196,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ poolId: string
   // Null: ProxCenter closed it, or began to, while it was made ready.
   const session = await startVdiSession({ desktopId: desktop.id, vdiUserId: vdiUser.id, portalId: call.portalId, protocol: 'rdp', clientIp: call.ip || null, signedOutAt }, actor, prepared.audited)
   if (!session) return answer(STARTING)
-  return answerTicket(session, desktop, { host: prepared.host, certFingerprint: prepared.certFingerprint, remoteApp: null, app: null, idleMinutes: pool.idleMinutes }, actor)
+  return answerTicket(session, desktop, { host: prepared.host, certFingerprint: prepared.certFingerprint, remoteApp: null, app: null, idleMinutes: pool.idleMinutes, redirections: redirectionsOf(pool), watermark: watermarkOf(pool, vdiUser, desktop.name) }, actor)
 
   /** Everything the session needs before the takeover. */
   async function prepare(): Promise<Prepared> {

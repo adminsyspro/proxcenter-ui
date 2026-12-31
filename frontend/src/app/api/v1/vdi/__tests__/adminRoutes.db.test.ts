@@ -175,6 +175,36 @@ describe('networks of a pool', () => {
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.pool.update', details: expect.objectContaining({ changes: { signOutMinutes: null, powerPolicy: 'always_on' } }) }))
   })
 
+  it('stores what goes in and out of the sessions, and refuses files without the clipboard they travel through', async () => {
+    const { data } = (await create({})).json
+    const fresh = { clipboardToDesktop: true, clipboardFromDesktop: false, filesToDesktop: true, filesFromDesktop: false, printing: false }
+    expect(data).toMatchObject(fresh)
+    const one = { where: { id: data.id as string } }
+    // A pool made before this could be set: everything is allowed.
+    const all = { clipboardToDesktop: true, clipboardFromDesktop: true, filesToDesktop: true, filesFromDesktop: true, printing: true }
+    await prismaTest.vdiPool.update({ ...one, data: all })
+    const patch = async (b: Record<string, unknown>) => {
+      const res = await callRoute(onePool.PATCH as any, { params: { poolId: data.id }, method: 'PATCH', body: b as any })
+      return { status: res.status, json: await res.json() }
+    }
+    expect(await patch({ clipboardFromDesktop: false })).toMatchObject({ status: 400, json: { error: 'files_need_clipboard' } })
+    const out = { clipboardFromDesktop: false, filesFromDesktop: false }
+    expect((await patch(out)).status).toBe(200)
+    expect(await prismaTest.vdiPool.findUniqueOrThrow(one)).toMatchObject({ clipboardToDesktop: true, filesToDesktop: true, printing: true, ...out })
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.pool.update', details: expect.objectContaining({ changes: out }) }))
+    expect((await patch({ filesFromDesktop: true })).status).toBe(400)
+    await expect(prismaTest.vdiPool.update({ ...one, data: { filesFromDesktop: true } })).rejects.toThrow()
+  })
+
+  it('stores what is written over the sessions, in one order, and nothing on a new pool', async () => {
+    const { data } = (await create({})).json
+    expect(data.watermark).toEqual([])
+    const patch = (watermark: string[]) => callRoute(onePool.PATCH as any, { params: { poolId: data.id }, method: 'PATCH', body: { watermark } as any })
+    expect((await patch(['machine', 'user'])).status).toBe(200)
+    expect((await prismaTest.vdiPool.findUniqueOrThrow({ where: { id: data.id as string } })).watermark).toEqual(['user', 'machine'])
+    expect((await patch(['password'])).status).toBe(400)
+  })
+
   it('stores the networks normalised, and journals them', async () => {
     const r = await create({ desktopNetworks: ['10.42.0.230/27'] })
     expect(r.status).toBe(201)
@@ -1195,6 +1225,21 @@ describe('portals', () => {
     expect(await prismaTest.vdiPortal.count()).toBe(0)
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.portal.delete', resourceId: data.id }))
     expect((await callRoute(onePortal.DELETE as any, { params: { portalId: data.id } })).status).toBe(404)
+  })
+
+  it('takes the addresses the desktops see it come from, written one way, and gives them back', async () => {
+    const { data } = await (await callRoute(portals.POST as any, { body: portalBody })).json()
+    expect(data.rdpSources).toEqual([])
+    const set = async (rdpSources: unknown) => {
+      const res = await callRoute(onePortal.PATCH as any, { params: { portalId: data.id }, body: { rdpSources } })
+      return { status: res.status, stored: (await prismaTest.vdiPortal.findUniqueOrThrow({ where: { id: data.id } })).rdpSources }
+    }
+    expect(await set(['10.77.0.1', ' 10.1.2.3/16 ', '10.77.0.1/32', 'FD00::5'])).toEqual({ status: 200, stored: ['10.77.0.1/32', '10.1.0.0/16', 'fd00::5/128'] })
+    for (const bad of [['x'], ['0.0.0.0/0'], ['::/0'], ['10.0.0.0/33'], '10.0.0.1', [null]]) expect(await set(bad)).toMatchObject({ status: 400, stored: expect.arrayContaining(['10.77.0.1/32']) })
+    expect(await set([])).toEqual({ status: 200, stored: [] })
+    // From its creation: one without any opens every desktop to any address.
+    const made = await (await callRoute(portals.POST as any, { body: { ...portalBody, name: 'second', rdpSources: ['10.77.0.2'] } })).json()
+    expect(made.data.rdpSources).toEqual(['10.77.0.2/32'])
   })
 
   it('answers 404 to a tenant that is not the provider on one portal', async () => {

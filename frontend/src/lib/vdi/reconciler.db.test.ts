@@ -46,7 +46,7 @@ function fakes(over: Partial<Deps> = {}) {
     askShutdown: vi.fn(async () => {}), shutdownDesktop: vi.fn(async (_p, d) => power(d.vmid, 'stopped')),
     stopDesktop: vi.fn(async (_p, d) => power(d.vmid, 'stopped')),
     desktopStopped: vi.fn(async (_p, d) => guests.get(d.vmid)?.status === 'stopped'),
-    signOutDesktop: vi.fn(async () => { throw new Error('not in these tests') }), lookAtDesktop: vi.fn(async () => { throw new Error('not in these tests') }), nodeMemory: vi.fn(async () => new Map()),
+    limitRdp: vi.fn(async () => { throw new Error('not in these tests') }), signOutDesktop: vi.fn(async () => { throw new Error('not in these tests') }), lookAtDesktop: vi.fn(async () => { throw new Error('not in these tests') }), nodeMemory: vi.fn(async () => new Map()),
     guestState: vi.fn(async () => ({ status: 'ready' as const, edition: 'Professional', build: 26100, domainJoined: false, bitlocker: false })),
     // Restarted at once. Windows writes its name in capitals.
     configureGuest: vi.fn(async (_p, d) => { Object.assign(inside(d.vmid), { name: d.name.toUpperCase(), cert: `sha256:${d.vmid}-${++certs}` }); return { ok: true as const } }),

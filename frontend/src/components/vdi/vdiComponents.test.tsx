@@ -205,6 +205,7 @@ describe('PoolDialog', () => {
       type: 'persistent', name: 'sales', connectionId: 'c1', vdcId: null, templateVmid: 28600, templateNode: 'pve1', namePattern: 'vdi-{n}',
       minSize: 0, maxSize: 5, spareCount: 1, maxConcurrentPerNode: 2, desktopNetworks: ['10.1.0.0/24'], enabled: true,
       idleMinutes: null, signOutMinutes: null, powerPolicy: 'none', allowRestart: true,
+      clipboardToDesktop: true, clipboardFromDesktop: false, filesToDesktop: true, filesFromDesktop: false, printing: false, watermark: [],
     })
   })
 
@@ -448,7 +449,7 @@ describe('PortalDialog', () => {
     fireEvent.change(screen.getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24, 192.168.1.5\n' } })
     fireEvent.click(screen.getByRole('checkbox', { name: 'sso' }))
     fireEvent.click(screen.getByRole('button', { name: 'Pair' }))
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: 'hq', publicKey: 'AAAA', allowedCidrs: ['10.0.0.0/24', '192.168.1.5'], realmIds: ['r2'] }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: 'hq', publicKey: 'AAAA', allowedCidrs: ['10.0.0.0/24', '192.168.1.5'], rdpSources: [], realmIds: ['r2'] }))
   })
 
   it('pairs without realm, saying that nobody can sign in through this portal yet', async () => {
@@ -459,7 +460,7 @@ describe('PortalDialog', () => {
     fireEvent.change(screen.getByLabelText('Ed25519 public key'), { target: { value: 'KEY' } })
     fireEvent.change(screen.getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24' } })
     fireEvent.click(screen.getByRole('button', { name: 'Pair' }))
-    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: 'hq', publicKey: 'KEY', allowedCidrs: ['10.0.0.0/24'], realmIds: [] }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ name: 'hq', publicKey: 'KEY', allowedCidrs: ['10.0.0.0/24'], rdpSources: [], realmIds: [] }))
     expect(await screen.findByText('Realm not found')).toBeTruthy()
   })
 
@@ -590,6 +591,27 @@ describe('PortalsTab settings', () => {
     fireEvent.click(box(dialog, 'corp · MSP'))
     fireEvent.click(save)
     await waitFor(() => expect(onSettings).toHaveBeenCalledWith(served, { allowedCidrs: ['10.0.0.0/24', '10.1.0.0/24'], realmIds: ['r1', 'r2', 'r3'] }))
+  })
+
+  it('takes the addresses the desktops see the portal come from, and says who keeps them without effect', async () => {
+    const { dialog, save, onSettings, unmount } = await openSettings(served)
+    const field = dialog.getByLabelText('Portal addresses seen by the desktops')
+    fireEvent.change(field, { target: { value: 'nope' } })
+    expect(save.disabled).toBe(true)
+    fireEvent.change(field, { target: { value: '10.77.0.1' } })
+    expect(dialog.queryByText(/^No effect/)).toBeNull()
+    fireEvent.click(save)
+    await waitFor(() => expect(onSettings).toHaveBeenCalledWith(served, { rdpSources: ['10.77.0.1'] }))
+    unmount()
+
+    const others = [{ ...portal, id: 'pb', name: 'lab' }, { ...portal, id: 'pc', name: 'off', enabled: false }, { ...portal, id: 'pd', name: 'dr', rdpSources: ['10.0.0.9/32'] }]
+    renderWithProviders(<PortalsTab {...tabProps} portals={[{ ...served, rdpSources: ['10.77.0.1/32'] }, ...others]} onSettings={onSettings} />)
+    fireEvent.click(within(screen.getByTestId('vdi-portal-pa')).getByRole('button', { name: 'Settings' }))
+    expect(await screen.findByText('No effect as long as lab has no address here.')).toBeTruthy()
+    const opens = 'Empty: every desktop can be reached from anywhere again.'
+    expect(screen.queryByText(opens)).toBeNull()
+    fireEvent.change(screen.getByLabelText('Portal addresses seen by the desktops'), { target: { value: '' } })
+    expect(screen.getByText(opens)).toBeTruthy()
   })
 
   it('asks before it detaches a realm, naming it and saying that its open sessions close', async () => {
@@ -880,7 +902,7 @@ describe('PortalsTab', () => {
     fireEvent.change(within(dialog).getByLabelText('Allowed sources'), { target: { value: '10.0.0.0/24' } })
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'corp · MSP' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Pair' }))
-    await waitFor(() => expect(onPair).toHaveBeenCalledWith({ name: 'new', publicKey: 'KEY', allowedCidrs: ['10.0.0.0/24'], realmIds: ['r3'] }))
+    await waitFor(() => expect(onPair).toHaveBeenCalledWith({ name: 'new', publicKey: 'KEY', allowedCidrs: ['10.0.0.0/24'], rdpSources: [], realmIds: ['r3'] }))
     expect(await within(dialog).findByText('Portal paired')).toBeTruthy()
     expect(within(dialog).getByTestId('vdi-paired-yaml').textContent).toContain(`url: "https://${window.location.hostname}:11443"`)
     expect(within(dialog).getByTestId('vdi-paired-yaml').textContent).toContain('portal_id: "p-new"')

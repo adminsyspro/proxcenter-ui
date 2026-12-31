@@ -328,6 +328,94 @@ def body():
         raise
 `)
 
+/** Puts the rules back when the system starts. */
+const SOURCES_UNIT = 'proxcenter-vdi-sources.service'
+/**
+ * Lets in to Remote Desktop these networks and no other; all of them when there is none. The
+ * rules are ours alone, beside those of the system: nftables, or iptables where it is what
+ * there is. With fewer people connected from them than `sessions`, and somebody from
+ * elsewhere: nothing is written, and it says from where.
+ */
+export const LINUX_SOURCES_SCRIPT = script(String.raw`import ipaddress
+UNIT_FILE = ROOT + '/etc/systemd/system/${SOURCES_UNIT}'
+CHAIN = 'PXC-VDI-RDP'
+
+def tool(name):
+    return next((d + '/' + name for d in ('/usr/sbin', '/usr/bin', '/sbin') if os.path.exists(ROOT + d + '/' + name)), None)
+
+def nft_rules(sources):
+    rules = ['iifname "lo" accept']
+    for version, word in ((4, 'ip'), (6, 'ip6')):
+        some = [str(s) for s in sources if s.version == version]
+        if some:
+            rules.append('%s saddr { %s } accept' % (word, ', '.join(some)))
+    rules.append('drop')
+    # Made first, so that there always is one to take away.
+    return '\n'.join(['table inet proxcenter_vdi', 'delete table inet proxcenter_vdi', 'table inet proxcenter_vdi {', '  chain rdp {']
+        + ['    ' + r for r in rules] + ['  }', '  chain input {', '    type filter hook input priority -10; policy accept;', '    tcp dport 3389 jump rdp', '    udp dport 3389 jump rdp', '  }', '}', ''])
+
+def tables_rules(sources):
+    return '\n'.join(['*filter', ':%s - [0:0]' % CHAIN, '-A %s -i lo -j RETURN' % CHAIN] + ['-A %s -s %s -j RETURN' % (CHAIN, s) for s in sources] + ['-A %s -j DROP' % CHAIN, 'COMMIT', ''])
+
+def body():
+    held = lock()
+    at('input')
+    sources = [ipaddress.ip_network(s) for s in given['sources']]
+    at('connections')
+    elsewhere, expected = None, 0
+    for line in sh('ss', '-Htn', 'state', 'established', 'sport = :3389').splitlines() if sources else []:
+        peer = ipaddress.ip_address(re.sub(r'%[^\]]*', '', line.split()[3]).rsplit(':', 1)[0].strip('[]'))
+        peer = getattr(peer, 'ipv4_mapped', None) or peer
+        if any(peer in s for s in sources):
+            expected += 1
+        elif not peer.is_loopback:
+            elsewhere = str(peer)
+    if elsewhere and expected < given['sessions']:
+        return {'elsewhere': elsewhere}
+    at('tool')
+    nft, tables = tool('nft'), [t for t in (tool('iptables'), tool('ip6tables')) if t]
+    if sources and not nft and len(tables) < 2:
+        raise Fail('no_firewall', 1)
+    commands = []
+    at('rules')
+    if sources and nft:
+        write(DIR + '/rdp-sources.nft', nft_rules(sources), 0o600)
+        commands = [[nft, '-f', '/etc/proxcenter-vdi/rdp-sources.nft']]
+    elif sources:
+        for t, version in zip(tables, (4, 6)):
+            file = '/etc/proxcenter-vdi/rdp-sources.v%d' % version
+            write(ROOT + file, tables_rules([s for s in sources if s.version == version]), 0o600)
+            commands.append([t + '-restore', '-w', '--noflush', file])
+            for protocol in ('tcp', 'udp'):
+                jump = ['INPUT', '-p', protocol, '--dport', '3389', '-j', CHAIN]
+                commands += [['-' + t, '-w', '-D'] + jump, [t, '-w', '-I'] + jump]
+    if commands:
+        at('unit')
+        write(UNIT_FILE, '\n'.join(['[Unit]', 'Description=ProxCenter VDI: who may reach the remote desktop', 'After=nftables.service ufw.service firewalld.service', 'PartOf=nftables.service ufw.service firewalld.service', 'Before=' + UNIT, '', '[Service]', 'Type=oneshot', 'RemainAfterExit=yes']
+            + ['ExecStart=' + ' '.join(c) for c in commands] + ['', '[Install]', 'WantedBy=multi-user.target', '']))
+        sh('systemctl', 'daemon-reload')
+        sh('systemctl', 'enable', '${SOURCES_UNIT}')
+        at('in_force')
+        sh('systemctl', 'restart', '${SOURCES_UNIT}')
+        return {'elsewhere': None}
+    at('open')
+    if os.path.exists(UNIT_FILE):
+        sh('systemctl', 'disable', '${SOURCES_UNIT}')
+        if nft:
+            sh('nft', 'delete', 'table', 'inet', 'proxcenter_vdi', ok=None)
+        for t in [os.path.basename(t) for t in tables]:
+            for protocol in ('tcp', 'udp'):
+                sh(t, '-w', '-D', 'INPUT', '-p', protocol, '--dport', '3389', '-j', CHAIN, ok=None)
+            sh(t, '-w', '-F', CHAIN, ok=None)
+            sh(t, '-w', '-X', CHAIN, ok=None)
+        for name in ('.nft', '.v4', '.v6'):
+            remove(DIR + '/rdp-sources' + name)
+        # Last: a run that was cut short takes it all away again.
+        remove(UNIT_FILE)
+        sh('systemctl', 'daemon-reload')
+    return {'elsewhere': None}
+`)
+
 /** `restarted`: since it was configured. Without the mark, it was not, or not to the end. */
 export const LINUX_IDENTITY_SCRIPT = script(String.raw`import hashlib, ssl
 def body():
@@ -1155,6 +1243,7 @@ export const command = (text: string) => ['/usr/bin/python3', '-I', '-c', text]
 
 export const LINUX_STATE_COMMAND = command(LINUX_STATE_SCRIPT)
 export const CONFIGURE_LINUX_COMMAND = command(CONFIGURE_LINUX_SCRIPT)
+export const LINUX_SOURCES_COMMAND = command(LINUX_SOURCES_SCRIPT)
 export const LINUX_IDENTITY_COMMAND = command(LINUX_IDENTITY_SCRIPT)
 export const LINUX_ACCOUNT_COMMAND = command(LINUX_ACCOUNT_SCRIPT)
 export const LINUX_LOGOFF_COMMAND = command(LINUX_LOGOFF_SCRIPT)

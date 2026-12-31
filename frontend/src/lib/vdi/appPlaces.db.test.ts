@@ -251,8 +251,8 @@ describe('appsThatOpen, which says beforehand what takePlace would', () => {
   describe('for somebody at work on a server in maintenance whose account there is not linked to them', () => {
     const SSO = { ...ALICE, vdiUserId: 'alice-sso' }
     const sso = async (email: string, realmId = 'r-sso', tenantId = 'default') => {
-      if (realmId === 'r-sso') await prismaTest.vdiRealm.create({ data: { id: 'r-sso', tenantId: 'default', kind: 'oidc', name: 'sso' } })
-      await prismaTest.vdiUser.create({ data: { id: 'alice-sso', realmId, tenantId, subject: 'kc-1', email } })
+      if (realmId === 'r-sso') await prismaTest.vdiRealm.create({ data: { id: 'r-sso', tenantId: 'default', kind: 'oidc', name: 'sso', emailsVerified: true } })
+      await prismaTest.vdiUser.create({ data: { id: 'alice-sso', realmId, tenantId, subject: 'kc-1', email, emailVerified: true } })
     }
     beforeEach(() => server(1, { maintenanceAt: ago(5) }))
 
@@ -269,6 +269,20 @@ describe('appsThatOpen, which says beforehand what takePlace would', () => {
       await prismaTest.vdiUser.update({ where: { id: 'bob' }, data: { email: 'helene@x.test' } })
       await placed('d1', ALICE.sid, linked)
       expect([await opens('alice-sso'), await opens('bob')]).toEqual([true, false])
+    })
+
+    it('takes nobody for them whose address may not be believed', async () => {
+      await sso('alice@x.test')
+      await placed('d1', ALICE.sid, linked)
+      const believe = async (first: boolean, second: boolean) => {
+        await prismaTest.vdiRealm.update({ where: { id: 'r-default' }, data: { emailsVerified: first } })
+        await prismaTest.vdiRealm.update({ where: { id: 'r-sso' }, data: { emailsVerified: second } })
+        return opens('alice-sso')
+      }
+      // Somebody who gave themselves the address of alice learns nothing of where alice is.
+      expect([await believe(false, false), await believe(true, false), await believe(false, true)]).toEqual([false, false, true])
+      await prismaTest.vdiUser.update({ where: { id: 'alice-sso' }, data: { emailVerified: false } })
+      expect(await opens('alice-sso')).toBe(false)
     })
 
     it('does not take for them somebody of another tenant with the same address', async () => {

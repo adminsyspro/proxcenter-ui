@@ -248,6 +248,12 @@
           "type": "string",
           "maxLength": 320
         },
+        "emailVerified": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "name": {
           "type": "string",
           "maxLength": 256
@@ -267,7 +273,7 @@
         "groups"
       ],
       "additionalProperties": false,
-      "description": "POST /broker/v1/me/resolve. The identity (realm, sub) comes from the usr claim; this body carries the profile from the IdP. ProxCenter keeps the first 500 distinct groups."
+      "description": "POST /broker/v1/me/resolve. The identity (realm, sub) comes from the usr claim; this body carries the profile from the IdP. emailVerified is what the IdP says of the address, null when it says nothing; absent, the address is not believed. ProxCenter keeps the first 500 distinct groups."
     },
     "ResolveResponse": {
       "type": "object",

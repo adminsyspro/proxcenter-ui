@@ -18928,7 +18928,9 @@
       "deleteTitle": "Delete {name}",
       "deleteConfirm": "Its desktop users ({count}) are deleted with it, along with their entitlements and their session history. A realm whose users still hold a desktop cannot be deleted. The rights given to the groups of this realm are removed too.",
       "nameTaken": "A realm of this tenant already has this name",
-      "kindFixed": "The type cannot be changed once the realm exists"
+      "kindFixed": "The type cannot be changed once the realm exists",
+      "emailsVerified": "Recognise the Windows account by email address",
+      "emailsVerifiedHelp": "Only when users cannot change their address themselves"
     },
     "overview": {
       "desktops": "Desktops",

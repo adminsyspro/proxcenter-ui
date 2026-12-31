@@ -18928,7 +18928,9 @@
       "deleteTitle": "Supprimer {name}",
       "deleteConfirm": "Ses utilisateurs de poste ({count}) sont supprimés avec lui, ainsi que leurs droits et leur historique de sessions. Un realm dont un utilisateur a encore un poste ne peut pas être supprimé. Les droits donnés aux groupes de ce realm sont aussi supprimés.",
       "nameTaken": "Un realm de ce tenant porte déjà ce nom",
-      "kindFixed": "Le type ne peut plus changer une fois le realm créé"
+      "kindFixed": "Le type ne peut plus changer une fois le realm créé",
+      "emailsVerified": "Reconnaître le compte Windows par l'adresse e-mail",
+      "emailsVerifiedHelp": "Seulement si vos utilisateurs ne peuvent pas la changer"
     },
     "overview": {
       "desktops": "Postes",

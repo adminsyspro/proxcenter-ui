@@ -1286,7 +1286,7 @@ describe('realms', () => {
     const res = await callRoute(realms.POST as any, { body: { name: 'azure', kind: 'oidc' } })
     expect(res.status).toBe(201)
     const { data } = await res.json()
-    expect(data).toMatchObject({ name: 'azure', kind: 'oidc', tenantId: 'default', enabled: true })
+    expect(data).toMatchObject({ name: 'azure', kind: 'oidc', tenantId: 'default', enabled: true, emailsVerified: false })
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.realm.create', category: 'vdi', resourceId: data.id }))
     expect((await callRoute(realms.POST as any, { body: { name: 'azure', kind: 'ldap' } })).status).toBe(409)
     expect((await callRoute(realms.POST as any, { body: { name: 'x', kind: 'saml' } })).status).toBe(400)
@@ -1323,6 +1323,15 @@ describe('realms', () => {
     expect(await prismaTest.vdiRealm.findUnique({ where: { id: 'r-default' } })).toMatchObject({ enabled: false, name: 'corp2', kind: 'ldap' })
     expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.realm.update', resourceId: 'r-default' }))
     expect((await callRoute(oneRealm.PATCH as any, { params: { realmId: 'r-default' }, body: { kind: 'oidc' } })).status).toBe(400)
+  })
+
+  it('says that the addresses of a realm may be believed, and journals it', async () => {
+    const { data } = await (await callRoute(realms.POST as any, { body: { name: 'azure', kind: 'oidc', emailsVerified: true } })).json()
+    expect(data.emailsVerified).toBe(true)
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.realm.create', details: expect.objectContaining({ emailsVerified: true }) }))
+    const res = await callRoute(oneRealm.PATCH as any, { params: { realmId: data.id }, body: { emailsVerified: false } })
+    expect((await res.json()).data.emailsVerified).toBe(false)
+    expect(auditMock).toHaveBeenCalledWith(expect.objectContaining({ action: 'vdi.realm.update', details: expect.objectContaining({ changes: { emailsVerified: false } }) }))
   })
 
   it('answers a bare 404 for the realm of another tenant', async () => {

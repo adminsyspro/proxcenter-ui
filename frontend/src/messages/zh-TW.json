@@ -18928,7 +18928,9 @@
       "deleteTitle": "刪除 {name}",
       "deleteConfirm": "其桌面使用者（{count}）會一併刪除，包括其使用權限與工作階段歷程。若有使用者仍持有桌面，則無法刪除該領域。授予此領域各群組的權限也會移除。",
       "nameTaken": "此租用戶已有同名的領域",
-      "kindFixed": "領域建立後無法變更類型"
+      "kindFixed": "領域建立後無法變更類型",
+      "emailsVerified": "透過電子郵件地址識別 Windows 帳戶",
+      "emailsVerifiedHelp": "僅當使用者無法自行變更其地址時"
     },
     "overview": {
       "desktops": "桌面",

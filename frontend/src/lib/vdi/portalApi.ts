@@ -117,11 +117,13 @@ export const realmCreateSchema = z.object({
   kind: z.enum(["ldap", "oidc"]),
   tenantId: z.string().min(1).max(64).optional(),
   enabled: z.boolean().default(true),
+  emailsVerified: z.boolean().default(false),
 }).strict()
 
 export const realmPatchSchema = z.object({
   name: z.string().trim().min(1).max(64),
   enabled: z.boolean(),
+  emailsVerified: z.boolean(),
 }).partial().strict()
 
 export const vdiUserPatchSchema = z.object({ disabled: z.boolean() }).strict()
@@ -162,10 +164,10 @@ export function portalView(p: { id: string; name: string; publicKey: string; all
 }
 
 /** The portals are the provider's: a tenant learns how many serve its realm, never which. */
-export function realmView(user: VdiUser, r: { id: string; tenantId: string; kind: string; name: string; enabled: boolean; createdAt: Date; _count: { users: number }; portals: { portal: Named }[] }) {
-  const { id, tenantId, kind, name, enabled, createdAt } = r
+export function realmView(user: VdiUser, r: { id: string; tenantId: string; kind: string; name: string; enabled: boolean; emailsVerified: boolean; createdAt: Date; _count: { users: number }; portals: { portal: Named }[] }) {
+  const { id, tenantId, kind, name, enabled, emailsVerified, createdAt } = r
   return {
-    id, tenantId, kind, name, enabled, userCount: r._count.users, createdAt,
+    id, tenantId, kind, name, enabled, emailsVerified, userCount: r._count.users, createdAt,
     portalCount: r.portals.length,
     ...(isProvider(user) ? { portals: r.portals.map(l => l.portal) } : {}),
   }

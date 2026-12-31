@@ -7,7 +7,7 @@ import { prisma } from '@/lib/db/prisma'
 import type { AgentTarget } from '@/lib/guestFileRestore/writers/agent'
 
 import { HELD_STATES } from './assign'
-import { DirectoryError, type DomainUser } from './directory'
+import { DirectoryError, type DomainUser, knownByAddress } from './directory'
 import { withStoredDirectory } from './directorySignIn'
 import { unlessAborted } from './infrastructure'
 import { logVdiFailure, traceVdiFailure } from './log'
@@ -43,29 +43,34 @@ export const _impl = { directoryLimitMs: 10_000 }
 /**
  * The account of `vdiUser` in the domain of their pool, in one sign-in: the very
  * person the realm knows when it is this directory, whatever their name has become,
- * else the one whose `userPrincipalName` is their address.
+ * else the one whose `userPrincipalName` is their address, where it may be believed.
  * Throws a `DomainAccountRefusal`.
  */
-export async function domainAccountOf(pool: { domainId: string }, vdiUser: { realmId: string; subject: string; email: string }, signal: AbortSignal): Promise<DomainAccount> {
+export async function domainAccountOf(pool: { domainId: string }, vdiUser: { realmId: string; subject: string; email: string; emailVerified: boolean | null }, signal: AbortSignal): Promise<DomainAccount> {
   const [domain, realm] = await Promise.all([
     prisma.vdiDomain.findUniqueOrThrow({ where: { id: pool.domainId } }),
-    prisma.vdiRealm.findUniqueOrThrow({ where: { id: vdiUser.realmId }, select: { kind: true } }),
+    prisma.vdiRealm.findUniqueOrThrow({ where: { id: vdiUser.realmId }, select: { kind: true, emailsVerified: true } }),
   ])
+  const byAddress = knownByAddress({ ...vdiUser, realm })
+  const byId = realm.kind === 'ldap'
   const limit = AbortSignal.any([signal, AbortSignal.timeout(_impl.directoryLimitMs)])
   let user: DomainUser | null
   try {
-    user = await unlessAborted(withStoredDirectory(domain, async directory => {
+    user = byId || byAddress ? await unlessAborted(withStoredDirectory(domain, async directory => {
       // No GUID in there, or one of another directory: nobody.
-      const same = realm.kind === 'ldap' ? await directory.findUser({ guid: vdiUser.subject }) : null
-      return same ?? directory.findUser({ upn: vdiUser.email })
-    }, { signal: limit }), limit)
+      const same = byId ? await directory.findUser({ guid: vdiUser.subject }) : null
+      return same ?? (byAddress ? directory.findUser({ upn: vdiUser.email }) : null)
+    }, { signal: limit }), limit) : null
   } catch (e) {
     if (!(e instanceof DirectoryError) && !limit.aborted) throw e
     if (!signal.aborted) traceVdiFailure(`directory of domain ${domain.id}`, e instanceof DirectoryError ? e.code : 'no answer in time')
     throw new DomainAccountRefusal('domain_unavailable')
   }
 
-  if (!user) throw new DomainAccountRefusal('windows_account_not_found')
+  if (!user) {
+    if (!byAddress) traceVdiFailure(`account of a user of realm ${vdiUser.realmId} in domain ${domain.id}`, realm.emailsVerified ? 'the identity provider says that their address is not verified' : 'not looked for by address: the addresses of the realm are not marked as verified')
+    throw new DomainAccountRefusal('windows_account_not_found')
+  }
   if (user.disabled) throw new DomainAccountRefusal('windows_account_disabled')
   if (user.accountName.length > ACCOUNT_NAME_MAX) {
     traceVdiFailure(`account of user in domain ${domain.id}`, 'its name is longer than Windows takes')

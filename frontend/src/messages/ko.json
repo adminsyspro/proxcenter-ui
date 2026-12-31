@@ -18928,7 +18928,9 @@
       "deleteTitle": "{name} 삭제",
       "deleteConfirm": "이 렐름의 데스크톱 사용자({count}명)가 권한 및 세션 기록과 함께 삭제됩니다. 사용자가 아직 데스크톱을 가지고 있는 렐름은 삭제할 수 없습니다. 이 렐름의 그룹에 부여된 권한도 함께 삭제됩니다.",
       "nameTaken": "이 테넌트에 이미 이 이름의 렐름이 있습니다",
-      "kindFixed": "렐름을 만든 후에는 유형을 변경할 수 없습니다"
+      "kindFixed": "렐름을 만든 후에는 유형을 변경할 수 없습니다",
+      "emailsVerified": "이메일 주소로 Windows 계정 확인",
+      "emailsVerifiedHelp": "사용자가 자신의 주소를 직접 변경할 수 없는 경우에만"
     },
     "overview": {
       "desktops": "데스크톱",

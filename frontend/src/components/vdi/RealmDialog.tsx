@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { useTranslations } from 'next-intl'
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, Switch, TextField } from '@mui/material'
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, FormHelperText, MenuItem, Stack, Switch, TextField } from '@mui/material'
 
 import { SMALL_SELECT_SX, vdiErrorText, type VdiRealmRow } from './types'
 
@@ -11,11 +11,13 @@ export interface RealmCreateBody {
   name: string
   kind: 'ldap' | 'oidc'
   enabled: boolean
+  emailsVerified: boolean
 }
 
 export interface RealmPatchBody {
   name: string
   enabled: boolean
+  emailsVerified: boolean
 }
 
 interface Props {
@@ -29,13 +31,15 @@ interface Props {
 
 /**
  * Create or edit a realm (roadmap#285): its name, its type (fixed once the
- * realm exists, as the API keeps it) and whether its users may sign in.
+ * realm exists, as the API keeps it), whether their addresses may find their
+ * Windows account, and whether its users may sign in.
  */
 export default function RealmDialog({ open, realm, onClose, onSubmit }: Props) {
   const t = useTranslations('vdi')
   const [name, setName] = useState('')
   const [kind, setKind] = useState<'ldap' | 'oidc'>('ldap')
   const [enabled, setEnabled] = useState(true)
+  const [emailsVerified, setEmailsVerified] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -44,6 +48,7 @@ export default function RealmDialog({ open, realm, onClose, onSubmit }: Props) {
     setName(realm?.name ?? '')
     setKind(realm?.kind ?? 'ldap')
     setEnabled(realm?.enabled ?? true)
+    setEmailsVerified(realm?.emailsVerified ?? false)
     setError(null)
     setSaving(false)
   }, [open, realm])
@@ -53,7 +58,7 @@ export default function RealmDialog({ open, realm, onClose, onSubmit }: Props) {
   const submit = async () => {
     if (!valid) return
     setSaving(true)
-    const code = await onSubmit(realm ? { name: name.trim(), enabled } : { name: name.trim(), kind, enabled })
+    const code = await onSubmit(realm ? { name: name.trim(), enabled, emailsVerified } : { name: name.trim(), kind, enabled, emailsVerified })
     setSaving(false)
     if (code) setError(code)
     else onClose()
@@ -74,6 +79,10 @@ export default function RealmDialog({ open, realm, onClose, onSubmit }: Props) {
             <MenuItem value='ldap'>{t('realms.kinds.ldap')}</MenuItem>
             <MenuItem value='oidc'>{t('realms.kinds.oidc')}</MenuItem>
           </TextField>
+          <Box>
+            <FormControlLabel sx={{ mx: 0 }} control={<Switch size='small' checked={emailsVerified} onChange={e => setEmailsVerified(e.target.checked)} slotProps={{ input: { 'aria-describedby': 'vdi-realm-emails' } }} />} label={t('realms.emailsVerified')} />
+            <FormHelperText id='vdi-realm-emails' sx={{ mt: 0, ml: 10.5 }}>{t('realms.emailsVerifiedHelp')}</FormHelperText>
+          </Box>
           <FormControlLabel control={<Switch size='small' checked={enabled} onChange={e => setEnabled(e.target.checked)} />} label={t('realms.enabled')} />
         </Stack>
       </DialogContent>

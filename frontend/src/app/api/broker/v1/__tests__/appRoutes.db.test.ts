@@ -245,9 +245,9 @@ describe('GET /broker/v1/me/apps', () => {
     })
 
     it('is ready for whoever is there and comes by another realm, as the opening finds them, and says nothing of the other user', async () => {
-      await prismaTest.vdiRealm.create({ data: { id: 'r-sso', tenantId: 'default', kind: 'oidc', name: 'sso' } })
+      await prismaTest.vdiRealm.create({ data: { id: 'r-sso', tenantId: 'default', kind: 'oidc', name: 'sso', emailsVerified: true } })
       await prismaTest.vdiPortalRealm.create({ data: { portalId: 'portal-a', realmId: 'r-sso' } })
-      await prismaTest.vdiUser.create({ data: { id: 'alice-sso', realmId: 'r-sso', tenantId: 'default', subject: 'kc-1', email: 'Alice@x.test' } })
+      await prismaTest.vdiUser.create({ data: { id: 'alice-sso', realmId: 'r-sso', tenantId: 'default', subject: 'kc-1', email: 'Alice@x.test', emailVerified: true } })
       await right('e4', 'a1', { vdiUserId: 'alice-sso' })
       await placed('d1')
       const sso = { realm: 'r-sso', sub: 'kc-1' }
@@ -368,14 +368,28 @@ describe('POST /broker/v1/me/app-pools/{poolId}/connect', () => {
     expect(await session('s-alice')).toMatchObject({ closeReason: 'replaced' })
   })
 
+  /** Somebody of another realm with the address of alice. */
+  const otherRealm = async (emailsVerified: boolean) => {
+    await prismaTest.vdiRealm.create({ data: { id: 'r-sso', tenantId: 'default', kind: 'oidc', name: 'sso', emailsVerified } })
+    await prismaTest.vdiPortalRealm.create({ data: { portalId: 'portal-a', realmId: 'r-sso' } })
+    await prismaTest.vdiUser.create({ data: { id: 'alice-sso', realmId: 'r-sso', tenantId: 'default', subject: 'kc-1', email: 'alice@x.test', emailVerified: true } })
+    await right('e4', 'a1', { vdiUserId: 'alice-sso' })
+    return { realm: 'r-sso', sub: 'kc-1' }
+  }
+
+  it('leaves the session of alice alone when somebody of a realm nobody vouches for has her address', async () => {
+    await server(1)
+    const sso = await otherRealm(false)
+    const first = await ticket(await open())
+    for (const body of [{}, { takeover: false }]) expect(await answer(await open(body, sso))).toEqual(refusal(409, 'windows_account_not_found'))
+    expect(await openSessions()).toEqual([first.vdiSessionId])
+    expect(await places()).toEqual([[first.desktop.id, ALICE]])
+  })
+
   it('knows the same person by another realm: one place, and their own session taken over', async () => {
     await server(1)
     await server(2)
-    await prismaTest.vdiRealm.create({ data: { id: 'r-sso', tenantId: 'default', kind: 'oidc', name: 'sso' } })
-    await prismaTest.vdiPortalRealm.create({ data: { portalId: 'portal-a', realmId: 'r-sso' } })
-    await prismaTest.vdiUser.create({ data: { id: 'alice-sso', realmId: 'r-sso', tenantId: 'default', subject: 'kc-1', email: 'alice@x.test' } })
-    await right('e4', 'a1', { vdiUserId: 'alice-sso' })
-    const sso = { realm: 'r-sso', sub: 'kc-1' }
+    const sso = await otherRealm(true)
     const first = await ticket(await open())
     expect(await answer(await open({ takeover: false }, sso))).toEqual(refusal(409, 'session_elsewhere'))
     const second = await ticket(await open({}, sso))

@@ -18928,7 +18928,9 @@
       "deleteTitle": "删除 {name}",
       "deleteConfirm": "其桌面用户({count} 个)将随之删除,包括其授权和会话历史。仍有用户持有桌面的领域无法删除。同时删除授予该领域各组的权限。",
       "nameTaken": "此租户中已有同名领域",
-      "kindFixed": "领域创建后无法更改类型"
+      "kindFixed": "领域创建后无法更改类型",
+      "emailsVerified": "通过电子邮件地址识别 Windows 帐户",
+      "emailsVerifiedHelp": "仅当用户无法自行更改其地址时"
     },
     "overview": {
       "desktops": "桌面",

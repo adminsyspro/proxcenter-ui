@@ -218,6 +218,12 @@ describe('POST /broker/v1/me/resolve', () => {
     expect(await prismaTest.vdiUser.count()).toBe(3)
   })
 
+  it.each([[true, true], [false, false], [null, null], [undefined, false]])('keeps what the provider says of the address: %s is %s', async (emailVerified, kept) => {
+    expect((await go({ ...profile, emailVerified })).status).toBe(200)
+    const u = await prismaTest.vdiUser.findUniqueOrThrow({ where: { realmId_subject: { realmId: 'r-default', subject: 'carol' } } })
+    expect(u.emailVerified).toBe(kept)
+  })
+
   it('refuses a sub entitled to nothing with 403 not_entitled and writes no row', async () => {
     const before = await prismaTest.vdiUser.count()
     const res = await go({ ...profile, groups: ['cn=nobody'] })

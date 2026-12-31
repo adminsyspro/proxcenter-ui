@@ -18928,7 +18928,9 @@
       "deleteTitle": "Eliminar {name}",
       "deleteConfirm": "Sus usuarios de escritorio ({count}) se eliminan con él, junto con sus permisos y su historial de sesiones. Un realm cuyos usuarios aún tienen un escritorio no se puede eliminar. Los permisos concedidos a los grupos de este realm también se eliminan.",
       "nameTaken": "Ya hay un realm de este tenant con este nombre",
-      "kindFixed": "El tipo no se puede cambiar una vez creado el realm"
+      "kindFixed": "El tipo no se puede cambiar una vez creado el realm",
+      "emailsVerified": "Reconocer la cuenta de Windows por la dirección de correo",
+      "emailsVerifiedHelp": "Solo si los usuarios no pueden cambiarla ellos mismos"
     },
     "overview": {
       "desktops": "Escritorios",

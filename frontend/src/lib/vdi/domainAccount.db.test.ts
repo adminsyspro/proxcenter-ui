@@ -94,6 +94,35 @@ describe('domainAccountOf', () => {
     expect(await refusal()).toEqual([409, 'windows_account_not_found'])
   })
 
+  it.each([
+    ['of a realm nobody vouches for', false, true, /not marked as verified/],
+    ['of a realm nobody vouches for, whose provider says nothing', false, null, /not marked as verified/],
+    ['the provider says is not verified', true, false, /says that their address is not verified/],
+  ])('does not believe an address %s, and says so in the log without asking the directory', async (_what, emailsVerified, emailVerified, why) => {
+    await prismaTest.vdiRealm.update({ where: { id: 'r-default' }, data: { kind: 'oidc', emailsVerified } })
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { emailVerified } })
+    ad.user('alice', 'alice@x.test')
+    expect(await refusal()).toEqual([409, 'windows_account_not_found'])
+    expect(ad.binds).toHaveLength(0)
+    expect(log.mock.calls.flat().join(' ')).toMatch(why)
+  })
+
+  it.each([true, null])('believes the address of a realm an administrator vouches for, email_verified being %s', async emailVerified => {
+    await prismaTest.vdiRealm.update({ where: { id: 'r-default' }, data: { kind: 'oidc' } })
+    await prismaTest.vdiUser.update({ where: { id: 'alice' }, data: { emailVerified } })
+    ad.user('alice', 'alice@x.test')
+    expect(await find()).toMatchObject({ accountName: 'alice' })
+  })
+
+  it('finds by GUID whatever the addresses are worth, and does not fall back on one that is not believed', async () => {
+    await known()
+    await prismaTest.vdiRealm.update({ where: { id: 'r-default' }, data: { emailsVerified: false } })
+    const person = ad.user('alice', 'alice@x.test')
+    expect(await refusal()).toEqual([409, 'windows_account_not_found'])
+    person.guid = GUID
+    expect(await find()).toMatchObject({ accountName: 'alice' })
+  })
+
   it('finds nobody for an unknown address, one that two accounts share, or none at all', async () => {
     expect(await refusal()).toEqual([409, 'windows_account_not_found'])
     ad.user('alice', 'alice@x.test')

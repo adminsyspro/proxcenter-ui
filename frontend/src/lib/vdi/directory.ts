@@ -163,6 +163,12 @@ const equal = (attribute: string, value: string) => new EqualityFilter({ attribu
 const ALIKE_MAX = 20
 /** What two addresses of one person have in common: they are the same when it is. */
 export const sameAddress = (address: string) => address.normalize('NFC').toLowerCase()
+
+/**
+ * May the address of a user find their account? An administrator said so of the realm, and
+ * its provider does not say the contrary of this address: people choose theirs in many of them.
+ */
+export const knownByAddress = (user: { emailVerified: boolean | null; realm: { emailsVerified: boolean } }) => user.realm.emailsVerified && user.emailVerified !== false
 const anything = new PresenceFilter({ attribute: 'objectClass' })
 /** A computer is a user too for the directory. */
 const isUser = [equal('objectClass', 'user'), new NotFilter({ filter: equal('objectClass', 'computer') })]

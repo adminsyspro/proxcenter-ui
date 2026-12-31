@@ -2485,6 +2485,8 @@ model VdiRealm {
   kind      String
   name      String
   enabled   Boolean  @default(true)
+  // Only its administrators change the addresses: they may find a domain account.
+  emailsVerified Boolean @default(false) @map("emails_verified")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
@@ -2506,6 +2508,8 @@ model VdiUser {
   tenantId    String    @map("tenant_id")
   subject     String
   email       String
+  // What the identity provider said of it last; null when it said nothing.
+  emailVerified Boolean? @default(false) @map("email_verified")
   displayName String?   @map("display_name")
   groups      String[]  @default([])
   // Portal `Preferences` object (version 1, 4 KiB max); null = defaults.

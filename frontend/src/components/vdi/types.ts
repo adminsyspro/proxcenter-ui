@@ -329,6 +329,8 @@ export interface VdiRealmRow {
   kind: 'ldap' | 'oidc'
   name: string
   enabled: boolean
+  /** Their addresses may find the domain account of a user. */
+  emailsVerified: boolean
   userCount: number
   portalCount: number
   /** Provider tenant only: a tenant gets the count alone. */

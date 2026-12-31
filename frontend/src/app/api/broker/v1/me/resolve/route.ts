@@ -55,7 +55,7 @@ export async function POST(req: Request) {
     return brokerError('not_entitled', 403)
   }
 
-  const profile = { email: body.email, displayName: body.name || null, groups, lastLoginAt: new Date() }
+  const profile = { email: body.email, emailVerified: body.emailVerified === undefined ? false : body.emailVerified, displayName: body.name || null, groups, lastLoginAt: new Date() }
   const vdiUser = await prisma.vdiUser.upsert({
     where: { realmId_subject: { realmId: realm.id, subject: call.usr.sub } },
     create: { id: vdiUserId, realmId: realm.id, tenantId: realm.tenantId, subject: call.usr.sub, ...profile },

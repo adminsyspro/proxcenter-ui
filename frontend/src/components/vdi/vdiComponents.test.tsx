@@ -51,9 +51,9 @@ const OPTIONS = {
 
 /** Realms of two tenants, two of them with the same name. */
 const REALMS: VdiRealmRow[] = [
-  { id: 'r1', tenantId: 'default', tenantName: 'Provider', kind: 'ldap', name: 'corp', enabled: true, userCount: 42, portalCount: 1, createdAt: '' },
-  { id: 'r2', tenantId: 'default', tenantName: 'Provider', kind: 'oidc', name: 'sso', enabled: true, userCount: 0, portalCount: 0, createdAt: '' },
-  { id: 'r3', tenantId: 'msp', tenantName: 'MSP', kind: 'ldap', name: 'corp', enabled: true, userCount: 1, portalCount: 0, createdAt: '' },
+  { id: 'r1', tenantId: 'default', tenantName: 'Provider', kind: 'ldap', name: 'corp', enabled: true, emailsVerified: false, userCount: 42, portalCount: 1, createdAt: '' },
+  { id: 'r2', tenantId: 'default', tenantName: 'Provider', kind: 'oidc', name: 'sso', enabled: true, emailsVerified: false, userCount: 0, portalCount: 0, createdAt: '' },
+  { id: 'r3', tenantId: 'msp', tenantName: 'MSP', kind: 'ldap', name: 'corp', enabled: true, emailsVerified: false, userCount: 1, portalCount: 0, createdAt: '' },
 ]
 
 const CHOICES = [{ id: 'r1', label: 'corp' }, { id: 'r2', label: 'sso' }]
@@ -911,8 +911,8 @@ describe('PortalsTab', () => {
 
 describe('RealmsList', () => {
   const realms = [
-    { id: 'r1', tenantId: 'default', kind: 'ldap' as const, name: 'corp', enabled: true, userCount: 42, portalCount: 2, portals: [{ id: 'pa', name: 'hq' }, { id: 'pb', name: 'lab' }], createdAt: '' },
-    { id: 'r2', tenantId: 'default', kind: 'oidc' as const, name: 'sso', enabled: false, userCount: 0, portalCount: 0, portals: [], createdAt: '' },
+    { id: 'r1', tenantId: 'default', kind: 'ldap' as const, name: 'corp', enabled: true, emailsVerified: false, userCount: 42, portalCount: 2, portals: [{ id: 'pa', name: 'hq' }, { id: 'pb', name: 'lab' }], createdAt: '' },
+    { id: 'r2', tenantId: 'default', kind: 'oidc' as const, name: 'sso', enabled: false, emailsVerified: false, userCount: 0, portalCount: 0, portals: [], createdAt: '' },
   ]
   const base = () => ({
     realms, tenants: [{ id: 'default', name: 'Provider' }, { id: 'msp', name: 'MSP' }], tenantId: 'default', onTenant: vi.fn(),
@@ -970,10 +970,11 @@ describe('RealmsList', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'OIDC' }))
     fireEvent.click(save)
     expect(await within(dialog).findByText('A realm of this tenant already has this name')).toBeTruthy()
-    expect(p.onCreate).toHaveBeenCalledWith({ name: 'corp-sso', kind: 'oidc', enabled: true })
+    expect(p.onCreate).toHaveBeenCalledWith({ name: 'corp-sso', kind: 'oidc', enabled: true, emailsVerified: false })
     fireEvent.click(within(dialog).getByRole('switch', { name: 'Enabled' }))
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Recognise the Windows account by email address' }))
     fireEvent.click(save)
-    await waitFor(() => expect(p.onCreate).toHaveBeenLastCalledWith({ name: 'corp-sso', kind: 'oidc', enabled: false }))
+    await waitFor(() => expect(p.onCreate).toHaveBeenLastCalledWith({ name: 'corp-sso', kind: 'oidc', enabled: false, emailsVerified: true }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
@@ -988,7 +989,7 @@ describe('RealmsList', () => {
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'corp-ad' } })
     fireEvent.click(within(dialog).getByRole('switch', { name: 'Enabled' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(p.onUpdate).toHaveBeenCalledWith(realms[0], { name: 'corp-ad', enabled: false }))
+    await waitFor(() => expect(p.onUpdate).toHaveBeenCalledWith(realms[0], { name: 'corp-ad', enabled: false, emailsVerified: false }))
   })
 
   it('deletes a realm only after a confirmation that says its users and their history go, and shows a realm in use', async () => {

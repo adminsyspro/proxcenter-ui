@@ -57,9 +57,10 @@ export const MAX_GROUP_LENGTH = 512
 /** Groups past the 500th, empty, over-long or repeated are dropped by the route, not refused. */
 export const ResolveRequest = z.strictObject({
   email: z.string().max(320),
+  emailVerified: z.boolean().nullable().optional(),
   name: z.string().max(256),
   groups: z.array(z.string().min(1).max(MAX_GROUP_LENGTH)),
-}).meta({ description: 'POST /broker/v1/me/resolve. The identity (realm, sub) comes from the usr claim; this body carries the profile from the IdP. ProxCenter keeps the first 500 distinct groups.' })
+}).meta({ description: 'POST /broker/v1/me/resolve. The identity (realm, sub) comes from the usr claim; this body carries the profile from the IdP. emailVerified is what the IdP says of the address, null when it says nothing; absent, the address is not believed. ProxCenter keeps the first 500 distinct groups.' })
 
 export const ResolveResponse = z.strictObject({
   data: z.strictObject({

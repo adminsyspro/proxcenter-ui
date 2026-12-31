@@ -50,10 +50,10 @@ export async function resetVdi() {
   // Other DB test files create 'c1' too, under another name.
   await prismaTest.connection.update({ where: { id: 'c1' }, data: { name: 'PVE-PROD', tenantId: 'default' } })
   await prismaTest.vdc.create({ data: { id: 'vdc-msp', tenantId: 'msp', name: 'MSP-vDC', slug: 'msp-vdc', connectionId: 'c1', pvePoolName: 'vdc-msp-pool' } as any })
-  await prismaTest.vdiRealm.create({ data: { id: 'r-default', tenantId: 'default', kind: 'ldap', name: 'corp' } })
+  await prismaTest.vdiRealm.create({ data: { id: 'r-default', tenantId: 'default', kind: 'ldap', name: 'corp', emailsVerified: true } })
   await prismaTest.vdiRealm.create({ data: { id: 'r-msp', tenantId: 'msp', kind: 'oidc', name: 'msp-idp' } })
   for (const [id, tenantId, realmId] of [['alice', 'default', 'r-default'], ['bob', 'default', 'r-default'], ['mspuser', 'msp', 'r-msp']]) {
-    await prismaTest.vdiUser.create({ data: { id, realmId, tenantId, subject: id, email: `${id}@x.test`, displayName: id.toUpperCase() } })
+    await prismaTest.vdiUser.create({ data: { id, realmId, tenantId, subject: id, email: `${id}@x.test`, emailVerified: null, displayName: id.toUpperCase() } })
   }
 }
 

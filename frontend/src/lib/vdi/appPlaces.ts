@@ -24,7 +24,7 @@ import { prisma } from "@/lib/db/prisma"
 import { holds, type OpenableApp } from "./apps"
 import { APPS_LIMITS, seenLately, storedInfo, wentMissing } from "./appsPool"
 import { databaseNow } from "./databaseClock"
-import { sameAddress } from "./directory"
+import { knownByAddress, sameAddress } from "./directory"
 import { logVdiFailure } from "./log"
 import { lockRow } from "./rowLock"
 import type { ServerSession } from "./windowsGuest"
@@ -132,12 +132,20 @@ async function openServers(tx: Prisma.TransactionClient, poolId: string, sid: st
 
 /**
  * Of these users of one tenant, those the directory would take for the same person as `user`:
- * it knows by their address whoever comes by another realm (domainAccount.ts).
+ * it knows by their address, where it may be believed, whoever comes by another realm than
+ * its own (domainAccount.ts). A user of a realm of single sign-on whose address may not be
+ * is nobody for it.
  */
-async function sameAddressAs({ tenantId, email }: Pick<VdiUser, "tenantId" | "email">): Promise<string[]> {
+async function sameAddressAs({ id, tenantId, email }: PortalUser): Promise<string[]> {
   if (!email.trim()) return []
-  const users = await prisma.vdiUser.findMany({ where: { tenantId, serverAccounts: { some: {} } }, select: { id: true, email: true } })
-  return users.filter(u => sameAddress(u.email) === sameAddress(email)).map(u => u.id)
+  const believed = { emailVerified: true, realm: { select: { kind: true, emailsVerified: true } } } as const
+  const [me, users] = await Promise.all([
+    prisma.vdiUser.findUnique({ where: { id }, select: believed }),
+    prisma.vdiUser.findMany({ where: { tenantId, serverAccounts: { some: {} } }, select: { id: true, email: true, ...believed } }),
+  ])
+  if (!me) return []
+  const known = knownByAddress(me)
+  return users.filter(u => sameAddress(u.email) === sameAddress(email) && (known || (me.realm.kind === "ldap" && knownByAddress(u)))).map(u => u.id)
 }
 
 type PortalUser = Pick<VdiUser, "id" | "tenantId" | "email">

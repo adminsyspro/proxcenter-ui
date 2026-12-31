@@ -18928,7 +18928,9 @@
       "deleteTitle": "{name} löschen",
       "deleteConfirm": "Seine Desktop-Benutzer ({count}) werden mit ihm gelöscht, samt ihren Berechtigungen und ihrem Sitzungsverlauf. Ein Realm, dessen Benutzer noch einen Desktop haben, kann nicht gelöscht werden. Die Berechtigungen, die den Gruppen dieses Realms erteilt wurden, werden ebenfalls entfernt.",
       "nameTaken": "Ein Realm dieses Tenants hat bereits diesen Namen",
-      "kindFixed": "Der Typ kann nach dem Anlegen des Realms nicht mehr geändert werden"
+      "kindFixed": "Der Typ kann nach dem Anlegen des Realms nicht mehr geändert werden",
+      "emailsVerified": "Windows-Konto anhand der E-Mail-Adresse erkennen",
+      "emailsVerifiedHelp": "Nur wenn Benutzer ihre Adresse nicht selbst ändern können"
     },
     "overview": {
       "desktops": "Desktops",

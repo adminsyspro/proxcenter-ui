@@ -60,14 +60,14 @@ async function handlePost(req: Request) {
 
   let realm
   try {
-    realm = await prisma.vdiRealm.create({ data: { id: randomUUID(), tenantId, kind: input.kind, name: input.name, enabled: input.enabled }, include: withPortals })
+    realm = await prisma.vdiRealm.create({ data: { id: randomUUID(), tenantId, kind: input.kind, name: input.name, enabled: input.enabled, emailsVerified: input.emailsVerified }, include: withPortals })
   } catch (e: unknown) {
     if ((e as { code?: string } | null)?.code === "P2002") return vdiCode("name_taken", 409)
     throw e
   }
   await audit({
     action: "vdi.realm.create", category: "vdi", resourceType: "vdi_realm", resourceId: realm.id, resourceName: realm.name,
-    details: { tenantId, kind: realm.kind, enabled: realm.enabled },
+    details: { tenantId, kind: realm.kind, enabled: realm.enabled, emailsVerified: realm.emailsVerified },
   })
   return NextResponse.json({ data: realmView(user, realm) }, { status: 201 })
 }

@@ -557,7 +557,7 @@ describe('VdiAdmin', () => {
   })
 
   it('pairs a portal with a realm of any tenant and keeps the dialog open on the configuration block', async () => {
-    answers['/api/v1/vdi/realms'] = { data: [{ id: 'r9', tenantId: 'msp', tenantName: 'MSP', kind: 'ldap', name: 'msp-ad', enabled: true, userCount: 0, portalCount: 0, portals: [], createdAt: '' }] }
+    answers['/api/v1/vdi/realms'] = { data: [{ id: 'r9', tenantId: 'msp', tenantName: 'MSP', kind: 'ldap', name: 'msp-ad', enabled: true, emailsVerified: false, userCount: 0, portalCount: 0, portals: [], createdAt: '' }] }
     answers['/api/v1/vdi/portals'] = { data: [] }
     answers['/api/v1/vdi/broker'] = { data: { fingerprint: 'ee'.repeat(32), port: 8643, listener: 'active', lastConfigAt: null } }
     fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ data: { id: 'p-9', name: 'hq', publicKey: 'k', allowedCidrs: [], enabled: true, lastSeenAt: null, lastVersion: null, createdAt: '', realms: [] } }), { status: 201 }))
@@ -613,7 +613,7 @@ describe('VdiAdmin', () => {
   })
 
   it('has a Realms tab for the provider that creates a realm in the chosen tenant', async () => {
-    answers['/api/v1/vdi/realms'] = { data: [{ id: 'r1', tenantId: 'default', kind: 'oidc', name: 'sso', enabled: true, userCount: 3, portalCount: 0, portals: [], createdAt: '' }] }
+    answers['/api/v1/vdi/realms'] = { data: [{ id: 'r1', tenantId: 'default', kind: 'oidc', name: 'sso', enabled: true, emailsVerified: false, userCount: 3, portalCount: 0, portals: [], createdAt: '' }] }
     renderWithProviders(<VdiAdmin />)
     fireEvent.click(screen.getByRole('tab', { name: 'Realms' }))
     expect(await screen.findByTestId('vdi-realm-r1')).toBeTruthy()
@@ -622,12 +622,12 @@ describe('VdiAdmin', () => {
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'corp' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/realms', expect.objectContaining({ method: 'POST' })))
-    expect(JSON.parse((fetchSpy.mock.calls[0][1] as any).body)).toEqual({ name: 'corp', kind: 'ldap', enabled: true, tenantId: 'default' })
+    expect(JSON.parse((fetchSpy.mock.calls[0][1] as any).body)).toEqual({ name: 'corp', kind: 'ldap', enabled: true, emailsVerified: false, tenantId: 'default' })
   })
 
   it('has a Realms tab for a tenant admin (MSP) that manages its own realms, and says when a realm is in use', async () => {
     tenant.isProvider = false
-    answers['/api/v1/vdi/realms'] = { data: [{ id: 'r7', tenantId: 'msp', kind: 'ldap', name: 'msp-ad', enabled: true, userCount: 2, portalCount: 1, createdAt: '' }] }
+    answers['/api/v1/vdi/realms'] = { data: [{ id: 'r7', tenantId: 'msp', kind: 'ldap', name: 'msp-ad', enabled: true, emailsVerified: false, userCount: 2, portalCount: 1, createdAt: '' }] }
     renderWithProviders(<VdiAdmin />)
     expect(screen.queryByRole('tab', { name: 'Portals' })).toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: 'Realms' }))
@@ -636,7 +636,7 @@ describe('VdiAdmin', () => {
     let dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('switch', { name: 'Enabled' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/realms/r7', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ name: 'msp-ad', enabled: false }) })))
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/api/v1/vdi/realms/r7', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ name: 'msp-ad', enabled: false, emailsVerified: false }) })))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ error: 'realm_in_use' }), { status: 409 }))
     fireEvent.click(within(row).getByRole('button', { name: 'Delete' }))

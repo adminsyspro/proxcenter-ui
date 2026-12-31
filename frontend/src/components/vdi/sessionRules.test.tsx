@@ -19,9 +19,9 @@ const POOL = {
   clipboardToDesktop: true, clipboardFromDesktop: true, filesToDesktop: true, filesFromDesktop: true, printing: true, watermark: [],
 } as unknown as VdiPoolRow
 
-const open = (pool: VdiPoolRow | null) => {
+const open = (pool: VdiPoolRow | null, options: VdiOptions | null = OPTIONS) => {
   const onSubmit = vi.fn(async (_body: unknown): Promise<string | null> => null)
-  renderWithProviders(<PoolDialog open pool={pool} options={OPTIONS} onClose={vi.fn()} onSubmit={onSubmit} />)
+  renderWithProviders(<PoolDialog open pool={pool} options={options} onClose={vi.fn()} onSubmit={onSubmit} />)
   return onSubmit
 }
 const sessions = () => fireEvent.click(screen.getByRole('tab', { name: /^Sessions/ }))
@@ -106,6 +106,22 @@ describe('what goes in and out of the sessions of a pool, in its form', () => {
     const body = await sent(onSubmit)
     expect(body).toMatchObject({ clipboardToDesktop: false, clipboardFromDesktop: true, filesToDesktop: false, filesFromDesktop: false, printing: false })
     expect(poolPatchSchema.safeParse(body).success).toBe(true)
+  })
+
+  it('has no printing for Linux desktops, and leaves what the pool says of it', async () => {
+    const onSubmit = open(POOL, { ...OPTIONS, templates: [{ ...OPTIONS.templates[0], name: 'deb-tpl', os: { type: 'linux', name: 'Debian' } }] })
+    security()
+    expect(screen.queryByRole('switch', { name: 'Allow printing' })).toBeNull()
+    const printing = box('Allow printing (Windows only)')
+    expect([printing.checked, printing.disabled]).toEqual([false, true])
+    expect(box('Files, Desktop to computer').checked).toBe(true)
+    expect(await sent(onSubmit)).toMatchObject({ printing: true })
+  })
+
+  it('offers no printing before the system of the desktops is known', () => {
+    open(POOL, null)
+    security()
+    expect([box('Allow printing').checked, box('Allow printing').disabled]).toEqual([true, true])
   })
 
   it('writes a watermark of what is chosen, and none once nothing is', async () => {

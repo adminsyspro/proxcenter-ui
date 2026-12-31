@@ -18380,6 +18380,7 @@
         "clipboard": "複製與貼上",
         "files": "檔案",
         "printing": "允許列印",
+        "printingWindows": "允許列印（僅限 Windows）",
         "persistent": {
           "in": "電腦到桌面",
           "out": "桌面到電腦"

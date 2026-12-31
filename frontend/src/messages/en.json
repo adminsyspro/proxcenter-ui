@@ -18380,6 +18380,7 @@
         "clipboard": "Copy and paste",
         "files": "Files",
         "printing": "Allow printing",
+        "printingWindows": "Allow printing (Windows only)",
         "persistent": {
           "in": "Computer to desktop",
           "out": "Desktop to computer"

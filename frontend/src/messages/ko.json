@@ -18380,6 +18380,7 @@
         "clipboard": "복사 및 붙여넣기",
         "files": "파일",
         "printing": "인쇄 허용",
+        "printingWindows": "인쇄 허용 (Windows 전용)",
         "persistent": {
           "in": "컴퓨터에서 데스크톱으로",
           "out": "데스크톱에서 컴퓨터로"

@@ -759,6 +759,10 @@ Answer @{ ok = $true; members = $standing; removed = $removed; refused = $refuse
  * tree, or the agent would wait for its end. The logs of an earlier sysprep go,
  * so that an error in them is of this one.
  *
+ * The printer of the portal is made with the driver of "Microsoft Print to PDF",
+ * which Windows has unless it was taken out: it is put back, without a restart.
+ * All the rest works without it, so it stops nothing.
+ *
  * It leaves Windows on, sealed, for SYSPREP_STATE_SCRIPT to read. The key says
  * that sysprep was started since Windows last started: it is volatile, so it is
  * neither in a copy of this disk nor there after a restart. It comes after
@@ -772,6 +776,9 @@ $running = Get-Process -Name sysprep -ErrorAction SilentlyContinue
 $image = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State').ImageState
 if ($running -or $image -like 'IMAGE_STATE_GENERALIZE_RESEAL_*') { Started; Answer @{ ok = $true }; exit 0 }
 [Microsoft.Win32.Registry]::LocalMachine.DeleteSubKey($sysprepRun, $false)
+$step = 'printer'
+$printer = 'Printing-PrintToPDFServices-Features'
+try { if ((Get-WindowsOptionalFeature -Online -FeatureName $printer).State -eq 'Disabled') { $null = Enable-WindowsOptionalFeature -Online -FeatureName $printer -NoRestart } } catch { }
 $step = 'locale'
 $default = 'Registry::HKEY_USERS\.DEFAULT\'
 $preload = Get-ItemProperty ($default + 'Keyboard Layout\Preload')

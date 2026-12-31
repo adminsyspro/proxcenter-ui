@@ -18380,6 +18380,7 @@
         "clipboard": "Copier-coller",
         "files": "Fichiers",
         "printing": "Autoriser l'impression",
+        "printingWindows": "Autoriser l'impression (Windows uniquement)",
         "persistent": {
           "in": "Ordinateur vers poste",
           "out": "Poste vers ordinateur"

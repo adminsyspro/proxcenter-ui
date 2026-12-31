@@ -26,12 +26,14 @@ const WAYS = [
 
 interface Props {
   type: VdiPoolType
+  /** Linux desktops, which have no printer. Null while it is not known. */
+  linux: boolean | null
   value: SecurityRules
   onChange: (value: SecurityRules) => void
 }
 
 /** What may go in and out of the sessions of a pool, each way, and what is written over them. Files travel through the clipboard: they stop with it. */
-export default function SecurityRulesFields({ type, value, onChange }: Props) {
+export default function SecurityRulesFields({ type, linux, value, onChange }: Props) {
   const t = useTranslations('vdi')
   const heading = (way: 'in' | 'out') => t(`dialog.security.${type}.${way}`)
 
@@ -67,8 +69,8 @@ export default function SecurityRulesFields({ type, value, onChange }: Props) {
         </Table>
       </Box>
       <FormControlLabel
-        control={<Switch size='small' checked={value.printing} onChange={e => onChange({ ...value, printing: e.target.checked })} />}
-        label={t('dialog.security.printing')}
+        control={<Switch size='small' checked={value.printing && !linux} disabled={linux !== false} onChange={e => onChange({ ...value, printing: e.target.checked })} />}
+        label={t(linux ? 'dialog.security.printingWindows' : 'dialog.security.printing')}
       />
       <Box>
         <FormControlLabel

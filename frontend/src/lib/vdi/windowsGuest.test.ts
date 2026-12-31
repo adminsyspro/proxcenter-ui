@@ -727,6 +727,13 @@ describe('sysprep', () => {
     expect(at('DeleteSubKey')).toBeLessThan(at("$step = 'locale'"))
   })
 
+  // The printer of the portal needs its driver; nothing else does.
+  it('has the PDF printer of Windows put back first, whatever comes of it', () => {
+    const s = scripts.START_SYSPREP_SCRIPT, line = s.split('\n').find(l => l.includes('Enable-WindowsOptionalFeature'))!
+    expect(line).toMatch(/^try \{ .*\.State -eq 'Disabled'.* -NoRestart \} \} catch \{ \}$/)
+    expect(s.indexOf(line)).toBeLessThan(s.indexOf('sysprep.exe /generalize'))
+  })
+
   it('is said sealed only once the registry, then the volume, are on the disk', () => {
     const s = scripts.SYSPREP_STATE_SCRIPT
     const at = (text: string) => { const i = s.indexOf(text); expect(i, text).toBeGreaterThan(-1); return i }

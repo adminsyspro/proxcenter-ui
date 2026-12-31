@@ -18380,6 +18380,7 @@
         "clipboard": "Copiar y pegar",
         "files": "Archivos",
         "printing": "Permitir la impresión",
+        "printingWindows": "Permitir la impresión (solo Windows)",
         "persistent": {
           "in": "Equipo a escritorio",
           "out": "Escritorio a equipo"

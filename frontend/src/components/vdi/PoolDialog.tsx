@@ -434,7 +434,7 @@ export default function PoolDialog({ open, pool, template: given, options, readi
             {refusal}
             {part === 'general' && general}
             {part === 'sessions' && <SessionRulesFields type={type} value={rules[type]} onChange={next => setRules(r => ({ ...r, [type]: next }))} />}
-            {part === 'security' && <SecurityRulesFields type={type} value={security} onChange={setSecurity} />}
+            {part === 'security' && <SecurityRulesFields type={type} linux={options || apps ? linux : null} value={security} onChange={setSecurity} />}
           </Box>
         </DialogContent>
       )}

@@ -196,6 +196,8 @@ describe('computers', () => {
     const { unicodepwd: _, ...attrs } = e.attrs
     expect(Object.fromEntries(Object.entries(attrs).map(([k, v]) => [k, v.map(String)]))).toEqual({
       objectclass: ['computer'], samaccountname: ['VDI-1$'], useraccountcontrol: ['4096'], dnshostname: ['VDI-1.corp.test'], description: ['ProxCenter VDI d1'],
+      // Without its HOST names, a Microsoft domain lets the desktop join, then nobody sign in to it.
+      serviceprincipalname: ['HOST/VDI-1', 'HOST/VDI-1.corp.test', 'RestrictedKrbHost/VDI-1', 'RestrictedKrbHost/VDI-1.corp.test'],
     })
     expect(await withDirectory(domain(), d => d.findComputer('vdi-1'))).toEqual({ guid, marker: MARKER })
   })

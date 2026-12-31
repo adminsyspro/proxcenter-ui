@@ -343,13 +343,17 @@ export class Directory {
 
   async createComputer(name: string, marker: string, password: string): Promise<{ guid: string }> {
     const dn = new DN().addPairRDN('CN', name).addRDNs(this.ou())
-    const attribute = (type: string, value: string) => new Attribute({ type, values: [value] })
+    const attribute = (type: string, ...values: string[]) => new Attribute({ type, values })
+    const dnsHostName = `${name}.${this.domain.dnsName}`
     try {
       await this.run(() => this.client.add(dn, [
         attribute('objectClass', 'computer'),
         attribute('sAMAccountName', `${name}$`),
         attribute('userAccountControl', WORKSTATION_TRUST_ACCOUNT),
-        attribute('dNSHostName', `${name}.${this.domain.dnsName}`),
+        attribute('dNSHostName', dnsHostName),
+        // Windows writes these itself when it joins with a user's account, not with the password of
+        // the computer alone. A Microsoft domain finds no computer to sign in to without them.
+        attribute('servicePrincipalName', ...['HOST', 'RestrictedKrbHost'].flatMap(service => [`${service}/${name}`, `${service}/${dnsHostName}`])),
         attribute('description', marker),
         unicodePwd(password),
       ]))

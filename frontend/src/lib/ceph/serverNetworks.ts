@@ -55,7 +55,7 @@ function v6Bits(ip: string): string | null {
 
   if (more !== undefined || (tail === undefined ? missing !== 0 : missing < 1)) return null
 
-  const all = [...before, ...Array<string>(missing).fill('0'), ...after]
+  const all = [...before, ...new Array<string>(missing).fill('0'), ...after]
 
   return all.every(g => /^[0-9a-f]{1,4}$/i.test(g)) ? binary(all.map(g => Number.parseInt(g, 16)), 16) : null
 }

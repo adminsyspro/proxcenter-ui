@@ -52,12 +52,12 @@ function unitsOf(lost: HaGuest[], staying: HaGuest[], together: string[][]): Uni
   const units = new Map<string, Unit>(lost.map(g => [g.id, { guests: [g], mem: g.mem, on: g.on ? new Set(g.on) : null }]))
 
   for (const ids of together) {
-    const members = [...new Set(ids.map(id => units.get(id)).filter((u): u is Unit => u !== undefined))]
+    const [first, ...others] = [...new Set(ids.map(id => units.get(id)).filter((u): u is Unit => u !== undefined))]
 
-    if (members.length === 0) continue
+    if (!first) continue
 
     const anchors = staying.filter(g => ids.includes(g.id)).map(g => g.node)
-    const unit = members.reduce((a, b) => ({ guests: [...a.guests, ...b.guests], mem: a.mem + b.mem, on: common(a.on, b.on) }))
+    const unit = others.reduce((a, b) => ({ guests: [...a.guests, ...b.guests], mem: a.mem + b.mem, on: common(a.on, b.on) }), first)
     const merged = { ...unit, on: common(unit.on, anchors.length > 0 ? new Set(anchors) : null) }
 
     for (const g of merged.guests) units.set(g.id, merged)

@@ -24,6 +24,17 @@ const KEYS = 'global:public_network;global:cluster_network'
 
 type StatusRow = { type?: string; name?: string; online?: number | boolean }
 
+/** The addresses of a node need the right to see its network, as on its own page. */
+async function readableNodes(id: string, rows: StatusRow[]): Promise<Set<string>> {
+  const readable = new Set<string>()
+
+  for (const { name } of rows) {
+    if (name && (await checkPermission(PERMISSIONS.NODE_NETWORK, 'node', buildNodeResourceId(id, name))) === null) readable.add(name)
+  }
+
+  return readable
+}
+
 /** GET /api/v1/connections/[id]/ceph/networks → { data: CephNetworks } */
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
@@ -39,12 +50,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const order = await cephNodeOrderOf(conn, status)
     if (order.length === 0) return NextResponse.json({ error: 'No online node found' }, { status: 404 })
 
-    // The addresses of a node need the right to see its network, as on its own page.
-    const readable = new Set<string>()
-
-    for (const { name } of rows) {
-      if (name && (await checkPermission(PERMISSIONS.NODE_NETWORK, 'node', buildNodeResourceId(id, name))) === null) readable.add(name)
-    }
+    const readable = await readableNodes(id, rows)
 
     const [cfg, members, ifaces] = await Promise.all([
       onCephNode(order, n => pveFetch<unknown>(conn, `/nodes/${encodeURIComponent(n)}/ceph/cfg/value?config-keys=${encodeURIComponent(KEYS)}`)).then(r => r.value, () => null),

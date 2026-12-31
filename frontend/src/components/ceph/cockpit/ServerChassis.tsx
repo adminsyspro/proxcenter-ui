@@ -54,14 +54,19 @@ export function Socket({ left, y, color, on }: Readonly<{ left: number; y: numbe
 const LED = { low: 'success.main', mid: 'success.main', nearfull: 'warning.main', full: 'error.main' } as const
 const FILL = { low: 'text.primary', mid: 'text.primary', nearfull: 'warning.main', full: 'error.main' } as const
 
+/** Ceph takes some seconds to see that a server is off: until then its drives are up, but no light is on. */
+function ledColor(down: boolean, off: boolean, tone: keyof typeof LED): string {
+  if (down) return 'error.main'
+
+  return off ? 'text.disabled' : LED[tone]
+}
+
 /** An OSD as a drive in its caddy: its latch, its number, its fill from the bottom and its light. */
 export function OsdDrive({ osd, ratios, flags, issues, small, off, onOpen }: Readonly<{ osd: CephOsd; ratios: Ratios; flags: string[]; issues: OsdIssue[]; small: boolean; off: boolean; onOpen: (id: number) => void }>) {
   const t = useTranslations('cephCockpit')
   const percent = usePercent()
   const cell = osdCell(osd, flags)
   const tone = fillTone(cell.fillRatio, ratios)
-  // Ceph takes some seconds to see that a server is off: until then its drives are up, but no light is on.
-  const alive = off ? 'text.disabled' : LED[tone]
   const label = [
     osd.name || `osd.${osd.id}`,
     cell.down ? t('overview.hostMap.down') : t('overview.hostMap.fill', { pct: percent(cell.fillRatio) }),
@@ -90,7 +95,7 @@ export function OsdDrive({ osd, ratios, flags, issues, small, off, onOpen }: Rea
         {!cell.down && <Box component='span' data-testid='server-osd-fill' sx={{ position: 'absolute', left: 0, right: 0, bottom: 0, bgcolor: FILL[tone], opacity: tone === 'low' || tone === 'mid' ? 0.16 : 0.45 }} style={{ height: `${cell.fillRatio * 100}%` }} />}
         <Box component='span' sx={{ position: 'absolute', top: 3, left: small ? 2 : 4, right: small ? 2 : 4, height: small ? 2 : 4, borderRadius: '1px', border: '1px solid var(--srv-edge)' }} />
         {!small && <Box component='span' sx={{ position: 'absolute', left: 0, right: 0, top: 14, textAlign: 'center', fontSize: osd.id > 999 ? 8.5 : 11, lineHeight: '16px', fontWeight: 600, ...TABULAR }}>{osd.id}</Box>}
-        <Box component='span' data-testid='server-osd-led' data-lit={off ? 'false' : 'true'} sx={{ position: 'absolute', left: '50%', bottom: 4, width: 4, height: 4, ml: '-2px', borderRadius: '50%', bgcolor: cell.down ? 'error.main' : alive }} />
+        <Box component='span' data-testid='server-osd-led' data-lit={off ? 'false' : 'true'} sx={{ position: 'absolute', left: '50%', bottom: 4, width: 4, height: 4, ml: '-2px', borderRadius: '50%', bgcolor: ledColor(cell.down, off, tone) }} />
       </Box>
     </Tooltip>
   )

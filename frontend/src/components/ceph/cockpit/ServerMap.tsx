@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, type CSSProperties, type ReactNode } from 'react'
+import { useMemo, type CSSProperties } from 'react'
 
 import { Box, CircularProgress, Tooltip, Typography } from '@mui/material'
 import type { Theme } from '@mui/material/styles'
@@ -332,17 +332,16 @@ export default function ServerMap({ conn, ...props }: Readonly<ServerMapProps>) 
     return <Box data-testid='server-map-loading' sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 240 }}><CircularProgress size={28} /></Box>
   }
 
-  const notes: ReactNode[] = failed && !networks
-    ? [t('overview.servers.failed')]
-    : [
-        ...(networks?.unread.includes('ceph') ? [t('overview.servers.cephUnread')] : []),
-        ...(networks?.unread.includes('corosync') ? [t('overview.servers.corosyncUnread')] : []),
-      ]
+  const notes: ('failed' | 'cephUnread' | 'corosyncUnread')[] = []
+
+  if (failed && !networks) notes.push('failed')
+  if (networks?.unread.includes('ceph')) notes.push('cephUnread')
+  if (networks?.unread.includes('corosync')) notes.push('corosyncUnread')
 
   return (
     <>
       <Drawing {...props} frames={frames} networks={networks} />
-      {notes.map(n => <Typography key={String(n)} variant='caption' component='p' data-testid='server-map-note' sx={{ color: 'warning.main', mt: 1.25 }}>{n}</Typography>)}
+      {notes.map(n => <Typography key={n} variant='caption' component='p' data-testid='server-map-note' sx={{ color: 'warning.main', mt: 1.25 }}>{t(`overview.servers.${n}`)}</Typography>)}
     </>
   )
 }

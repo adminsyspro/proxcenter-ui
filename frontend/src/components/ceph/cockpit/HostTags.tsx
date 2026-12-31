@@ -12,10 +12,14 @@ import { softColor } from './ui'
 
 type Translate = ReturnType<typeof useTranslations<'cephCockpit'>>
 
-export function Tag({ children, tone = 'neutral', title }: { children: ReactNode; tone?: 'neutral' | 'ok' | 'info' | 'warning' | 'error'; title?: string }) {
+type Tone = 'neutral' | 'ok' | 'info' | 'warning' | 'error'
+
+const HUE = { ok: 'success', info: 'info', warning: 'warning', error: 'error' } as const
+
+export function Tag({ children, tone = 'neutral', title }: Readonly<{ children: ReactNode; tone?: Tone; title?: string }>) {
   const theme = useTheme()
-  const color = tone === 'neutral' ? 'text.secondary' : tone === 'ok' ? 'success.main' : `${tone}.main`
-  const bg = tone === 'neutral' ? 'action.hover' : softColor(theme, tone === 'ok' ? 'success' : tone, 0.12)
+  const color = tone === 'neutral' ? 'text.secondary' : `${HUE[tone]}.main`
+  const bg = tone === 'neutral' ? 'action.hover' : softColor(theme, HUE[tone], 0.12)
 
   return (
     <Box
@@ -32,16 +36,18 @@ export function Tag({ children, tone = 'neutral', title }: { children: ReactNode
 }
 
 /** The services and the flags of a host. */
-export function HostTags({ host, flags, t }: { host: HostGroup; flags: string[]; t: Translate }) {
+export function HostTags({ host, flags, t }: Readonly<{ host: HostGroup; flags: string[]; t: Translate }>) {
+  const leader = host.mon?.leader ? t('overview.hostMap.monLeader') : undefined
+
   return (
     <>
       {host.mon && (
         <Tag
           tone={host.mon.inQuorum ? 'ok' : 'error'}
-          title={host.mon.inQuorum ? (host.mon.leader ? t('overview.hostMap.monLeader') : undefined) : t('overview.hostMap.monOutOfQuorum')}
+          title={host.mon.inQuorum ? leader : t('overview.hostMap.monOutOfQuorum')}
         >
           {t('overview.hostMap.mon')}
-          {host.mon.leader && <i className='ri-star-fill' style={{ fontSize: 9 }} aria-label={t('overview.hostMap.monLeader')} />}
+          {leader && <i className='ri-star-fill' style={{ fontSize: 9 }} aria-label={leader} />}
         </Tag>
       )}
       {host.mgr && <Tag>{host.mgr === 'active' ? t('overview.hostMap.mgrActive') : t('overview.hostMap.mgrStandby')}</Tag>}

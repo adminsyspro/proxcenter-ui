@@ -27,9 +27,9 @@ export async function guestNames(connId: string, guests: GuestRow[]): Promise<st
 
 /** The nodes strict rules leave to a guest; undefined when none does. */
 function allowedNodes(sid: string, rules: NodeAffinityRule[]): string[] | undefined {
-  const lists = rules.filter(r => r.type === 'node-affinity' && r.strict && parseRuleResources(r.resources).includes(sid)).map(r => ruleNodes(r))
+  const [first, ...others] = rules.filter(r => r.type === 'node-affinity' && r.strict && parseRuleResources(r.resources).includes(sid)).map(r => ruleNodes(r))
 
-  return lists.length > 0 ? lists.reduce((a, b) => a.filter(n => b.includes(n))) : undefined
+  return first && others.reduce((a, b) => a.filter(n => b.includes(n)), first)
 }
 
 /** Null when PVE refuses a read (PVE 8 has no HA rules) or does not give the memory of a node or of a guest, as when its node is down: nothing is then said. */

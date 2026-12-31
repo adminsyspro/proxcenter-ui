@@ -4,7 +4,7 @@ import { memo, useMemo, type ReactNode } from 'react'
 
 import { Box, ButtonBase, FormControlLabel, Switch, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material'
 import { useTheme, type Theme } from '@mui/material/styles'
-import { useFormatter, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
 
 import { flagsOnOsd, hostFlagsForNode, type ScopedFlagMap } from '@/lib/ceph/osdFlagsView'
 import {
@@ -12,7 +12,6 @@ import {
   siteGroups, type FillTone, type HostGroup, type OsdIssue, type Ratios, type SiteGroup,
 } from '@/lib/ceph/hostMap'
 import { osdDotState } from '@/lib/ceph/osdTable'
-import { osdLatencyMs } from '@/lib/ceph/overview'
 import { siteOfMon, type SiteLayout } from '@/lib/ceph/siteTolerance'
 import type { CephHealthIssue, CephInventory, CephOsd } from '@/lib/ceph/types'
 
@@ -538,13 +537,20 @@ function SitesMap({ layout, dense, ...body }: MapBodyProps & { layout: SiteLayou
 const checksKey = (checks: CephHealthIssue[]) =>
   checks.map(c => `${c.severity}\u0001${c.name}\u0001${c.detail.map(d => d.message).join('\u0002')}`).join('\u0000')
 
+/** Cards or squares: the explicit view, else what suits the number of hosts. */
+function modeOf(view: HostMapView | null, hosts: HostGroup[]): 'cards' | 'dense' {
+  if (view === 'dense') return 'dense'
+
+  return view !== 'compact' && hostMapMode(hosts) === 'dense' ? 'dense' : 'cards'
+}
+
 export default function HostMap({ inventory, ratios, onOpenOsd, hostFlags = EMPTY_FLAGS, osdFlags = EMPTY_FLAGS, checks = EMPTY_CHECKS, problemOnly = false, onProblemOnlyChange, view = null, onViewChange, conn, sites = null }: Readonly<HostMapProps>) {
   const t = useTranslations('cephCockpit')
   const allHosts = useMemo(() => hostGroups(inventory), [inventory])
   const stableChecks = useStableByKey(checks, checksKey(checks))
   const issues = useMemo(() => osdIssues(stableChecks), [stableChecks])
   const servers = view === 'servers' && conn !== undefined
-  const mode = view === 'dense' || (view !== 'compact' && hostMapMode(allHosts) === 'dense') ? 'dense' : 'cards'
+  const mode = modeOf(view, allHosts)
   const canFilter = !servers && mode === 'dense' && allHosts.length > DENSE_PROBLEM_FILTER_MIN_HOSTS
   const filtering = canFilter && problemOnly
   const hosts = useMemo(() => (filtering ? problemHosts(allHosts, { ratios, issues }) : allHosts), [filtering, allHosts, ratios, issues])

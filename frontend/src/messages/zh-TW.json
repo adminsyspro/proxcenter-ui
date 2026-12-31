@@ -18326,7 +18326,7 @@
       "sessionsPerServer": "每部伺服器的工作階段數",
       "range": "{min} 到 {max}",
       "extraServersStay": "多出的伺服器不會被刪除。",
-      "licenseServer": "授權伺服器（選填）",
+      "licenseServer": "Microsoft RDS 授權伺服器（選填）",
       "licenseServerInvalid": "不是 DNS 名稱。範例：licences.corp.example.com",
       "serverTemplate": "需要 Windows Server 2019 或更新版本的範本。",
       "domainNeeded": "必須先有網域，由提供者在「入口網站」分頁中新增後出借。",

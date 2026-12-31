@@ -18326,7 +18326,7 @@
       "sessionsPerServer": "Sesiones por servidor",
       "range": "De {min} a {max}",
       "extraServersStay": "Los servidores sobrantes no se eliminan.",
-      "licenseServer": "Servidor de licencias (opcional)",
+      "licenseServer": "Servidor de licencias de Microsoft RDS (opcional)",
       "licenseServerInvalid": "No es un nombre DNS. Ejemplo: licencias.corp.example.com",
       "serverTemplate": "Se necesita una plantilla de Windows Server 2019 o posterior.",
       "domainNeeded": "Primero hace falta un dominio, añadido en la pestaña Portales y luego prestado por el proveedor.",

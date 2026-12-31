@@ -18326,7 +18326,7 @@
       "sessionsPerServer": "Sitzungen pro Server",
       "range": "Von {min} bis {max}",
       "extraServersStay": "Überzählige Server werden nicht gelöscht.",
-      "licenseServer": "Lizenzserver (optional)",
+      "licenseServer": "Microsoft-RDS-Lizenzserver (optional)",
       "licenseServerInvalid": "Kein DNS-Name. Beispiel: lizenzen.corp.example.com",
       "serverTemplate": "Es wird eine Vorlage mit Windows Server 2019 oder neuer benötigt.",
       "domainNeeded": "Zuerst wird eine Domäne benötigt, die der Anbieter auf der Registerkarte Portale hinzufügt und dann verleiht.",

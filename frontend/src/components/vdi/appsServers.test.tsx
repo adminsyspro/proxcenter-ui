@@ -89,7 +89,7 @@ describe('PoolDialog, the type of a pool', () => {
     type('Server names', 'srv-{n}')
     type('Number of servers', '2')
     type('Sessions per server', '15')
-    type('Licence server (optional)', ' lic.corp.test ')
+    type('Microsoft RDS licence server (optional)', ' lic.corp.test ')
     pick('Domain', 'Factory')
     const body = await sent(onSubmit)
     expect(body).toStrictEqual({
@@ -129,7 +129,7 @@ describe('PoolDialog, the type of a pool', () => {
     expect(screen.getByRole('dialog').textContent).not.toMatch(/reserve|spare|up front|Windows account/i)
     cleanup()
     open()
-    for (const label of ['Number of servers', 'Sessions per server', 'Licence server (optional)']) expect(screen.queryByLabelText(label)).toBeNull()
+    for (const label of ['Number of servers', 'Sessions per server', 'Microsoft RDS licence server (optional)']) expect(screen.queryByLabelText(label)).toBeNull()
   })
 
   it('keeps what was typed when the type is changed and changed back', () => {
@@ -210,8 +210,8 @@ describe('PoolDialog, the type of a pool', () => {
   it.each([
     ['Number of servers', '0', 'From 1 to 20'], ['Number of servers', '21', 'From 1 to 20'], ['Number of servers', '', 'From 1 to 20'],
     ['Sessions per server', '0', 'From 1 to 100'], ['Sessions per server', '101', 'From 1 to 100'],
-    ['Licence server (optional)', 'lic corp', 'Not a DNS name. Example: licences.corp.example.com'],
-    ['Licence server (optional)', 'https://lic.corp.test', 'Not a DNS name. Example: licences.corp.example.com'],
+    ['Microsoft RDS licence server (optional)', 'lic corp', 'Not a DNS name. Example: licences.corp.example.com'],
+    ['Microsoft RDS licence server (optional)', 'https://lic.corp.test', 'Not a DNS name. Example: licences.corp.example.com'],
   ])('says in %s what is wrong with "%s", and does not send it', (label, value, text) => {
     apps()
     type('Name', 'office')
@@ -224,15 +224,15 @@ describe('PoolDialog, the type of a pool', () => {
 
   it('says what an administrator has to know, to create such a pool only', () => {
     apps()
-    const notice = screen.getByText(/Microsoft RDS licence/).closest('[role="alert"]')!
+    const notice = screen.getByText(/needs a Microsoft RDS licence/).closest('[role="alert"]')!
     expect(notice.classList.contains('MuiAlert-colorInfo')).toBe(true)
     expect([...notice.querySelectorAll('li')].map(l => l.textContent!.split(':')[0])).toEqual(['Licences', 'Files', 'Separation', 'Updates'])
     cleanup()
     open()
-    expect(screen.queryByText(/Microsoft RDS licence/)).toBeNull()
+    expect(screen.queryByText(/needs a Microsoft RDS licence/)).toBeNull()
     cleanup()
     open({ pool: APPS })
-    expect(screen.queryByText(/Microsoft RDS licence/)).toBeNull()
+    expect(screen.queryByText(/needs a Microsoft RDS licence/)).toBeNull()
   })
 
   it('takes for a licence server the names the API takes, and no other', () => {
@@ -273,7 +273,7 @@ describe('PoolDialog, the type of a pool', () => {
 
     it('takes its licence server away', async () => {
       const onSubmit = open({ pool: { ...APPS, licenseServer: 'lic.corp.test' } })
-      type('Licence server (optional)', '')
+      type('Microsoft RDS licence server (optional)', '')
       expect(await sent(onSubmit)).toMatchObject({ licenseServer: null })
     })
 

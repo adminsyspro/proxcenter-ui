@@ -18326,7 +18326,7 @@
       "sessionsPerServer": "서버당 세션",
       "range": "{min}~{max}",
       "extraServersStay": "초과된 서버는 삭제되지 않습니다.",
-      "licenseServer": "라이선스 서버(선택 사항)",
+      "licenseServer": "Microsoft RDS 라이선스 서버(선택 사항)",
       "licenseServerInvalid": "DNS 이름이 아닙니다. 예: licences.corp.example.com",
       "serverTemplate": "Windows Server 2019 이상의 템플릿이 필요합니다.",
       "domainNeeded": "먼저 공급자가 포털 탭에서 추가한 뒤 빌려준 도메인이 필요합니다.",

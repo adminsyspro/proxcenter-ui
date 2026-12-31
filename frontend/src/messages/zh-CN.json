@@ -18326,7 +18326,7 @@
       "sessionsPerServer": "每台服务器的会话数",
       "range": "{min} 到 {max}",
       "extraServersStay": "多出的服务器不会被删除。",
-      "licenseServer": "许可证服务器（可选）",
+      "licenseServer": "Microsoft RDS 许可证服务器（可选）",
       "licenseServerInvalid": "不是 DNS 名称。示例：licences.corp.example.com",
       "serverTemplate": "需要 Windows Server 2019 或更高版本的模板。",
       "domainNeeded": "首先需要一个域，由提供商在“门户”选项卡中添加后出借。",

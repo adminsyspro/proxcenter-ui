@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { withAudit } from '@/lib/audit/withAudit'
+import { CEPH_DEPLOYED, isCephDeployed } from '@/lib/ceph/deployedCeph'
 import { installStatus } from '@/lib/ceph/deployPreflight'
 import { detachedOutput, installRunning, readDetachedLog, runDetached } from '@/lib/ceph/detachedPveceph'
 import { cephConnection, checkCephWrite, isClusterNode, prepareCephSsh, provisionError } from '@/lib/ceph/provisionRoute'
@@ -20,6 +21,7 @@ export const runtime = 'nodejs'
    itself (PVE/CLI/pveceph.pm), but its `apt-get install` has no -y: the run
    answers yes on its input. GET polls that log. ProxCenter never rewrites the
    node's apt sources: a repository answering 401 ends the run with apt's line.
+   Only for a cluster without Ceph: the packages of a running one are left alone.
 */
 
 type Ctx = { params: Promise<{ id: string; node: string }> }
@@ -49,6 +51,7 @@ async function handlePost(req: Request, ctx: Ctx) {
     const gate = await cephConnection(id)
     if (gate.ok === false) return gate.response
     if (!(await isClusterNode(gate.conn, safeNode))) return NextResponse.json({ error: 'Node not found in this connection' }, { status: 404 })
+    if (await isCephDeployed(gate.conn, safeNode)) return CEPH_DEPLOYED()
 
     const argv = installArgv(parsed.params.version, parsed.params.repository)
     const ssh = await prepareCephSsh(id, gate.conn, safeNode, argv)

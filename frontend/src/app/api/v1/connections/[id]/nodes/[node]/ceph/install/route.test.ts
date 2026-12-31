@@ -34,7 +34,11 @@ const params = { id: 'c1', node: 'pve1' }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  ;(pveFetch as any).mockImplementation(async (_c: any, path: string) => (path === '/nodes' ? [{ node: 'pve1' }] : null))
+  ;(pveFetch as any).mockImplementation(async (_c: any, path: string) => {
+    if (path === '/nodes') return [{ node: 'pve1' }]
+    if (path.endsWith('/ceph/status')) throw new Error('binary not installed: /usr/bin/ceph-mon')
+    return null
+  })
 })
 
 describe('POST /api/v1/connections/[id]/nodes/[node]/ceph/install', () => {
@@ -50,6 +54,17 @@ describe('POST /api/v1/connections/[id]/nodes/[node]/ceph/install', () => {
     const res = await callRoute(POST, { params, method: 'POST', body: { version: 'tentacle', repository: 'no-subscription' } })
     expect(res.status).toBe(409)
     expect(await readJson(res)).toMatchObject({ code: 'INSTALL_RUNNING' })
+    expect(runDetached).not.toHaveBeenCalled()
+  })
+
+  it('installs nothing on a cluster that already runs Ceph', async () => {
+    ;(pveFetch as any).mockImplementation(async (_c: any, path: string) => {
+      if (path === '/nodes') return [{ node: 'pve1' }]
+      return path === '/nodes/pve1/ceph/status' ? { health: { status: 'HEALTH_OK' } } : null
+    })
+    const res = await callRoute(POST, { params, method: 'POST', body: { version: 'tentacle', repository: 'no-subscription' } })
+    expect(res.status).toBe(409)
+    expect(await readJson(res)).toMatchObject({ code: 'CEPH_DEPLOYED' })
     expect(runDetached).not.toHaveBeenCalled()
   })
 

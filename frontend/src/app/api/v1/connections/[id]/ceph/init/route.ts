@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { withAudit } from '@/lib/audit/withAudit'
+import { CEPH_DEPLOYED, isCephDeployed } from '@/lib/ceph/deployedCeph'
 import { parseInitBody } from '@/lib/ceph/initForm'
 import { cephConnection, checkCephWrite, isClusterNode, provisionError } from '@/lib/ceph/provisionRoute'
 import { denyIaasTenantCeph } from '@/lib/ceph/tenantGuard'
@@ -18,6 +19,8 @@ export const runtime = 'nodejs'
    task's UPID, followed by the wizard. Once init went through, the
    connection is flagged as running Ceph, so the cockpit lists it without a
    manual re-detection.
+   PVE accepts init on a cluster that already runs Ceph, and replaces its
+   networks: refused here, before anything is written.
 */
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -60,6 +63,7 @@ async function handlePost(req: Request, ctx: Ctx) {
     if (gate.ok === false) return gate.response
     const { node, fields } = parsed.params
     if (!(await isClusterNode(gate.conn, node))) return NextResponse.json({ error: 'Node not found in this connection' }, { status: 404 })
+    if (await isCephDeployed(gate.conn, node)) return CEPH_DEPLOYED()
 
     const base = `/nodes/${encodeURIComponent(node)}/ceph`
     await pveFetch(gate.conn, `${base}/init`, { method: 'POST', body: new URLSearchParams(fields) })

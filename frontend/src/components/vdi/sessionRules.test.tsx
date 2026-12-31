@@ -37,9 +37,9 @@ const sent = async (onSubmit: ReturnType<typeof open>) => {
 }
 
 describe('the sessions of a pool, in its form', () => {
-  it('are a part of their own, which the list sums up', async () => {
+  it('are a part of their own, listed by its name alone', async () => {
     const onSubmit = open(POOL)
-    expect(screen.getAllByRole('tab').map(x => x.textContent)).toEqual(['General5 desktops, 1 spare', 'SessionsSigned out after 2 hours', 'SecurityCopy and paste both ways'])
+    expect(screen.getAllByRole('tab').map(x => x.textContent)).toEqual(['General', 'Sessions', 'Security'])
     sessions()
     expect(['Disconnect after inactivity', 'Sign out after disconnection', 'Power of the desktops'].map(shown)).toEqual(['After 30 minutes', 'After 2 hours', 'Always on'])
     expect((screen.getByLabelText('Allow users to restart their desktop') as HTMLInputElement).checked).toBe(false)
@@ -49,7 +49,6 @@ describe('the sessions of a pool, in its form', () => {
     pick('Sign out after disconnection', 'Immediately')
     pick('Power of the desktops', 'Shut down after sign-out')
     fireEvent.click(screen.getByLabelText('Allow users to restart their desktop'))
-    expect(screen.getByRole('tab', { name: /Signed out immediately/ })).toBeTruthy()
     const body = await sent(onSubmit)
     expect(body).toMatchObject({ idleMinutes: null, signOutMinutes: 0, powerPolicy: 'off_after_sign_out', allowRestart: true })
     expect(body).not.toHaveProperty('appsSignOutMinutes')
@@ -98,7 +97,6 @@ describe('what goes in and out of the sessions of a pool, in its form', () => {
     fireEvent.click(box('Copy and paste, Desktop to computer'))
     expect(state()).toEqual([true, false, true, false, true])
     expect(box('Files, Desktop to computer').disabled).toBe(true)
-    expect(screen.getByRole('tab', { name: /Copy and paste in only/ })).toBeTruthy()
     fireEvent.click(box('Copy and paste, Desktop to computer'))
     expect(state()).toEqual([true, true, true, false, true])
     fireEvent.click(box('Copy and paste, Computer to desktop'))

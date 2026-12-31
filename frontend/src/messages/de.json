@@ -18344,21 +18344,6 @@
         "sessions": "Sitzungen",
         "security": "Sicherheit"
       },
-      "summary": {
-        "desktops": "{max, plural, one {# Desktop} other {# Desktops}}, {spare} in Reserve",
-        "allDesktops": "{max, plural, one {# Desktop} other {# Desktops}}",
-        "servers": "{servers, plural, one {# Server} other {# Server}}, {sessions, plural, one {# Sitzung} other {# Sitzungen}}",
-        "never": "Nie abgemeldet",
-        "now": "Sofort abgemeldet",
-        "minutes": "Nach {count, plural, one {# Minute} other {# Minuten}} abgemeldet",
-        "hours": "Nach {count, plural, one {# Stunde} other {# Stunden}} abgemeldet",
-        "clipboard": {
-          "none": "Kopieren gesperrt",
-          "in": "Kopieren nur hinein",
-          "out": "Kopieren nur heraus",
-          "both": "Kopieren in beide Richtungen"
-        }
-      },
       "rules": {
         "idle": "Nach Inaktivität trennen",
         "signOut": "Nach Trennung abmelden",

@@ -11,8 +11,8 @@ import {
 
 import AppsPoolFields, { AppsNotice, appsSettingsValid, NEW_APPS } from './AppsPoolFields'
 import { RefusalText } from './PortalFields'
-import SecurityRulesFields, { clipboardWay, securityOf, type SecurityRules } from './SecurityRulesFields'
-import SessionRulesFields, { delayText, rulesBody, rulesOf, type SessionRules } from './SessionRulesFields'
+import SecurityRulesFields, { securityOf, type SecurityRules } from './SecurityRulesFields'
+import SessionRulesFields, { rulesBody, rulesOf, type SessionRules } from './SessionRulesFields'
 import { machineOf, SMALL_SELECT_SX, type VdiOptions, type VdiPoolRow, type VdiPoolType } from './types'
 
 /** The fields of one type are never sent with those of the other: the server refuses such a body. */
@@ -65,10 +65,9 @@ const NO_TEMPLATE: Record<VdiPoolType, string> = { persistent: '', apps: '' }
 
 /**
  * Create or edit a VDI pool (roadmap#285): desktops, or the shared servers of
- * published applications. Its parts are listed on the left, each with what it
- * says now, and one setting per line on the right. A vDC tenant picks one of its
- * vDCs, the others a cluster; type, connection, vDC and template are fixed once
- * the pool exists, the Windows account of the users once it has a desktop. A
+ * published applications. Its parts are listed on the left, one setting per
+ * line on the right. A vDC tenant picks one of its vDCs, the others a cluster;
+ * type, connection, vDC and template are fixed once the pool exists, the Windows account of the users once it has a desktop. A
  * pool made before RDP has nothing of RDP to set.
  */
 export default function PoolDialog({ open, pool, template: given, options, reading, onClose, onSubmit }: Props) {
@@ -259,12 +258,6 @@ export default function PoolDialog({ open, pool, template: given, options, readi
 
   const num = (set: (n: number) => void) => (e: React.ChangeEvent<HTMLInputElement>) => set(Math.max(0, Math.floor(Number(e.target.value) || 0)))
 
-  const summaries: Record<Part, string> = {
-    general: apps ? t('dialog.summary.servers', { servers: appsSettings.serverCount, sessions: appsSettings.sessionsPerServer })
-      : provisionAll ? t('dialog.summary.allDesktops', { max: maxSize }) : t('dialog.summary.desktops', { max: maxSize, spare: spareCount }),
-    sessions: delayText(t, 'dialog.summary', rules[type].signOutMinutes),
-    security: t(`dialog.summary.clipboard.${clipboardWay(security)}`),
-  }
   const refusal = error && <Alert severity='error' sx={{ mb: 2.5 }}><RefusalText code={error} about={machineOf({ type })} /></Alert>
 
   const general = (
@@ -415,18 +408,13 @@ export default function PoolDialog({ open, pool, template: given, options, readi
           <Tabs
             orientation={narrow ? 'horizontal' : 'vertical'} variant='scrollable' value={part} onChange={(_e, v: Part) => setPart(v)} aria-label={t('dialog.tabs.label')}
             slotProps={{ indicator: { sx: narrow ? {} : { display: 'none' } } }}
-            sx={{ flexShrink: 0, width: narrow ? 'auto' : 250, ...(narrow ? { borderBottom: 1 } : { borderRight: 1, p: 1.25 }), borderColor: 'divider' }}
+            sx={{ flexShrink: 0, width: narrow ? 'auto' : 190, ...(narrow ? { borderBottom: 1 } : { borderRight: 1, p: 1.25 }), borderColor: 'divider' }}
           >
             {(Object.keys(PARTS) as Part[]).map(p => (
               <Tab
                 key={p} value={p} id={`${partsId}-${p}`} aria-controls={`${partsId}-panel`} iconPosition='start' icon={<i className={PARTS[p]} style={{ fontSize: 18 }} />}
-                sx={{ justifyContent: 'flex-start', textAlign: 'left', textTransform: 'none', gap: 1, maxWidth: 'none', minHeight: 60, ...(!narrow && { px: 1.5, borderRadius: 1, '&.Mui-selected': { bgcolor: theme => alpha(theme.palette.primary.main, 0.12) } }) }}
-                label={(
-                  <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography variant='body2' sx={{ fontWeight: 600 }}>{t(`dialog.tabs.${p}`)}</Typography>
-                    <Typography variant='caption' noWrap sx={{ display: 'block', color: 'text.secondary' }}>{summaries[p]}</Typography>
-                  </Box>
-                )}
+                sx={{ justifyContent: 'flex-start', textAlign: 'left', textTransform: 'none', fontWeight: 600, gap: 1, maxWidth: 'none', minHeight: 44, ...(!narrow && { px: 1.5, borderRadius: 1, '&.Mui-selected': { bgcolor: theme => alpha(theme.palette.primary.main, 0.12) } }) }}
+                label={t(`dialog.tabs.${p}`)}
               />
             ))}
           </Tabs>

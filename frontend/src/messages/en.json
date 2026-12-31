@@ -18344,21 +18344,6 @@
         "sessions": "Sessions",
         "security": "Security"
       },
-      "summary": {
-        "desktops": "{max, plural, one {# desktop} other {# desktops}}, {spare} spare",
-        "allDesktops": "{max, plural, one {# desktop} other {# desktops}}",
-        "servers": "{servers, plural, one {# server} other {# servers}}, {sessions, plural, one {# session} other {# sessions}}",
-        "never": "Never signed out",
-        "now": "Signed out immediately",
-        "minutes": "Signed out after {count, plural, one {# minute} other {# minutes}}",
-        "hours": "Signed out after {count, plural, one {# hour} other {# hours}}",
-        "clipboard": {
-          "none": "Copy and paste blocked",
-          "in": "Copy and paste in only",
-          "out": "Copy and paste out only",
-          "both": "Copy and paste both ways"
-        }
-      },
       "rules": {
         "idle": "Disconnect after inactivity",
         "signOut": "Sign out after disconnection",

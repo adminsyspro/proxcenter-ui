@@ -18344,21 +18344,6 @@
         "sessions": "세션",
         "security": "보안"
       },
-      "summary": {
-        "desktops": "데스크톱 {max}대, 예비 {spare}대",
-        "allDesktops": "데스크톱 {max}대",
-        "servers": "서버 {servers}대, 세션 {sessions}개",
-        "never": "로그오프 안 함",
-        "now": "즉시 로그오프",
-        "minutes": "{count}분 후 로그오프",
-        "hours": "{count}시간 후 로그오프",
-        "clipboard": {
-          "none": "복사 및 붙여넣기 차단",
-          "in": "들어오는 복사만 허용",
-          "out": "나가는 복사만 허용",
-          "both": "양방향 복사 및 붙여넣기"
-        }
-      },
       "rules": {
         "idle": "비활성 시 연결 끊기",
         "signOut": "연결이 끊긴 후 로그오프",

@@ -18344,21 +18344,6 @@
         "sessions": "Sessions",
         "security": "Sécurité"
       },
-      "summary": {
-        "desktops": "{max, plural, one {# poste} other {# postes}}, {spare} en réserve",
-        "allDesktops": "{max, plural, one {# poste} other {# postes}}",
-        "servers": "{servers, plural, one {# serveur} other {# serveurs}}, {sessions, plural, one {# session} other {# sessions}}",
-        "never": "Jamais fermées",
-        "now": "Fermées immédiatement",
-        "minutes": "Fermées après {count, plural, one {# minute} other {# minutes}}",
-        "hours": "Fermées après {count, plural, one {# heure} other {# heures}}",
-        "clipboard": {
-          "none": "Copier-coller bloqué",
-          "in": "Copier-coller en entrée",
-          "out": "Copier-coller en sortie",
-          "both": "Copier-coller dans les deux sens"
-        }
-      },
       "rules": {
         "idle": "Déconnecter après inactivité",
         "signOut": "Fermer la session après déconnexion",

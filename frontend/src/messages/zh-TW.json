@@ -18344,21 +18344,6 @@
         "sessions": "工作階段",
         "security": "安全性"
       },
-      "summary": {
-        "desktops": "{max} 個桌面，{spare} 個備用",
-        "allDesktops": "{max} 個桌面",
-        "servers": "{servers} 台伺服器，{sessions} 個工作階段",
-        "never": "永不登出",
-        "now": "立即登出",
-        "minutes": "{count} 分鐘後登出",
-        "hours": "{count} 小時後登出",
-        "clipboard": {
-          "none": "複製貼上已封鎖",
-          "in": "僅允許複製到桌面",
-          "out": "僅允許從桌面複製",
-          "both": "雙向複製貼上"
-        }
-      },
       "rules": {
         "idle": "閒置後中斷連線",
         "signOut": "中斷連線後登出",

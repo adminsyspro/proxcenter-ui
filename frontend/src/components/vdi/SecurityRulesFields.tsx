@@ -12,10 +12,6 @@ export type SecurityRules = Redirections & { watermark: WatermarkPart[] }
 /** Those of `pool`, or of a new one. */
 export const securityOf = (pool?: VdiPoolRow | null): SecurityRules => ({ ...redirectionsOf({ ...NEW_POOL_REDIRECTIONS, ...pool }), watermark: pool?.watermark ?? [] })
 
-/** The word of the list for the clipboard: it is what the files need too. */
-export const clipboardWay = ({ clipboardToDesktop, clipboardFromDesktop }: Redirections) =>
-  clipboardToDesktop && clipboardFromDesktop ? 'both' : clipboardToDesktop ? 'in' : clipboardFromDesktop ? 'out' : 'none'
-
 /** What a watermark says until something else is asked of it. */
 const NEW_WATERMARK: WatermarkPart[] = ['user', 'address', 'date']
 

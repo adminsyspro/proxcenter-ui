@@ -18344,21 +18344,6 @@
         "sessions": "会话",
         "security": "安全"
       },
-      "summary": {
-        "desktops": "{max} 个桌面，{spare} 个备用",
-        "allDesktops": "{max} 个桌面",
-        "servers": "{servers} 台服务器，{sessions} 个会话",
-        "never": "从不注销",
-        "now": "立即注销",
-        "minutes": "{count} 分钟后注销",
-        "hours": "{count} 小时后注销",
-        "clipboard": {
-          "none": "复制粘贴已禁止",
-          "in": "仅允许复制到桌面",
-          "out": "仅允许从桌面复制",
-          "both": "双向复制粘贴"
-        }
-      },
       "rules": {
         "idle": "无操作后断开连接",
         "signOut": "断开连接后注销",

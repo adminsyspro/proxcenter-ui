@@ -32,11 +32,11 @@ export function rulesBody(type: VdiPoolType, { idleMinutes, signOutMinutes, apps
   return type === 'apps' ? { idleMinutes, signOutMinutes, appsSignOutMinutes } : { idleMinutes, signOutMinutes, powerPolicy, allowRestart }
 }
 
-/** A delay in words, those of `keys` in the messages: never, now, minutes, hours. */
-export function delayText(t: Translate, keys: string, minutes: number | null): string {
-  if (minutes === null) return t(`${keys}.never`)
-  if (minutes === 0) return t(`${keys}.now`)
-  return minutes % 60 === 0 ? t(`${keys}.hours`, { count: minutes / 60 }) : t(`${keys}.minutes`, { count: minutes })
+/** A delay in words: never, now, minutes, hours. */
+function delayText(t: Translate, minutes: number | null): string {
+  if (minutes === null) return t('dialog.rules.never')
+  if (minutes === 0) return t('dialog.rules.now')
+  return minutes % 60 === 0 ? t('dialog.rules.hours', { count: minutes / 60 }) : t('dialog.rules.minutes', { count: minutes })
 }
 
 interface Props {
@@ -58,7 +58,7 @@ export default function SessionRulesFields({ type, value, onChange }: Props) {
         select size='small' fullWidth sx={SMALL_SELECT_SX} label={t(`dialog.rules.${label}`)}
         value={now === null ? 'never' : `${now}`} onChange={e => onChange({ ...value, [key]: e.target.value === 'never' ? null : Number(e.target.value) })}
       >
-        {[null, ...offered].map(m => <MenuItem key={m ?? 'never'} value={m === null ? 'never' : `${m}`}>{delayText(t, 'dialog.rules', m)}</MenuItem>)}
+        {[null, ...offered].map(m => <MenuItem key={m ?? 'never'} value={m === null ? 'never' : `${m}`}>{delayText(t, m)}</MenuItem>)}
       </TextField>
     )
   }

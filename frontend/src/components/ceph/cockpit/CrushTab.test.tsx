@@ -282,6 +282,38 @@ describe('stretch readiness', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  const onSites = async (names: string[]) => {
+    rbac.admin = true
+    // One host and one OSD per datacenter, and a rule that puts each copy in another datacenter.
+    const map = parseCrushMap([
+      'device 0 osd.0 class hdd', 'device 1 osd.1 class hdd', 'device 2 osd.2 class hdd',
+      'type 0 osd', 'type 1 host', 'type 8 datacenter', 'type 11 root',
+      ...names.flatMap((n, i) => [
+        `host pve${i + 1} {`, `\tid -${i + 2}`, '\talg straw2', '\thash 0', `\titem osd.${i} weight 1.00000`, '}',
+        `datacenter ${n} {`, `\tid -${i + 12}`, '\talg straw2', '\thash 0', `\titem pve${i + 1} weight 1.00000`, '}',
+      ]),
+      'root default {', '\tid -1', '\talg straw2', '\thash 0', ...names.map(n => `\titem ${n} weight 1.00000`), '}',
+      'rule replicated_rule {', '\tid 0', '\ttype replicated', '\tstep take default', '\tstep chooseleaf firstn 0 type datacenter', '\tstep emit', '}',
+    ].join('\n'))
+
+    fetchMock.mockResolvedValue(jsonRes(map))
+    const { props } = propsOf({ osds: THREE.slice(0, names.length) })
+    const datacenters = names.map((name, i) => ({ id: -(i + 12), name, type: 'datacenter', children: [{ id: i, name: `osd.${i}`, type: 'osd', children: [] }] }))
+
+    ;(props.inventory.inventory as unknown as Record<string, unknown>).crushTree = [{ id: -1, name: 'default', type: 'root', children: datacenters }]
+    renderTab(props)
+    await screen.findByTestId('crush-tree-card')
+    expect(screen.getAllByText('lyon').length).toBeGreaterThan(0)
+  }
+
+  it('is offered on two sites, not on a cluster whose copies are spread over three', async () => {
+    await onSites(['lyon', 'paris'])
+    expect(button()).not.toBeNull()
+    cleanup()
+    await onSites(['lyon', 'paris', 'lille'])
+    await waitFor(() => expect(button()).toBeNull())
+  })
+
   it.each([
     ['without the right to manage the storage', { admin: false }],
     ['once the stretch mode runs', { stretch: { enabled: true } }],

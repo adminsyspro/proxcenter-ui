@@ -214,8 +214,9 @@ export default function CrushTab({ conn, live, inventory, url, ratios, osdFlags 
   const current = Math.min(page, pageCount - 1)
   const shown = rows.slice(current * CRUSH_PAGE_SIZE, (current + 1) * CRUSH_PAGE_SIZE)
 
-  // Pointless once the stretch mode runs, and a check that goes through SSH needs the right to manage the storage.
-  const canCheckStretch = !inv.stretch?.enabled && hasPermission('storage.admin')
+  // Pointless once the stretch mode runs or the copies are spread over three sites, which survive the loss of one without
+  // it. And a check that goes through SSH needs the right to manage the storage.
+  const canCheckStretch = !inv.stretch?.enabled && (layout?.sites.length ?? 0) < 3 && hasPermission('storage.admin')
 
   const toggle = (id: string) => {
     const next = new Set(unfolded)

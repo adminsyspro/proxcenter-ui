@@ -147,9 +147,15 @@ export default function VmDetailTabs(props: any) {
   // of models the tenant may pick (null = unrestricted) and whether the
   // advanced CPU controls (NUMA, limit, flags) are exposed at all.
   const [cpuPolicy, setCpuPolicy] = useState<{ allowed: Set<string> | null; advanced: boolean } | null>(null)
+  // A container has no CPU model: only a tenant's reads the answer, for the policy.
+  const selectedGuestType = props.selection?.id ? parseVmId(props.selection.id).type : ''
+  const readsCpuPolicy = selectedGuestType === 'qemu' || (selectedGuestType === 'lxc' && !tenantLoading && !isProviderTenant)
   useEffect(() => {
-    const { connId, node, type } = props.selection?.id ? parseVmId(props.selection.id) : { connId: '', node: '', type: '' }
-    if (!connId || !node || type !== 'qemu') { setCustomCpuModels([]); setCpuPolicy(null); return }
+    const { connId, node } = props.selection?.id ? parseVmId(props.selection.id) : { connId: '', node: '' }
+    // The answer of the previous guest never applies to this one.
+    setCustomCpuModels([])
+    setCpuPolicy(null)
+    if (!connId || !node || !readsCpuPolicy) return
     let cancelled = false
     void (async () => {
       try {
@@ -168,7 +174,7 @@ export default function VmDetailTabs(props: any) {
       } catch { /* on retombe sur la liste statique */ }
     })()
     return () => { cancelled = true }
-  }, [props.selection?.id])
+  }, [props.selection?.id, readsCpuPolicy])
   const cpuAdvancedHidden = cpuPolicy?.advanced === false
 
   // Fetch vDC quota+usage for the connection that hosts this VM. Skipped

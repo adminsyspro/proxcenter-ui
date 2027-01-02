@@ -218,3 +218,19 @@ export function validateCpuAgainstPolicy(
 
   return { ok: true }
 }
+
+/**
+ * The same check for a container: it has no CPU model, NUMA or flags, so only
+ * the lock on `cpulimit` and `cpuunits` applies to it.
+ */
+export function validateContainerCpuAgainstPolicy(
+  policy: VdcComputePolicy | null | undefined,
+  patch: Record<string, unknown>,
+): CpuPolicyVerdict {
+  if (!policy) return { ok: true }
+
+  return validateCpuAgainstPolicy(
+    { ...policy, cpuModelMode: 'unrestricted' },
+    { cpulimit: patch.cpulimit, cpuunits: patch.cpuunits, delete: patch.delete, revert: patch.revert },
+  )
+}

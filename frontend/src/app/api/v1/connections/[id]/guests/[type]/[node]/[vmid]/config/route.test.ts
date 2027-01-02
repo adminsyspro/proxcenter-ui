@@ -571,6 +571,29 @@ describe('PUT config: vDC compute policy', () => {
     expect([200, 202]).toContain(res.status)
     expect(configWriteBody()?.get('cpu')).toBe('host,flags=+aes')
   })
+
+  const lxcParams = { ...baseParams, type: 'lxc' }
+  const locked = { ...selectedPolicy, computePolicy: { ...selectedPolicy.computePolicy, cpuAdvancedSettings: false } }
+
+  it.each([{ cpulimit: 0 }, { cpuunits: 5000 }, { delete: 'cpulimit' }])(
+    '400: %j is refused on a container when the advanced switch is off',
+    async body => {
+      resolveVdcForTenantMock.mockResolvedValue(locked)
+      const res = await callRoute(await loadPut(), { method: 'PUT', params: lxcParams, body })
+
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toContain('locked by the vDC compute policy')
+      expect(configWriteBody()).toBeNull()
+    },
+  )
+
+  it('200: the limit of a container is written while the advanced switch is on', async () => {
+    resolveVdcForTenantMock.mockResolvedValue(selectedPolicy)
+    const res = await callRoute(await loadPut(), { method: 'PUT', params: lxcParams, body: { cpulimit: 2 } })
+
+    expect([200, 202]).toContain(res.status)
+    expect(configWriteBody()?.get('cpulimit')).toBe('2')
+  })
 })
 
 

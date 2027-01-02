@@ -9,6 +9,12 @@ describe('normalizeConfigIdLists', () => {
     expect(body).toEqual({ revert: 'tags,net0,net1', delete: 'ide2,sata0' })
   })
 
+  it('splits on U+0085 as PVE does, so the key behind it is checked too', () => {
+    const body: Record<string, unknown> = { delete: 'description\u0085cpulimit' }
+    expect(normalizeConfigIdLists(body)).toBeNull()
+    expect(body).toEqual({ delete: 'description,cpulimit' })
+  })
+
   it('refuses a list that is not a string', () => {
     expect(normalizeConfigIdLists({ revert: ['net0'] })).toBe('revert must be a comma-separated list')
     expect(normalizeConfigIdLists({ delete: { 0: 'tags' } })).toBe('delete must be a comma-separated list')

@@ -458,6 +458,25 @@ describe('POST guests create: tenant LXC is forced unprivileged', () => {
     expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
   })
 
+  it.each([{ cpulimit: 1 }, { cpuunits: 5000 }])('refuses %j when the vDC locks the advanced CPU settings', async extra => {
+    await withVdc()
+    const quota = await import('@/lib/vdc/quota')
+    vi.mocked(quota.resolveVdcForTenant).mockResolvedValue({
+      allowBlankVms: true,
+      poolName: 'vdc-pool',
+      quota: null,
+      computePolicy: { cpuModelMode: 'unrestricted', cpuAllowedModels: [], cpuDefaultModel: null, cpuAdvancedSettings: false },
+      storagePolicies: new Map(),
+    } as any)
+    const res = await callRoute(await loadPost(), {
+      params: { ...baseParams, type: 'lxc' },
+      body: { vmid: 190, ostemplate: 'local:vztmpl/x.tar.zst', rootfs: 'ceph:2', ...extra },
+    })
+
+    expect(res.status).toBe(400)
+    expect((await readJson<{ error: string }>(res))?.error).toContain('locked by the vDC compute policy')
+    expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
+  })
 })
 
 describe('POST guests create: every NIC of a vDC guest starts filtered (#1539)', () => {

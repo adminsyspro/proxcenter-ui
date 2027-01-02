@@ -26,7 +26,7 @@ import { gpuAddRefusal, heldHostpci, tenantAddsGpu } from "@/lib/gpu/vdcGuard"
 import { checkTenantGuestScope } from "@/lib/vdc/guestScope"
 import { provisioningState } from "@/lib/vdc/guestProvisioning"
 import { parseGuestTarget } from "@/lib/vdc/guestGuard"
-import { validateCpuAgainstPolicy, parseCpuProperty, loadCpuCapabilitiesIfNeeded } from "@/lib/vdc/computePolicy"
+import { validateContainerCpuAgainstPolicy, validateCpuAgainstPolicy, parseCpuProperty, loadCpuCapabilitiesIfNeeded } from "@/lib/vdc/computePolicy"
 import { enforceTenantDrives, meterImportRefs, DriveScopeError } from "@/lib/vdc/driveGuard"
 import { cicustomRefusal, foreignVolumeRefusal } from "@/lib/proxmox/volumeOwnership"
 import { getAllowedNetworksForTenant, validateNetAgainstScope } from "@/lib/vdc/vnets"
@@ -410,6 +410,10 @@ async function putHandler(
           ),
           currentModel: parseCpuProperty(String(currentConfig?.cpu ?? '')).model || null,
         })
+        if (verdict.ok === false) return NextResponse.json({ error: verdict.error }, { status: 400 })
+      }
+      if (vdcInfo && type === 'lxc') {
+        const verdict = validateContainerCpuAgainstPolicy(vdcInfo.computePolicy, body)
         if (verdict.ok === false) return NextResponse.json({ error: verdict.error }, { status: 400 })
       }
 

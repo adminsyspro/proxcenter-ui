@@ -120,6 +120,32 @@ describe('useTaskTracker', () => {
     expect(verifyFailed).not.toHaveBeenCalled()
   })
 
+  it('counts a task that ended with warnings as done: the caller refreshes, and no failure is announced', async () => {
+    stubFetch(async () => okResponse({ status: 'stopped', exitstatus: 'WARNINGS: 1', warning: 'Systemd 257 detected' }))
+    const onSuccess = vi.fn()
+    const onError = vi.fn()
+
+    await trackAndRun(baseTask({ onSuccess, onError }))
+
+    expect(toast.warning).toHaveBeenCalledWith('taskTracker.completedWithWarnings')
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(onSuccess).toHaveBeenCalledTimes(1)
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('still verifies a task that ended with warnings', async () => {
+    stubFetch(async () => okResponse({ status: 'stopped', exitstatus: 'WARNINGS: 1' }))
+    const verify = vi.fn(async () => 'tags kept: prod')
+    const onError = vi.fn()
+
+    await trackAndRun(baseTask({ verify, onError }))
+
+    expect(verify).toHaveBeenCalledTimes(1)
+    expect(toast.warning).not.toHaveBeenCalled()
+    expect(onError).toHaveBeenCalledWith('tags kept: prod')
+  })
+
   it('reports the exitstatus on failure', async () => {
     stubFetch(async () => okResponse({ status: 'stopped', exitstatus: 'disk full' }))
     const onError = vi.fn()

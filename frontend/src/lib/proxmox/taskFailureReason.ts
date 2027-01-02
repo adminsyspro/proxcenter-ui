@@ -74,3 +74,15 @@ export function extractTaskFailureReason(logs: ReadonlyArray<{ t?: string } | nu
 
   return reason ? cap(reason) : null
 }
+
+const WARNING_PREFIX = /^WARN(?:ING)?:\s*(\S.*)$/i
+
+/** What PVE warned about in the log of a task that ended on "WARNINGS: n": its first warning, or null. */
+export function extractTaskWarning(logs: ReadonlyArray<{ t?: string } | null | undefined>): string | null {
+  for (const entry of logs) {
+    const warning = WARNING_PREFIX.exec(clean(entry?.t || ''))
+    if (warning) return cap(warning[1])
+  }
+
+  return null
+}

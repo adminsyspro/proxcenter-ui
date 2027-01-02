@@ -13657,6 +13657,7 @@
   },
   "taskTracker": {
     "completed": "{description} - 已完成",
+    "completedWithWarnings": "{description} - 已完成（有警告）：{warning}",
     "failed": "{description} - 失敗：{error}",
     "timeout": "{description} - 逾時（工作可能仍在執行）",
     "error": "{description} - 錯誤：{error}",

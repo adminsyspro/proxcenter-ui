@@ -659,6 +659,32 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]: failure reason (#926)'
     expect((await body()).failureReason).toBeNull()
   })
 
+  // Proxmox counts "WARNINGS: n" as a success: the container below was cloned.
+  it('reports a task that ended with warnings as done, with what Proxmox warned about', async () => {
+    stoppedTask('WARNINGS: 1', ['create full clone of mountpoint rootfs', 'WARN: Systemd 257 detected. You may need to enable nesting.', 'TASK WARNINGS: 1'])
+
+    const expected = {
+      exitstatus: 'WARNINGS: 1',
+      failureReason: null,
+      warning: 'Systemd 257 detected. You may need to enable nesting.',
+      message: 'Completed with warnings: Systemd 257 detected. You may need to enable nesting.',
+    }
+
+    expect(await body()).toMatchObject(expected)
+    expect(await body('?log=0')).toMatchObject({ ...expected, logs: [] })
+  })
+
+  it('falls back to the exitstatus for a warning the log does not show, and has none for a clean or a failed task', async () => {
+    stoppedTask('WARNINGS: 2', [])
+    expect(await body()).toMatchObject({ failureReason: null, warning: 'WARNINGS: 2', message: 'Completed with warnings' })
+
+    stoppedTask('OK', ['TASK OK'])
+    expect((await body()).warning).toBeNull()
+
+    stoppedTask('migration aborted', ['WARN: slow link', 'TASK ERROR: migration aborted'])
+    expect(await body()).toMatchObject({ warning: null, failureReason: 'migration aborted' })
+  })
+
   it('omits the log lines in summary mode but still extracts the reason', async () => {
     stoppedTask('migration aborted', ['TASK ERROR: CT is locked (backup)'])
 
@@ -1077,6 +1103,9 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]: node down, ProxCenter\
     findStoredTaskMock.mockResolvedValue({ ...stored, status: 'OK', logTail: '-' })
     expect((await body()).body).toMatchObject({ message: 'Completed successfully', failureReason: null, logs: [], totalLogLines: 0 })
 
+    findStoredTaskMock.mockResolvedValue({ ...stored, status: 'WARNINGS: 1', logTail: '-' })
+    expect((await body()).body).toMatchObject({ message: 'Completed with warnings', failureReason: null, warning: 'WARNINGS: 1' })
+
     findStoredTaskMock.mockResolvedValue({ ...stored, status: '', endTime: null, logTail: undefined })
     expect((await body()).body).toMatchObject({ status: 'unknown', endtime: null, progress: 0, message: '', duration: '' })
   })
@@ -1126,6 +1155,20 @@ describe('GET /api/v1/tasks/[connectionId]/[node]/[upid]: a vDC tenant reads no 
     expect(json.message).toBe('Failed: start failed on (host)')
     expect(json.upid).toBe(UPID)
     expect(json.node).toBe(NODE)
+  })
+
+  it('in the warning either', async () => {
+    pveFetchMock.mockImplementation((_conn: any, path: string) => {
+      if (path.includes('/status')) return Promise.resolve({ status: 'stopped', exitstatus: 'WARNINGS: 1', type: 'vzclone', id: '100', starttime: 1000, endtime: 1004 })
+      if (path.includes('/log')) return Promise.resolve([{ n: 1, t: 'WARN: no nesting on pve2' }])
+      return Promise.resolve(undefined)
+    })
+    hostNamesMock.mockResolvedValue(['pve1', 'pve2'])
+
+    const json = await body()
+
+    expect(json.warning).toBe('no nesting on (host)')
+    expect(json.message).toBe('Completed with warnings: no nesting on (host)')
   })
 
   it('the provider reads the task as Proxmox wrote it', async () => {

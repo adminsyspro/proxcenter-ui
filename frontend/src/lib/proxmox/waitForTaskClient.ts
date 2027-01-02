@@ -9,6 +9,9 @@
 // GET /api/v1/tasks/{connId}/{node}/{upid} returns a bare object with:
 //   - status === 'running'   → still in progress, retry after a delay
 //   - status === 'stopped'   → terminal; exitstatus tells us OK vs error
+//     (`WARNINGS: n` is a success: the task did its job, see taskExit.ts)
+
+import { taskExit } from './taskExit'
 
 export type PveTaskOutcome = 'ok' | 'failed' | 'timeout' | 'abandoned'
 
@@ -21,7 +24,7 @@ export interface WaitForPveTaskResult {
    * back to the exitstatus. Only set when outcome === 'failed'.
    */
   reason?: string
-  /** Set on an accepted `WARNINGS: n` ending (acceptWarnings): what PVE warned about. */
+  /** Set when outcome === 'ok' on a `WARNINGS: n` ending: what PVE warned about. */
   warning?: string
 }
 
@@ -35,12 +38,6 @@ export interface WaitForPveTaskOptions {
    * navigated to another VM) — the caller then knows not to touch its state.
    */
   shouldContinue?: () => boolean
-  /**
-   * Count a `WARNINGS: n` ending as done, as the server-side waitForTask can
-   * (#181): PVE ends so a task that did its job but logged a warning (a
-   * container started without nesting on a recent systemd, ...).
-   */
-  acceptWarnings?: boolean
 }
 
 /**
@@ -70,9 +67,10 @@ export async function waitForPveTask(
       if (res.ok) {
         const status = await res.json()
         if (status?.status === 'stopped') {
-          if (status.exitstatus === 'OK') return { outcome: 'ok' }
+          const exit = taskExit(status.exitstatus)
+          if (exit === 'ok') return { outcome: 'ok' }
           const error = status.exitstatus || ''
-          if (options.acceptWarnings && error.startsWith('WARNINGS')) return { outcome: 'ok', warning: status.failureReason || error }
+          if (exit === 'warnings') return { outcome: 'ok', warning: status.warning || error }
           return { outcome: 'failed', error, reason: status.failureReason || error }
         }
       }

@@ -13657,6 +13657,7 @@
   },
   "taskTracker": {
     "completed": "{description} - Terminé",
+    "completedWithWarnings": "{description} - Terminé avec avertissements : {warning}",
     "failed": "{description} - Échec : {error}",
     "timeout": "{description} - Timeout (tâche peut-être encore en cours)",
     "error": "{description} - Erreur : {error}",

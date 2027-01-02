@@ -8,6 +8,7 @@ import {
   parseCpuProperty,
   pickPolicyDefaultModel,
   resolveAllowedCpuModels,
+  validateContainerCpuAgainstPolicy,
   validateCpuAgainstPolicy,
   type VdcComputePolicy,
 } from './computePolicy'
@@ -235,5 +236,28 @@ describe('parseCpuProperty', () => {
     expect(Object.keys(parsed.extra)).toEqual(['hidden'])
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
     expect(Object.getPrototypeOf(parsed.extra)).toBe(Object.prototype)
+  })
+})
+
+describe('validateContainerCpuAgainstPolicy', () => {
+  it.each([{ cpulimit: 0 }, { cpulimit: 4 }, { cpuunits: 5000 }, { delete: 'cpulimit' }, { revert: 'cores,cpuunits' }])(
+    'refuses %j when the advanced settings are locked',
+    patch => {
+      expect(validateContainerCpuAgainstPolicy(selected([], false), patch)).toMatchObject({ ok: false })
+    },
+  )
+
+  it('leaves the cores and the other fields of a container alone', () => {
+    expect(validateContainerCpuAgainstPolicy(selected([], false), { cores: 2, memory: 512, delete: 'description' })).toEqual({ ok: true })
+  })
+
+  it('never applies the CPU model rules: a container has no model', () => {
+    expect(validateContainerCpuAgainstPolicy(selected(['x86-64-v2-AES'], false), { cpu: 'host' })).toEqual({ ok: true })
+    expect(validateContainerCpuAgainstPolicy(selected(['x86-64-v2-AES'], false), { delete: 'cpu' })).toEqual({ ok: true })
+  })
+
+  it('accepts the limit and units while the advanced settings are open, or without a policy', () => {
+    expect(validateContainerCpuAgainstPolicy(selected(['x86-64-v2-AES'], true), { cpulimit: 2, cpuunits: 200 })).toEqual({ ok: true })
+    expect(validateContainerCpuAgainstPolicy(null, { cpulimit: 2 })).toEqual({ ok: true })
   })
 })

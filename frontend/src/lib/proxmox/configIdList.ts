@@ -7,7 +7,8 @@
  */
 
 const LIST_KEYS = ['delete', 'revert'] as const
-const SEPARATORS = /[\0,;\s]+/
+// Perl's \s, which PVE splits with, also matches U+0085; the one of JavaScript does not.
+const SEPARATORS = /[\0\u0085,;\s]+/
 
 /** Rewrites the lists of `body` in place; returns an error message when one is not a string. */
 export function normalizeConfigIdLists(body: Record<string, unknown>): string | null {

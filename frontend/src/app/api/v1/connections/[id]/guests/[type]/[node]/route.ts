@@ -13,7 +13,7 @@ import { sensitiveNicPermissions, NicConfigError } from "@/lib/rbac/nicPermissio
 import { getCurrentTenantId } from "@/lib/tenant"
 import { resolveVdcForTenant, checkAndReserveVdcQuota } from "@/lib/vdc/quota"
 import { releaseWhenTaskStops } from "@/lib/gpu/vdcPending"
-import { validateCpuAgainstPolicy, pickPolicyDefaultModel } from "@/lib/vdc/computePolicy"
+import { validateContainerCpuAgainstPolicy, validateCpuAgainstPolicy, pickPolicyDefaultModel } from "@/lib/vdc/computePolicy"
 import { getAllowedNetworksForTenant, validateNetAgainstScope, resolveSubnetForBridge, parseBridgeFromNet } from "@/lib/vdc/vnets"
 import { generatePveMacAddress } from "@/lib/vdc/sdn"
 import { pinVdcNicFirewall } from "@/lib/vdc/nicFirewall"
@@ -247,6 +247,10 @@ async function handler(
             if (fallback) body.cpu = fallback
           }
           const verdict = validateCpuAgainstPolicy(policy, body, { clusterCapabilities: caps })
+          if (verdict.ok === false) return NextResponse.json({ error: verdict.error }, { status: 400 })
+        }
+        if (type === 'lxc') {
+          const verdict = validateContainerCpuAgainstPolicy(policy, body)
           if (verdict.ok === false) return NextResponse.json({ error: verdict.error }, { status: 400 })
         }
 

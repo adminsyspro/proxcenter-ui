@@ -1193,6 +1193,25 @@ describe('fetchDetails: disk format on the Hardware tab', () => {
     expect(payload?.description).toBe('Public notes')
   })
 
+  // PVE sends cpulimit as a string ("0", "2"): handed on as is, it crashed
+  // the CPU limit slider and with it the whole Hardware tab.
+  it('reads the CPU limit as a number, pending value included', async () => {
+    stubFetch({ name: 'vm500', cpulimit: '0', pending: { cpulimit: '2' } })
+
+    const payload = await fetchDetails({ type: 'vm', id: 'conn1:pve1:qemu:500' } as any)
+
+    expect(payload?.cpuInfo?.cpulimit).toBe(0)
+    expect(payload?.cpuInfo?.pending?.cpulimit).toBe(2)
+  })
+
+  it('leaves the CPU limit undefined when the guest has none', async () => {
+    stubFetch({ name: 'vm500', cores: 2 })
+
+    const payload = await fetchDetails({ type: 'vm', id: 'conn1:pve1:qemu:500' } as any)
+
+    expect(payload?.cpuInfo?.cpulimit).toBeUndefined()
+  })
+
   it('labels a qcow2 volume qcow2, not raw', async () => {
     stubFetch({ name: 'vm500', scsi0: 'FC-LAB01:vm-500-disk-0.qcow2,size=10G' })
 

@@ -85,6 +85,7 @@ import { guestTagsKey, useNewGuestTags, type WrittenGuestTags } from '@/hooks/us
 import { useMyVdcs } from '@/hooks/useMyVdcs'
 import { readVdcContextCookie } from '@/lib/vdc/contextCookie'
 import { blankVmVdcs } from '@/lib/vdc/blankVms'
+import { cpuLimitPatch } from './cpuLimit'
 import { showRootGuestList } from './rootGuestList'
 import { useRouter } from 'next/navigation'
 import GuestOsLogo from '@/components/ui/GuestOsLogo'
@@ -2508,7 +2509,7 @@ return (
         }
         configUpdate.cpu = cpuField
         configUpdate.numa = numaEnabled ? 1 : 0
-        configUpdate.cpulimit = cpuLimitEnabled && cpuLimit > 0 ? cpuLimit : 0
+        Object.assign(configUpdate, cpuLimitPatch(cpuLimitEnabled, cpuLimit, data?.cpuInfo?.cpulimit))
       }
 
       await pushGuestConfig(connId, type, node, vmid, configUpdate)

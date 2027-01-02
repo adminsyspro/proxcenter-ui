@@ -1,5 +1,13 @@
-import { describe, it, expect } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { buildLicenseTableRows, computePerTenantRollup } from './view'
+
+// The fixtures expire in 2027: read them on a fixed day, not on today's date.
+beforeAll(() => {
+  vi.useFakeTimers({ now: new Date('2026-09-30T12:00:00Z'), toFake: ['Date'] })
+})
+afterAll(() => {
+  vi.useRealTimers()
+})
 
 const status = {
   license_id: 'PRIMARY-1',

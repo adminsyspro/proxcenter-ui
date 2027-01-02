@@ -15,6 +15,8 @@ import { denyJobGuestsOutsideBackupRight, jobSelection } from "@/lib/backups/job
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
 import { vdcBackupQuotaRefusal } from "@/lib/vdc/backupUsage"
+import { cpuBusy, cpuHeld } from "@/lib/vdc/cpuKeep"
+import { zoneTagsBusy, zoneTagsHeld } from "@/lib/microseg/zoneTags"
 
 /**
  * Connection-level RBAC check with the storage-scope fallback (issue #921): a
@@ -461,6 +463,11 @@ async function postHandler(req: Request, ctx: RouteContext) {
       // Backup quota of the vDC (maxBackups) for a tenant's run now: one
       // backup per guest the run reaches. Scheduled runs are never blocked.
       if (owned.scope) {
+        // As for a backup of one guest: it would lock a guest whose tags or
+        // CPU settings are not its own yet.
+        const guests = poolVmids ?? String(job.vmid ?? '').split(',').filter(Boolean)
+        if (guests.some(guest => zoneTagsHeld(id, guest))) return zoneTagsBusy()
+        if (guests.some(guest => cpuHeld(id, guest))) return cpuBusy()
         const quotaDenied = await vdcBackupQuotaRefusal(await getCurrentTenantId(), id, conn, runGuestCount(entries, poolVmids), job.storage ? String(job.storage) : undefined)
         if (quotaDenied) return quotaDenied
       }

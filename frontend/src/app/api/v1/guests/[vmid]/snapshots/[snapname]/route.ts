@@ -8,6 +8,7 @@ import { getCurrentTenantId, DEFAULT_TENANT_ID } from "@/lib/tenant"
 import { getTenantInfrastructureScope } from "@/lib/tenant/infraScope"
 import { getAllowedNetworksForTenant, validateNetAgainstScope } from "@/lib/vdc/vnets"
 import { copiedDeviceRefusal } from "@/lib/vdc/copiedDevices"
+import { cpuHold, cpuToKeep, keepGuestCpu, type KeptCpu } from "@/lib/vdc/cpuKeep"
 import { computeDemand, GuestDemandError } from "@/lib/vdc/guestDemand"
 import { checkAndReserveVdcQuota, resolveVdcForTenant } from "@/lib/vdc/quota"
 import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
@@ -25,7 +26,7 @@ import { guardSessionGuest, parseGuestKey, type GuestTarget } from "@/lib/vdc/gu
 import { safeLog } from "@/lib/log/sanitize"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
-import { guestZoneTags, keepZoneTags, reservedZonePrefix, sameTags, zoneTagsOf, type ZoneKeep } from "@/lib/microseg/zoneTags"
+import { guestZoneTags, keepZoneTags, reservedZonePrefix, sameTags, zoneTagsHold, zoneTagsOf, type ZoneKeep } from "@/lib/microseg/zoneTags"
 
 export const runtime = "nodejs"
 
@@ -153,8 +154,11 @@ async function postHandler(
     // A rollback also brings back the devices of the host the guest had then,
     // which the provider may have taken back, and the vCPUs and the RAM of that
     // time, which the vDC may have given to other guests since.
+    // The CPU settings the vDC locks stay the ones the guest has now.
+    let keptCpu: KeptCpu | null = null
     if (rollbackTenantId !== DEFAULT_TENANT_ID) {
       try {
+        const held = cpuHold(connId, vmid)
         const vdc = await resolveVdcForTenant(rollbackTenantId, connId, node)
         const [source, now] = vdc
           ? await Promise.all([snapshotPath(key, snapname, 'config'), `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/config`]
@@ -162,6 +166,7 @@ async function postHandler(
           : [{}, {}]
         const deviceDenied = await copiedDeviceRefusal({ connectionId: connId, type: type === 'lxc' ? 'lxc' : 'qemu', source: source ?? {}, now })
         if (deviceDenied) return deviceDenied
+        keptCpu = await cpuToKeep({ conn, connectionId: connId, node, type, vmid, policy: vdc?.computePolicy, now: now ?? {}, sources: [source ?? {}], held })
         if (vdc?.quota && (vdc.quota.maxVcpus !== null || vdc.quota.maxRamMb !== null)) {
           const check = await checkAndReserveVdcQuota(connId, vdc.poolName, vdc.quota, {
             type: 'config', target: computeDemand(type, source ?? {}),
@@ -187,8 +192,9 @@ async function postHandler(
     if (zonePrefix) {
       const configPath = `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/config`
       try {
+        const held = zoneTagsHold(connId, vmid)
         const [source, now] = await Promise.all([snapshotPath(key, snapname, 'config'), configPath].map(path => pveFetch<Record<string, unknown>>(conn, path)))
-        const tags = guestZoneTags(connId, vmid, zonePrefix, now?.tags)
+        const tags = guestZoneTags(connId, vmid, zonePrefix, now?.tags, held)
         if (!sameTags(zoneTagsOf(source?.tags, zonePrefix), tags)) {
           zoneKeep = { conn, connectionId: connId, vmid, taskNode: node, configPath, prefix: zonePrefix, tags }
         }
@@ -218,9 +224,13 @@ async function postHandler(
     }
 
     if (rollbackNetworks !== null) endHold = holdGuestNics(connId, vmid)
-    const result = await askProxmox(endHold, () => keepZoneTags(zoneKeep, () => pveFetch<string>(conn, snapshotPath(key, snapname, 'rollback'), {
+    const cpuTarget = {
+      conn, connectionId: connId, vmid, taskNode: node,
+      configPath: `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/config`,
+    }
+    const result = await askProxmox(endHold, () => keepZoneTags(zoneKeep, () => keepGuestCpu(keptCpu, cpuTarget, () => pveFetch<string>(conn, snapshotPath(key, snapname, 'rollback'), {
       method: 'POST',
-    })))
+    }))))
 
     // A snapshot older than the native VLAN tag brings back a NIC open to every
     // VLAN of its shared bridge: limited again as soon as the task ends.

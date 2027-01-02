@@ -8,7 +8,7 @@ vi.mock('@/lib/db/prisma', () => ({ prisma: { $queryRaw: (...a: unknown[]) => h.
 vi.mock('@/lib/proxmox/client', () => ({ pveFetch: (...a: unknown[]) => h.pve(...a) }))
 vi.mock('@/lib/proxmox/tasks', () => ({ waitForTask: (...a: unknown[]) => h.wait(...a) }))
 
-import { guestZoneTags, keepZoneTags, reservedZonePrefix, resetZoneTagHolds, sameTags, zoneTagsHeld } from './zoneTags'
+import { guestZoneTags, keepZoneTags, reservedZonePrefix, resetZoneTagHolds, sameTags, zoneTagsHeld, zoneTagsHold } from './zoneTags'
 
 const tables = { policies: true, links: true }
 
@@ -111,6 +111,10 @@ describe('keepZoneTags', () => {
     await keepZoneTags(keep(), async () => 'UPID:1')
     expect(guestZoneTags('c1', 101, 'zone-', 'zone-db')).toEqual(['zone-web'])
     expect(guestZoneTags('c1', 102, 'zone-', 'a;zone-db')).toEqual(['zone-db'])
+
+    const held = zoneTagsHold('c1', 101)
+    resetZoneTagHolds()
+    expect(guestZoneTags('c1', 101, 'zone-', 'zone-db', held)).toEqual(['zone-web'])
   })
 
   it('holds nothing once Proxmox refused, and still corrects when it did not answer', async () => {

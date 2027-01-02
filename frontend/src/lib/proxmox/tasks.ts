@@ -36,6 +36,27 @@ function isRefusal(err: unknown): boolean {
   return typeof status === 'number' && status >= 400 && status < 500
 }
 
+type TaskStatus = { status?: string; exitstatus?: string } | null
+type FinishedTask = { upid?: string; endtime?: number; status?: string }
+
+/** One poll in this many also looks for the task among the finished ones. */
+const ENDED_CHECK_EVERY = 10
+
+/**
+ * What the node says of a task, `poll` being the count of this read. A node
+ * whose daemon does not clear its finished tasks calls them running for good,
+ * while its list of finished tasks has their end: asked once in a while, or a
+ * caller would wait out its timeout before its next step.
+ */
+async function readTask(conn: ProxmoxClientOptions, node: string, upid: string, poll: number): Promise<TaskStatus> {
+  const status = await pveFetch<TaskStatus>(conn, `/nodes/${encodeURIComponent(node)}/tasks/${encodeURIComponent(upid)}/status`)
+  const started = Number.parseInt(upid.split(':')[4] ?? '', 16)
+  if (status?.status !== 'running' || poll % ENDED_CHECK_EVERY !== 0 || !Number.isFinite(started)) return status
+  const finished = await pveFetch<FinishedTask[]>(conn, `/nodes/${encodeURIComponent(node)}/tasks?source=archive&since=${started}&until=${started}`).catch(() => null)
+  const row = Array.isArray(finished) ? finished.find(task => task?.upid === upid && task.endtime) : null
+  return row ? { status: 'stopped', exitstatus: row.status } : status
+}
+
 /**
  * Poll a PVE task until it finishes. Throws on PVE-side failure, on a
  * refusal to read the task, or on timeout; returns nothing on success.
@@ -64,14 +85,12 @@ export async function waitForTask(
   // value that is not a UPID.
   const taskNode = parseUpid(upid)?.node ?? node
   let lastPollError: unknown = null
+  let polls = 0
 
   while (Date.now() - start < timeoutMs) {
-    let status: any = null
+    let status: TaskStatus = null
     try {
-      status = await pveFetch<any>(
-        conn,
-        `/nodes/${encodeURIComponent(taskNode)}/tasks/${encodeURIComponent(upid)}/status`,
-      )
+      status = await readTask(conn, taskNode, upid, ++polls)
       lastPollError = null
     } catch (err) {
       if (isRefusal(err)) throw err
@@ -105,13 +124,11 @@ export async function waitForTaskStopped(
   const timeoutMs = options.timeoutMs ?? 600_000
   const intervalMs = options.intervalMs ?? 3_000
   const start = Date.now()
+  let polls = 0
 
   while (Date.now() - start < timeoutMs) {
     try {
-      const status = await pveFetch<any>(
-        conn,
-        `/nodes/${encodeURIComponent(node)}/tasks/${encodeURIComponent(upid)}/status`,
-      )
+      const status = await readTask(conn, node, upid, ++polls)
       if (status?.status === 'stopped') return { stopped: true, exitstatus: String(status.exitstatus ?? '') }
     } catch {
       // A transient failure: poll again.

@@ -253,6 +253,19 @@ describe('run now: vDC backup quota (maxBackups)', () => {
     expect(JSON.stringify(vzdumpCalls)).not.toContain('exclude')
   })
 
+  it.each([['guests', { vmid: '105,200' }], ['a pool', { vmid: undefined, pool: 'vdc-pool' }]])(
+    'waits with 409 for a guest whose CPU settings are being put back: %s', async (_what, selection) => {
+      const { keepGuestCpu, resetCpuHolds } = await import('@/lib/vdc/cpuKeep')
+      void keepGuestCpu({ cpulimit: '1' }, { conn: {} as any, connectionId: 'conn-1', vmid: 105, taskNode: 'n', configPath: '/c' }, () => new Promise(() => {}))
+      job = { ...job, ...selection }
+      const held = await run()
+      resetCpuHolds()
+      expect(held.status).toBe(409)
+      expect(held.body.code).toBe('CPU_BUSY')
+      expect(vzdumpCalls).toEqual([])
+      expect((await run()).status).toBe(200)
+    })
+
   it('runs when the quota lets it through', async () => {
     const { status } = await run()
 

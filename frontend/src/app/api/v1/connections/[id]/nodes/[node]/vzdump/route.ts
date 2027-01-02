@@ -11,6 +11,7 @@ import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
 import { vdcBackupQuotaRefusal } from "@/lib/vdc/backupUsage"
 import { zoneTagsBusy, zoneTagsHeld } from "@/lib/microseg/zoneTags"
+import { cpuBusy, cpuHeld } from "@/lib/vdc/cpuKeep"
 
 export const runtime = "nodejs"
 
@@ -90,6 +91,7 @@ async function handler(
 
     // Its tags are not its own yet, and the backup would lock it.
     if (vmids.some(guest => zoneTagsHeld(id, guest))) return zoneTagsBusy()
+    if (vmids.some(guest => cpuHeld(id, guest))) return cpuBusy()
 
     // Construire les paramètres pour vzdump
     const vzdumpParams: Record<string, any> = {

@@ -42,6 +42,34 @@ describe('waitForTask', () => {
     await expect(waitForTask(conn, 'pve1', 'UPID:x', { acceptWarnings: true })).rejects.toThrow('no space left')
   })
 
+  describe('a task the node keeps calling running after its end', () => {
+    // A pvedaemon worker that no longer reaps its tasks (lab, 02/01/2027).
+    const upid = 'UPID:pve1:001B43CB:0C5F9F41:6B38EBED:vzrollback:95171:root@pam!root:'
+    const answers = (row: object | null) => pveFetchMock.mockImplementation(async (_c: unknown, path: string) =>
+      path.includes('/tasks?') ? [{ upid: 'UPID:other', endtime: 1, status: 'OK' }, ...(row ? [{ upid, ...row }] : [])] : { status: 'running' })
+    const lists = () => pveFetchMock.mock.calls.map(c => c[1]).filter(path => path.includes('/tasks?'))
+
+    it('ends with what the list of finished tasks says, asked once in a while', async () => {
+      answers({ endtime: 1798892534, status: 'OK' })
+      await expect(waitForTask(conn, 'pve2', upid, { intervalMs: 1 })).resolves.toBeUndefined()
+      expect(lists()).toEqual(['/nodes/pve1/tasks?source=archive&since=1798892525&until=1798892525'])
+      expect(pveFetchMock).toHaveBeenCalledTimes(11)
+      await expect(waitForTaskStopped(conn, 'pve1', upid, { intervalMs: 1 })).resolves.toEqual({ stopped: true, exitstatus: 'OK' })
+    })
+
+    it('fails as the task did', async () => {
+      answers({ endtime: 1798892534, status: 'no space left' })
+      await expect(waitForTask(conn, 'pve1', upid, { intervalMs: 1 })).rejects.toThrow('PVE task failed: no space left')
+    })
+
+    it('goes on while the list does not show it ended, or cannot be read', async () => {
+      answers(null)
+      await expect(waitForTask(conn, 'pve1', upid, { intervalMs: 1, timeoutMs: 60 })).rejects.toThrow('timed out')
+      pveFetchMock.mockImplementation(async (_c: unknown, path: string) => { if (path.includes('/tasks?')) throw Object.assign(new Error('403'), { statusCode: 403 }); return { status: 'running' } })
+      await expect(waitForTask(conn, 'pve1', upid, { intervalMs: 1, timeoutMs: 60 })).rejects.toThrow('timed out')
+    })
+  })
+
   it('times out', async () => {
     pveFetchMock.mockResolvedValue({ status: 'running' })
     await expect(waitForTask(conn, 'pve1', 'UPID:x', { timeoutMs: 5, intervalMs: 2 })).rejects.toThrow('timed out')

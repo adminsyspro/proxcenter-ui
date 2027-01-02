@@ -140,7 +140,7 @@ export type CpuPolicyVerdict = { ok: true } | { ok: false; error: string }
 /** PVE's own default when a guest carries no `cpu` line. */
 export const PVE_DEFAULT_CPU_MODEL = 'kvm64'
 
-const ADVANCED_KEYS = ['numa', 'cpulimit', 'cpuunits'] as const
+export const ADVANCED_KEYS = ['numa', 'cpulimit', 'cpuunits'] as const
 
 function listedKeys(raw: unknown): string[] {
   return typeof raw === 'string' ? raw.split(',').map(s => s.trim()).filter(Boolean) : []
@@ -217,6 +217,20 @@ export function validateCpuAgainstPolicy(
   }
 
   return { ok: true }
+}
+
+/**
+ * The patches to judge for a config PUT. Reverting a pending `cpu` writes the
+ * line the guest runs with, which may be one the policy refuses: it is judged
+ * as that line, on its own.
+ */
+export function cpuPatches(body: Record<string, unknown>, running: Record<string, unknown> | undefined): Record<string, unknown>[] {
+  const reverted = listedKeys(body.revert)
+  if (!running || !reverted.includes('cpu')) return [body]
+  return [
+    { ...body, revert: reverted.filter(key => key !== 'cpu').join(',') },
+    { cpu: isPresent(running.cpu) ? running.cpu : PVE_DEFAULT_CPU_MODEL },
+  ]
 }
 
 /**

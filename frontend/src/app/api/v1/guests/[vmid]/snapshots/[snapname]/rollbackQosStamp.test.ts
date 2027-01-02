@@ -488,3 +488,36 @@ describe('a rollback of a tenant keeps the micro-segmentation zone the guest has
     expect(pveFetchMock.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false)
   })
 })
+
+describe('a rollback keeps the CPU settings the vDC locks', () => {
+  const policy = { cpuModelMode: 'selected', cpuAllowedModels: ['x86-64-v2-AES'], cpuDefaultModel: null, cpuAdvancedSettings: false }
+  const rollback = async (type: string, computePolicy: object, before: object, snapshot: object) => {
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'pool-1', quota: null, storagePolicies: [], computePolicy })
+    let current = before
+    pveFetchMock.mockImplementation(async (_c, path: string, opts?: any) => {
+      if (opts?.method === 'POST') { current = snapshot; return 'UPID:pve3:rollback:101:root@pam:' }
+      if (opts?.method === 'PUT') return null
+      return path.includes('/snapshot/') ? snapshot : current
+    })
+    const res = await callRoute(await loadPost(), { method: 'POST', params: { ...baseParams, vmid: `conn-1:${type}:pve3:101` } })
+    expect(res.status).toBe(200)
+    for (const cb of h.afterCbs) await cb()
+    return pveFetchMock.mock.calls.filter(c => c[2]?.method === 'PUT').map(c => [c[1], Object.fromEntries(new URLSearchParams(c[2].body))])
+  }
+
+  it('puts the limit, the units, NUMA and the model of a VM back', async () => {
+    const now = { cpulimit: '1', cpuunits: 50, cpu: 'x86-64-v2-AES', numa: 0 }
+    expect(await rollback('qemu', policy, now, { cpu: 'host,flags=+aes', numa: 1 })).toEqual([
+      ['/nodes/pve3/qemu/101/config', { cpulimit: '1', cpuunits: '50', cpu: 'x86-64-v2-AES', delete: 'numa' }],
+    ])
+  })
+
+  it('puts the limit and the units of a container back', async () => {
+    expect(await rollback('lxc', policy, { cpulimit: '1', cpuunits: 50 }, {})).toEqual([['/nodes/pve3/lxc/101/config', { cpulimit: '1', cpuunits: '50' }]])
+  })
+
+  it('lets them come back where the tenant may set them', async () => {
+    const open = { ...policy, cpuModelMode: 'unrestricted', cpuAdvancedSettings: true }
+    expect(await rollback('qemu', open, { cpulimit: '1' }, { cpu: 'host' })).toEqual([])
+  })
+})

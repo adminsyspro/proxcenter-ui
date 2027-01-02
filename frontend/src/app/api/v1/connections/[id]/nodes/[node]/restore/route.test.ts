@@ -1476,6 +1476,19 @@ describe("POST restore -- what a vDC tenant may restore", () => {
     expect(releaseQuotaMock).toHaveBeenCalledTimes(1)
   })
 
+  it("sends the CPU settings to keep with the restore, and checks them once it ended", async () => {
+    vdcTenant()
+    restoreGuardMock.mockResolvedValue({ release: releaseQuotaMock, cpu: { cpulimit: "1", cpuunits: null } })
+    pveFetchMock.mockImplementation(async (_c: unknown, _p: string, opts?: any) => (opts?.method === "POST" ? UPID : { cpulimit: "1", cpuunits: 5000 }))
+
+    expect((await restore()).status).toBe(200)
+    expect(postedParams(posts()[0]).get("cpulimit")).toBe("1")
+    expect(postedParams(posts()[0]).has("cpuunits")).toBe(false)
+    for (const cb of afterCbs) await cb()
+    const puts = pveFetchMock.mock.calls.filter(c => c[2]?.method === "PUT")
+    expect(puts.map(c => [c[1], postedParams(c).toString()])).toEqual([["/nodes/node1/qemu/222/config", "delete=cpuunits"]])
+  })
+
   it("the provider is not concerned", async () => {
     expect((await restore()).status).toBe(200)
     expect(restoreGuardMock).not.toHaveBeenCalled()

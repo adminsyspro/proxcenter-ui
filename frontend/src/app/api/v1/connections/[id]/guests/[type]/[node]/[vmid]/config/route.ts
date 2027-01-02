@@ -26,7 +26,7 @@ import { gpuAddRefusal, heldHostpci, tenantAddsGpu } from "@/lib/gpu/vdcGuard"
 import { checkTenantGuestScope } from "@/lib/vdc/guestScope"
 import { provisioningState } from "@/lib/vdc/guestProvisioning"
 import { parseGuestTarget } from "@/lib/vdc/guestGuard"
-import { validateContainerCpuAgainstPolicy, validateCpuAgainstPolicy, parseCpuProperty, loadCpuCapabilitiesIfNeeded } from "@/lib/vdc/computePolicy"
+import { cpuPatches, validateContainerCpuAgainstPolicy, validateCpuAgainstPolicy, parseCpuProperty, loadCpuCapabilitiesIfNeeded } from "@/lib/vdc/computePolicy"
 import { enforceTenantDrives, meterImportRefs, DriveScopeError } from "@/lib/vdc/driveGuard"
 import { cicustomRefusal, foreignVolumeRefusal } from "@/lib/proxmox/volumeOwnership"
 import { getAllowedNetworksForTenant, validateNetAgainstScope } from "@/lib/vdc/vnets"
@@ -404,13 +404,15 @@ async function putHandler(
       // units when the advanced switch is off. Keeping the current model
       // (e.g. one a provider template shipped with) always passes.
       if (vdcInfo && type === 'qemu') {
-        const verdict = validateCpuAgainstPolicy(vdcInfo.computePolicy, body, {
-          clusterCapabilities: await loadCpuCapabilitiesIfNeeded(vdcInfo.computePolicy, body, () =>
-            pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(node)}/capabilities/qemu/cpu`),
-          ),
-          currentModel: parseCpuProperty(String(currentConfig?.cpu ?? '')).model || null,
-        })
-        if (verdict.ok === false) return NextResponse.json({ error: verdict.error }, { status: 400 })
+        for (const patch of cpuPatches(body, runningConfig)) {
+          const verdict = validateCpuAgainstPolicy(vdcInfo.computePolicy, patch, {
+            clusterCapabilities: await loadCpuCapabilitiesIfNeeded(vdcInfo.computePolicy, patch, () =>
+              pveFetch<any[]>(conn, `/nodes/${encodeURIComponent(node)}/capabilities/qemu/cpu`),
+            ),
+            currentModel: parseCpuProperty(String(currentConfig?.cpu ?? '')).model || null,
+          })
+          if (verdict.ok === false) return NextResponse.json({ error: verdict.error }, { status: 400 })
+        }
       }
       if (vdcInfo && type === 'lxc') {
         const verdict = validateContainerCpuAgainstPolicy(vdcInfo.computePolicy, body)

@@ -258,3 +258,21 @@ describe('POST vzdump: vDC backup quota (maxBackups)', () => {
     expect(backupRefusalMock).not.toHaveBeenCalled()
   })
 })
+
+describe('POST vzdump: a guest whose CPU settings are being put back', () => {
+  it('waits for them with 409 and starts no backup', async () => {
+    const { keepGuestCpu, resetCpuHolds } = await import('@/lib/vdc/cpuKeep')
+    const { POST } = await import('./route')
+    const target = { conn: {} as any, connectionId: 'conn-1', vmid: 100, taskNode: 'pve1', configPath: '/c' }
+    void keepGuestCpu({ cpulimit: '1' }, target, () => new Promise(() => {}))
+
+    const backup = () => callRoute(POST as Parameters<typeof callRoute>[0], { method: 'POST', params, body: { vmid: 100, storage: 'ceph' } })
+    const res = await backup()
+    expect(res.status).toBe(409)
+    expect(((await res.json()) as { code: string }).code).toBe('CPU_BUSY')
+    expect(pveFetchMock.mock.calls.some(([, path]) => String(path).endsWith('/vzdump'))).toBe(false)
+
+    resetCpuHolds()
+    expect((await backup()).status).toBe(200)
+  })
+})

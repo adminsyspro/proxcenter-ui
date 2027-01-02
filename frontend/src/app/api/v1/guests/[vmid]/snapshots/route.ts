@@ -12,6 +12,7 @@ import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
 import { quotaUnverifiableResponse } from "@/lib/vdc/quotaHttp"
 import { zoneTagsBusy, zoneTagsHeld } from "@/lib/microseg/zoneTags"
+import { cpuBusy, cpuHeld } from "@/lib/vdc/cpuKeep"
 
 export const runtime = "nodejs"
 
@@ -134,6 +135,7 @@ async function postHandler(
 
     // Its tags are not its own yet, and the snapshot would lock it.
     if (zoneTagsHeld(connId, vmid)) return zoneTagsBusy()
+    if (cpuHeld(connId, vmid)) return cpuBusy()
 
     // ── vDC quota: enforce maxSnapshots across the tenant's pool ──
     const tenantId = await getCurrentTenantId()

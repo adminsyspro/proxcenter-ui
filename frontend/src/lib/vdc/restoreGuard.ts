@@ -12,7 +12,9 @@ import { guestUidFromMeta } from '@/lib/proxmox/guestIdentity'
 import type { InfraScope } from '@/lib/tenant/infraScope'
 import { checkVmidAgainstTenantRange } from '@/lib/tenant/vmidRange'
 
+import { isPolicyRestrictive } from './computePolicy'
 import { copiedDeviceRefusal } from './copiedDevices'
+import { cpuHold, cpuToKeep, type KeptCpu } from './cpuKeep'
 import { isTenantPbsStorage, PBS_SNAPSHOT_RE, splitVolume } from './fileRestoreScope'
 import { computeDemand, diskDemand, GuestDemandError, type GuestType } from './guestDemand'
 import { tenantGuestVisibility } from './guestScope'
@@ -139,15 +141,17 @@ export interface TenantRestore extends TenantBackup {
  * - it brings no device of the host the replaced guest does not have;
  * - it fits the quota, a replaced guest giving back what it used.
  *
- * On success the quota stays reserved until `release` is called.
+ * On success the quota stays reserved until `release` is called, and `cpu`
+ * holds the CPU settings the restored guest must keep.
  */
-export async function guardTenantRestore(r: TenantRestore): Promise<{ denied: Response } | { release: () => void }> {
+export async function guardTenantRestore(r: TenantRestore): Promise<{ denied: Response } | { release: () => void; cpu?: KeptCpu }> {
   if (backupGuest(r.archive)?.type !== r.type) return notYours()
   const backup = await readTenantBackup(r)
   if (backup === 'foreign') return notYours()
   if (backup === 'unreadable') return unreadable()
 
   let replaced: GuestConfig | null = null
+  const held = cpuHold(r.connectionId, r.vmid)
   if (r.overwritten) {
     try {
       replaced = await readGuestConfig(r.conn, r.overwritten.node, r.overwritten.type, r.vmid)
@@ -178,7 +182,40 @@ export async function guardTenantRestore(r: TenantRestore): Promise<{ denied: Re
   const device = await copiedDeviceRefusal({ connectionId: r.connectionId, type: r.type, source: backup, now: replaced, gpuNode: r.node })
   if (device) return { denied: device }
 
-  return reserveQuota(r, backup, replaced, disks)
+  let cpu: KeptCpu | null
+  try {
+    cpu = await restoredCpu(r, backup, replaced, held)
+  } catch {
+    return unreadable()
+  }
+
+  const reserved = await reserveQuota(r, backup, replaced, disks)
+  return 'denied' in reserved || !cpu ? reserved : { ...reserved, cpu }
+}
+
+/**
+ * The CPU settings a restore does not bring back: the ones the vDC locks, as
+ * they are now on the guest the backup was taken from, while the tenant still
+ * has it. Another guest that the restore overwrites leaves nothing of its own.
+ */
+async function restoredCpu(r: TenantRestore, backup: GuestConfig, replaced: GuestConfig | null, held: KeptCpu | undefined): Promise<KeptCpu | null> {
+  const policy = r.vdc.computePolicy
+  if (!isPolicyRestrictive(policy)) return null
+  const keptFrom = (vmid: string, now: GuestConfig, held: KeptCpu | undefined) =>
+    cpuToKeep({ conn: r.conn, connectionId: r.connectionId, node: r.node, type: r.type, vmid, policy, now, sources: [backup], held })
+
+  const source = backupGuest(r.archive)!
+  if (replaced && ((r.overwritten?.type === source.type && r.vmid === source.vmid) || sameGuest(backup, replaced))) return keptFrom(r.vmid, replaced, held)
+  const resources = await pveFetch<unknown>(r.conn, '/cluster/resources?type=vm')
+  if (!Array.isArray(resources)) throw new Error('the guests of the cluster are unreadable')
+  const row = resources.find(guest => guest?.type === source.type && String(guest?.vmid) === source.vmid)
+  if (!row) return null
+  const visible = await tenantGuestVisibility(r.tenantId, r.conn, r.connectionId, { infra: r.infra, resources })
+  if (visible instanceof Response) throw new Error('the guests of the tenant are unreadable')
+  if (!visible.has(source.type, source.vmid)) return null
+  const sourceHeld = cpuHold(r.connectionId, source.vmid)
+  const now = await readGuestConfig(r.conn, String(row.node), source.type, source.vmid)
+  return sameGuest(backup, now) ? keptFrom(source.vmid, now, sourceHeld) : null
 }
 
 /** The quota of the restored guest, checked and reserved as for a new one. */

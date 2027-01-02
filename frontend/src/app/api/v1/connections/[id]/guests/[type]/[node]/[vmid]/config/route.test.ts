@@ -572,6 +572,33 @@ describe('PUT config: vDC compute policy', () => {
     expect(configWriteBody()?.get('cpu')).toBe('host,flags=+aes')
   })
 
+  describe('reverting a pending change', () => {
+    const put = async (policy: object, running: string | undefined) => {
+      resolveVdcForTenantMock.mockResolvedValue({ ...selectedPolicy, computePolicy: { ...selectedPolicy.computePolicy, ...policy } })
+      pveFetchMock.mockImplementation(async (_c, path: string, opts?: any) =>
+        opts?.method ? null : { cpu: path.includes('current=1') ? running : 'x86-64-v2-AES', digest: 'd1' })
+      return callRoute(await loadPut(), { method: 'PUT', params: baseParams, body: { revert: 'cpu' } })
+    }
+    const flagsLocked = { cpuModelMode: 'unrestricted', cpuAllowedModels: [], cpuAdvancedSettings: false }
+
+    it.each([
+      ['its flags are locked', flagsLocked, 'kvm64,flags=+aes'],
+      ['its model is outside the allowed set', { cpuAllowedModels: ['x86-64-v2-AES', 'kvm64'] }, 'host'],
+      ['the default model is outside the allowed set', {}, undefined],
+    ])('400 when the running CPU could not be written: %s', async (_why, policy, running) => {
+      expect((await put(policy, running)).status).toBe(400)
+      expect(configWriteBody()).toBeNull()
+    })
+
+    it.each([
+      ['no flags', flagsLocked, 'host'],
+      ['an allowed model', { cpuAllowedModels: ['x86-64-v3'] }, 'x86-64-v3'],
+    ])('goes back to a running CPU with %s', async (_why, policy, running) => {
+      expect([200, 202]).toContain((await put(policy, running)).status)
+      expect(configWriteBody()?.get('revert')).toBe('cpu')
+    })
+  })
+
   const lxcParams = { ...baseParams, type: 'lxc' }
   const locked = { ...selectedPolicy, computePolicy: { ...selectedPolicy.computePolicy, cpuAdvancedSettings: false } }
 

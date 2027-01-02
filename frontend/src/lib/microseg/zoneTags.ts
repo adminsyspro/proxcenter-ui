@@ -4,18 +4,13 @@
 // the provider's: the tenant neither adds nor removes one. A rollback, a clone
 // and a restore bring back the tags of another time: they go through, and the
 // guest keeps the zone it has now.
-import { NextResponse, after } from 'next/server'
+import { NextResponse } from 'next/server'
 
 import { prisma } from '@/lib/db/prisma'
-import { safeLog } from '@/lib/log/sanitize'
-import { pveFetch, type ProxmoxClientOptions } from '@/lib/proxmox/client'
-import { GUEST_TASK_WAIT } from '@/lib/proxmox/guestTask'
-import { isVmConfigNotFoundError } from '@/lib/proxmox/locateVm'
+import { askThenPutBack, guestHolds, type PutBackTarget } from '@/lib/proxmox/guestPutBack'
 import { isZoneTag, splitTags } from '@/lib/proxmox/tagAccess'
-import { waitForTask } from '@/lib/proxmox/tasks'
 import { getCurrentTenantId, DEFAULT_TENANT_ID } from '@/lib/tenant'
 import { getTenantInfrastructureScope } from '@/lib/tenant/infraScope'
-import { isPveRefusal } from '@/lib/vdc/move/dispatched'
 
 /** The prefix a new policy starts with. */
 const DEFAULT_PREFIX = 'zone-'
@@ -58,13 +53,13 @@ export const zoneTagsOf = (tags: unknown, prefix: string) => splitTags(tags).fil
 export const withZoneTags = (tags: unknown, prefix: string, zone: string[]) =>
   [...splitTags(tags).filter(tag => !isZoneTag(tag, prefix)), ...zone]
 
-// The guests whose zone is being put back. In memory, like nicHold.
-type Hold = { tags: string[] }
-const g = globalThis as { __pcZoneTagHolds?: Map<string, Hold[]> }
-const holds = (g.__pcZoneTagHolds ??= new Map<string, Hold[]>())
-const keyOf = (connectionId: string, vmid: string | number) => `${connectionId}:${Number(vmid)}`
+// The guests whose zone is being put back.
+const holds = guestHolds<string[]>('zone-tags')
 
-export const zoneTagsHeld = (connectionId: string, vmid: string | number) => holds.has(keyOf(connectionId, vmid))
+export const zoneTagsHeld = holds.held
+
+/** The zone tags being put back on a guest, asked before its tags are read. */
+export const zoneTagsHold = holds.get
 
 /** For a write that would race the correction, or lock the guest before it. */
 export function zoneTagsBusy(): NextResponse {
@@ -72,18 +67,11 @@ export function zoneTagsBusy(): NextResponse {
 }
 
 /** The zone tags the guest has, whatever an operation in progress shows for a moment. */
-export function guestZoneTags(connectionId: string, vmid: string | number, prefix: string, tags: unknown): string[] {
-  return holds.get(keyOf(connectionId, vmid))?.[0].tags ?? zoneTagsOf(tags, prefix)
+export function guestZoneTags(connectionId: string, vmid: string | number, prefix: string, tags: unknown, held = zoneTagsHold(connectionId, vmid)): string[] {
+  return held ?? zoneTagsHold(connectionId, vmid) ?? zoneTagsOf(tags, prefix)
 }
 
-export interface ZoneKeep {
-  conn: ProxmoxClientOptions
-  connectionId: string
-  /** The guest the task writes. */
-  vmid: string | number
-  /** The node that runs the task. */
-  taskNode: string
-  configPath: string
+export interface ZoneKeep extends PutBackTarget {
   prefix: string
   /** The zone tags it must end with. */
   tags: string[]
@@ -92,55 +80,13 @@ export interface ZoneKeep {
 /** Runs the Proxmox call that writes the tags of a guest, then puts its zone tags back once the task is over. */
 export async function keepZoneTags<T>(keep: ZoneKeep | null, ask: () => Promise<T>): Promise<T> {
   if (!keep) return ask()
-  const key = keyOf(keep.connectionId, keep.vmid)
-  const hold: Hold = { tags: keep.tags }
-  holds.set(key, [...(holds.get(key) ?? []), hold])
-  const free = () => {
-    const left = (holds.get(key) ?? []).filter(h => h !== hold)
-    if (left.length > 0) holds.set(key, left)
-    else holds.delete(key)
-  }
-  const correct = (upid: unknown) => after(() => putZoneTagsBack(keep, upid).finally(free))
-  try {
-    const upid = await ask()
-    correct(upid)
-    return upid
-  } catch (err) {
-    // Refused, Proxmox wrote nothing; unanswered, it may have.
-    if (isPveRefusal(err)) free()
-    else correct(null)
-    throw err
-  }
-}
-
-/** Also after a failed task: the tags may be written already. A locked guest is tried again until its lock goes. */
-async function putZoneTagsBack({ conn, taskNode, configPath, prefix, tags, vmid }: ZoneKeep, upid: unknown): Promise<void> {
-  const until = Date.now() + GUEST_TASK_WAIT.timeoutMs
-  if (upid) await waitForTask(conn, taskNode, String(upid), GUEST_TASK_WAIT).catch(() => undefined)
-  for (let wait = 1_000; ; wait = Math.min(wait * 2, 30_000)) {
-    try {
-      const config = await pveFetch<Record<string, unknown>>(conn, configPath)
-      if (config?.lock) throw new Error(`the guest is locked (${config.lock})`)
-      if (sameTags(zoneTagsOf(config?.tags, prefix), tags)) return
-      const next = withZoneTags(config?.tags, prefix, tags)
-      await pveFetch(conn, configPath, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          ...(next.length > 0 ? { tags: next.join(';') } : { delete: 'tags' }),
-          ...(config?.digest ? { digest: String(config.digest) } : {}),
-        }).toString(),
-      })
-      return
-    } catch (err: any) {
-      if (isVmConfigNotFoundError(err)) return
-      if (Date.now() >= until) {
-        console.error(`[zone-tags] vmid=${safeLog(vmid)} zone tags not put back: ${safeLog(err?.message ?? err)}`)
-        return
-      }
-    }
-    await new Promise(resolve => setTimeout(resolve, wait))
-  }
+  const { prefix, tags } = keep
+  const free = holds.hold(keep.connectionId, keep.vmid, tags)
+  return askThenPutBack(keep, (config): Record<string, string> | null => {
+    if (sameTags(zoneTagsOf(config?.tags, prefix), tags)) return null
+    const next = withZoneTags(config?.tags, prefix, tags)
+    return next.length > 0 ? { tags: next.join(';') } : { delete: 'tags' }
+  }, { label: 'zone-tags', free, ask })
 }
 
 /** Test seam. */

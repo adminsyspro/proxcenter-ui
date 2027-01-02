@@ -209,3 +209,44 @@ describe('helpers', () => {
     expect(sameGuest({}, {})).toBe(false)
   })
 })
+
+describe('the CPU settings the vDC locks', () => {
+  const computePolicy = { cpuModelMode: 'unrestricted', cpuAllowedModels: [], cpuDefaultModel: null, cpuAdvancedSettings: false }
+  const vdc = { vdcId: 'v1', poolName: 'pool-1', quota: null, storagePolicies: [], computePolicy } as any
+  const kept = async (over: Partial<TenantRestore> = {}) => {
+    const verdict = await restore({ vdc, ...over })
+    return 'denied' in verdict ? verdict.denied.status : verdict.cpu
+  }
+  beforeEach(() => { pve.configs['/nodes/n1/qemu/111/config'].cpulimit = '1' })
+
+  it('are the ones of the guest the restore replaces', async () => {
+    expect(await kept({ vmid: '111', overwritten: { node: 'n1', type: 'qemu' } })).toEqual({ cpulimit: '1' })
+  })
+
+  it('follow the guest of the backup over another guest, whose own are not copied', async () => {
+    pve.configs['/nodes/n1/qemu/112/config'] = { meta: 'ctime=9', scsi0: 'gold:vm-112-disk-0,size=8G' }
+    expect(await kept({ vmid: '112', overwritten: { node: 'n1', type: 'qemu' } })).toEqual({ cpulimit: '1' })
+  })
+
+  it('are the ones of the guest the backup was taken from, for a new guest', async () => {
+    expect(await kept()).toEqual({ cpulimit: '1' })
+  })
+
+  it('stay the ones of the backup when that guest is gone, another one, or another tenant\'s', async () => {
+    h.bound.mockResolvedValue({ id: 'b1' })
+    const archive = PBS.replace('999', '111')
+    expect(await kept({ archive })).toEqual({ cpulimit: '1' })
+    pve.configs['/nodes/n1/qemu/111/config'].meta = 'ctime=5'
+    expect(await kept({ archive })).toBeUndefined()
+    pve.resources = [{ type: 'qemu', vmid: 111, node: 'n1', pool: 'other' }]
+    expect(await kept({ archive })).toBeUndefined()
+    expect(await kept({ archive: PBS })).toBeUndefined()
+  })
+
+  it('503 when the guest of the backup cannot be read', async () => {
+    h.bound.mockResolvedValue({ id: 'b1' })
+    pve.resources = null as any
+    expect(await kept({ archive: PBS })).toBe(503)
+    expect(h.reserve).not.toHaveBeenCalled()
+  })
+})

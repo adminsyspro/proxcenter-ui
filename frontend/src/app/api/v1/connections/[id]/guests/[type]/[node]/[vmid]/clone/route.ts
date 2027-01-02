@@ -28,7 +28,8 @@ import { restampGuestDrives } from "@/lib/vdc/driveGuard"
 import { guardSessionGuest } from "@/lib/vdc/guestGuard"
 import { beginProvisioning } from "@/lib/vdc/guestProvisioning"
 import { askProxmox, endAfterFailedTask, holdGuestNics, type EndHold } from "@/lib/vdc/nicHold"
-import { guestZoneTags, keepZoneTags, reservedZonePrefix, sameTags, zoneTagsOf, type ZoneKeep } from "@/lib/microseg/zoneTags"
+import { cpuHold, cpuToKeep, keepGuestCpu, type KeptCpu } from "@/lib/vdc/cpuKeep"
+import { guestZoneTags, keepZoneTags, reservedZonePrefix, sameTags, zoneTagsHold, zoneTagsOf, type ZoneKeep } from "@/lib/microseg/zoneTags"
 import { safeLog } from "@/lib/log/sanitize"
 import { withPublicApiGuard } from "@/lib/api-tokens/routeGuard"
 import { withAudit } from "@/lib/audit/withAudit"
@@ -122,6 +123,8 @@ async function handler(
     }
 
     let vdcPoolName: string | null = null
+    // The CPU settings the vDC locks, which the copy takes as its source has them now.
+    let keptCpu: KeptCpu | null = null
     // The snapshot a vDC tenant clones, next to its guest as it is now.
     let clonedSnapshot: { config: Record<string, unknown>; guest: Record<string, unknown> } | null = null
     try {
@@ -133,6 +136,7 @@ async function handler(
 
         // Fetch source VM config to estimate resources for the clone
         const sourcePath = `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/config`
+        const held = cpuHold(id, vmid)
         const guestConfig = await pveFetch<any>(conn, sourcePath)
         // A clone of a snapshot takes the disks and the sizing of that time.
         const vmConfig = body.snapname
@@ -146,6 +150,9 @@ async function handler(
           const deviceDenied = await copiedDeviceRefusal({ connectionId: id, type, source, now: { args: guestConfig?.args }, gpuNode: node })
           if (deviceDenied) return deviceDenied
         }
+        keptCpu = await cpuToKeep({
+          conn, connectionId: id, node, type, vmid, policy: vdcInfo.computePolicy, now: guestConfig ?? {}, sources, held,
+        })
         const sizes = sources.map(source => computeDemand(type, source))
         const vcpus = sizes.some(size => size.vcpus === null) ? null : Math.max(...sizes.map(size => size.vcpus ?? 0))
         const ramMb = Math.max(...sizes.map(size => size.ramMb))
@@ -266,9 +273,10 @@ async function handler(
     const zonePrefix = await reservedZonePrefix(id)
     if (zonePrefix) {
       const sourcePath = `/nodes/${encodeURIComponent(node)}/${type}/${encodeURIComponent(vmid)}/config`
+      const held = zoneTagsHold(id, vmid)
       const now = await pveFetch<any>(conn, sourcePath)
       const copied = body.snapname ? await pveFetch<any>(conn, `${sourcePath}?snapshot=${encodeURIComponent(body.snapname)}`) : now
-      const tags = guestZoneTags(id, vmid, zonePrefix, now?.tags)
+      const tags = guestZoneTags(id, vmid, zonePrefix, now?.tags, held)
       if (!sameTags(zoneTagsOf(copied?.tags, zonePrefix), tags)) {
         zoneKeep = {
           conn, connectionId: id, vmid: String(body.newid), taskNode: node, prefix: zonePrefix, tags,
@@ -314,13 +322,17 @@ async function handler(
 
     // Appeler l'API Proxmox pour cloner la VM
     if (allowedNetworks !== null && body.newid) endHold = holdGuestNics(id, body.newid)
-    const result = await askProxmox(endHold, () => keepZoneTags(zoneKeep, () => pveFetch<any>(conn, endpoint, {
+    const cpuTarget = {
+      conn, connectionId: id, vmid: String(body.newid), taskNode: node,
+      configPath: `/nodes/${encodeURIComponent(String(body.target || node))}/${type}/${encodeURIComponent(String(body.newid))}/config`,
+    }
+    const result = await askProxmox(endHold, () => keepZoneTags(zoneKeep, () => keepGuestCpu(keptCpu, cpuTarget, () => pveFetch<any>(conn, endpoint, {
       method: "POST",
       body: formData.toString(),
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded'
       }
-    })))
+    }))))
 
     // roadmap#192: one read of this connection patches the cached inventories
     // with the new guest, instead of a full fan-out per tenant on the next read.

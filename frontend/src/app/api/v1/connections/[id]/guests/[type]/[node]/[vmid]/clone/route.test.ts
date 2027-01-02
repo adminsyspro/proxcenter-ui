@@ -909,3 +909,27 @@ describe('POST clone: the micro-segmentation zone of a tenant guest', () => {
     expect(await clone({}, 'a;zone-web')).toEqual([])
   })
 })
+
+describe('POST clone: the CPU settings the vDC locks', () => {
+  const computePolicy = { cpuModelMode: 'unrestricted', cpuAllowedModels: [], cpuDefaultModel: null, cpuAdvancedSettings: false }
+  const clone = async (body: object, type = 'qemu') => {
+    resolveVdcForTenantMock.mockResolvedValue({ poolName: 'vdc-pool', quota: null, storagePolicies: [], computePolicy })
+    pveFetchMock.mockImplementation(async (_c, path: string, opts?: any) => {
+      if (opts?.method === 'POST') return 'UPID:clone:1'
+      if (opts?.method === 'PUT') return null
+      return path.includes('snapshot=') || path.endsWith('/101/config') ? {} : { cpulimit: '1', cpuunits: 50 }
+    })
+    const res = await callRoute(await loadPost(), { params: { ...baseParams, type }, body: { newid: 101, full: true, ...body } })
+    for (const cb of h.afterCbs) await cb()
+    expect(res.status).toBe(200)
+    return pveFetchMock.mock.calls.filter(c => c[2]?.method === 'PUT').map(c => [c[1], Object.fromEntries(new URLSearchParams(c[2].body))])
+  }
+
+  it.each(['qemu', 'lxc'])('a %s cloned from a snapshot takes the ones its source has now, on the target node', async type => {
+    expect(await clone({ snapname: 'old', target: 'pve4' }, type)).toEqual([[`/nodes/pve4/${type}/101/config`, { cpulimit: '1', cpuunits: '50' }]])
+  })
+
+  it('needs no write for a clone of the guest as it is', async () => {
+    expect(await clone({})).toEqual([])
+  })
+})

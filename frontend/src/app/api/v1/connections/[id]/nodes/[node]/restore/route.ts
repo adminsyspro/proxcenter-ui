@@ -25,7 +25,7 @@ import { limitGuestNics, nicCorrections } from "@/lib/vdc/nativeVlan"
 import { getAllowedNetworksForTenant } from "@/lib/vdc/vnets"
 import { stripMacFromNet } from "@/lib/vdc/ipamScan"
 import { clearRestoredTags } from "@/lib/backups/restoreTagsCleanup"
-import { guestZoneTags, reservedZonePrefix, sameTags, withZoneTags, zoneTagsOf } from "@/lib/microseg/zoneTags"
+import { guestZoneTags, reservedZonePrefix, sameTags, withZoneTags, zoneTagsHold, zoneTagsOf } from "@/lib/microseg/zoneTags"
 import { resolveCtRestoreStorage } from "@/lib/backups/ctRestoreStorage"
 import { checkTenantGuestScope } from "@/lib/vdc/guestScope"
 import { pbsIdentityOf, samePbsServer } from "@/lib/guestFileRestore/pbsPveStorages"
@@ -38,6 +38,7 @@ import { holdVdcLock } from "@/lib/gpu/vdcLock"
 import { releaseWhenTaskStops, reserveVdcGpus } from "@/lib/gpu/vdcPending"
 import { vdcPlacementRefusal } from "@/lib/vdc/placement"
 import { guardTenantRestore } from "@/lib/vdc/restoreGuard"
+import { cpuRestoreParams, keepGuestCpu, type KeptCpu } from "@/lib/vdc/cpuKeep"
 
 export const runtime = "nodejs"
 
@@ -381,6 +382,7 @@ async function handler(
     // The backup itself, the VMID, the networks and the quota of a vDC
     // tenant's restore (lib/vdc/restoreGuard), judged on the vDC that receives
     // the guest.
+    let keptCpu: KeptCpu | undefined
     if (infra.kind === 'iaas') {
       const receiving = targetVdc && targetVdc.id !== vdc?.vdcId
         ? await resolveVdcForTenant(tenantId, id, node, targetVdc.id)
@@ -393,6 +395,7 @@ async function handler(
       })
       if ('denied' in verdict) return verdict.denied
       releaseQuota = verdict.release
+      keptCpu = verdict.cpu
     }
 
     // GPUs (#672): the VM a vDC tenant restores holds the GPUs of the backed-up
@@ -464,10 +467,11 @@ async function handler(
     if (zonePrefix) {
       try {
         const backup = parseArchiveConfig(String(await pveFetch<string>(conn, `/nodes/${encodeURIComponent(node)}/vzdump/extractconfig?volume=${encodeURIComponent(archive)}`) ?? ''))
+        const held = zoneTagsHold(id, vmid)
         const replaced = overwritten
           ? await pveFetch<any>(conn, `/nodes/${encodeURIComponent(overwritten.node)}/${overwritten.type}/${encodeURIComponent(String(vmid))}/config`)
           : null
-        const zone = replaced ? guestZoneTags(id, vmid, zonePrefix, replaced.tags) : []
+        const zone = replaced ? guestZoneTags(id, vmid, zonePrefix, replaced.tags, held) : []
         if (omitTags) params.tags = zone.join(';')
         else if (!sameTags(zoneTagsOf(backup.tags, zonePrefix), zone)) params.tags = withZoneTags(backup.tags, zonePrefix, zone).join(';')
       } catch (err: any) {
@@ -490,6 +494,10 @@ async function handler(
     if (memory) params.memory = String(memory)
     if (cores) params.cores = String(cores)
     if (sockets) params.sockets = String(sockets)
+
+    // The CPU settings its vDC locks: with the restore, so that it never runs
+    // with those of the backup, then checked once the task ended.
+    Object.assign(params, cpuRestoreParams(keptCpu))
 
     // The archive brings its own NICs back. For a vDC tenant, one outside the
     // vDC was refused above (or comes back disconnected if the vDC changed
@@ -521,7 +529,11 @@ async function handler(
     if (startOnceCorrected) delete params.start
 
     if (restoreNetworks !== null) endHold = holdGuestNics(id, String(vmid))
-    const result = await askProxmox(endHold, () => pveFetch<string>(
+    const cpuTarget = {
+      conn, connectionId: id, vmid: String(vmid), taskNode: node,
+      configPath: `/nodes/${encodeURIComponent(node)}/${endpoint}/${encodeURIComponent(String(vmid))}/config`,
+    }
+    const result = await askProxmox(endHold, () => keepGuestCpu(keptCpu, cpuTarget, () => pveFetch<string>(
       conn,
       `/nodes/${encodeURIComponent(node)}/${endpoint}`,
       {
@@ -531,7 +543,7 @@ async function handler(
           'Content-Type': 'application/x-www-form-urlencoded',
         },
       }
-    ))
+    )))
     if (!result) endHold?.('no restore task to follow')
 
     // Released once the task is seen stopped, never on a lost poll or a timeout.

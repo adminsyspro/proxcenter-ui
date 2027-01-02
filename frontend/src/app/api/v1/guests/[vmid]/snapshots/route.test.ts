@@ -501,3 +501,21 @@ describe('snapshots on a cluster outside the license (roadmap#58)', () => {
     expect((await readJson<any>(res)).code).toBe('CONNECTION_LICENSE_EXCLUDED')
   })
 })
+
+describe('a snapshot of a guest whose CPU settings are being put back', () => {
+  it('waits for them with 409, for that guest alone', async () => {
+    const { keepGuestCpu, resetCpuHolds } = await import('@/lib/vdc/cpuKeep')
+    const target = { conn: {} as any, connectionId: CONN_ID, vmid: VMID, taskNode: NODE, configPath: '/c' }
+    void keepGuestCpu({ cpulimit: '1' }, target, () => new Promise(() => {}))
+
+    const snapshot = (vmid: string) => callRoute(POST as any, { method: 'POST', params: { vmid }, body: { name: 'snap1' } })
+    const res = await snapshot(VM_KEY)
+    expect(res.status).toBe(409)
+    expect((await readJson<any>(res)).code).toBe('CPU_BUSY')
+    expect(pveFetchMock).not.toHaveBeenCalled()
+    expect((await snapshot('conn-1:qemu:pve-node-01:102')).status).toBe(200)
+
+    resetCpuHolds()
+    expect((await snapshot(VM_KEY)).status).toBe(200)
+  })
+})

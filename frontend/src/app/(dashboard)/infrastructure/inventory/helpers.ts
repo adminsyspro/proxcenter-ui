@@ -5,6 +5,7 @@ import type { RrdRangeMeta, RrdWindow } from '@/lib/metrics/rrdRange'
 import { RRD_BATCH_MAX_PATHS } from '@/lib/metrics/rrdBatchLimit'
 
 import type { InventorySelection, DetailsPayload, SeriesPoint, RrdTimeframe, Status } from './types'
+import { parseCpuLimit } from './cpuLimit'
 import { splitSecureBlock } from '@/lib/secureNotes/block'
 
 /* ------------------------------------------------------------------ */
@@ -1572,14 +1573,14 @@ return Number.isFinite(num) ? num.toFixed(2) : String(v)
           cores: config.cores || 1,
           type: cpuTypeVal,
           flags: cpuFlagsMap,
-          cpulimit: config.cpulimit,
+          cpulimit: parseCpuLimit(config.cpulimit),
           cpuunits: config.cpuunits,
           numa: config.numa === 1 || config.numa === true,
           pending: (pending.sockets !== undefined || pending.cores !== undefined || pending.cpu !== undefined || pending.cpulimit !== undefined) ? {
             sockets: pending.sockets,
             cores: pending.cores,
             cpu: pending.cpu,
-            cpulimit: pending.cpulimit,
+            cpulimit: parseCpuLimit(pending.cpulimit),
           } : undefined,
         }
 

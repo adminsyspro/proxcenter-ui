@@ -27,6 +27,7 @@ import ClusterSdnIpamPanel from './ClusterSdnIpamPanel'
 import ClusterSdnVNetFirewallPanel from './ClusterSdnVNetFirewallPanel'
 import ClusterSdnFabricsPanel from './ClusterSdnFabricsPanel'
 import { applyPercent, applyProgress, nodesOutOfDate, reloadsLaunched, startApplyTracker, type ApplyProgress } from '@/lib/sdn/nodeStatus'
+import { taskExit } from '@/lib/proxmox/taskExit'
 
 import type { SdnStatusResponse } from './types'
 
@@ -115,7 +116,7 @@ export default function ClusterSdnTab({ connId }: Props) {
           const body = await res.json()
           task = body
           if (body.status === 'stopped') {
-            return body.exitstatus === 'OK' ? 'ok' : 'failed'
+            return taskExit(body.exitstatus) === 'failed' ? 'failed' : 'ok'
           }
         }
       } catch {

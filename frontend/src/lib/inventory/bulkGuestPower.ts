@@ -81,7 +81,7 @@ export interface BulkPowerOptions {
 }
 
 function followTask(connId: string, node: string, upid: string): Promise<WaitForPveTaskResult> {
-  return waitForPveTask(connId, node, upid, { intervalMs: BULK_POWER_POLL_MS, timeoutMs: BULK_POWER_TASK_TIMEOUT_MS, acceptWarnings: true })
+  return waitForPveTask(connId, node, upid, { intervalMs: BULK_POWER_POLL_MS, timeoutMs: BULK_POWER_TASK_TIMEOUT_MS })
 }
 
 function upidOf(body: unknown): string | null {

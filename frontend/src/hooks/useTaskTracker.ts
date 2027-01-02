@@ -3,6 +3,7 @@
 import { useCallback, useRef } from 'react'
 import { useTranslations } from 'next-intl'
 import { useToast } from '@/contexts/ToastContext'
+import { taskExit } from '@/lib/proxmox/taskExit'
 
 interface TaskInfo {
   upid: string
@@ -14,7 +15,7 @@ interface TaskInfo {
   queryParams?: Record<string, string>
   /** How long to follow the task before giving up. Default 5 minutes. */
   timeoutMs?: number
-  /** Runs once the task ended OK, before anything is announced. A non-empty
+  /** Runs once the task succeeded, with or without warnings, before anything is announced. A non-empty
    *  string means the task did not do everything asked of it (#965: the
    *  restore kept its tags): it is reported as a failure, never a success. */
   verify?: () => Promise<string | null | undefined>
@@ -25,6 +26,8 @@ interface TaskStatus {
   exitstatus?: string
   /** Why the task failed, read by the task route from the PVE log (#926). */
   failureReason?: string | null
+  /** What Proxmox warned about, when the task ended on "WARNINGS: n". */
+  warning?: string | null
   type?: string
 }
 
@@ -96,13 +99,17 @@ export function useTaskTracker() {
           // Tâche terminée
           activeTasksRef.current.delete(upid)
 
-          const verifyError = status.exitstatus === 'OK' && verify ? await verify() : null
+          const exit = taskExit(status.exitstatus)
+          const verifyError = exit !== 'failed' && verify ? await verify() : null
 
           if (verifyError) {
             toast.error(t('taskTracker.failed', { description, error: verifyError }))
             onError?.(verifyError)
-          } else if (status.exitstatus === 'OK') {
+          } else if (exit === 'ok') {
             toast.success(t('taskTracker.completed', { description }))
+            onSuccess?.()
+          } else if (exit === 'warnings') {
+            toast.warning(t('taskTracker.completedWithWarnings', { description, warning: status.warning || status.exitstatus || '' }))
             onSuccess?.()
           } else {
             const errorMsg = status.failureReason || status.exitstatus || t('taskTracker.unknownError')

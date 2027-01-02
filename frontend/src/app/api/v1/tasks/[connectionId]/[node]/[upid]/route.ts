@@ -5,7 +5,8 @@ import { isVmConfigNotFoundError } from '@/lib/proxmox/locateVm'
 import { fetchTaskLog, fetchTaskLogTail, TASK_LOG_MAX_LINES } from '@/lib/proxmox/taskLog'
 import { migrationPlan, mirrorsLocalDisks, type MigrationPlan } from '@/lib/tasks/migrationPlan'
 import { isMoveTaskType, isTaskLogEnd, parseDurationSec, parseMoveProgress, PVE_DURATION, upidStartSec } from '@/lib/tasks/moveProgress'
-import { extractTaskFailureReason } from '@/lib/proxmox/taskFailureReason'
+import { extractTaskFailureReason, extractTaskWarning } from '@/lib/proxmox/taskFailureReason'
+import { taskExit } from '@/lib/proxmox/taskExit'
 import { getConnectionById, type PveConn } from '@/lib/connections/getConnection'
 import { formatBytes as formatSize } from '@/utils/format'
 import { buildNodeResourceId, buildVmResourceId, checkPermission, PERMISSIONS } from "@/lib/rbac"
@@ -735,6 +736,10 @@ async function finishedTaskEndtime(connection: any, node: string, upid: string, 
   }
 }
 
+function warningMessage(logged: string | null): string {
+  return logged ? `Completed with warnings: ${logged}` : 'Completed with warnings'
+}
+
 /**
  * A task read from ProxCenter's copy (#1225) when its node cannot answer:
  * the node is down or gone, but the task's row and the end of its log, kept
@@ -745,12 +750,16 @@ function storedTaskResponse(t: StoredTask, node: string) {
   const end = t.endTime ? Math.floor(Date.parse(t.endTime) / 1000) : null
   const lines = t.logTail && t.logTail !== '-' ? t.logTail.split('\n') : []
   const finished = !!t.status
-  const failed = finished && t.status !== 'OK'
+  const exit = finished ? taskExit(t.status) : null
   const durationSec = end ? end - start : 0
-  const reason = failed ? extractTaskFailureReason(lines.map((line, i) => ({ n: i + 1, t: line }))) || t.status : null
+  const log = lines.map((line, i) => ({ n: i + 1, t: line }))
+  const reason = exit === 'failed' ? extractTaskFailureReason(log) || t.status : null
+  const logged = exit === 'warnings' ? extractTaskWarning(log) : null
   let message = ''
 
-  if (finished) message = failed ? `Failed: ${reason}` : 'Completed successfully'
+  if (exit === 'ok') message = 'Completed successfully'
+  else if (exit === 'warnings') message = warningMessage(logged)
+  else if (exit === 'failed') message = `Failed: ${reason}`
 
   return {
     upid: t.upid,
@@ -761,6 +770,7 @@ function storedTaskResponse(t: StoredTask, node: string) {
     status: finished ? 'stopped' : 'unknown',
     exitstatus: t.status || null,
     failureReason: reason,
+    warning: exit === 'warnings' ? logged || t.status : null,
     starttime: start,
     endtime: end,
     duration: end ? formatDuration(durationSec) : '',
@@ -770,22 +780,22 @@ function storedTaskResponse(t: StoredTask, node: string) {
     speed: '',
     eta: '',
     totalLogLines: lines.length,
-    logs: lines.map((line, i) => ({ n: i + 1, t: line })),
+    logs: log,
     fromHistory: true,
   }
 }
 
 /**
  * The task as its caller may read it: a vDC tenant reads no host name in the
- * log, the exit status or the failure reason. `upid` and `node` stay whole,
+ * log, the exit status, the failure reason or the warning. `upid` and `node` stay whole,
  * the client sends them back to follow the task.
  */
-async function taskForCaller<T extends { exitstatus: string | null; failureReason: string | null; message: string; logs: { n: number; t: string }[] }>(task: T) {
+async function taskForCaller<T extends { exitstatus: string | null; failureReason: string | null; warning: string | null; message: string; logs: { n: number; t: string }[] }>(task: T) {
   const hostNames = await tenantHostNames()
   if (!hostNames) return task
 
   return {
-    ...redactHostNamesIn(task, ['exitstatus', 'failureReason', 'message'], hostNames),
+    ...redactHostNamesIn(task, ['exitstatus', 'failureReason', 'warning', 'message'], hostNames),
     logs: task.logs.map(line => redactHostNamesIn(line, ['t'], hostNames)),
   }
 }
@@ -844,10 +854,10 @@ async function handler(
 
     // ?log=0 (an API client that only waits for the outcome, roadmap#265):
     // the log of a running or successful task is not read from Proxmox at
-    // all; a failed one still is, for its failure reason. ?summary=1 still
+    // all; any other still is, for its failure reason or its warning. ?summary=1 still
     // reads it: the in-app action cards show the progress parsed from it.
-    const failed = status?.status === 'stopped' && status?.exitstatus !== 'OK'
-    const readLog = query.get('log') !== '0' || failed
+    const notClean = status?.status === 'stopped' && status?.exitstatus !== 'OK'
+    const readLog = query.get('log') !== '0' || notClean
     let logs: TaskLogEntry[] = []
 
     if (readLog) {
@@ -869,6 +879,8 @@ async function handler(
     let progressData: { progress: number; message: string; speed: string; eta: string }
     // #926: why a failed task failed, read from its log; null otherwise.
     let failureReason: string | null = null
+    // What PVE warned about when the task ended on "WARNINGS: n"; null otherwise.
+    let warning: string | null = null
     const failWith = (exit: string) => {
       failureReason = extractTaskFailureReason(logs) || exit || null
       return `Failed: ${failureReason || 'unknown error'}`
@@ -887,6 +899,11 @@ async function handler(
             connection, connectionId, node, vmid, guestType: taskType === 'vzmigrate' ? 'lxc' : 'qemu',
           })
         }
+      } else if (taskExit(exit) === 'warnings') {
+        // No source clean-up after a migration here: it only follows a clean end.
+        const logged = extractTaskWarning(logs)
+        warning = logged || exit
+        message = warningMessage(logged)
       } else if (exit.includes('received interrupt') || exit.includes('interrupted by user')) {
         message = 'Task stopped by user'
       } else if (exit.includes('migration problems') || exit.includes('migration finished with problems')) {
@@ -945,6 +962,7 @@ async function handler(
       status: status?.status || 'unknown',
       exitstatus: status?.exitstatus || null,
       failureReason,
+      warning,
       starttime: status?.starttime || null,
       endtime: status?.endtime || listedEnd || null,
       duration: formatDuration(duration),

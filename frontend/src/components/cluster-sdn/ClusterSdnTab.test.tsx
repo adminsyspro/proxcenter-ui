@@ -81,7 +81,7 @@ describe('ClusterSdnTab', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('applies, then reports the result node by node once Proxmox has published it', async () => {
+  it.each(['OK', 'WARNINGS: 1'])('applies, then reports the result node by node once Proxmox has published it (task ending on %s)', async (exitstatus) => {
     let applied = false
     server.use(
       http.get(`*/api/v1/connections/${CONN_ID}/sdn/status`, () =>
@@ -93,7 +93,7 @@ describe('ClusterSdnTab', () => {
         applied = true
         return HttpResponse.json({ data: { upid: UPID } })
       }),
-      http.get('*/api/v1/tasks/:conn/:node/:upid', () => HttpResponse.json({ status: 'stopped', exitstatus: 'OK' })),
+      http.get('*/api/v1/tasks/:conn/:node/:upid', () => HttpResponse.json({ status: 'stopped', exitstatus })),
     )
 
     renderWithProviders(<ClusterSdnTab connId={CONN_ID} />)

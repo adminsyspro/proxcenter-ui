@@ -13657,6 +13657,7 @@
   },
   "taskTracker": {
     "completed": "{description} - Completed",
+    "completedWithWarnings": "{description} - Completed with warnings: {warning}",
     "failed": "{description} - Failed: {error}",
     "timeout": "{description} - Timeout (task may still be running)",
     "error": "{description} - Error: {error}",

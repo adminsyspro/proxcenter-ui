@@ -13657,6 +13657,7 @@
   },
   "taskTracker": {
     "completed": "{description} - 완료됨",
+    "completedWithWarnings": "{description} - 경고와 함께 완료됨: {warning}",
     "failed": "{description} - 실패: {error}",
     "timeout": "{description} - 시간 초과 (작업이 아직 실행 중일 수 있음)",
     "error": "{description} - 오류: {error}",

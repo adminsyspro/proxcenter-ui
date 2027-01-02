@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { extractTaskFailureReason, TASK_FAILURE_REASON_MAX } from './taskFailureReason'
+import { extractTaskWarning, extractTaskFailureReason, TASK_FAILURE_REASON_MAX } from './taskFailureReason'
 
 const log = (...lines: string[]) => lines.map((t, i) => ({ n: i + 1, t }))
 
@@ -82,5 +82,23 @@ describe('extractTaskFailureReason', () => {
 
     expect(reason).toHaveLength(TASK_FAILURE_REASON_MAX)
     expect(reason!.endsWith('…')).toBe(true)
+  })
+})
+
+describe('extractTaskWarning', () => {
+  const log = (...lines: string[]) => lines.map(t => ({ t }))
+
+  it('reads the first warning, with or without a timestamp, in both spellings', () => {
+    expect(extractTaskWarning(log('creating disk', 'WARN: Systemd 257 detected.', 'WARN: second', 'TASK WARNINGS: 2'))).toBe('Systemd 257 detected.')
+    expect(extractTaskWarning(log('2026-09-11 10:00:00 WARNING: slow link'))).toBe('slow link')
+  })
+
+  it('has none when the log only counts the warnings or is missing', () => {
+    expect(extractTaskWarning(log('TASK WARNINGS: 1', 'WARN:'))).toBeNull()
+    expect(extractTaskWarning([null, undefined, {}])).toBeNull()
+  })
+
+  it('caps a long warning', () => {
+    expect(extractTaskWarning(log(`WARN: ${'x'.repeat(500)}`))).toHaveLength(300)
   })
 })
